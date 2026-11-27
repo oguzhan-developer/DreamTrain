@@ -203,6 +203,83 @@ function signalBoard(group, tex, z, faceDir = 1) {
   return g;
 }
 
+/**
+ * Yolcu bavulları: farklı tasarımlar. Taban orijinde (y=0), yaklaşık 0.5 × 0.32 × 0.32 m.
+ * @param {string} kind 'leather' | 'trunk' | 'carpet' | 'hatbox' | 'case'
+ * @param {number} color ana renk
+ */
+export const LUGGAGE_KINDS = ['leather', 'trunk', 'carpet', 'hatbox', 'case'];
+export function buildLuggageModel(kind = 'leather', color = 0x7a4a2a) {
+  const c = new THREE.Color(color);
+  const dark = c.clone().multiplyScalar(0.6).getHex();
+  const BR = BRASS;
+  const parts = [];
+  const metal = [];
+  switch (kind) {
+    case 'trunk': {
+      // vapur sandığı: ahşap kuşaklar, pirinç köşeler, kubbeli kapak
+      parts.push(part(PRIM.box, color, { p: [0, 0.14, 0], s: [0.52, 0.28, 0.34] }));
+      parts.push(part(new THREE.CylinderGeometry(0.17, 0.17, 0.52, 18, 1, false, 0, Math.PI), color, { p: [0, 0.28, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 0.45] }));
+      for (const x of [-0.17, 0.17]) {
+        parts.push(part(PRIM.box, 0x8a5a2a, { p: [x, 0.14, 0], s: [0.05, 0.285, 0.345] }));
+        parts.push(part(new THREE.CylinderGeometry(0.175, 0.175, 0.05, 18, 1, false, 0, Math.PI), 0x8a5a2a, { p: [x, 0.28, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 0.46] }));
+      }
+      parts.push(part(PRIM.box, 0x6a4020, { p: [0, 0.28, 0], s: [0.53, 0.02, 0.35] })); // kapak çizgisi
+      for (const x of [-0.25, 0.25]) for (const z of [-0.16, 0.16]) metal.push(part(PRIM.box, BR, { p: [x, 0.03, z], s: [0.04, 0.06, 0.04] }));
+      metal.push(part(PRIM.box, BR, { p: [0, 0.25, 0.175], s: [0.07, 0.08, 0.015] })); // kilit
+      metal.push(part(PRIM.box, 0x2a2a2a, { p: [0, 0.24, 0.183], s: [0.015, 0.03, 0.004] }));
+      break;
+    }
+    case 'carpet': {
+      // halı çanta: yumuşak gövde, desen şeritleri, metal çerçeve, iki ahşap sap
+      parts.push(part(PRIM.sphere, color, { p: [0, 0.15, 0], s: [0.5, 0.32, 0.26] }));
+      parts.push(part(PRIM.box, color, { p: [0, 0.1, 0], s: [0.46, 0.2, 0.24] }));
+      for (const y of [0.07, 0.15, 0.23]) parts.push(part(PRIM.box, y === 0.15 ? 0xf0d080 : dark, { p: [0, y, 0], s: [0.47, 0.025, 0.255] }));
+      metal.push(part(PRIM.box, BR, { p: [0, 0.31, 0], s: [0.4, 0.025, 0.05] }));
+      for (const z of [-0.06, 0.06]) parts.push(part(new THREE.TorusGeometry(0.09, 0.012, 6, 14, Math.PI), 0x6a4020, { p: [0, 0.32, z] }));
+      break;
+    }
+    case 'hatbox': {
+      // şapka kutusu: silindir, kapak, kurdele ve fiyonk
+      parts.push(part(new THREE.CylinderGeometry(0.2, 0.2, 0.24, 24), color, { p: [0, 0.12, 0] }));
+      parts.push(part(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 24), dark, { p: [0, 0.26, 0] }));
+      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, 0.15, 0], s: [0.035, 0.3, 0.425] }));
+      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, 0.15, 0], s: [0.425, 0.3, 0.035] }));
+      parts.push(part(PRIM.sphere, 0xf4ecd8, { p: [-0.04, 0.31, 0], s: [0.08, 0.04, 0.05] }));
+      parts.push(part(PRIM.sphere, 0xf4ecd8, { p: [0.04, 0.31, 0], s: [0.08, 0.04, 0.05] }));
+      break;
+    }
+    case 'case': {
+      // sert kabuklu küçük valiz: yuvarlatılmış kenarlar, kabartma çizgiler, seyahat etiketleri
+      parts.push(part(PRIM.box, color, { p: [0, 0.15, 0], s: [0.46, 0.3, 0.2] }));
+      for (const x of [-0.23, 0.23]) parts.push(part(PRIM.cyl, color, { p: [x, 0.15, 0], r: [Math.PI / 2, 0, 0], s: [0.1, 0.2, 0.3] }));
+      for (const y of [0.08, 0.15, 0.22]) parts.push(part(PRIM.box, dark, { p: [0, y, 0.101], s: [0.42, 0.012, 0.004] }));
+      const stickers = [0xffd36b, 0x7ac8ff, 0xff8aa8, 0x8ff0b4];
+      stickers.forEach((sc, i) => parts.push(part(PRIM.box, sc, { p: [-0.14 + i * 0.09, 0.15 + (i % 2 ? 0.05 : -0.04), -0.102], r: [0, 0, (i - 1.5) * 0.25], s: [0.07, 0.05, 0.003] })));
+      metal.push(part(PRIM.box, BR, { p: [0, 0.31, 0], s: [0.12, 0.025, 0.04] }));
+      for (const x of [-0.05, 0.05]) metal.push(part(PRIM.box, BR, { p: [x, 0.29, 0], s: [0.02, 0.03, 0.03] }));
+      break;
+    }
+    default: {
+      // klasik deri bavul: iki kayış, pirinç köşeler, kulp ve kilitler
+      parts.push(part(PRIM.box, color, { p: [0, 0.15, 0], s: [0.5, 0.3, 0.26] }));
+      parts.push(part(PRIM.box, dark, { p: [0, 0.15, 0], s: [0.505, 0.02, 0.265] })); // dikiş çizgisi
+      for (const x of [-0.13, 0.13]) {
+        parts.push(part(PRIM.box, 0x3a2414, { p: [x, 0.15, 0], s: [0.045, 0.305, 0.27] }));
+        metal.push(part(PRIM.box, BR, { p: [x, 0.2, 0.137], s: [0.05, 0.035, 0.01] }));
+      }
+      for (const x of [-0.24, 0.24]) for (const y of [0.01, 0.29]) for (const z of [-0.12, 0.12]) metal.push(part(PRIM.box, BR, { p: [x, y, z], s: [0.035, 0.035, 0.035] }));
+      parts.push(part(new THREE.TorusGeometry(0.06, 0.013, 6, 14, Math.PI), 0x3a2414, { p: [0, 0.3, 0] }));
+      for (const x of [-0.06, 0.06]) metal.push(part(PRIM.box, BR, { p: [x, 0.305, 0], s: [0.025, 0.02, 0.04] }));
+      break;
+    }
+  }
+  const g = new THREE.Group();
+  g.add(kit.mesh(parts));
+  if (metal.length) g.add(kit.mesh(metal, { metal: true }));
+  return g;
+}
+
 /** Adisyon (bilet) koçanı: krem kağıt deste, kırmızı başlık, tel spiral ve kalem */
 export function buildTicketPadModel() {
   const g = new THREE.Group();
@@ -714,10 +791,17 @@ function buildObservation(car, skin, tex) {
   group.add(scope);
   interactable(scope, { kind: 'telescope', scope });
   // fotoğraf makinesi
+  // fotoğraf makinesi masada durur; masa (görünmez kutu) her zaman hedeflenebilir: alınır ve geri konur
+  const camSpot = new THREE.Group();
   const cam = makeCameraModel();
-  cam.position.set(0.75, F + 0.82, 1.4);
-  group.add(cam);
-  interactable(cam, { kind: 'cameraPickup', home: cam });
+  cam.position.y = 0.07;
+  const camHit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+  camHit.position.y = 0.05;
+  camSpot.add(cam, camHit);
+  camSpot.position.set(0.75, F + 0.75, 1.4);
+  camSpot.userData.item = cam;
+  group.add(camSpot);
+  interactable(camSpot, { kind: 'cameraPickup', home: cam });
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, len / 2 - 0.5, car);
   return { group, panes: glassPanes(group, len, windows, 1.58, car), lamps: lamps(group, len), seats: [], scope, cameraModel: cam };

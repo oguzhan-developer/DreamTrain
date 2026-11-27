@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel } from './CarBuilder.js';
+import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, LUGGAGE_KINDS } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -255,6 +255,7 @@ export class InteriorGame {
     for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
     const prev = this.held?.type;
     this.held = type ? { type, data } : null;
+    if (type === 'suitcase' && data?.kind) this._setHandLuggage(data);
     if (type && this.itemModels[type]) this.itemModels[type].visible = true;
     // yeni eşya alınınca elden aşağıdan yukarı kalkma animasyonu (kürek dolup boşalınca değil)
     const family = (t) => (t === 'shovelCoal' ? 'shovel' : t);
@@ -263,12 +264,23 @@ export class InteriorGame {
     this._syncHomes();
   }
 
+  /** Eldeki bavul modelini alınan bavulun tasarımıyla değiştir */
+  _setHandLuggage(suit) {
+    const w = this.itemModels.suitcase;
+    while (w.children.length) w.remove(w.children[0]);
+    const m = buildLuggageModel(suit.kind, suit.color);
+    m.scale.setScalar(0.6);
+    m.position.set(-0.04, -0.12, -0.06);
+    m.rotation.set(0.12, -0.3, 0);
+    w.add(m);
+  }
+
   _syncHomes() {
     for (const v of this.interior.allViews) {
       v.group.traverse((o) => {
         const it = o.userData.interact;
         if (it?.kind === 'extinguisher' || it?.kind === 'medkit' || it?.kind === 'ticketPad') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
-        if (it?.kind === 'cameraPickup') o.visible = this.held?.type !== 'camera';
+        if (it?.kind === 'cameraPickup') o.userData.item.visible = this.held?.type !== 'camera'; // masa yerinde kalır
         if (it?.kind === 'shovelStand') {
           const sh = o.userData.shovel;
           sh.visible = this.held?.type !== 'shovel' && this.held?.type !== 'shovelCoal';
@@ -292,6 +304,10 @@ export class InteriorGame {
     }
     if (this.held.type === 'medkit') {
       this.popup('İlk yardım çantasını kabindeki standına as', 'hint');
+      return;
+    }
+    if (this.held.type === 'camera') {
+      this.popup('Fotoğraf makinesini gözlem vagonundaki masasına koy', 'hint');
       return;
     }
     if (this.held.type === 'tea') {
@@ -339,7 +355,7 @@ export class InteriorGame {
     bubble.visible = false;
     holder.add(bubble);
     v.group.add(holder);
-    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 2 + Math.random() * 5, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
+    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
     npc.boardedAt = this.game.runTime || 0;
     npc.helped = 0;
@@ -383,12 +399,13 @@ export class InteriorGame {
       npc.askIn = !npc.bagAsked ? 30 : Infinity;
       return;
     }
-    if (!this._paceAllows()) {
+    // ilk istek her zaman bilet: yeni binen yolcu birkaç saniye içinde biletini gösterir (tempo sınırı uygulanmaz)
+    const firstTicket = opts[0][0] === 'ticket' && !npc.asked;
+    if (!firstTicket && !this._paceAllows()) {
       npc.askIn = 4 + Math.random() * 6; // sıra gelince tekrar dener
       return;
     }
-    // ilk istek her zaman bilet: yolcu binince önce bileti kontrol edilir
-    let type = opts[0][0] === 'ticket' && !npc.asked ? 'ticket' : null;
+    let type = firstTicket ? 'ticket' : null;
     if (!type) {
       let r = Math.random() * opts.reduce((s, x) => s + x[1], 0);
       for (const [t, w] of opts) if ((r -= w) <= 0) { type = t; break; }
@@ -711,8 +728,11 @@ export class InteriorGame {
   _spawnSuitcase(rack, npc) {
     if (!rack) return null;
     rack.r.used = true;
-    const colors = [0x7a4a2a, 0x2a4a7a, 0x6a2a5a, 0x3a6a3a];
-    const obj = kit.mesh([part(PRIM.box, colors[npc.seat.z > 0 ? 0 : 1 + Math.floor(Math.random() * 3)], { p: [0, 0.15, 0], s: [0.5, 0.3, 0.32] }), part(PRIM.box, 0xd9a441, { p: [0, 0.32, 0], s: [0.16, 0.05, 0.05] })]);
+    const kind = pick(LUGGAGE_KINDS);
+    const palettes = { leather: [0x7a4a2a, 0x5a3420, 0x8a5a30], trunk: [0x2a4a7a, 0x3a6a3a, 0x6a2a3a], carpet: [0x8a2a4a, 0x2a5a6a, 0x6a4a8a], hatbox: [0xe8a0b8, 0xa0c8e8, 0xf0d890], case: [0x3a8a8a, 0xc85a3a, 0x4a4a6a] };
+    const color = pick(palettes[kind]);
+    const obj = buildLuggageModel(kind, color);
+    obj.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.3; // raf boyunca yatık
     obj.position.set(rack.r.x, rack.r.y, rack.r.z + (Math.random() - 0.5) * 0.6);
     rack.v.group.add(obj);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🧳'), transparent: true }));
@@ -737,7 +757,7 @@ export class InteriorGame {
     beacon.add(halo, pin, frame);
     beacon.visible = false;
     obj.add(beacon);
-    const suit = { obj, rack, owner: npc, carried: false, tag, beacon, halo, highlight: 0 };
+    const suit = { obj, rack, owner: npc, carried: false, tag, beacon, halo, highlight: 0, kind, color };
     obj.userData.interact = { kind: 'suitcase', suit };
     this.suitcases.push(suit);
     return suit;
@@ -1443,7 +1463,7 @@ export class InteriorGame {
       case 'telescope':
         return 'Teleskop';
       case 'cameraPickup':
-        return 'Fotoğraf Makinesi';
+        return h === 'camera' ? 'Fotoğraf Masası' : 'Fotoğraf Makinesi';
       case 'gramophone':
         return 'Gramofon';
       case 'suitcase':
@@ -1602,6 +1622,10 @@ export class InteriorGame {
         break;
       case 'cameraPickup':
         if (!h) this.setHeld('camera');
+        else if (h === 'camera') {
+          this.setHeld(null); // masasına geri konur
+          g.sfx.ui({ kind: 'back' });
+        }
         break;
       case 'gramophone': {
         const id = g.music.playForBiome(g.world.currentId, 2);
