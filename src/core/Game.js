@@ -457,6 +457,23 @@ export class Game {
     this.state.set(STATE.PLAYING);
     this.fps.requestLock(this.renderer.domElement);
     this.bus.emit('run:start', {});
+    this._startAtStop();
+  }
+
+  /** Yolculuk bir durakta başlar: tren peronda durur, ilk yolcular biner; kalkmak için durak şalteri kaldırılır */
+  _startAtStop() {
+    const S = this.stops;
+    const st = S._create(1, S.nameFor(S.made));
+    st.announced = true;
+    st.state = 'stopped';
+    st.dwell = 0;
+    st.gift = null;
+    st.first = true;
+    S.nextD = 1 + STOP.gapMin + Math.random() * (STOP.gapMax - STOP.gapMin); // sonraki durak normal aralıkla
+    this.obstacles.dissolveRange(-10, STOP.zoneAfter + 40);
+    this.speed = 0;
+    this.interior.setStopLeverVisual(true);
+    this.inside.stopArrive(st, { first: true });
   }
 
   pause() {

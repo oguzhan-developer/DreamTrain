@@ -926,13 +926,13 @@ export class InteriorGame {
   /** İstasyonda duruş: yolcular biner */
   // ====================================================================== duraklar
   /** Tren durağa yanaştı: inenler iner, peronda bekleyenler biner, satıcı gelir */
-  stopArrive(stop) {
+  stopArrive(stop, { first = false } = {}) {
     const g = this.game;
     this.stopTimer = Infinity; // şalter kaldırılana kadar
     this.stopStation = stop;
     g.sfx.station();
-    g.run.stopsMade = (g.run.stopsMade || 0) + 1;
-    this.popup(`${stop.name} Durağı — kapılar açılıyor`, 'big');
+    if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
+    this.popup(first ? `${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor` : `${stop.name} Durağı — kapılar açılıyor`, 'big');
     // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
     const now = g.runTime || 0;
     void now;
@@ -1020,7 +1020,7 @@ export class InteriorGame {
   _updateStopWait(dt) {
     const g = this.game;
     const st = this.stopStation;
-    if (!st || st.state !== 'stopped' || !g.stops.ready(st)) return;
+    if (!st || st.state !== 'stopped' || !g.stops.ready(st) || st.first) return; // ilk durakta acele yok: oyuncu treni tanısın
     const left = g.stops.departLeft(st);
     this._wait ??= { warned: false, nextT: 0, noted: false };
     const w = this._wait;

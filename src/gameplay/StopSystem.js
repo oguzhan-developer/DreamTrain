@@ -8,7 +8,7 @@ import { buildPassengerFigure } from './PassengerManager.js';
 const { part, PRIM } = kit;
 
 export const STOP = {
-  firstAt: 2300, // ilk durak (m) — oyuncu önce temel oynanışı öğrensin (~3-4 dk)
+  firstAt: 1200, // durak planı başlangıcı (yolculuk zaten bir durakta başlar; bkz. Game._startAtStop)
   gapMin: 1100, // duraklar arası
   gapMax: 1500,
   announce: 520, // bu mesafede duyurulur (m)

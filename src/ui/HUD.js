@@ -85,8 +85,8 @@ export class HUD {
         const ready = g.stops.ready(st);
         const left = g.stops.departLeft(st);
         const mm = (x) => `${Math.floor(Math.abs(x) / 60)}:${String(Math.floor(Math.abs(x) % 60)).padStart(2, '0')}`;
-        const clock = left >= 0 ? `<div class="sp-clock ${left > 10 ? 'ok' : 'soon'}">Kalkış saati: ${mm(left)}</div>` : `<div class="sp-clock late">Gecikme: ${mm(left)}</div>`;
-        if (ready && left < 0) cls = 'stopped urgent';
+        const clock = st.first ? '<div class="sp-clock ok">Hazır olunca kalk</div>' : left >= 0 ? `<div class="sp-clock ${left > 10 ? 'ok' : 'soon'}">Kalkış saati: ${mm(left)}</div>` : `<div class="sp-clock late">Gecikme: ${mm(left)}</div>`;
+        if (ready && left < 0 && !st.first) cls = 'stopped urgent';
         html = ready
           ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${g.inside.vendor ? ` · satıcı: ${g.inside._carLabel(g.inside.vendor.view.car).toLowerCase()}` : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
           : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor…</div><div class="sp-time small">Bekle</div>`;
