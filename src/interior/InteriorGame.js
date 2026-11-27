@@ -45,7 +45,7 @@ export function taskPace(runTime) {
   return { gap: TASK_PACE.gapStart + (TASK_PACE.gapEnd - TASK_PACE.gapStart) * k, max: Math.round(TASK_PACE.maxStart + (TASK_PACE.maxEnd - TASK_PACE.maxStart) * k) };
 }
 
-export const VENDOR = { coal: 2, medkit: 2 };
+export const VENDOR = { coal: 2, medkit: 2, tea: 1 };
 const STOP_WAIT_NOTE = 60; // kalkış saatinden sonra deftere not (sn)
 
 const LOST_ITEMS = [
@@ -62,7 +62,7 @@ export const CALL_TIME = 100;
 export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı' };
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -179,6 +179,12 @@ export class InteriorGame {
       camera: carry(makeCameraModel(), 1),
       medkit: carry(kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]), 0.6),
       ticketPad: carry(buildTicketPadModel(), 1.1),
+      tea: carry(kit.mesh([
+        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.16, 0.012, 0.16] }), // tabak
+        part(new THREE.CylinderGeometry(0.03, 0.022, 0.08, 14, 1, true), 0xf8f4ec, { p: [0, -0.025, 0] }), // ince belli bardak
+        part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
+        part(PRIM.box, 0xc8ccd4, { p: [0.05, -0.06, 0.02], r: [0, 0.4, 0], s: [0.07, 0.004, 0.01] }), // kaşık
+      ]), 1.3),
       lostItem: carry(kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]), 0.9),
     };
     for (const k of Object.keys(m)) {
@@ -283,6 +289,11 @@ export class InteriorGame {
     }
     if (this.held.type === 'medkit') {
       this.popup('İlk yardım çantasını kabindeki standına as', 'hint');
+      return;
+    }
+    if (this.held.type === 'tea') {
+      this.popup('Çay döküldü', 'hint');
+      this.setHeld(null);
       return;
     }
     if (this.held.type === 'ticketPad') {
@@ -434,6 +445,18 @@ export class InteriorGame {
     const t = n.task;
     const h = this.held?.type;
     const where = (car) => this._carLabel(car).toLowerCase();
+    // --- çay ikramı (görevi olsun olmasın)
+    if (h === 'tea') {
+      const wasAngry = !!n.angry;
+      this.setHeld(null);
+      n.angry = false;
+      n.happy = Math.min(1.2, (n.happy ?? 1) + 0.4);
+      this.moodBubble(n, '☕', 5);
+      this.game.sfx.chime();
+      this.openDialog(n, wasAngry ? 'Hıh… peki, bu çay iyi geldi. Kızgınlığım geçti kaptan.' : pick(['Ooo, ne incelik! Teşekkürler.', 'Tam da canım çay çekmişti, sağ olun!']), [], { player: 'Size bir çay getirdim.' });
+      this.journalNote('☕', `${n.name} çay ikramına sevindi`, false);
+      return undefined;
+    }
     // --- teslimler
     if (n.request === 'ticket' && h === 'ticketPad') {
       return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
@@ -475,6 +498,8 @@ export class InteriorGame {
       if (n.request === 'ticket') return this.openDialog(n, 'Biletim hazır, adisyon kağıdınızı bekliyorum kaptan.');
       return;
     }
+    // --- görevi yoksa kısa sohbet
+    if (!n.request) return this.openDialog(n, this._smallTalk(n));
     // --- ilk konuşma: istek ve cevap seçenekleri
     const accept = (text, fn) => ({ text, fn });
     const later = accept('Şimdi işim var, sonra bakarım', () => {
@@ -552,6 +577,14 @@ export class InteriorGame {
       default:
         return undefined;
     }
+  }
+
+  /** Görevsiz yolcunun repliği: kızgınlık, ineceği durak ya da yolculuk sohbeti */
+  _smallTalk(n) {
+    if (n.angry) return pick(['Durağımı kaçırdınız kaptan! Şimdi geri dönmem gerekecek.', 'Hâlâ kızgınım, durağımı nasıl kaçırırsınız?']);
+    if (n.sleeping) return 'Hı? Ah, kaptan… uyuyakalmışım.';
+    if (n.destName) return pick([`Ben ${n.destName} Durağı'nda ineceğim.`, `${n.destName} Durağı'na gidiyorum, orada beni bekleyen var.`, `${n.destName} Durağı'na daha çok var mı kaptan?`]);
+    return pick(['Ne güzel bir yolculuk!', 'Bu trende rüyalar hep daha renkli.', 'Kaptan, bu manzaraya doyamıyorum.']);
   }
 
   /** Görev kabul edildi: asıl süre başlar, baloncuk görev simgesine döner */
@@ -943,7 +976,7 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
-    this._removeVendor();
+    this._vendorLeave();
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);
       this._removeGift();
@@ -1129,9 +1162,23 @@ export class InteriorGame {
   // ---------------------------------------------------------------------- satıcı
   _spawnVendor() {
     if (this.vendor) return;
-    const view = this.interior.viewOf(this.interior.layout.carOfType('boiler'));
+    const L = this.interior.layout;
+    // en kalabalık yolcu vagonu; yolcu vagonu yoksa kazan dairesi
+    let car = null;
+    let best = -1;
+    for (const c of L.passengerCars) {
+      const cnt = this.npcs.filter((n) => n.view.car === c).length;
+      if (cnt > best) {
+        best = cnt;
+        car = c;
+      }
+    }
+    const inPassenger = !!car;
+    car ??= L.carOfType('boiler');
+    const view = this.interior.viewOf(car);
     if (!view) return;
-    const len = view.car.len;
+    const len = car.len;
+    const hw = car.hw || CAR.halfWidth;
     const { obj } = buildPassengerFigure('vip');
     const holder = new THREE.Group();
     obj.position.y = -0.38;
@@ -1142,24 +1189,66 @@ export class InteriorGame {
       part(PRIM.box, 0x1a1a1e, { p: [0, 0.66, -0.15], s: [0.4, 0.08, 0.3] }),
       part(PRIM.box, 0xf4f0e8, { p: [0, 0.68, 0.18], s: [0.22, 0.12, 0.18] }),
       part(PRIM.box, 0xd82a2a, { p: [0.111, 0.68, 0.18], s: [0.005, 0.05, 0.1] }),
+      ...[-0.12, 0.0, 0.12].map((dz) => part(PRIM.cyl, 0xf4ecd8, { p: [-0.1, 0.7, dz + 0.02], s: [0.06, 0.07, 0.06] })), // çay bardakları
       part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, -0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
       part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, 0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
     ]);
-    cart.position.set(0, 0, 0.6); // yanında (vagon boyunca)
     holder.add(cart);
-    holder.position.set(1.0, F, len / 2 - 1.7);
-    holder.rotation.y = Math.PI; // koridora dönük
+    let blocker;
+    let seatZ;
+    if (inPassenger) {
+      // sol duvarda, ön kapı ile ilk koltuk dizisi arasında; koridor açık kalır
+      seatZ = -len / 2 + 0.6;
+      holder.position.set(-(hw - 0.32), F, seatZ);
+      holder.rotation.y = 0; // koridora dönük
+      cart.position.set(0.42, 0, 0.05);
+      blocker = { u0: 0.2, u1: 1.05, v0: -hw - 0.1, v1: -(hw - 0.32) + 0.7 };
+    } else {
+      seatZ = len / 2 - 1.7;
+      cart.position.set(0, 0, 0.6);
+      holder.position.set(1.0, F, seatZ);
+      holder.rotation.y = Math.PI;
+      blocker = { u0: len - 2.7, u1: len - 1.25, v0: 0.62, v1: 1.4 };
+    }
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
     bubble.scale.set(0.45, 0.45, 1);
     bubble.position.y = 1.95;
     holder.add(bubble);
     view.group.add(holder);
-    const blocker = { u0: len - 2.7, u1: len - 1.25, v0: 0.62, v1: 1.4 }; // satıcı ve tezgâhın içinden geçilmesin
-    view.car.blockers.push(blocker);
-    const v = { name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, blocker, seat: { z: len / 2 - 1.7, side: 1 }, voicePitch: 0.85 };
+    car.blockers.push(blocker);
+    const v = { name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, blocker, seat: { z: seatZ, side: -1 }, voicePitch: 0.85, stallPos: { x: holder.position.x + (inPassenger ? 0.95 : -0.7), z: seatZ + (inPassenger ? 0.45 : 0) } };
     holder.userData.interact = { kind: 'vendor', v };
     this.vendor = v;
-    this.popup('Seyyar satıcı kazan dairesine geldi 🛒', 'hint');
+    this.popup(`Seyyar satıcı ${this._carLabel(car).toLowerCase()} içinde tezgâh açtı 🛒`, 'hint');
+  }
+
+  /** Kalkışta satıcı vedalaşır ve kapıya yürüyerek iner */
+  _vendorLeave() {
+    const v = this.vendor;
+    if (!v) return;
+    v.view.car.blockers = v.view.car.blockers.filter((b) => b !== v.blocker);
+    if (this.dialog?.npc === v) this.closeDialog();
+    this.game.sfx.voice({ pitch: v.voicePitch, syllables: 4 });
+    this.popup('Seyyar Satıcı Nuri: "İyi yolculuklar!"', 'hint');
+    this.vendor = null;
+    this._vendorExit = { v, t: 0, from: v.holder.position.clone() };
+    v.holder.userData.interact = null;
+  }
+
+  _updateVendorExit(dt) {
+    const e = this._vendorExit;
+    if (!e) return;
+    e.t += dt;
+    const h = e.v.holder;
+    const len = e.v.view.car.len;
+    h.rotation.y = Math.PI / 2 + Math.PI; // ön kapıya dönük (-z)
+    h.position.x = e.from.x * Math.max(0, 1 - e.t * 1.5);
+    h.position.z = e.from.z - e.t * 1.1;
+    h.position.y = F + Math.abs(Math.sin(e.t * 9)) * 0.04;
+    if (e.t > 1.6 || h.position.z < -len / 2 + 0.1) {
+      e.v.view.group.remove(h);
+      this._vendorExit = null;
+    }
   }
 
   _removeVendor() {
@@ -1186,7 +1275,26 @@ export class InteriorGame {
       this.openDialog(v, line, [], { player });
       this.journalNote('🛒', player.replace(/\.$/, ''), false);
     };
-    this.openDialog(v, `Hoş geldiniz kaptan! Taze kömür, ilk yardım malzemesi… (Prizman: ${have} ◆)`, [
+    const page2 = () =>
+      this.openDialog(v, `Başka neler mi var? Bakın… (Prizman: ${g.run.prisms || 0} ◆)`, [
+        {
+          text: `İlk yardım malzemesi — hasta yolcuyu anında iyileştir (${VENDOR.medkit} ◆)`,
+          fn: buy(VENDOR.medkit, () => {
+            this.spareMedkit = (this.spareMedkit || 0) + 1;
+          }, 'Buyurun, cebinizde dursun. Hasta yolcu olursa çantaya koşmanıza gerek yok.', 'İlk yardım malzemesi alayım.'),
+        },
+        {
+          text: `Çay — bir yolcuya ikram et, gönlünü al (${VENDOR.tea} ◆)`,
+          fn: () => {
+            if (this.held) {
+              this.openDialog(v, 'Eliniz dolu kaptan, önce elinizdekini bırakın.', [], { player: 'Bir çay alayım.' });
+              return;
+            }
+            buy(VENDOR.tea, () => this.setHeld('tea'), 'Taze demlendi! Kime götürürseniz gönlü olur.', 'Bir çay alayım.')();
+          },
+        },
+      ]);
+    this.openDialog(v, `Hoş geldiniz kaptan! Taze kömür, ilk yardım, sıcak çay… (Prizman: ${have} ◆)`, [
       {
         text: `Kömür çuvalı — kazan tam dolar (${VENDOR.coal} ◆)`,
         fn: buy(VENDOR.coal, () => {
@@ -1194,12 +1302,7 @@ export class InteriorGame {
           g.sfx.coal({ throwIn: true });
         }, 'Kazanı doldurdum, yolunuz açık olsun!', 'Bir çuval kömür alayım.'),
       },
-      {
-        text: `İlk yardım malzemesi — hasta yolcuyu anında iyileştir (${VENDOR.medkit} ◆)`,
-        fn: buy(VENDOR.medkit, () => {
-          this.spareMedkit = (this.spareMedkit || 0) + 1;
-        }, 'Buyurun, cebinizde dursun. Hasta yolcu olursa çantaya koşmanıza gerek yok.', 'İlk yardım malzemesi alayım.'),
-      },
+      { text: 'Diğer ürünler…', fn: page2 },
     ]);
   }
 
@@ -1294,7 +1397,8 @@ export class InteriorGame {
         const n = info.npc;
         if (n.ghost) return n.talked ? null : 'Hayalet Yolcu';
         if (this.dialog?.npc === n) return null;
-        if (!n.request || n.leaving) return null;
+        if (n.leaving) return null;
+        if (!n.request && h !== 'tea') return n.name; // görevsiz yolcuyla da sohbet edilebilir
         return n.name;
       }
       case 'lostItem':
@@ -1471,7 +1575,7 @@ export class InteriorGame {
             this.completeTask(this.ghostTask, 600, { text: 'Hayaletler huzur buldu' });
             this.ghostTask = null;
           }
-        } else if (n.request) {
+        } else if (!n.ghost && !n.leaving) {
           this._talkTo(n);
         }
         break;
@@ -1825,6 +1929,7 @@ export class InteriorGame {
     this._updateStoke(dt);
     this._updateLeavers(dt);
     this._updateStopWait(dt);
+    this._updateVendorExit(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
     const fps = g.fps;
