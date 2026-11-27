@@ -1288,11 +1288,11 @@ export class InteriorGame {
       cart.position.set(0, 0, 0.45); // tezgâh önünde, koridor tarafında
       blocker = { u0: 0.15, u1: 1.05, v0: -hw - 0.1, v1: -(hw - 0.32) + 0.85 };
     } else {
-      seatZ = len / 2 - 1.7;
+      seatZ = len / 2 - 2.4; // kürek standından önde
       cart.position.set(-0.6, 0, 0); // yanında, vagon boyunca
       holder.position.set(1.0, F, seatZ);
       holder.rotation.y = -Math.PI / 2; // koridora (-x) dönük
-      blocker = { u0: len - 2.7, u1: len - 1.25, v0: 0.62, v1: 1.4 };
+      blocker = { u0: len - 3.4, u1: len - 1.95, v0: 0.62, v1: 1.4 };
     }
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
     bubble.scale.set(0.45, 0.45, 1);

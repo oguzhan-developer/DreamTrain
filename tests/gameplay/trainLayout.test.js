@@ -70,4 +70,13 @@ describe('Tren iç düzeni', () => {
     for (let i = 0; i < 800; i++) l.move(p, 0.1, 0);
     expect(p.u).toBeGreaterThan(l.cars[l.cars.length - 1].uStart);
   });
+
+  it('küçük bir engelin köşesine takılan oyuncu yanından kayarak geçer', () => {
+    const l = new TrainLayout(1);
+    const car = l.cars[1];
+    car.blockers.push({ u0: 3, u1: 3.4, v0: 0.2, v1: 1.4 }); // sağdan uzanan küçük engel
+    const p = { u: car.uStart + 1, v: 0.25 };
+    for (let i = 0; i < 120; i++) l.move(p, 0.05, 0);
+    expect(p.u).toBeGreaterThan(car.uStart + 3.4);
+  });
 });

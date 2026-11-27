@@ -149,6 +149,22 @@ export class TrainLayout {
     }
     if (du !== 0 && this.walkable(nu, pos.v, r)) pos.u = nu;
     else if (dv !== 0 && this.walkable(pos.u, nv, r)) pos.v = nv;
+    else if (du !== 0 && Math.abs(dv) < Math.abs(du) * 0.35) {
+      // ileri giderken önüne küçük bir engel çıkınca: yakındaki açık yolu bul ve yana kayarak etrafından dolan
+      const step = Math.min(0.06, Math.abs(du) * 1.2);
+      const toward = pos.v > 0 ? -1 : 1; // eşitlikte koridor ortasına doğru
+      for (let k = 1; k <= 12; k++) {
+        const off = k * 0.05;
+        let dir = 0;
+        if (this.walkable(nu, pos.v + toward * off, r)) dir = toward;
+        else if (this.walkable(nu, pos.v - toward * off, r)) dir = -toward;
+        if (!dir) continue;
+        const lateral = Math.min(step, off);
+        if (this.walkable(pos.u, pos.v + dir * lateral, r)) pos.v += dir * lateral;
+        if (this.walkable(nu, pos.v, r)) pos.u = nu;
+        break;
+      }
+    }
     else if (du !== 0 && dv !== 0) {
       // köşede kaymayı dene
       if (this.walkable(pos.u + du * 0.5, pos.v, r)) pos.u += du * 0.5;

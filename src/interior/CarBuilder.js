@@ -690,7 +690,7 @@ function buildBoiler(car, skin, tex) {
   shovelOnStand.userData.empty = standEmpty;
   shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
-  stand.position.set(HW - 0.22, F, len / 2 - 0.55);
+  stand.position.set(HW - 0.22, F, len / 2 - 1.15); // kapıdan uzakta: geçerken ayağa takılmaz
   stand.rotation.y = -Math.PI / 2;
   stand.userData.shovel = shovelOnStand;
   // görünmez tıklama kutusu: kürek ve stand kolay hedeflensin
@@ -699,7 +699,7 @@ function buildBoiler(car, skin, tex) {
   stand.add(standHit);
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
-  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.9, v1: 1.4 });
+  car.blockers.push({ u0: len - 1.4, u1: len - 0.9, v0: HW - 0.78, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
   gauge.group.rotation.y = Math.PI / 2;
