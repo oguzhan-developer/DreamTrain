@@ -591,7 +591,7 @@ export class InteriorGame {
   _acceptTask(n, extra, type) {
     const t = n.task;
     Object.assign(t.data, extra, { accepted: true });
-    t.duration = t.left = ACCEPT_TIME[type] || 90;
+    t.duration = t.left = (ACCEPT_TIME[type] || 90) * (n.angry ? 0.7 : 1); // kızgın yolcu daha sabırsız
     n.bubble.material.map = this._bubble({ ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[type] || '❗');
     n.bubble.material.needsUpdate = true;
     this.game.sfx.ui({ kind: 'click' });
@@ -930,9 +930,12 @@ export class InteriorGame {
     this.popup(`${stop.name} Durağı — kapılar açılıyor`, 'big');
     // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
     const now = g.runTime || 0;
-    const leavers = this.npcs
-      .filter((n) => !n.ghost && n.holder.visible && !n.request && !n.leaving && ((n.ticketChecked && (n.bagAsked || n.extraDone)) || now - (n.boardedAt || 0) > 150))
-      .slice(0, 2);
+    void now;
+    const due = this.npcs.filter((n) => !n.ghost && n.holder.visible && !n.leaving && n.destNo !== undefined && n.destNo <= stop.no);
+    // isteği süren yolcu (görevi yarım) bir sonraki durakta iner
+    for (const n of due) if (n.request) n.destNo = stop.no + 1;
+    const leavers = due.filter((n) => !n.request);
+    this.life?.recallAll?.(leavers);
     leavers.forEach((n, i) => {
       n.leaving = { t: -i * 0.8, from: n.holder.position.clone(), stop };
       n.bubble.visible = false;
@@ -950,6 +953,7 @@ export class InteriorGame {
       if (!npc) continue;
       npc.boardT = 1.9 + i * 0.7;
       npc.holder.visible = false;
+      this.assignDestination(npc, stop.no);
       g.run.passengers++;
       g.sinceWagon++;
       boarded++;
@@ -1065,9 +1069,17 @@ export class InteriorGame {
     const g = this.game;
     const stop = n.leaving.stop;
     n.holder.getWorldPosition(_v);
-    const helped = (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
+    const helped = !n.angry && (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
     this.removeNpc(n);
     if (stop?.group) g.stops.addLeaver(stop, n.seat.side || 1, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
+    if (n.angry) {
+      const line = pick(['Durağımı kaçırdınız kaptan, bir daha sizin treninize binmem!', 'Saatlerdir geri dönmeyi bekliyorum, rezalet!', 'Bir dahaki sefere durağı kaçırmayın kaptan!']);
+      g.run.angryLeft = (g.run.angryLeft || 0) + 1;
+      g.sfx.voice({ pitch: (n.voicePitch || 1) * 0.8, syllables: 7 });
+      this.popup(`${n.name}: "${line}"`, 'warn');
+      this.journalNote('😠', `${n.name} şikâyet ederek indi: "${line}"`, false);
+      return;
+    }
     const thanks = helped
       ? pick(['Harika bir yolculuktu, teşekkürler kaptan!', 'Her şey için sağ olun, size bir prizma bıraktım!', 'Bir daha yine sizin treninize bineceğim!'])
       : pick(['Vardık sonunda, iyi günler.', 'Hoşça kalın kaptan.', 'Yolculuk fena değildi.']);
@@ -1078,6 +1090,44 @@ export class InteriorGame {
     g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
     this.popup(`${n.name}: "${thanks}"${helped ? ' +◆' : ''}`, helped ? 'gold' : 'hint');
     this.journalNote('👋', `${n.name} indi: "${thanks}"`, false);
+  }
+
+  /** Yolcuya ineceği durağı ata: bindiği duraktan sonraki 1–3 duraktan biri */
+  assignDestination(n, boardedNo) {
+    const stops = this.game.stops;
+    const k = 1 + Math.floor(Math.random() * 3);
+    n.destNo = boardedNo + k;
+    n.destName = stops.nameFor(n.destNo);
+  }
+
+  /** Durak duyurulunca o durakta inecekler hazırlanır */
+  onStopAnnounce(stop) {
+    const goers = this.npcs.filter((n) => !n.ghost && n.destNo === stop.no);
+    goers.forEach((n, i) => setTimeout(() => this.moodBubble(n, '🧳', 6), i * 400));
+    if (goers.length) {
+      const n = goers[0];
+      this.popup(`${n.name}: "Sonunda! Ben ${stop.name} Durağı'nda iniyorum."`, 'hint');
+    }
+    return goers.length;
+  }
+
+  /** Durak kaçtı: o durakta inecekler kızar, peronda bekleyenler deftere geçer */
+  onStopMissed(stop, waiting) {
+    const g = this.game;
+    const angry = this.npcs.filter((n) => !n.ghost && n.destNo === stop.no);
+    for (const n of angry) {
+      n.angry = true;
+      n.happy = (n.happy ?? 1) - 0.5;
+      this.moodBubble(n, '😠', 10);
+    }
+    if (angry.length) {
+      g.sfx.voice({ pitch: 0.75, syllables: 9 });
+      const names = angry.slice(0, 2).map((n) => n.name).join(' ve ');
+      const more = angry.length > 2 ? ` ve ${angry.length - 2} yolcu daha` : '';
+      this.popup(`${names}${more} durağını kaçırdığı için kızgın!`, 'warn');
+      this.journalNote('😠', `${names}${more} durağını kaçırdığı için kızgın`, false);
+    }
+    if (waiting > 0) this.journalNote('🚉', `${stop.name} Durağı'nda ${waiting} yolcu trenini kaçırdı`, false);
   }
 
   /** Trendeki boş koltuk sayısı */
@@ -1890,6 +1940,7 @@ export class InteriorGame {
       }
       if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
       this._updateMood(n, dt);
+      if (n.angry && !n.request && !(n.moodT > 0) && Math.random() < dt / 18) this.moodBubble(n, '😠', 4);
     }
 
     // Yangınlar: titreme + parçacık + söndürme

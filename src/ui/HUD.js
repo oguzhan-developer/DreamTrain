@@ -71,7 +71,8 @@ export class HUD {
     let cls = '';
     if (st) {
       const rem = Math.max(0, st.d - g.trainD);
-      const gift = st.gift && st.state !== 'stopped' ? `<div class="sp-gift">🎁 Bu durakta hediye: <b>${STOP_GIFTS[st.gift].name}</b></div>` : '';
+      const goers = g.inside.npcs.filter((n) => !n.ghost && n.destNo === st.no).length;
+      const gift = (st.state !== 'stopped' && goers ? `<div class="sp-gift">🧳 Bu durakta inecek: <b>${goers} yolcu</b></div>` : '') + (st.gift && st.state !== 'stopped' ? `<div class="sp-gift">🎁 Bu durakta hediye: <b>${STOP_GIFTS[st.gift].name}</b></div>` : '');
       if (st.state === 'ahead') {
         const s = secondsToBrakePoint(rem, g.speed);
         cls = s < 6 ? 'urgent' : '';

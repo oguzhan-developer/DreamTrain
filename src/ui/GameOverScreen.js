@@ -31,6 +31,9 @@ export class GameOverScreen {
       ['Tamamlanan görev', fmt(run.tasksDone || 0)],
       ['Kaçırılan görev', fmt(run.tasksFailed || 0)],
       ['Mükemmel makas', fmt(run.perfectSwitches)],
+      ['Yapılan durak', fmt(run.stopsMade || 0)],
+      ['Kaçırılan durak', fmt(run.stopsMissed || 0)],
+      ['Kızgın inen yolcu', fmt(run.angryLeft || 0)],
       ['Yolculuk süresi', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],
     ];
     $('go-stats').innerHTML = rows.map(([a, b]) => `<div>${a}</div><div>${b}</div>`).join('') + (events.length ? `<div class="sep"></div><div style="grid-column:1/-1;font-size:13px;opacity:.8">Gördüğün olaylar: ${events.slice(0, 8).map(esc).join(' · ')}</div>` : '');

@@ -80,4 +80,15 @@ describe('Rüya durakları', () => {
     expect(s.departLeft(st)).toBeCloseTo(-10);
     expect(st.state).toBe('stopped'); // kendiliğinden kalkmaz
   });
+
+  it('duraklar sıra numarası alır, ileride inilecek durağın adı önceden bilinir', () => {
+    const s = mk();
+    const a = s.plan(STOP.firstAt);
+    expect(a.no).toBe(0);
+    expect(a.name).toBe(s.nameFor(0));
+    const b = s.plan(s.nextD);
+    expect(b.no).toBe(1);
+    expect(b.name).toBe(s.nameFor(1));
+    expect(s.nextNo()).toBe(0);
+  });
 });

@@ -63,7 +63,7 @@ export class StopSystem {
     this.scene = scene;
     this.bus = bus;
     this.stops = [];
-    this.nameIdx = Math.floor(Math.random() * STOP_NAMES.length);
+    this.nameBase = Math.floor(Math.random() * STOP_NAMES.length);
     this._shared = null;
     this.reset();
   }
@@ -72,6 +72,18 @@ export class StopSystem {
     for (const s of this.stops) this._dispose(s);
     this.stops = [];
     this.nextD = STOP.firstAt;
+    this.made = 0; // oluşturulan durak sayısı: durak sıra numarası (no)
+  }
+
+  /** n. durağın adı (yolcular ileride inecekleri durağın adını önceden bilir) */
+  nameFor(no) {
+    return STOP_NAMES[(this.nameBase + no) % STOP_NAMES.length];
+  }
+
+  /** Sıradaki (henüz varılmamış) durağın sıra numarası */
+  nextNo() {
+    const ahead = this.stops.find((s) => s.state === 'ahead' || s.state === 'armed');
+    return ahead ? ahead.no : this.made;
   }
 
   /** Bu mesafe bir durağın engelsiz bölgesinde mi? */
@@ -89,8 +101,7 @@ export class StopSystem {
   plan(trainD) {
     let created = null;
     while (this.nextD < trainD + 760) {
-      const name = STOP_NAMES[this.nameIdx++ % STOP_NAMES.length];
-      created = this._create(this.nextD, name);
+      created = this._create(this.nextD, this.nameFor(this.made));
       this.nextD += STOP.gapMin + Math.random() * (STOP.gapMax - STOP.gapMin);
     }
     return created;
@@ -104,6 +115,7 @@ export class StopSystem {
       }
       return true;
     });
+    this.made = this.stops.reduce((m, s) => Math.max(m, s.no + 1), 0);
     if (this.nextD < d + 200) this.nextD = d + 400;
   }
 
@@ -222,8 +234,9 @@ export class StopSystem {
   }
 
   _create(d, name) {
+    const no = this.made++;
     if (this.headless) {
-      const stop = { d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
+      const stop = { no, d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
       this.stops.push(stop);
       return stop;
     }
@@ -248,7 +261,7 @@ export class StopSystem {
       }
     }
     this.scene.add(g);
-    const stop = { d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) {

@@ -572,6 +572,7 @@ export class Game {
         case 'announce':
           this.bus.emit('popup', { text: `Sıradaki durak: ${st.name}`, kind: 'hint' });
           this.sfx.announce({ words: 5 + st.name.split(' ').length * 3 });
+          this.inside.onStopAnnounce(st);
           break;
         case 'missed':
           this.interior.setStopLeverVisual(false);
@@ -579,6 +580,7 @@ export class Game {
           this.sfx.fail();
           this.run.stopsMissed = (this.run.stopsMissed || 0) + 1;
           this.inside.journalNote('🚉', `${st.name} Durağı'nı kaçırdın`, false);
+          this.inside.onStopMissed(st, this.stops.waitingCount(st));
           break;
         case 'arrive':
           this.inside.stopArrive(st);
@@ -609,7 +611,7 @@ export class Game {
       cars: { passenger: L.passengerCars.length, observation: L.has('observation'), collection: L.has('collection') },
       npcs: ig.npcs
         .filter((n) => !n.ghost && !n.leaving)
-        .map((n) => ({ variant: n.variant, ticketChecked: !!n.ticketChecked, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone, helped: n.helped || 0, happy: n.happy ?? 1 })),
+        .map((n) => ({ variant: n.variant, ticketChecked: !!n.ticketChecked, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone, helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destIn: Math.max(1, (n.destNo ?? stop.no + 1) - stop.no) })),
       pressure: ig.pressure,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal,
@@ -646,7 +648,9 @@ export class Game {
     for (const s of d.npcs) {
       const n = ig.addPassenger(s.variant, this.world.currentId);
       if (!n) continue;
-      Object.assign(n, { ticketChecked: s.ticketChecked, bagAsked: s.bagAsked, extraDone: s.extraDone, helped: s.helped, happy: s.happy, asked: true });
+      Object.assign(n, { ticketChecked: s.ticketChecked, bagAsked: s.bagAsked, extraDone: s.extraDone, helped: s.helped, happy: s.happy, angry: !!s.angry, asked: true });
+      n.destNo = (s.destIn || 1) - 1; // kayıttan sonra ilk durak no=0
+      n.destName = this.stops.nameFor(n.destNo);
       n.askIn = 15 + Math.random() * 30;
     }
     ig._syncHomes();
