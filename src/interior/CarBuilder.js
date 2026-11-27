@@ -655,7 +655,7 @@ function buildPassenger(car, skin, tex) {
         parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
         parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
         parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
-        seats.push({ x: side * SXc, z: zc, facing: back > 0 ? 0 : Math.PI, side, npc: null, car });
+        seats.push({ x: side * SXc, z: zc, facing: back > 0 ? Math.PI : 0, side, npc: null, car }); // arkalığa sırtını verir (figür +z'ye bakar)
       }
       parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] })); // pencere masası
       // bagaj rafı

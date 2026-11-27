@@ -10,6 +10,7 @@ import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
 import { STOP_GIFTS } from '../gameplay/StopSystem.js';
+import { PassengerLife } from './PassengerLife.js';
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -106,6 +107,7 @@ export class InteriorGame {
     game.camera.add(this.hand);
     this.itemModels = this._buildItemModels();
     this.sprayT = 0;
+    this.life = new PassengerLife(this);
     this.interior.onDoor = (open) => game.sfx.door({ open });
     this._stepPhase = 0;
     this.reset();
@@ -143,6 +145,7 @@ export class InteriorGame {
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
     this.sprayParts = [];
     this._stoke = null;
+    this.life?.reset();
     this.stowaway = null;
     this.stowawayIn = 100; // ilk kaçak yolcu en erken ~1,5 dk sonra
     this.lastPacedT = -Infinity;
@@ -352,6 +355,7 @@ export class InteriorGame {
   }
 
   removeNpc(npc) {
+    this.life?.endAct(npc, true);
     npc.view.group.remove(npc.holder);
     if (npc.seat.npc === npc) npc.seat.npc = null; // koltuk yeni binen yolcuya geçmiş olabilir
     if (npc.task?.data.item) this._removeLostItem(npc.task.data.item);
@@ -845,6 +849,7 @@ export class InteriorGame {
   // ====================================================================== olaylar
   onEventStart(def) {
     const g = this.game;
+    if (def.category === 'encounter' || ['giantCreature', 'spectacle'].includes(def.id)) this.life?.onBigEvent(12);
     switch (def.id) {
       case 'darkPassage':
         this.interior.setLamps(false);
@@ -1250,14 +1255,14 @@ export class InteriorGame {
       // sol duvarda, ön kapı ile ilk koltuk dizisi arasında; koridor açık kalır
       seatZ = -len / 2 + 0.6;
       holder.position.set(-(hw - 0.32), F, seatZ);
-      holder.rotation.y = 0; // koridora dönük
-      cart.position.set(0.42, 0, 0.05);
-      blocker = { u0: 0.2, u1: 1.05, v0: -hw - 0.1, v1: -(hw - 0.32) + 0.7 };
+      holder.rotation.y = Math.PI / 2; // koridora (+x) dönük; figürler y=0'da +z'ye bakar
+      cart.position.set(0, 0, 0.45); // tezgâh önünde, koridor tarafında
+      blocker = { u0: 0.15, u1: 1.05, v0: -hw - 0.1, v1: -(hw - 0.32) + 0.85 };
     } else {
       seatZ = len / 2 - 1.7;
-      cart.position.set(0, 0, 0.6);
+      cart.position.set(-0.6, 0, 0); // yanında, vagon boyunca
       holder.position.set(1.0, F, seatZ);
-      holder.rotation.y = Math.PI;
+      holder.rotation.y = -Math.PI / 2; // koridora (-x) dönük
       blocker = { u0: len - 2.7, u1: len - 1.25, v0: 0.62, v1: 1.4 };
     }
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
@@ -1291,7 +1296,7 @@ export class InteriorGame {
     e.t += dt;
     const h = e.v.holder;
     const len = e.v.view.car.len;
-    h.rotation.y = Math.PI / 2 + Math.PI; // ön kapıya dönük (-z)
+    h.rotation.y = Math.PI; // ön kapıya (-z) dönük
     h.position.x = e.from.x * Math.max(0, 1 - e.t * 1.5);
     h.position.z = e.from.z - e.t * 1.1;
     h.position.y = F + Math.abs(Math.sin(e.t * 9)) * 0.04;
@@ -1614,6 +1619,13 @@ export class InteriorGame {
         break;
       case 'npc': {
         const n = info.npc;
+        if (!n.ghost && n.act) {
+          const slept = this.life.wake(n);
+          if (slept && !n.request && this.held?.type !== 'tea') {
+            this.openDialog(n, pick(['Hı? Ah, kaptan… uyuyakalmışım.', 'Hmm? Varmış mıyız? Ah, pardon kaptan.']));
+            break;
+          }
+        }
         if (n.ghost && !n.talked) {
           n.talked = true;
           g.run.ghosts = (g.run.ghosts || 0) + 1;
@@ -1934,7 +1946,7 @@ export class InteriorGame {
       }
       n.figure.rotation.z = Math.sin(n.phase * 1.3) * 0.02;
       if (n.ghost) n.figure.position.y = -0.2 + Math.sin(n.phase * 2) * 0.08;
-      if (!n.request && !n.ghost && !n.leaving && n.holder.visible) {
+      if (!n.request && !n.ghost && !n.leaving && !n.act && n.holder.visible) {
         n.askIn -= dt;
         if (n.askIn <= 0) this._npcRequest(n);
       }
@@ -1978,6 +1990,7 @@ export class InteriorGame {
     this._updateSpray(dt);
     this._updateCords(dt);
     this._updateStoke(dt);
+    this.life.update(dt);
     this._updateLeavers(dt);
     this._updateStopWait(dt);
     this._updateVendorExit(dt);
