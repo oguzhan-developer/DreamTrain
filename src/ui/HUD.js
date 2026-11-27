@@ -17,7 +17,7 @@ export class HUD {
       focusWrap: document.querySelector('.focus-wrap'), whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'), focusKey: $('hud-focus-key'),
       pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
-      tasks: $('hud-tasks'), prompt: $('prompt'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
+      tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
     this.cache = {};
     this.stationRewards = null;
@@ -127,6 +127,15 @@ export class HUD {
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
     const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause;
     if (this.cache.lockHint !== lockHint) this.el.lock.classList.toggle('hidden', !(this.cache.lockHint = lockHint));
+    // İlk oyun ipucu
+    const tv = g.tutorial?.view();
+    const tkey = tv ? `${tv.done}|${tv.html}` : '';
+    if (this.cache.tut !== tkey) {
+      this.cache.tut = tkey;
+      this.el.tut.innerHTML = tv ? tv.html : '';
+      this.el.tut.classList.toggle('hidden', !tv);
+      this.el.tut.classList.toggle('done', !!tv?.done);
+    }
     this._updateTasks(dt);
     this._updateSwitch();
     if (this.mapOpen) this._updateMap(dt);

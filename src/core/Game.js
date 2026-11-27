@@ -1,4 +1,5 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
+import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
 import { EventBus } from './EventBus.js';
 import { GameLoop } from './GameLoop.js';
@@ -147,6 +148,7 @@ export class Game {
       if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause) this.pause();
     };
     this.inside = new InteriorGame(this);
+    this.tutorial = new Tutorial(this.save);
     this.achievements = new AchievementSystem(this.save, this.bus);
     this.perf = new PerformanceMonitor();
 
@@ -408,6 +410,7 @@ export class Game {
     this.path.reset(1, 0);
     this.trainD = 0;
     this.runTime = 0;
+    this._tutLast = null;
     this.gameTime = 0;
     this.speed = attract ? 20 : GAME.baseSpeed;
     this.deadTimer = -1;
@@ -531,6 +534,16 @@ export class Game {
       default:
         break;
     }
+  }
+
+  /** İlk oyun ipuçları: konuma bağlı adımları burada yakala */
+  _tutorialTick(dt) {
+    this.tutorial.update(dt);
+    // birkaç metre yürüyünce ilk adım tamam
+    const p = this.fps.pos;
+    if (this._tutLast) this._tutWalked = (this._tutWalked || 0) + Math.hypot(p.u - this._tutLast.u, p.v - this._tutLast.v);
+    this._tutLast = { u: p.u, v: p.v };
+    if (this._tutWalked > 4) this.tutorial.complete('walk');
   }
 
   /** Düdük: kabindeki veya vagonlardaki ip çekilince */
@@ -671,6 +684,7 @@ export class Game {
         this._checkStationStop();
         this._checkUnlocks(dt);
         this.inside.update(gdt);
+        this._tutorialTick(dt);
       }
     }
     this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, focusActive: this.focus.active, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });

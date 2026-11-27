@@ -16,6 +16,7 @@ export function defaultSave() {
     achievements: {},
     unlocked: { trains: ['brass'], whistles: ['classic'] },
     selected: { train: 'brass', whistle: 'classic' },
+    tutorial: {}, // ilk oyun ipuçları: tamamlanan adımlar
     settings: {
       master: 0.8,
       music: 0.7,

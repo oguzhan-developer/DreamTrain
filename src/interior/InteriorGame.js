@@ -324,6 +324,7 @@ export class InteriorGame {
   /** Diyalog kutusu: yolcunun repliği + oyuncunun cevapları (E: ilk, Q: ikinci) ya da kısa karşılıklı konuşma */
   openDialog(npc, line, options = [], { player = null, secs = null } = {}) {
     this.dialog = { npc, line, options, player, left: secs ?? (options.length ? 20 : 4.5) };
+    this.game.tutorial?.complete('talk');
     const el = document.getElementById('dialog');
     if (!el) return;
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -924,6 +925,7 @@ export class InteriorGame {
       case 'firebox':
         if (h === 'shovelCoal') {
           this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+          g.tutorial?.complete('coal');
           this.setHeld('shovel');
           g.sfx.ui({ kind: 'click' });
           g.sfx.rumble();
@@ -1086,6 +1088,7 @@ export class InteriorGame {
       return;
     }
     g.switches.setLever(dir, g.gameTime, g.trainD, g.speed, g.path);
+    g.tutorial?.complete('lever');
     this.lever = dir;
     this.leverZone = zone;
     this.interior.setLeverVisual(dir);
