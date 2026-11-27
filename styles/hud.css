@@ -132,6 +132,7 @@ kbd {
 .speedo-val { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .speedo-val small { font-size: 10px; margin-left: 3px; color: var(--ink-dim); font-weight: 700; }
 .pressure { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; color: var(--ink-dim); margin-top: 8px; }
+.pressure .p-ico { font-size: 16px; line-height: 1; color: #ffb070; text-shadow: 0 0 8px rgba(255, 150, 70, 0.7); }
 .pressure b { color: var(--ink); font-size: 12px; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .pressure .pbar { position: relative; width: 116px; height: 8px; background: rgba(255, 255, 255, 0.08); border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(226, 180, 92, 0.35); }
 .pressure .pbar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a3a, var(--brass-hi)); box-shadow: 0 0 8px rgba(255, 160, 70, 0.7); transition: width 0.3s; }
@@ -155,15 +156,18 @@ kbd {
 .focus-wrap.active #hud-focus-fill { background: linear-gradient(90deg, #fff, var(--sky)); }
 .whistle-wrap { display: none !important; }
 
-/* üst orta: makas göstergesi (pirinç levha) */
-.switch-indicator { position: relative; padding: 7px 20px 9px; text-align: center; min-width: 210px; opacity: 0.5; transition: opacity 0.2s, border-color 0.2s, box-shadow 0.2s; }
-.switch-indicator.open { opacity: 1; border-color: var(--sw, var(--brass)); box-shadow: var(--shadow), 0 0 22px -6px var(--sw, var(--brass)); }
+/* üst orta: makas göstergesi (pirinç levha) — makas yokken gizli, yaklaşınca süzülerek gelir */
+.switch-indicator { position: relative; padding: 8px 14px 10px; text-align: center; min-width: 240px; border-color: var(--sw, var(--brass)); box-shadow: var(--shadow), 0 0 24px -8px var(--sw, var(--brass)); transition: opacity 0.25s, transform 0.25s, box-shadow 0.2s; }
+.switch-indicator.idle { opacity: 0; transform: translateY(-14px); }
 .switch-indicator .switch-type { color: var(--sw, var(--brass)); }
-.switch-arrows { font-size: 20px; display: flex; justify-content: center; gap: 22px; margin: 3px 0 5px; }
-.switch-arrows span { opacity: 0.14; transition: all 0.15s; }
-.switch-arrows span.avail { opacity: 0.5; }
-.switch-arrows span.chosen { opacity: 1; color: var(--sw, #fff); transform: scale(1.35); text-shadow: 0 0 10px var(--sw, #fff); }
-.switch-bar { height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+.switch-arrows { display: flex; justify-content: center; gap: 10px; margin: 7px 0 8px; }
+.switch-arrows span { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 58px; padding: 6px 0 4px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); opacity: 0.28; transition: all 0.18s; }
+.switch-arrows svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.switch-arrows small { font-family: var(--font-title); font-size: 9px; font-weight: 700; letter-spacing: 0.18em; }
+.switch-arrows span.avail { opacity: 0.75; box-shadow: inset 0 0 0 1px var(--brass-dim); }
+.switch-arrows span.chosen { opacity: 1; color: #1a1020; text-shadow: none; background: linear-gradient(180deg, color-mix(in srgb, var(--sw, #fff) 70%, #fff), var(--sw, #fff)); box-shadow: 0 0 16px -2px var(--sw, #fff), inset 0 1px 0 rgba(255, 255, 255, 0.6); transform: translateY(-2px) scale(1.06); }
+.switch-arrows span.chosen svg { stroke-width: 3; }
+.switch-bar { height: 3px; margin: 0 4px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
 #hud-switch-fill { display: block; height: 100%; width: 0; background: var(--sw, var(--brass)); box-shadow: 0 0 6px var(--sw, var(--brass)); }
 .switch-indicator.urgent { animation: pulse 0.6s infinite; }
 

@@ -279,7 +279,7 @@ export class HUD {
     if (!z || !z.windowOpen) {
       if (this.cache.swOpen !== 'none') {
         sw.classList.remove('open', 'urgent');
-        this.el.swType.textContent = 'Makas bekleniyor';
+        sw.classList.add('idle'); // makas yokken kart gizlenir
         for (const a of [this.el.arrowL, this.el.arrowS, this.el.arrowR]) a.className = '';
         this.el.swFill.style.width = '0%';
         this.cache.swOpen = 'none';
@@ -291,6 +291,7 @@ export class HUD {
     const dirs = z.dirs[lane] || [];
     const color = '#' + (SWITCH_COLORS[z.type] || 0x5fe8ff).toString(16).padStart(6, '0');
     sw.style.setProperty('--sw', color);
+    sw.classList.remove('idle');
     sw.classList.add('open');
     const sec = (z.d - g.trainD) / Math.max(1, g.speed);
     sw.classList.toggle('urgent', sec < 8);
