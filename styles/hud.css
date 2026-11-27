@@ -168,3 +168,4 @@
 .stop-panel.armed .sp-time { color: #7ee08a; }
 .stop-panel.stopped { border-color: #7ac8ff; }
 .stop-panel:not(.hidden) ~ .tasks { top: 150px; }
+.stop-panel .sp-time.small { font-size: 15px; line-height: 1.3; }

@@ -26,4 +26,18 @@ describe('İlk oyun ipuçları', () => {
     t2.flash = 0;
     expect(t2.view()).toBe(null);
   });
+
+  it('durak ipuçları yalnızca durak yaklaşınca ve öncelikli gösterilir', () => {
+    const save = fakeSave();
+    const t = new Tutorial(save);
+    expect(t.current().id).toBe('walk');
+    t.update(0, { stopSoon: true });
+    expect(t.current().id).toBe('stopArm');
+    t.complete('stopArm');
+    t.update(0, { stopSoon: false, stopReady: true });
+    expect(t.current().id).toBe('stopDepart');
+    t.complete('stopDepart');
+    t.update(0, { stopSoon: true, stopReady: true });
+    expect(t.current().id).toBe('walk');
+  });
 });

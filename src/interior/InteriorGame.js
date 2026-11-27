@@ -44,7 +44,6 @@ export function taskPace(runTime) {
   return { gap: TASK_PACE.gapStart + (TASK_PACE.gapEnd - TASK_PACE.gapStart) * k, max: Math.round(TASK_PACE.maxStart + (TASK_PACE.maxEnd - TASK_PACE.maxStart) * k) };
 }
 
-const STOP_DWELL = 16; // StopSystem STOP.dwell ile aynı
 export const VENDOR = { coal: 2, medkit: 2 };
 
 const LOST_ITEMS = [
@@ -826,7 +825,7 @@ export class InteriorGame {
   /** Tren durağa yanaştı: inenler iner, peronda bekleyenler biner, satıcı gelir */
   stopArrive(stop) {
     const g = this.game;
-    this.stopTimer = STOP_DWELL;
+    this.stopTimer = Infinity; // şalter kaldırılana kadar
     this.stopStation = stop;
     g.sfx.station();
     g.run.stopsMade = (g.run.stopsMade || 0) + 1;
@@ -858,6 +857,8 @@ export class InteriorGame {
 
   stopDepart(stop) {
     const g = this.game;
+    this.stopTimer = 0;
+    this.stopStation = null;
     this._removeVendor();
     g.sfx.whistle?.();
     this.popup(`${stop.name} Durağı'ndan kalkış`, 'hint');
@@ -1075,7 +1076,7 @@ export class InteriorGame {
         const st = this.game.stops.current();
         if (!st) return 'Durak şalteri (yaklaşan durak yok)';
         if (st.state === 'armed') return 'Durak şalterini geri al';
-        if (st.state === 'stopped') return null;
+        if (st.state === 'stopped') return this.game.stops.ready(st) ? 'Durak şalterini kaldır: kalkış' : 'Yolcular iniyor ve biniyor…';
         return `Durak şalterini çek: ${st.name} Durağı'nda dur`;
       }
       case 'vendor':

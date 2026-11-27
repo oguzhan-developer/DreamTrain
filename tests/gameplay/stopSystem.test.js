@@ -15,7 +15,7 @@ describe('Rüya durakları', () => {
 
   it('duraklar ileriye planlanır ve çevresi engelsizdir', () => {
     const s = mk();
-    const st = s.plan(0);
+    const st = s.plan(STOP.firstAt);
     expect(st.d).toBe(STOP.firstAt);
     expect(s.blocks(st.d - 50)).toBe(true);
     expect(s.blocks(st.d + 300)).toBe(false);
@@ -24,7 +24,7 @@ describe('Rüya durakları', () => {
 
   it('şalter çekilmezse frenleme noktasında durak kaçar', () => {
     const s = mk();
-    const st = s.plan(0);
+    const st = s.plan(STOP.firstAt);
     const ev = [];
     let d = st.d - STOP.announce - 5;
     for (let i = 0; i < 600 && st.state === 'ahead'; i++) {
@@ -36,29 +36,34 @@ describe('Rüya durakları', () => {
     expect(st.d - d).toBeCloseTo(brakeDistance(12), -1);
   });
 
-  it('şalter çekilince tren yavaşlar, durur, bekler ve kalkar', () => {
+  it('şalter çekilince tren durur; şalter kaldırılmadan kalkmaz', () => {
     const s = mk();
-    const st = s.plan(0);
+    const st = s.plan(STOP.firstAt);
     const ev = [];
     let d = st.d - 400;
     let v = 12;
     s.update(0.016, d, v, ev);
     expect(s.toggleSwitch(d, v).result).toBe('armed');
-    for (let i = 0; i < 20000 && st.state !== 'gone'; i++) {
+    for (let i = 0; i < 20000 && st.state !== 'stopped'; i++) {
       const dt = 0.05;
       v = Math.min(12, s.speedLimit(d));
       d += v * dt;
       s.update(dt, d, v, ev);
     }
-    const types = ev.map((e) => e.type);
-    expect(types).toContain('arrive');
-    expect(types).toContain('depart');
-    expect(types).not.toContain('missed');
+    expect(ev.map((e) => e.type)).toEqual(['announce', 'arrive']);
+    // yolcular binerken şalter kaldırılamaz
+    expect(s.toggleSwitch(d, 0).result).toBe('busy');
+    // uzun süre beklese de kendiliğinden kalkmaz
+    for (let i = 0; i < 2000; i++) s.update(0.05, d, 0, ev);
+    expect(st.state).toBe('stopped');
+    expect(s.speedLimit(d)).toBe(0);
+    expect(s.toggleSwitch(d, 0).result).toBe('depart');
+    expect(s.speedLimit(d)).toBe(Infinity);
   });
 
   it('frenleme noktasından önce şalter geri alınabilir', () => {
     const s = mk();
-    const st = s.plan(0);
+    const st = s.plan(STOP.firstAt);
     s.update(0.016, st.d - 400, 12, []);
     s.toggleSwitch(st.d - 400, 12);
     expect(s.toggleSwitch(st.d - 399, 12).result).toBe('cancelled');

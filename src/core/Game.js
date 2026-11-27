@@ -542,7 +542,10 @@ export class Game {
 
   /** İlk oyun ipuçları: konuma bağlı adımları burada yakala */
   _tutorialTick(dt) {
-    this.tutorial.update(dt);
+    // durumla ilgili ipuçları: yaklaşan durak (duyurudan önce de) ve kalkışa hazır durak
+    const next = this.stops.stops.find((x) => x.state === 'ahead' && x.d - this.trainD < 900);
+    const here = this.stops.stops.find((x) => x.state === 'stopped');
+    this.tutorial.update(dt, { stopSoon: !!next, stopReady: !!here && this.stops.ready(here) });
     // birkaç metre yürüyünce ilk adım tamam
     const p = this.fps.pos;
     if (this._tutLast) this._tutWalked = (this._tutWalked || 0) + Math.hypot(p.u - this._tutLast.u, p.v - this._tutLast.v);
@@ -575,10 +578,6 @@ export class Game {
         case 'arrive':
           this.inside.stopArrive(st);
           break;
-        case 'depart':
-          this.inside.stopDepart(st);
-          this.interior.setStopLeverVisual(false);
-          break;
         default:
           break;
       }
@@ -591,6 +590,7 @@ export class Game {
     const st = r.stop;
     switch (r.result) {
       case 'armed':
+        this.tutorial.complete('stopArm');
         this.interior.setStopLeverVisual(true);
         this.sfx.switch({ type: 'delayed' });
         this.bus.emit('popup', { text: `Şalter çekildi — ${st.name} Durağı'nda duruluyor`, kind: 'gold' });
@@ -600,6 +600,16 @@ export class Game {
         this.sfx.ui({ kind: 'back' });
         this.bus.emit('popup', { text: 'Şalter geri alındı', kind: 'hint' });
         break;
+      case 'busy':
+        this.sfx.invalid();
+        this.bus.emit('popup', { text: 'Yolcular hâlâ iniyor ve biniyor, biraz bekle', kind: 'hint' });
+        break;
+      case 'depart':
+        this.interior.setStopLeverVisual(false);
+        this.sfx.switch({ type: 'delayed' });
+        this.inside.stopDepart(st);
+        this.tutorial.complete('stopDepart');
+        break;
       case 'cancelled-missed':
         this.interior.setStopLeverVisual(false);
         this.sfx.fail();
@@ -607,7 +617,7 @@ export class Game {
         break;
       default:
         this.sfx.invalid();
-        this.bus.emit('popup', { text: st?.state === 'stopped' ? 'Zaten duraktayız' : 'Yaklaşan durak yok', kind: 'hint' });
+        this.bus.emit('popup', { text: 'Yaklaşan durak yok', kind: 'hint' });
     }
   }
 

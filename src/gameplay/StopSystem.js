@@ -8,13 +8,13 @@ import { buildPassengerFigure } from './PassengerManager.js';
 const { part, PRIM } = kit;
 
 export const STOP = {
-  firstAt: 650, // ilk durak (m)
+  firstAt: 2300, // ilk durak (m) — oyuncu önce temel oynanışı öğrensin (~3-4 dk)
   gapMin: 1100, // duraklar arası
   gapMax: 1500,
   announce: 520, // bu mesafede duyurulur (m)
   decel: 0.9, // şalterle fren ivmesi (m/s²)
   margin: 10, // frenleme noktasına ek pay (m)
-  dwell: 16, // durakta bekleme (sn)
+  boardTime: 6, // yolcuların inip binmesi için en az bekleme (sn); kalkış şalter kaldırılınca
   zoneBefore: 90, // engelsiz bölge (durak noktasından önce / sonra)
   zoneAfter: 70,
   platformX: 6.6, // peron kenarı (ray ekseninden)
@@ -107,16 +107,11 @@ export class StopSystem {
       }
       if (s.state === 'armed' && rem < 0.8) {
         s.state = 'stopped';
-        s.dwell = STOP.dwell;
+        s.dwell = 0;
         events.push({ type: 'arrive', stop: s });
       }
-      if (s.state === 'stopped') {
-        s.dwell -= dt;
-        if (s.dwell <= 0) {
-          s.state = 'gone';
-          events.push({ type: 'depart', stop: s });
-        }
-      }
+      // durakta: tren şalter kaldırılana kadar bekler (kendiliğinden kalkmaz)
+      if (s.state === 'stopped') s.dwell += dt;
       this._animate(s, dt);
       if (rem < -STOP.length - 40) {
         this._dispose(s);
@@ -126,10 +121,23 @@ export class StopSystem {
     return events;
   }
 
-  /** Şalter: duyurulmuş durak için fren isteği (toggle). Sonuç: 'armed' | 'cancelled' | 'none' | 'late' */
+  /** Durakta yolcuların inip binmesi bitti mi? */
+  ready(s) {
+    return s.state === 'stopped' && s.dwell >= STOP.boardTime;
+  }
+
+  /**
+   * Şalter (toggle). Sonuç: 'armed' | 'cancelled' | 'cancelled-missed' | 'depart' | 'busy' | 'none'
+   * Durakta şalteri kaldırmak treni kaldırır; yolcular binmeden kaldırılamaz.
+   */
   toggleSwitch(trainD, speed) {
     const s = this.current();
-    if (!s || s.state === 'stopped') return { result: 'none', stop: s };
+    if (!s) return { result: 'none', stop: s };
+    if (s.state === 'stopped') {
+      if (!this.ready(s)) return { result: 'busy', stop: s };
+      s.state = 'gone';
+      return { result: 'depart', stop: s };
+    }
     if (s.state === 'armed') {
       // frenleme başladıktan sonra iptal edilirse tren yine hızlanır ama durak kaçar
       if (secondsToBrakePoint(s.d - trainD, speed) < 0) {

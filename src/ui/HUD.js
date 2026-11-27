@@ -80,7 +80,10 @@ export class HUD {
         html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>`;
       } else if (st.state === 'stopped') {
         cls = 'stopped';
-        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor · satıcı kazan dairesinde</div><div class="sp-time">Kalkışa ${Math.ceil(st.dwell)} sn</div>`;
+        const ready = g.stops.ready(st);
+        html = ready
+          ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi · satıcı kazan dairesinde</div><div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
+          : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor…</div><div class="sp-time small">Bekle</div>`;
       }
     }
     const key = `${cls}|${html}`;
