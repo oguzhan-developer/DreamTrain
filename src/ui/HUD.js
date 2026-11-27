@@ -1,8 +1,9 @@
-// Oyun içi gösterge paneli. DOM yalnızca değer değiştiğinde güncellenir.
+// Oyun içi gösterge paneli (tren içi FPS). DOM yalnızca değer değiştiğinde güncellenir.
 import { SWITCH_COLORS } from '../world/TrackManager.js';
 import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
+import { BOILER } from '../config/gameConfig.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,10 +15,13 @@ export class HUD {
       lives: $('hud-lives'), passengers: $('hud-passengers'), prisms: $('hud-prisms'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
       bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), focusFill: $('hud-focus-fill'),
       focusWrap: document.querySelector('.focus-wrap'), whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
-      arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'), focusKey: $('hud-focus-key'), whistleKey: $('hud-whistle-key'),
+      arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'), focusKey: $('hud-focus-key'),
+      pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
+      tasks: $('hud-tasks'), prompt: $('prompt'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
     this.cache = {};
     this.stationRewards = null;
+    this.mapOpen = false;
     game.bus.on('station:approach', ({ rewards, d }) => {
       this.stationRewards = rewards;
       this.stationD = d;
@@ -33,6 +37,11 @@ export class HUD {
       void this.el.whistle.offsetWidth;
       this.el.whistle.classList.add('blow');
     });
+    game.bus.on('map:toggle', () => {
+      this.mapOpen = !this.mapOpen;
+      this.el.map.classList.toggle('hidden', !this.mapOpen);
+    });
+    this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
   }
 
   show(v) {
@@ -43,7 +52,6 @@ export class HUD {
   refreshKeys() {
     const b = this.game.input.bindings;
     this.el.focusKey.textContent = `[${keyLabel(b.focus[0])}]`;
-    this.el.whistleKey.textContent = keyLabel(b.whistle[0]);
   }
 
   _set(key, el, value, prop = 'textContent') {
@@ -53,18 +61,15 @@ export class HUD {
     return true;
   }
 
-  update() {
+  update(dt) {
     const g = this.game;
     const h = g.health;
-    // Canlar + kalkan
+    // Tren bütünlüğü + kalkan
     const livesKey = `${h.lives}/${h.maxLives}/${h.shield}`;
     if (this.cache.lives !== livesKey) {
       const lost = this.cache.livesN !== undefined && h.lives < this.cache.livesN;
       let html = '';
-      for (let i = 0; i < Math.max(h.maxLives, h.lives); i++) {
-        if (i >= h.lives && i >= 3 && i >= (this.cache.livesN || 0)) continue;
-        html += `<span class="heart ${i < h.lives ? '' : 'empty'} ${lost && i === h.lives ? 'lost' : ''}">♥</span>`;
-      }
+      for (let i = 0; i < Math.max(3, h.lives); i++) html += `<span class="heart ${i < h.lives ? '' : 'empty'} ${lost && i === h.lives ? 'lost' : ''}">♥</span>`;
       for (let i = 0; i < h.shield; i++) html += '<span class="shield">⬢</span>';
       this.el.lives.innerHTML = html;
       this.cache.lives = livesKey;
@@ -80,12 +85,24 @@ export class HUD {
     const m = g.scoring.multiplier;
     if (this._set('mult', this.el.mult, `×${m}`)) this.el.mult.className = `t${m}`;
     this._set('count', this.el.count, `${g.scoring.combo} combo`);
-    const bonus = g.scoring.bonusMultiplier > 1 ? `Bonus ×${+g.scoring.bonusMultiplier.toFixed(2)}` : '';
-    this._set('bonus', this.el.bonus, bonus);
+    const bm = g.scoring.bonusMultiplier;
+    this._set('bonus', this.el.bonus, Math.abs(bm - 1) > 0.01 ? `Skor ×${+bm.toFixed(2)}` : '');
     const kmh = Math.round(g.speed * 3.6);
-    if (this._set('speed', this.el.speed, String(kmh))) this.el.arc.style.strokeDashoffset = String(157 * (1 - Math.min(1, g.speed / 42)));
+    if (this._set('speed', this.el.speed, String(kmh))) this.el.arc.style.strokeDashoffset = String(157 * (1 - Math.min(1, g.speed / 17)));
     this._set('dist', this.el.dist, String(Math.floor(g.trainD)));
     this._set('biome', this.el.biome, g.world.biomes.data(g.world.currentId)?.name || '');
+    // Basınç
+    const pr = g.inside.pressure / BOILER.max;
+    const pw = `${Math.round(pr * 100)}%`;
+    if (this._set('pw', this.el.pVal, pw)) {
+      this.el.pFill.style.width = pw;
+      this.el.pFill.parentElement.classList.toggle('low', g.inside.pressure < BOILER.lowThreshold);
+    }
+    const carNow = g.interior.layout.nearestCar(g.fps.pos.u);
+    this._set('where', this.el.where, g.inside._carLabel(carNow));
+    if (this.cache.brake !== g.inside.brake) this.el.brake.classList.toggle('hidden', !(this.cache.brake = g.inside.brake));
+    const stopping = g.inside.stopTimer > 0;
+    if (this.cache.stop !== stopping) this.el.stop.classList.toggle('hidden', !(this.cache.stop = stopping));
     // Odak
     const f = g.focus;
     const fw = `${Math.round(f.progress * 100)}%`;
@@ -103,7 +120,16 @@ export class HUD {
       this.el.whistle.style.setProperty('--p', wp);
       this.cache.wp = wp;
     }
+    // Etkileşim ipucu ve nişangâh
+    const prompt = g.inside.prompt;
+    if (this._set('prompt', this.el.prompt, prompt ? `${g.inside.hover ? `<kbd>${keyLabel(g.input.bindings.interact[0])}</kbd> ` : ''}${prompt}` : '', 'innerHTML')) this.el.prompt.classList.toggle('show', !!prompt);
+    const hov = !!g.inside.hover;
+    if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
+    const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause;
+    if (this.cache.lockHint !== lockHint) this.el.lock.classList.toggle('hidden', !(this.cache.lockHint = lockHint));
+    this._updateTasks(dt);
     this._updateSwitch();
+    if (this.mapOpen) this._updateMap(dt);
     // İstasyon paneli
     if (this.stationRewards) {
       const rem = this.stationD - g.trainD;
@@ -120,17 +146,60 @@ export class HUD {
     }
   }
 
+  _updateTasks(dt) {
+    this._taskT = (this._taskT || 0) - dt;
+    if (this._taskT > 0) return;
+    this._taskT = 0.25;
+    const list = this.game.inside.taskList();
+    const html = list
+      .slice(0, 7)
+      .map((t) => {
+        const urgent = t.left !== null && t.left < 10;
+        const time = t.left === null ? '' : `<b>${Math.ceil(t.left)} sn</b>`;
+        return `<div class="task ${urgent ? 'urgent' : ''}"><span class="ti">${t.icon}</span><div><div class="tn">${t.name}</div><small>${t.where}</small></div>${time}</div>`;
+      })
+      .join('');
+    this._set('tasks', this.el.tasks, html, 'innerHTML');
+  }
+
+  _updateMap(dt) {
+    this._mapT = (this._mapT || 0) - dt;
+    if (this._mapT > 0) return;
+    this._mapT = 0.2;
+    const g = this.game;
+    const layout = g.interior.layout;
+    const total = layout.length;
+    const tasks = g.inside.taskList();
+    const names = { cab: 'Kabin', boiler: 'Kazan', passenger: 'Yolcu', observation: 'Gözlem', collection: 'Koleksiyon' };
+    let html = '<div class="map-title">TREN HARİTASI <small>(baş → son)</small></div><div class="map-row">';
+    for (const car of layout.cars) {
+      const w = (car.len / total) * 100;
+      const icons = tasks.filter((t) => t.car === car || (t.type === 'boiler' && car.type === 'boiler') || ((t.type === 'photo' || t.type === 'telescope') && car.type === 'observation')).map((t) => t.icon).join('');
+      const here = g.fps.pos.u >= car.uStart - 0.7 && g.fps.pos.u <= car.uEnd + 0.7;
+      html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${icons}</i>${here ? '<em>▼ SEN</em>' : ''}</div>`;
+    }
+    html += '</div>';
+    const z = g.switches.activeZone();
+    if (z && z.windowOpen) {
+      const sec = (z.d - g.trainD) / Math.max(1, g.speed);
+      const toCab = Math.max(0, g.fps.pos.u - 2.5) / 3.4;
+      html += `<div class="map-hint">Sonraki makas: <b>${Math.ceil(sec)} sn</b> · Kabine yürüyerek ≈ ${Math.ceil(toCab)} sn</div>`;
+    }
+    this._set('map', this.el.map, html, 'innerHTML');
+  }
+
   _updateSwitch() {
     const g = this.game;
     const z = g.switches.activeZone();
     const sw = this.el.sw;
-    if (!z || z.d - g.trainD > z.windowTime * g.difficulty.windowScale() * g.speed * 1.8) {
+    if (!z || !z.windowOpen) {
       if (this.cache.swOpen !== 'none') {
-        sw.classList.remove('open');
+        sw.classList.remove('open', 'urgent');
         this.el.swType.textContent = 'Makas bekleniyor';
         for (const a of [this.el.arrowL, this.el.arrowS, this.el.arrowR]) a.className = '';
         this.el.swFill.style.width = '0%';
         this.cache.swOpen = 'none';
+        this.cache.swType = null;
       }
       return;
     }
@@ -138,17 +207,20 @@ export class HUD {
     const dirs = z.dirs[lane] || [];
     const color = '#' + (SWITCH_COLORS[z.type] || 0x5fe8ff).toString(16).padStart(6, '0');
     sw.style.setProperty('--sw', color);
-    sw.classList.toggle('open', !!z.windowOpen);
-    const label = z.hidden && !z._track?.revealed ? 'Gizli Makas ?' : SWITCH_TYPES[z.type]?.label || 'Makas';
+    sw.classList.add('open');
+    const sec = (z.d - g.trainD) / Math.max(1, g.speed);
+    sw.classList.toggle('urgent', sec < 8);
+    const name = z.hidden && !z._track?.revealed ? 'Gizli Makas ?' : SWITCH_TYPES[z.type]?.label || 'Makas';
+    const label = `${name} · ${Math.max(0, Math.ceil(sec))} sn`;
     if (this.cache.swType !== label) this.el.swType.textContent = this.cache.swType = label;
     this.cache.swOpen = z.id;
     let chosen = z.decision;
-    if (z.type === 'flicker' && !z.locked) chosen = z.decision || g.switches.flickerBlade(z, g.gameTime);
+    if (z.type === 'flicker' && !z.locked && z.decision) chosen = g.switches.flickerBlade(z, g.gameTime);
     this.el.arrowL.className = chosen === 'L' ? 'chosen' : dirs.includes('L') ? 'avail' : '';
     this.el.arrowR.className = chosen === 'R' ? 'chosen' : dirs.includes('R') ? 'avail' : '';
-    this.el.arrowS.className = !z.decision ? 'avail' : '';
+    this.el.arrowS.className = !z.decision ? 'chosen' : 'avail';
     const wDist = z.windowTime * g.difficulty.windowScale() * g.speed;
-    const p = Math.max(0, Math.min(1, 1 - (z.d - g.trainD) / wDist));
+    const p = Math.max(0, Math.min(1, 1 - (z.d - g.trainD) / Math.max(1, wDist)));
     this.el.swFill.style.width = `${Math.round(p * 100)}%`;
   }
 }

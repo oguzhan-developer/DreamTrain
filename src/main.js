@@ -29,7 +29,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[Promise]', 
 async function boot() {
   try {
     fill.style.width = '20%';
-    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => setTimeout(r, 0));
     text.textContent = 'Dünyalar katlanıyor…';
     const game = new Game(document.getElementById('game-container'));
     fill.style.width = '60%';

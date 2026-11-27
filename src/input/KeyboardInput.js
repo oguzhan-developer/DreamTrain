@@ -24,7 +24,21 @@ export class KeyboardInput {
     this.capture = null; // yeniden atama modu: (code) => void
     this._onKeyDown = (e) => this.onKeyDown(e);
     this._onKeyUp = (e) => this.down.delete(e.code);
-    this._onBlur = () => this.down.clear();
+    this._onBlur = () => {
+      this.down.clear();
+      this.mouseDown = false;
+    };
+    this.mouseDown = false;
+    this._onMouseDown = (e) => {
+      if (e.button !== 0) return;
+      this.mouseDown = true;
+      if (this.enabled && document.pointerLockElement) this.bus.emit('input', { action: 'use', code: 'Mouse0' });
+    };
+    this._onMouseUp = (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    };
+    window.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('mouseup', this._onMouseUp);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
@@ -48,6 +62,15 @@ export class KeyboardInput {
     this.bindings[action] = [code, ...list.slice(1).filter((c) => c !== code)];
   }
 
+  /** Eylemin tuşlarından biri basılı mı (yürüme gibi sürekli eylemler için). */
+  isDown(action) {
+    if (action === 'use') return this.mouseDown;
+    const codes = this.bindings[action];
+    if (!codes) return false;
+    for (const c of codes) if (this.down.has(c)) return true;
+    return false;
+  }
+
   actionFor(code) {
     for (const [a, codes] of Object.entries(this.bindings)) if (codes.includes(code)) return a;
     return null;
@@ -66,8 +89,8 @@ export class KeyboardInput {
     const action = this.actionFor(e.code);
     if (!action) return;
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'F3', 'Tab'].includes(e.code)) e.preventDefault();
-    if (e.repeat) return;
     this.down.add(e.code);
+    if (e.repeat) return;
     if (!this.enabled && action !== 'debug' && action !== 'mute') return;
     this.bus.emit('input', { action, code: e.code });
   }
@@ -76,5 +99,7 @@ export class KeyboardInput {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('mousedown', this._onMouseDown);
+    window.removeEventListener('mouseup', this._onMouseUp);
   }
 }

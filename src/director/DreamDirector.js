@@ -173,7 +173,7 @@ export class DreamDirector {
       const t = this.ctx.time();
       // Yoğunluk: performansa göre olay aralığı
       const mood = this.mood;
-      const gapChance = mood === 'struggling' ? 0.25 : mood === 'excelling' ? 0.55 : 0.4;
+      const gapChance = mood === 'struggling' ? 0.4 : mood === 'excelling' ? 0.7 : 0.55;
       if (!this.rng.chance(gapChance)) {
         this.nextContentD = d + 60;
         return null;

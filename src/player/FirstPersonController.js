@@ -1,0 +1,157 @@
+// Birinci şahıs kontrolcüsü — oyuncu trenin yerel koordinatında (u, v) yürür; kamera her karede vagonun
+// dünya dönüşünden türetilir, böylece tren şerit değiştirirken veya yalpalarken oyuncu kaymaz.
+import * as THREE from 'three';
+import { PLAYER } from '../config/gameConfig.js';
+import { CAR } from '../interior/TrainLayout.js';
+
+const _q = new THREE.Quaternion();
+const _qLook = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p = new THREE.Vector3();
+
+export class FirstPersonController {
+  constructor(camera, input) {
+    this.camera = camera;
+    this.input = input;
+    this.reset();
+    this.sensitivity = PLAYER.mouseSensitivity;
+    this.invertY = false;
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    this.enabled = false;
+    this.locked = false;
+    this.onLockChange = null;
+    this._onMove = (e) => {
+      if (!this.locked || !this.enabled) return;
+      this.mouseDX += e.movementX || 0;
+      this.mouseDY += e.movementY || 0;
+    };
+    this._onLock = () => {
+      this.locked = document.pointerLockElement === this.lockTarget;
+      this.onLockChange?.(this.locked);
+    };
+    document.addEventListener('mousemove', this._onMove);
+    document.addEventListener('pointerlockchange', this._onLock);
+  }
+
+  reset(u = 2.6, v = 0.2) {
+    this.pos = { u, v };
+    this.yaw = 0; // 0 = trenin önüne bakış
+    this.pitch = -0.05;
+    this.crouch = 0;
+    this.stamina = PLAYER.stamina;
+    this.bobT = 0;
+    this.speedNow = 0;
+    this.stagger = 0;
+    this.push = { u: 0, v: 0 };
+    this.zoom = 0; // teleskop
+    this.lockedView = null; // teleskop gibi sabit bakış noktası
+    this.velocity = { u: 0, v: 0 };
+  }
+
+  requestLock(el) {
+    this.lockTarget = el;
+    try {
+      const r = el.requestPointerLock?.();
+      if (r && r.catch) r.catch(() => {});
+    } catch {
+      /* desteklenmiyor */
+    }
+  }
+
+  exitLock() {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+  }
+
+  /** Çarpışmada sendeleme */
+  hitStagger(strength = 1) {
+    this.stagger = Math.max(this.stagger, strength);
+    this.push.u += (Math.random() < 0.5 ? -1 : 1) * 1.5 * strength;
+    this.push.v += (Math.random() - 0.5) * 2 * strength;
+    this.pitch += 0.25 * strength;
+  }
+
+  /**
+   * @param {number} dt
+   * @param {import('../interior/TrainLayout.js').TrainLayout} layout
+   * @param {import('../interior/TrainInterior.js').TrainInterior} interior
+   * @param {object} o { canMove, focus, shake }
+   */
+  update(dt, layout, interior, o = {}) {
+    // Bakış
+    const k = this.sensitivity * (this.zoom > 0.5 ? 0.25 : 1);
+    this.yaw -= this.mouseDX * k;
+    this.pitch -= this.mouseDY * k * (this.invertY ? -1 : 1);
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
+
+    // Hareket
+    const inp = this.input;
+    let f = 0;
+    let s = 0;
+    if (o.canMove !== false && !this.lockedView) {
+      if (inp.isDown('forward')) f += 1;
+      if (inp.isDown('back')) f -= 1;
+      if (inp.isDown('right')) s += 1;
+      if (inp.isDown('left')) s -= 1;
+    }
+    const crouching = inp.isDown('crouch');
+    this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
+    const wantRun = inp.isDown('run') && f > 0 && !crouching && this.stamina > 0.1;
+    if (wantRun) this.stamina = Math.max(0, this.stamina - dt);
+    else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen);
+    let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed : PLAYER.walkSpeed;
+    if (o.focus) speed *= 1.35; // Rüya Odağı: dünya yavaşlarken oyuncu görece hızlı
+    const len = Math.hypot(f, s) || 1;
+    // ileri = -z yerel = u azalır
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    // yerel ileri = (-sin, 0, -cos), sağ = (cos, 0, -sin); u = yerel z, v = yerel x
+    const du = (-(f / len) * cos - (s / len) * sin) * speed;
+    const dv = (-(f / len) * sin + (s / len) * cos) * speed;
+    const acc = Math.min(1, dt * 12);
+    this.velocity.u += (du - this.velocity.u) * acc;
+    this.velocity.v += (dv - this.velocity.v) * acc;
+    this.push.u *= Math.max(0, 1 - dt * 5);
+    this.push.v *= Math.max(0, 1 - dt * 5);
+    layout.move(this.pos, (this.velocity.u + this.push.u) * dt, (this.velocity.v + this.push.v) * dt, PLAYER.radius);
+    layout.rescue(this.pos, PLAYER.radius);
+    this.speedNow = Math.hypot(this.velocity.u, this.velocity.v);
+
+    // Kafa sallanması + tren titreşimi
+    this.bobT += dt * (this.speedNow > 0.2 ? 6 + this.speedNow * 1.3 : 0);
+    const bob = this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
+    this.stagger = Math.max(0, this.stagger - dt * 1.5);
+    const eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
+
+    if (this.lockedView) {
+      // teleskop: göz noktası teleskoba bağlı (tren hareket etse de birlikte gider), yalnızca bakış döner
+      _p.copy(this.lockedView.offset);
+      this.lockedView.object.localToWorld(_p);
+    } else {
+      interior.toWorld(this.pos.u, this.pos.v, CAR.floorY + eye + bob, _p);
+    }
+    const shake = o.shake || 0;
+    _p.x += (Math.random() - 0.5) * shake * 0.08;
+    _p.y += (Math.random() - 0.5) * shake * 0.08;
+    this.camera.position.copy(_p);
+
+    interior.carQuaternion(this.pos.u, _q);
+    _e.set(this.pitch, this.yaw, Math.sin(this.bobT * 0.5) * 0.006 * Math.min(1, this.speedNow) + this.stagger * 0.12 * Math.sin(this.stagger * 20));
+    _qLook.setFromEuler(_e);
+    this.camera.quaternion.copy(_q).multiply(_qLook);
+
+    // FOV: teleskop ve koşu
+    const targetFov = this.zoom > 0.5 ? 24 : wantRun ? 80 : 74;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Bakış yönü (dünya) */
+  forward(out = new THREE.Vector3()) {
+    return this.camera.getWorldDirection(out);
+  }
+}

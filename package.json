@@ -1,7 +1,7 @@
 {
   "name": "ruya-treni",
   "private": true,
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "RÜYA TRENİ — rüya dünyaları arasında yolculuk eden tarayıcı tabanlı 3D tren oyunu",
   "type": "module",
   "scripts": {

@@ -80,7 +80,7 @@ describe('SwitchSystem', () => {
   });
 
   it('pencere açılmadan hemen önce verilen giriş tamponda tutulur', () => {
-    const z = createZone({ d: 100, type: 'double', dirs: buildDirs('double') });
+    const z = createZone({ d: 100, type: 'double', dirs: buildDirs('double'), windowTime: 2 });
     const wDist = z.windowTime * SPEED;
     const early = 100 - wDist - GAME.inputBufferTime * SPEED * 0.6;
     const { path } = sim({ zones: [z], inputs: [{ d: early, dir: 'L' }] });
@@ -88,7 +88,7 @@ describe('SwitchSystem', () => {
   });
 
   it('tampon süresinden çok önce verilen giriş kaybolur', () => {
-    const z = createZone({ d: 100, type: 'double', dirs: buildDirs('double') });
+    const z = createZone({ d: 100, type: 'double', dirs: buildDirs('double'), windowTime: 2 });
     const wDist = z.windowTime * SPEED;
     const tooEarly = 100 - wDist - GAME.inputBufferTime * SPEED * 2;
     const { path } = sim({ zones: [z], inputs: [{ d: tooEarly, dir: 'L' }] });
@@ -126,27 +126,48 @@ describe('SwitchSystem', () => {
   });
 
   it('son anda verilen karar mükemmel sayılır', () => {
-    const z = createZone({ d: 100, type: 'double', dirs: buildDirs('double') });
-    const { log } = sim({ zones: [z], inputs: [{ d: 100 - GAME.perfectWindow * SPEED * 0.5, dir: 'L' }] });
+    const z = createZone({ d: 1000, type: 'double', dirs: buildDirs('double') });
+    const { log } = sim({ zones: [z], inputs: [{ d: 1000 - GAME.perfectWindow * SPEED * 0.5, dir: 'L' }], to: 1200 });
     expect(log[0].perfect).toBe(true);
-    const z2 = createZone({ d: 100, type: 'double', dirs: buildDirs('double') });
-    const r2 = sim({ zones: [z2], inputs: [{ d: 100 - 1.5 * SPEED, dir: 'L' }] });
+    const z2 = createZone({ d: 1000, type: 'double', dirs: buildDirs('double') });
+    const r2 = sim({ zones: [z2], inputs: [{ d: 1000 - (GAME.perfectWindow + 4) * SPEED, dir: 'L' }], to: 1200 });
     expect(r2.log[0].perfect).toBe(false);
   });
 
   it('gecikmeli makas: mekanizma açılmadan varılırsa geçiş olmaz', () => {
-    const z = createZone({ d: 100, type: 'delayed', dirs: buildDirs('double') });
-    const r = sim({ zones: [z], inputs: [{ d: 100 - GAME.delayedThrowTime * SPEED * 0.4, dir: 'L' }] });
+    const z = createZone({ d: 1000, type: 'delayed', dirs: buildDirs('double') });
+    const r = sim({ zones: [z], inputs: [{ d: 1000 - GAME.delayedThrowTime * SPEED * 0.4, dir: 'L' }], to: 1200 });
     expect(r.path.lane).toBe(1);
     expect(r.log.some((l) => l.type === 'fail')).toBe(true);
-    const z2 = createZone({ d: 100, type: 'delayed', dirs: buildDirs('double') });
-    expect(sim({ zones: [z2], inputs: [{ d: 100 - 1.2 * SPEED, dir: 'L' }] }).path.lane).toBe(0);
+    const z2 = createZone({ d: 1000, type: 'delayed', dirs: buildDirs('double') });
+    expect(sim({ zones: [z2], inputs: [{ d: 1000 - (GAME.delayedThrowTime + 1) * SPEED, dir: 'L' }], to: 1200 }).path.lane).toBe(0);
   });
 
   it('titrek makas: karar bıçak aynı yönü gösterince kilitlenir', () => {
     const z = createZone({ d: 100, type: 'flicker', dirs: buildDirs('double'), flickerPhase: 0 });
-    const r = sim({ zones: [z], inputs: [{ d: 100 - 2 * SPEED, dir: 'R' }] });
+    const r = sim({ zones: [z], inputs: [{ d: 100 - 3 * GAME.flickerPeriod * SPEED, dir: 'R' }], from: -200 });
     expect(r.path.lane).toBe(2);
+  });
+
+  it('kol Düz konumuna alınınca karar iptal edilir', () => {
+    const path = new TrainPath();
+    path.reset(1, 0);
+    const sys = new SwitchSystem();
+    const z = sys.add(createZone({ d: 100, type: 'double', dirs: buildDirs('double') }));
+    let d = 0;
+    let t = 0;
+    sys.update(d, SPEED, t, path);
+    expect(sys.setLever('L', t, d, SPEED, path)).toBe(true);
+    expect(z.decision).toBe('L');
+    sys.setLever(null, t, d, SPEED, path);
+    expect(z.decision).toBe(null);
+    while (d < 200) {
+      d += SPEED * DT;
+      t += DT;
+      sys.update(d, SPEED, t, path);
+      path.update(d);
+    }
+    expect(path.lane).toBe(1);
   });
 
   it('zincir makaslar art arda uygulanır', () => {

@@ -243,6 +243,6 @@ export function getBiomeData(id) {
 }
 
 // Ana biyom uzunluğu (chunk) ve mikro biyom uzunluğu
-export const BIOME_CHUNKS = { min: 11, max: 13 };
-export const MICRO_CHUNKS = { min: 3, max: 4 };
+export const BIOME_CHUNKS = { min: 16, max: 19 };
+export const MICRO_CHUNKS = { min: 4, max: 6 };
 export const MICRO_CHANCE = 0.35;

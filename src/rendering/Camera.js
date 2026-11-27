@@ -6,7 +6,7 @@ const tmp = new THREE.Vector3();
 
 export class FollowCamera {
   constructor(aspect) {
-    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.3, 1400);
+    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.06, 1400);
     this.offset = new THREE.Vector3(0, 7.4, 22.5);
     this.lookAhead = new THREE.Vector3(0, 1.2, -22);
     this.pos = new THREE.Vector3();

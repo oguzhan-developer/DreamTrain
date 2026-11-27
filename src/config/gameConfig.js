@@ -14,23 +14,23 @@ export const GAME = {
   maxFrameDelta: 0.1,
 
   // Hız (m/s)
-  baseSpeed: 21,
-  speedGain: 13,
-  speedTau: 170,
-  loopSpeedBonus: 3.5,
-  maxSpeed: 40,
+  baseSpeed: 9,
+  speedGain: 6,
+  speedTau: 420,
+  loopSpeedBonus: 1.5,
+  maxSpeed: 16,
 
   // Makas
   crossoverLength: 16,
-  switchWindowTime: 2.1, // saniye — normal makasta karar penceresi
-  switchWindowMin: 1.45,
-  fastWindowTime: 0.95,
-  delayedThrowTime: 0.5,
-  flickerPeriod: 0.55,
-  inputBufferTime: 0.3,
-  coyoteTime: 0.12,
-  perfectWindow: 0.42,
-  hiddenRevealDistance: 38,
+  switchWindowTime: 32, // saniye — makas bu kadar önce duyurulur, kol o andan itibaren ayarlanabilir
+  switchWindowMin: 24,
+  fastWindowTime: 9,
+  delayedThrowTime: 3,
+  flickerPeriod: 1.3,
+  inputBufferTime: 0.4,
+  coyoteTime: 0.35,
+  perfectWindow: 4,
+  hiddenRevealDistance: 110,
 
   // Çarpışma
   trainHalfWidth: 1.15,
@@ -55,8 +55,8 @@ export const GAME = {
   wagonSpacing: 9.2,
 
   // İçerik ufku
-  contentHorizonMin: 230,
-  contentHorizonTime: 8.5,
+  contentHorizonMin: 360,
+  contentHorizonTime: 34,
   cleanupBehind: 30,
 };
 
@@ -95,9 +95,15 @@ export const QUALITY = {
 };
 
 export const DEFAULT_KEYS = {
+  forward: ['KeyW', 'ArrowUp'],
+  back: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
-  whistle: ['KeyW', 'ArrowUp'],
+  run: ['ShiftLeft', 'ShiftRight'],
+  crouch: ['KeyC'],
+  interact: ['KeyE'],
+  drop: ['KeyQ'],
+  map: ['Tab'],
   focus: ['Space'],
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
@@ -105,11 +111,38 @@ export const DEFAULT_KEYS = {
 };
 
 export const ACTION_LABELS = {
-  left: 'Sol makas',
-  right: 'Sağ makas',
-  whistle: 'Düdük',
+  forward: 'İleri yürü',
+  back: 'Geri yürü',
+  left: 'Sola yürü',
+  right: 'Sağa yürü',
+  run: 'Koş',
+  crouch: 'Eğil',
+  interact: 'Etkileşim',
+  drop: 'Eşyayı bırak',
+  map: 'Tren haritası',
   focus: 'Rüya Odağı',
   pause: 'Duraklat',
   mute: 'Ses aç/kapat',
   debug: 'Debug paneli',
+};
+
+// Tren içi (FPS) sabitleri
+export const PLAYER = {
+  walkSpeed: 3.4,
+  runSpeed: 6.2,
+  crouchSpeed: 1.8,
+  eyeHeight: 1.65,
+  crouchEye: 1.05,
+  radius: 0.3,
+  reach: 2.6,
+  stamina: 6, // saniye koşu
+  staminaRegen: 0.8,
+  mouseSensitivity: 0.0022,
+};
+
+export const BOILER = {
+  max: 100,
+  drainPerSec: 0.45, // dolu kazan ~220 sn'de boşalır; bir kürek ≈ 1 dakika
+  shovel: 28,
+  lowThreshold: 35,
 };

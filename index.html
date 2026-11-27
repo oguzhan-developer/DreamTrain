@@ -23,7 +23,7 @@
       <div id="hud" class="hidden">
         <div class="hud-tl">
           <div id="hud-lives" class="lives"></div>
-          <div class="hud-stat"><span class="icon">☺</span><span id="hud-passengers">0</span><span class="sub">yolcu</span></div>
+          <div class="hud-stat"><span id="hud-passengers">0</span><span class="sub">yolcu</span></div>
           <div class="hud-stat small"><span class="icon">◆</span><span id="hud-prisms">0</span><span class="sub">prizma</span></div>
         </div>
         <div class="hud-tc">
@@ -39,18 +39,29 @@
           <div id="hud-bonus" class="bonus"></div>
         </div>
         <div class="hud-bl">
+          <div class="gauge-col">
           <div class="speedo">
             <svg viewBox="0 0 120 70"><path d="M10 64 A50 50 0 0 1 110 64" class="speedo-bg" /><path id="hud-speed-arc" d="M10 64 A50 50 0 0 1 110 64" class="speedo-fg" /></svg>
             <div class="speedo-val"><span id="hud-speed">0</span><small>km/s</small></div>
           </div>
-          <div class="hud-dist"><span id="hud-dist">0</span> m · <span id="hud-biome-small"></span></div>
+          <div class="pressure"><span>♨ Basınç</span><div class="pbar"><span id="hud-pressure-fill"></span></div><b id="hud-pressure-val">0%</b></div>
+          </div>
+          <div class="hud-dist"><span id="hud-dist">0</span> m · <span id="hud-biome-small"></span> · <span id="hud-where"></span></div>
+          <div class="hud-flags"><span id="hud-brake" class="flag hidden">FREN</span><span id="hud-stop" class="flag hidden">DURAK</span></div>
         </div>
+        <div id="hud-tasks" class="tasks"></div>
+        <div id="scope-overlay" class="scope-overlay hidden"></div>
+        <div id="crosshair"></div>
+        <div id="prompt" class="prompt"></div>
+        <div id="dialog" class="dialog hidden"></div>
+        <div id="train-map" class="train-map hidden"></div>
+        <div id="lock-hint" class="lock-hint hidden">Oyuna dönmek için tıkla</div>
         <div class="hud-bc">
           <div class="focus-wrap">
             <div class="focus-label">RÜYA ODAĞI <span id="hud-focus-key">[Boşluk]</span></div>
             <div class="focus-bar"><span id="hud-focus-fill"></span></div>
           </div>
-          <div class="whistle-wrap"><div class="whistle-ring" id="hud-whistle">♪</div><small id="hud-whistle-key">W</small></div>
+          <div class="whistle-wrap"><div class="whistle-ring" id="hud-whistle">♪</div><small id="hud-whistle-key">Düdük ipi</small></div>
         </div>
         <div id="hud-station" class="station-panel hidden"></div>
         <div id="popups"></div>

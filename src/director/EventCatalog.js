@@ -90,7 +90,7 @@ function genRiskRoute(gen, c, ev) {
   const safe = 2 - side;
   const pair = [side, 1];
   // Giriş makası — her yöne geçilebilir
-  const s0 = c + Math.max(stage.reaction, 1.3) * speed + 10;
+  const s0 = c + stage.reaction * speed + 10;
   const entry = gen.placeSwitch(s0, 'double', { tag: 'riskEntry' });
   gen.emit({ kind: 'sign', d: s0 - 30, lane: side, text: 'RİSKLİ ROTA', style: 'risk' });
   gen.emit({ kind: 'sign', d: s0 - 30, lane: safe, text: 'GÜVENLİ ROTA', style: 'safe' });
@@ -98,7 +98,7 @@ function genRiskRoute(gen, c, ev) {
   const start = cur;
   const beats = rng.int(4, 5);
   for (let i = 0; i < beats; i++) {
-    const s = cur + Math.max(0.95, stage.reaction * 0.9) * speed;
+    const s = cur + stage.reaction * 0.8 * speed;
     const zone = gen.placeSwitch(s, 'double', { lanesFilter: (l) => pair.includes(l), tag: 'risk' });
     const o = s + L + 6;
     if (zone) {
@@ -120,9 +120,9 @@ function genRiskRoute(gen, c, ev) {
 function genStation(gen, c, ev) {
   const rng = gen.rng;
   const speed = gen.speedEstimate();
-  const s = c + Math.max(1.6 * speed, 36);
+  const s = c + Math.max(14 * speed, 120);
   gen.placeSwitch(s, 'double', { tag: 'station' });
-  const st = s + L + Math.max(40, speed * 1.7);
+  const st = s + L + Math.max(60, speed * 5);
   const pool = ['heal', 'score', 'crystals', 'biomeBonus', 'shield'];
   if (gen.ctx.lives() >= gen.ctx.maxLives()) pool.splice(pool.indexOf('heal'), 1);
   const rewards = rng.shuffle(pool).slice(0, 3);
@@ -133,7 +133,7 @@ function genStation(gen, c, ev) {
 function genSecretPassage(gen, c, ev) {
   const rng = gen.rng;
   const speed = gen.speedEstimate();
-  const s = c + Math.max(1.6 * speed, 36);
+  const s = c + Math.max(14 * speed, 120);
   gen.placeSwitch(s, 'double', { tag: 'secret' });
   const lane = rng.pick([0, 2]);
   const d = s + L + 34;

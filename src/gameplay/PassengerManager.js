@@ -79,6 +79,36 @@ const GHOST_LOOK = {
   },
 };
 
+/** Yolcu türüne ve biyoma göre görünüm seçimi (tren içi NPC'ler de kullanır). */
+export function passengerLook(variant, biome) {
+  const biomeLooks = biomePassengers(biome);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  switch (variant) {
+    case 'biome':
+    case 'vip':
+      return biomeLooks.length ? pick(biomeLooks) : GENERIC_LOOKS[0];
+    case 'rare':
+      return pick(RARE_LOOKS);
+    case 'mystery':
+      return MYSTERY_LOOK;
+    case 'ghost':
+      return GHOST_LOOK;
+    default:
+      return Math.random() < 0.35 && biomeLooks.length ? pick(biomeLooks) : pick(GENERIC_LOOKS);
+  }
+}
+
+/** Yolcu figürü üret (hata olursa genel görünüm). */
+export function buildPassengerFigure(variant, biome) {
+  const look = passengerLook(variant, biome);
+  try {
+    return { look, obj: look.build(kit) };
+  } catch (err) {
+    console.error('[Passenger] figür oluşturulamadı:', look.id, err);
+    return { look: GENERIC_LOOKS[0], obj: GENERIC_LOOKS[0].build(kit) };
+  }
+}
+
 function padGeometry() {
   return new THREE.RingGeometry(0.75, 1.05, 28).rotateX(-Math.PI / 2);
 }

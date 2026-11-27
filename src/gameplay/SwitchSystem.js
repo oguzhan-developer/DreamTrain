@@ -104,6 +104,26 @@ export class SwitchSystem {
     return false;
   }
 
+  /**
+   * Kabindeki makas kolu: 'L' | 'R' | null (Düz). Yaklaşan ilk makasın kararını ayarlar.
+   * @returns {boolean} bir makasa uygulandıysa true
+   */
+  setLever(dir, now, trainD, speed, path) {
+    const zone = this.activeZone();
+    if (!zone || zone.resolved || !zone.windowOpen) return false;
+    if (dir === null) {
+      if (zone.decision) {
+        zone.decision = null;
+        zone.locked = false;
+        zone.lockRem = Infinity;
+        this.cb.onDecision?.(zone, null, this._laneForZone(zone, path));
+      }
+      return true;
+    }
+    this._decide(zone, dir, now, trainD, speed, path);
+    return zone.decision === dir;
+  }
+
   _laneForZone(zone, path) {
     return path.laneAt(zone.d);
   }

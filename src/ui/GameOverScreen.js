@@ -15,6 +15,8 @@ export class GameOverScreen {
       ['En yüksek combo', fmt(run.maxCombo)],
       ['Geçilen biyom', fmt(run.biomesPassed)],
       ['Mükemmel makas', fmt(run.perfectSwitches)],
+      ['Tamamlanan görev', fmt(run.tasksDone || 0)],
+      ['Kaçırılan görev', fmt(run.tasksFailed || 0)],
       ['Kıl payı geçiş', fmt(run.nearMisses)],
       ['Özel olaylar', fmt(events.length)],
       ['Toplam oyun süresi', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],

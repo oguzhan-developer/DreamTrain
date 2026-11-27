@@ -1,5 +1,31 @@
 # Değişiklik Günlüğü
 
+## 3.0.0 — Trenin İçinde (`tren-ici` dalı)
+
+### Eklendi
+- **Birinci şahıs oyun:** Pointer Lock ile fare bakışı; yürüme, koşma (nefes), eğilme; kafa sallanması, tren sarsıntısı ve çarpışmada sendeleme.
+- **Prosedürel tren iç mekânı:** Önde kabinli (cab-forward) lokomotif, kazan dairesi, yolcu vagonları (koltuklar, bagaj rafları, masalar), cam tavanlı gözlem vagonu, koleksiyon vagonu (tren maketleri, başarım kupaları, gramofon), vagonlar arası körükler, açılabilen/kırılabilen camlar, tavan lambaları.
+- **Etkileşim sistemi:** Nişangâh ve ipucu, elde taşınan eşyalar (kürek, tahta, söndürücü, bavul, fotoğraf makinesi).
+- **Kabin kontrolleri:** SOL / DÜZ / SAĞ makas kolları (`SwitchSystem.setLever`), düdük ipi, fren kolu, basınç göstergesi; bütün vagonlarda canlı sinyal panosu.
+- **Kazan basıncı mekaniği** ve hıza etkisi.
+- **Tren içi görevler:** bilet, bagaj, yangın, kırık pencere, lamba, hayalet yolcu, pencere kristali, fotoğraf, teleskop, gramofon.
+- **Rüya Durağı'nda gerçek duruş:** Fren eğrisiyle yanaşma, 6 sn bekleme, yolcuların binmesi.
+- **Hasar etkileri:** Yangın veya kırık pencere, son yolcu vagonunun kaybolması.
+- **HUD:** Görev listesi (konum ve süre), basınç çubuğu, fren/durak bayrakları, Tab ile tren haritası (oyuncu konumu, görevler, kabine yürüme süresi).
+- **Ayarlar ve başarımlar:** Fare hassasiyeti ve Y ekseni ters çevirme ayarları; "Usta Kondüktör" ve "Rüya Fotoğrafçısı" başarımları.
+- **Test ve debug:** `TrainLayout` birim testleri (yürünebilir alan, kapılar, vagon ekleme/çıkarma, kurtarma); `__RT.lookAt()` ve `__RT.step()` debug yardımcıları.
+
+### Değişti
+- **Tempo yavaşlatıldı:** Hız 9–16 m/s, makas duyurusu ~32 sn, desen tepki aralıkları 26→16 sn, biyomlar 16–19 chunk.
+- **Kontroller:** A/D artık yürüme tuşu. Makas kabindeki kollardan, düdük iplerden kullanılıyor.
+- **Vagonlar:** Her 5 yolcuda bir iç mekâna yeni bir yolcu vagonu ekleniyor.
+- **Menü:** Ana menü dış kameralı canlı sahneyi korudu; oyun başlayınca kamera tren içine geçiyor.
+- **Olay sıklığı:** Dream Director'ın beat başına olay olasılığı yavaş tempoya göre artırıldı.
+
+### Düzeltildi
+- **Etkileşim ışını:** Kamera güncellemesinden sonra hesaplanıyor; hareket eden trende titreme yok.
+- **Açılış:** `requestAnimationFrame`'e bağlı değil; arka plandaki sekmede takılmıyor.
+
 ## 2.1.0 — İlk tam sürüm
 
 ### Eklendi

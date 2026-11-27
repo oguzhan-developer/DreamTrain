@@ -66,8 +66,9 @@ export class PatternGenerator {
     return Math.max(10, this.ctx.speed() * 1.06 * scale);
   }
 
+  /** Dinamik engellerin kilitlenmesi için kullanılan karar süresi mesafesi (oyuncunun kabine yürüyebileceği süre). */
   windowDist(zone, speed) {
-    return zone.windowTime * this.ctx.windowScale() * speed;
+    return Math.min(zone.windowTime * this.ctx.windowScale(), 14) * speed;
   }
 
   emit(spec) {
@@ -351,7 +352,7 @@ export class PatternGenerator {
       let blocked = null;
       if (zone) blocked = this.placeObstacleRow(o, zone, stage, { speed, doubleChance: stage.doubleBlockChance * 0.6, ...opts.rowOpts });
       if (i === n - 1) this.placeRewards(zone, blocked, o, stage, 1.3);
-      s = o + Math.max(10, 0.62 * speed);
+      s = o + Math.max(40, 5 * speed);
     }
     return o + 5;
   }
@@ -361,7 +362,7 @@ export class PatternGenerator {
     const rng = this.rng;
     const stage = this.ctx.stage();
     const speed = this.speedEstimate();
-    const s = c + Math.max(30, 1.4 * speed);
+    const s = c + Math.max(70, 13 * speed);
     let zone = null;
     if (rng.chance(0.55)) zone = this.placeSwitch(s, rng.chance(0.5) ? 'single' : 'double', { only: rng.chance(0.5) ? rng.pick(['L', 'R']) : null });
     const o = s + GAME.crossoverLength + 6;

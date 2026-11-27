@@ -1,4 +1,40 @@
-# RÜYA TRENİ 2.1 — Proje Durumu
+# RÜYA TRENİ 3.0 — Proje Durumu
+
+> **3.0 (dal: `tren-ici`)**: Oyun artık tamamen tren içinde, birinci şahıs geçiyor. 2.1 sürümü `master` dalında `82bacd1` commit'inde korunuyor.
+
+## 3.0 Tren İçi Mimari
+
+| Modül | Sorumluluk |
+|---|---|
+| `interior/TrainLayout.js` | Saf mantık: vagon sırası, tren koordinatı (u, v), yürünebilir alan, kapılar, engeller, vagon ekleme/çıkarma, oyuncu kurtarma |
+| `interior/CarBuilder.js` | Vagon iç modelleri (kabin, kazan, yolcu, gözlem, koleksiyon), camlar, lambalar, etkileşimli nesneler |
+| `interior/TrainInterior.js` | Vagonları her karede tren yoluna oturtma, tren → dünya dönüşümü, kollar/göstergeler/lambalar/camlar, sinyal panosu çizimi |
+| `player/FirstPersonController.js` | Pointer Lock, yürüme/koşma/eğilme, çarpışma, kamera (vagon dönüşü × bakış) |
+| `interior/InteriorGame.js` | Etkileşim, eşyalar, kabin kontrolleri, kazan, NPC'ler, görevler, durak duruşu, hasar etkileri |
+
+Dış dünya sistemleri (biyomlar, makas, engel, Director, müzik) değişmeden çalışır; tren içi oyun bunlara olaylarla bağlanır.
+
+### 3.0 test sonuçları (27.11.2026)
+- `npm test`: 105/105 geçti (yeni: TrainLayout 5 test, makas kolu testi).
+- `npm run build`: başarılı.
+- **Tarayıcı (Vite dev, `__RT` ile):**
+  - Kabinde SOL kolu çekildi, tren 1. şeritten 0. şeride geçti.
+  - Etkileşimlerin hepsi gerçek ışın hedeflemesiyle tetiklendi; konsol hatası yok:
+    - Kazan basıncı %20 → %47.
+    - Yangın söndürüldü, kırık pencere tahtayla kapatıldı.
+    - Bavul sahibine teslim edildi, pencere kristali yakalandı.
+    - Hayaletler düdükle belirdi, fotoğraf görevi tamamlandı.
+    - Gramofon, fren, durakta duruş ve binme, vagon ekleme/kaybetme çalıştı.
+  - Otopilotla 5 dakikalık koşu hatasız tamamlandı: vagon sayısı 2'den 4'e çıktı; ihmal edilen kazan treni ~4 m/s'ye yavaşlattı.
+  - Tren içi görünümde 60 FPS'e yakın (panel önde), ~97 draw call.
+- **Bilinen:**
+  - Koleksiyon vagonunda gramofon masası arka bölümü kapatıyor; arka lambaya uzanılabiliyor ama arkaya yürünemiyor.
+  - Görsel kontrol yalnızca kabin, yolcu, gözlem ve kazan vagonları için ekran görüntüsüyle yapıldı.
+  - Gerçek fare ve klavyeyle uzun bir oyun testi henüz yapılmadı (otomasyon Pointer Lock kullanamıyor).
+
+---
+
+# RÜYA TRENİ 2.1 — Proje Durumu (önceki sürüm)
 
 > Bu dosya projenin **gerçek** durumunu yansıtır. Her geliştirme aşamasının sonunda güncellenir.
 

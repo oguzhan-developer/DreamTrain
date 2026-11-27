@@ -64,6 +64,30 @@ export class DebugSystem {
       autopilot: (v = true) => (game.autopilot = v),
       noAutoPause: (v = true) => (game.noAutoPause = v),
       resume: () => game.resume(),
+      /** Oyuncuyu bir etkileşim nesnesinin önüne götür ve ona baktır (otomatik test için). */
+      lookAt: (kind, filter = () => true) => {
+        const objs = game.interior.interactables().filter((o) => o.userData.interact.kind === kind && filter(o.userData.interact) && o.visible);
+        if (!objs.length) return false;
+        const o = objs[0];
+        let n = o;
+        while (n && !n.userData.car) n = n.parent;
+        const car = n?.userData.car;
+        if (!car) return false;
+        const lp = n.worldToLocal(o.getWorldPosition(new game.THREE.Vector3()));
+        const u = lp.z + car.uCenter;
+        // nesneye 1.1 m mesafede yürünebilir bir nokta bul
+        const cands = [[u + 1.1, lp.x * 0.6], [u + 1.1, 0], [u - 1.1, lp.x * 0.6], [u - 1.1, 0], [u, lp.x > 0 ? lp.x - 0.9 : lp.x + 0.9], [u + 0.8, 0]];
+        const c = cands.find(([cu, cv]) => game.interior.layout.walkable(cu, cv)) || [car.uCenter, 0];
+        game.fps.pos.u = c[0];
+        game.fps.pos.v = c[1];
+        const eye = 1.05 + 1.65;
+        const du = u - c[0];
+        const dv = lp.x - c[1];
+        const dy = lp.y - eye;
+        game.fps.yaw = Math.atan2(-dv, -du);
+        game.fps.pitch = Math.atan2(dy, Math.hypot(du, dv));
+        return true;
+      },
       /** Simülasyonu hızlı ileri sar (görünmeyen sekmede test için). */
       step: (seconds = 1, dt = 1 / 30) => {
         const n = Math.round(seconds / dt);

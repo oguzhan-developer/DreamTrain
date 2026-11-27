@@ -1,7 +1,8 @@
-# RÜYA TRENİ 2.1
+# RÜYA TRENİ 3.0 — Trenin İçinde
 
-Rüya dünyaları arasında yolculuk eden retro-fütüristik bir lokomotifi yönettiğin, tarayıcıda çalışan 3D bir oyun.
-Makasları doğru zamanda değiştir, yolcuları topla, kristalleri kap, Rüya Odağı'nı kullan ve her koşuda farklı bir rüya dizisi keşfet.
+Rüya dünyaları arasında yolculuk eden bir trenin **içinde** geçen, birinci şahıs (FPS) tarayıcı oyunu.
+Vagonlar arasında koş, yaklaşan makas için kabine yetiş ve kolu çek, kazanı besle, yolcuların biletlerini kontrol et,
+yangınları söndür, pencereden kristal yakala ve dev canlıların fotoğrafını çek — dışarıda 12 rüya dünyası akıp giderken.
 
 ## Çalıştırma
 
@@ -26,18 +27,32 @@ Tarayıcıda `http://localhost:5173` adresini aç.
 
 ## Kontroller
 
-| Tuş | İşlev |
+| Girdi | İşlev |
 |---|---|
-| A / ← | Sol makas |
-| D / → | Sağ makas |
-| W / ↑ | Düdük |
+| Fare | Bakış (oyun başlayınca fare kilitlenir) |
+| W / A / S / D (veya oklar) | Yürü |
+| Shift | Koş (nefes çubuğu sınırlı) |
+| C | Eğil |
+| E veya Sol tık | Etkileşim (kol, kapı, eşya, yolcu, pencere) |
+| Sol tık (basılı) | Yangın söndürücüyü sık |
+| Q | Elindekini bırak |
+| Tab | Tren haritası |
 | Boşluk | Rüya Odağı |
-| P / Esc | Duraklat |
+| P / Esc | Duraklat (Esc fare kilidini de bırakır) |
 | M | Ses aç/kapat |
 | F3 | Debug paneli |
-| Enter | Ana menüde başla |
 
-Bütün tuşlar **Ayarlar → Kontroller** bölümünden değiştirilebilir.
+Bütün tuşlar, fare hassasiyeti ve Y ekseni **Ayarlar** menüsünden değiştirilebilir.
+
+## Tren içi oynanış (3.0)
+
+- **Tren:** Kabin (önde, ön camdan yol görünür) → Kazan dairesi → 2–5 yolcu vagonu → Gözlem vagonu (cam tavan) → Koleksiyon vagonu. Vagonlar körüklü kapılarla bağlı; tren şerit değiştirirken iç mekân onunla birlikte yalpalar.
+- **Makas:** Yaklaşan makas her vagondaki sinyal panosunda ve üst göstergede geri sayımla duyurulur (~25–32 sn önce). Panoda her şerit için ⚠ tehlike / ◆ ödül işaretleri var. Kabindeki **SOL / DÜZ / SAĞ** kollarından biri çekilir; kol çekilmezse tren düz gider. Gecikmeli, titrek, hızlı ve gizli makaslar kol kullanımını değiştirir.
+- **Tempo:** Tren 9 m/s'de başlar, en fazla 16 m/s'ye çıkar; biyomlar 2–2,5 dakika sürer.
+- **Kazan ve fren:** Basınç sürekli düşer; kömür deposundan küreğe kömür alıp kazan kapağına atmak gerekir. Düşük basınç treni yavaşlatır. Fren zaman kazandırır ama skor ×0,7.
+- **Görevler:** Bilet kontrolü, bagaj teslimi (bavul başka vagonun rafında), yangın söndürme, kırık pencereyi tahtayla kapatma, karanlık geçitte lambaları yakma, hayalet yolcularla konuşma, pencereyi açıp kristal yakalama, özel olayların fotoğrafını çekme, teleskopla gizli portal bulma, gramofonla parça değiştirme.
+- **Hasar:** Engele çarpınca tren sarsılır, oyuncu sendeler; bir vagonda yangın çıkar ya da pencere kırılır. Söndürülmeyen yangın tekrar hasar verir. Bütünlük çok düşerse son yolcu vagonu "rüyada kaybolur".
+- **Rüya Durağı:** Özel istasyonda tren yavaşlayıp durur, yolcular biner; ödülü, durağa vardığında trenin bulunduğu şerit belirler.
 
 ## Oyunun içeriği
 

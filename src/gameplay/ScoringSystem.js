@@ -27,7 +27,7 @@ export class ScoringSystem {
   }
 
   setBonus(source, mult) {
-    if (mult <= 1) this.bonusSources.delete(source);
+    if (mult === 1) this.bonusSources.delete(source);
     else this.bonusSources.set(source, mult);
     let m = 1;
     for (const v of this.bonusSources.values()) m *= v;

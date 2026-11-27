@@ -28,7 +28,7 @@ export default class CloudsBiome extends BiomeVisual {
       place: (c) => {
         for (let i = 0; i < 16; i++) {
           const s = c.rng.range(2.5, 8);
-          c.add(c.sideX(11, 110), c.rng.range(-3.5, 4), c.d(), { rotY: c.rng.range(0, 6.28), sx: s * 1.3, sy: s * 0.7, sz: s });
+          c.add(c.sideX(9 + 3.2 * s, 110 + 3 * s), c.rng.range(-3.5, 4), c.d(), { rotY: c.rng.range(0, 6.28), sx: s * 1.3, sy: s * 0.7, sz: s });
         }
       },
     });

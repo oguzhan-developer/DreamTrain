@@ -18,6 +18,8 @@ export const ACHIEVEMENTS = [
   { id: 'focusMaster', name: 'Rüya Ustası', desc: 'Bir koşuda 3 kez Rüya Odağı kullan.', check: (r) => (r.focusUses || 0) >= 3 },
   { id: 'nearMiss10', name: 'Kıl Payı', desc: 'Bir koşuda 10 kıl payı geçiş.', check: (r) => r.nearMisses >= 10 },
   { id: 'collector', name: 'Kristal Avcısı', desc: 'Toplam 100 kristal topla.', check: (r, s) => s.totals.crystals + r.crystals >= 100 },
+  { id: 'conductor', name: 'Usta Kondüktör', desc: 'Bir koşuda 25 tren içi görev tamamla.', check: (r) => (r.tasksDone || 0) >= 25 },
+  { id: 'photographer', name: 'Rüya Fotoğrafçısı', desc: 'Bir özel olayın fotoğrafını çek.', check: (r) => (r.photos || 0) > 0 },
   { id: 'atlas', name: 'Rüya Atlası', desc: 'Bütün ana biyomları gör.', check: (r, s) => MAIN_BIOME_IDS.every((b) => s.biomesSeen.includes(b) || r.biomesSeen.includes(b)) },
 ];
 

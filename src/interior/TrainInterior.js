@@ -1,0 +1,310 @@
+// Trenin iç mekânı: vagon görselleri, her karede tren yoluna yerleştirme, etkileşim nesneleri, sinyal panoları.
+import * as THREE from 'three';
+import { TrainLayout, CAR } from './TrainLayout.js';
+import { buildCar, buildBellows, buildSlidingDoor, createSignalTexture, brokenGlass, glass } from './CarBuilder.js';
+import { TRAIN_SKINS } from '../train/TrainSkins.js';
+import { SWITCH_COLORS } from '../world/TrackManager.js';
+import { SWITCH_TYPES } from '../config/difficultyConfig.js';
+
+const _v = new THREE.Vector3();
+
+export class TrainInterior {
+  constructor(scene) {
+    this.scene = scene;
+    this.root = new THREE.Group();
+    this.root.name = 'trainInterior';
+    scene.add(this.root);
+    this.layout = new TrainLayout(2);
+    this.views = new Map(); // car.id → view
+    this.skin = TRAIN_SKINS.brass;
+    this.signal = createSignalTexture();
+    this.ctx = { unlockedTrains: ['brass'], achievements: 0 };
+    this.visible = false;
+    this.root.visible = false;
+    this.lampsOn = true;
+    this.time = 0;
+    this._signalT = 0;
+  }
+
+  setVisible(v) {
+    this.visible = v;
+    this.root.visible = v;
+  }
+
+  setContext(ctx) {
+    Object.assign(this.ctx, ctx);
+  }
+
+  setSkin(id) {
+    this.skin = TRAIN_SKINS[id] || TRAIN_SKINS.brass;
+  }
+
+  /** Bütün treni baştan kur (yeni koşu). */
+  rebuild(passengerCars = 2, opts = {}) {
+    for (const v of this.views.values()) this._disposeView(v);
+    this.views.clear();
+    this.layout.build(passengerCars, opts);
+    for (const car of this.layout.cars) this._buildView(car);
+    this._refreshBellows();
+    this.lampsOn = true;
+  }
+
+  _buildView(car) {
+    const view = buildCar(car, this.skin, this.signal, this.ctx);
+    view.car = car;
+    view.group.userData.car = car;
+    this.root.add(view.group);
+    this.views.set(car.id, view);
+    return view;
+  }
+
+  _disposeView(view) {
+    this.root.remove(view.group);
+    view.group.traverse((o) => {
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+      if (o.material && o.material.map && o.material.map !== this.signal.texture && o.material.map.isCanvasTexture && o.material !== brokenGlass()) {
+        /* paylaşılan yazı dokuları korunur */
+      }
+    });
+  }
+
+  _refreshBellows() {
+    const cars = this.layout.cars;
+    cars.forEach((car, i) => {
+      const view = this.views.get(car.id);
+      if (view.bellows) {
+        view.group.remove(view.bellows);
+        view.bellows = null;
+      }
+      if (i < cars.length - 1) {
+        view.bellows = buildBellows(car.len);
+        view.group.add(view.bellows);
+      }
+      // Arka kapı: koleksiyon vagonunun arka ucu camdır, kapısı yok
+      if (car.type !== 'collection' && !view.door) {
+        view.door = buildSlidingDoor(car.len);
+        view.group.add(view.door.group);
+      }
+      // Arkasında henüz açılmamış vagon varsa kapı kilitli ve kapalı kalır
+      if (view.door) view.door.locked = i >= cars.length - 1;
+    });
+  }
+
+  addPassengerCar() {
+    const car = this.layout.addPassengerCar();
+    if (!car) return null;
+    const view = this._buildView(car);
+    this._refreshBellows();
+    return view;
+  }
+
+  /** Gözlem / koleksiyon vagonunu aç */
+  addCar(type) {
+    const car = this.layout.addCar(type);
+    if (!car) return null;
+    const view = this._buildView(car);
+    this._refreshBellows();
+    return view;
+  }
+
+  removeLastPassengerCar() {
+    const car = this.layout.removeLastPassengerCar();
+    if (!car) return null;
+    const view = this.views.get(car.id);
+    this.views.delete(car.id);
+    this._disposeView(view);
+    this._refreshBellows();
+    return view;
+  }
+
+  viewOf(car) {
+    return car ? this.views.get(car.id) : null;
+  }
+
+  get allViews() {
+    return this.layout.cars.map((c) => this.views.get(c.id));
+  }
+
+  /** Bütün etkileşimli nesneler (raycast için) */
+  interactables() {
+    const out = [];
+    for (const v of this.views.values()) v.group.traverse((o) => o.userData.interact && out.push(o));
+    return out;
+  }
+
+  /** Vagonları tren yoluna yerleştir. */
+  updateTransforms(trainD, path, bob = 0) {
+    const xAt = (d) => (d >= trainD - 0.25 ? path.xAt(d) : path.sampleHistory(d));
+    for (const car of this.layout.cars) {
+      const view = this.views.get(car.id);
+      const df = trainD - car.uStart;
+      const dr = trainD - car.uEnd;
+      const xf = xAt(df);
+      const xr = xAt(dr);
+      const g = view.group;
+      g.position.set((xf + xr) / 2, bob * (car.type === 'cab' ? 1 : 0.7), -(df + dr) / 2);
+      g.rotation.set(0, -Math.atan2(xf - xr, car.len), (xf - xr) * 0.015);
+      g.updateMatrixWorld(true);
+    }
+  }
+
+  /** Tren koordinatından (u, v, y) dünya koordinatına */
+  toWorld(u, v, y, out = new THREE.Vector3()) {
+    const car = this.layout.nearestCar(u);
+    const view = this.views.get(car.id);
+    out.set(v, y, u - car.uCenter);
+    return view.group.localToWorld(out);
+  }
+
+  /** Vagonun dünya dönüşü (kamera için) */
+  carQuaternion(u, out = new THREE.Quaternion()) {
+    const car = this.layout.nearestCar(u);
+    return this.views.get(car.id).group.getWorldQuaternion(out);
+  }
+
+  setLamps(on) {
+    this.lampsOn = on;
+    for (const v of this.views.values()) for (const l of v.lamps) this.setLamp(l, on);
+  }
+
+  setLamp(lamp, on) {
+    lamp.on = on;
+    lamp.mesh.material.color.set(on ? 0xffd890 : 0x2a2420).multiplyScalar(on ? 2.2 : 1);
+  }
+
+  get lampsLit() {
+    let on = 0;
+    let all = 0;
+    for (const v of this.views.values())
+      for (const l of v.lamps) {
+        all++;
+        if (l.on) on++;
+      }
+    return { on, all };
+  }
+
+  setPaneBroken(pane, broken) {
+    pane.broken = broken;
+    pane.mesh.material = broken ? brokenGlass() : glass();
+    pane.mesh.visible = true;
+  }
+
+  setPaneOpen(pane, open) {
+    pane.open = open ? 1 : 0;
+  }
+
+  allPanes() {
+    const out = [];
+    for (const v of this.views.values()) out.push(...v.panes);
+    return out;
+  }
+
+  /** Makas kollarının görsel konumu */
+  setLeverVisual(dir) {
+    const cab = this.viewOf(this.layout.carOfType('cab'));
+    if (!cab) return;
+    for (const [k, g] of Object.entries(cab.levers)) {
+      const active = (dir === null && k === 'S') || dir === k;
+      g.userData.stick.rotation.x = active ? -0.55 : 0.25;
+      g.userData.knob.position.set(0, active ? 0.54 : 0.6, active ? -0.32 : 0.15);
+      g.userData.knob.scale.setScalar(active ? 1.35 : 1);
+    }
+  }
+
+  setBrakeVisual(on) {
+    const cab = this.viewOf(this.layout.carOfType('cab'));
+    if (cab) cab.brake.userData.stick.rotation.x = on ? 0.7 : -0.2;
+  }
+
+  setPressure(p01) {
+    for (const v of this.views.values()) for (const g of v.gauges || []) g.set(p01);
+    const b = this.viewOf(this.layout.carOfType('boiler'));
+    if (b && b.firebox) b.firebox.scale.setScalar(0.4 + p01 * 0.6);
+  }
+
+  update(dt, playerU = null) {
+    this.time += dt;
+    // Kayar kapılar: oyuncu yaklaşınca açılır, uzaklaşınca yumuşakça kapanır
+    for (const car of this.layout.cars) {
+      const d = this.views.get(car.id)?.door;
+      if (!d) continue;
+      const du = playerU == null ? Infinity : Math.abs(playerU - (car.uEnd + CAR.gap / 2));
+      const target = !d.locked && du < 2.4 ? 1 : 0;
+      const o = d.open + (target - d.open) * Math.min(1, dt * (target ? 7 : 4));
+      d.set(Math.abs(o - target) < 0.002 ? target : o);
+    }
+    // açık pencereler aşağı kayar
+    for (const v of this.views.values()) {
+      for (const p of v.panes) {
+        const target = p.open ? 0.95 : 0;
+        p.slide = (p.slide || 0) + (target - (p.slide || 0)) * Math.min(1, dt * 6);
+        p.mesh.position.y = CAR.floorY + 1.5 - p.slide;
+      }
+    }
+  }
+
+  /** Bütün vagonlardaki sinyal panolarını çiz (paylaşılan doku). */
+  drawSignal(info, dt) {
+    this._signalT -= dt;
+    if (this._signalT > 0) return;
+    this._signalT = 0.2;
+    const { ctx, canvas, texture } = this.signal;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.fillStyle = '#0d0a18';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#d9a441';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!info) {
+      ctx.fillStyle = '#8a8098';
+      ctx.font = 'bold 34px Nunito, sans-serif';
+      ctx.fillText('Yaklaşan makas yok', W / 2, H / 2 - 16);
+      ctx.font = '24px Nunito, sans-serif';
+      ctx.fillText('Rüya rayları sakin…', W / 2, H / 2 + 26);
+      texture.needsUpdate = true;
+      return;
+    }
+    const col = '#' + (SWITCH_COLORS[info.type] || 0x5fe8ff).toString(16).padStart(6, '0');
+    const urgent = info.seconds < 8;
+    ctx.fillStyle = col;
+    ctx.font = 'bold 30px Nunito, sans-serif';
+    ctx.fillText(info.hidden ? 'GİZLİ MAKAS ?' : (SWITCH_TYPES[info.type]?.label || 'MAKAS').toUpperCase(), W / 2, 34);
+    ctx.fillStyle = urgent && Math.floor(this.time * 4) % 2 ? '#ff5a6a' : '#fff8ee';
+    ctx.font = 'bold 64px Nunito, sans-serif';
+    ctx.fillText(`${Math.max(0, info.seconds).toFixed(0)} sn`, W / 2, 92);
+    // üç şerit: mevcut şerit, seçenekler, öndeki tehlikeler
+    const lx = [W / 2 - 150, W / 2, W / 2 + 150];
+    for (let l = 0; l < 3; l++) {
+      const x = lx[l];
+      const isCur = l === info.lane;
+      const isTarget = l === info.target;
+      const reachable = l === info.lane || info.options.includes(l);
+      ctx.fillStyle = isTarget ? col : reachable ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)';
+      ctx.fillRect(x - 55, 128, 110, 92);
+      ctx.strokeStyle = isCur ? '#fff8ee' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = isCur ? 4 : 2;
+      ctx.strokeRect(x - 55, 128, 110, 92);
+      ctx.font = 'bold 40px Nunito, sans-serif';
+      const icons = info.lanes[l];
+      ctx.fillStyle = isTarget ? '#0d0a18' : '#fff8ee';
+      ctx.fillText(icons.danger ? '⚠' : icons.reward ? '◆' : '·', x, 166);
+      ctx.font = 'bold 18px Nunito, sans-serif';
+      ctx.fillText(isCur ? 'BURADASIN' : reachable ? 'GEÇİLEBİLİR' : '—', x, 204);
+    }
+    ctx.fillStyle = '#d9c8a8';
+    ctx.font = '20px Nunito, sans-serif';
+    ctx.fillText(info.leverText, W / 2, H - 18);
+    texture.needsUpdate = true;
+  }
+
+  worldPosOfObject(obj, out = new THREE.Vector3()) {
+    return obj.getWorldPosition(out);
+  }
+
+  _tmp() {
+    return _v;
+  }
+}

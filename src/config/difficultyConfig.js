@@ -16,7 +16,7 @@ export const STAGES = [
   {
     from: 0,
     name: 'Tanışma',
-    reaction: 1.55, // engel satırları arasında bırakılan minimum süre (s)
+    reaction: 26, // engel satırları arasında bırakılan minimum süre (s)
     obstacleChance: 0.55,
     doubleBlockChance: 0.0,
     switchTypes: { single: 3, double: 4 },
@@ -26,9 +26,9 @@ export const STAGES = [
     riskRouteChance: 0,
   },
   {
-    from: 30,
+    from: 90,
     name: 'Hareket',
-    reaction: 1.4,
+    reaction: 23,
     obstacleChance: 0.7,
     doubleBlockChance: 0.12,
     switchTypes: { single: 2, double: 5, fast: 1 },
@@ -38,9 +38,9 @@ export const STAGES = [
     riskRouteChance: 0.1,
   },
   {
-    from: 60,
+    from: 210,
     name: 'Seçimler',
-    reaction: 1.28,
+    reaction: 20,
     obstacleChance: 0.8,
     doubleBlockChance: 0.25,
     switchTypes: { single: 2, double: 5, fast: 2, delayed: 1, hidden: 1 },
@@ -50,9 +50,9 @@ export const STAGES = [
     riskRouteChance: 0.16,
   },
   {
-    from: 120,
+    from: 360,
     name: 'Kombinasyon',
-    reaction: 1.16,
+    reaction: 18,
     obstacleChance: 0.86,
     doubleBlockChance: 0.38,
     switchTypes: { single: 1, double: 5, chain: 2, fast: 2, delayed: 2, hidden: 1 },
@@ -62,9 +62,9 @@ export const STAGES = [
     riskRouteChance: 0.2,
   },
   {
-    from: 180,
+    from: 540,
     name: 'Usta',
-    reaction: 1.06,
+    reaction: 16,
     obstacleChance: 0.9,
     doubleBlockChance: 0.48,
     switchTypes: { single: 1, double: 5, chain: 3, flicker: 2, fast: 2, delayed: 2, hidden: 2 },

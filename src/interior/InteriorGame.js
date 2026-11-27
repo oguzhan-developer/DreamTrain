@@ -1,0 +1,1516 @@
+// TREN İÇİ OYNANIŞ — etkileşimler, elde taşınan eşyalar, kabin kontrolleri, kazan, yolcu NPC'leri ve görevler.
+// Game bu sınıfı koşu sırasında her karede günceller; tren dışı sistemler (makas, engel, Director) olaylarla bağlanır.
+import * as THREE from 'three';
+import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
+import { CAR } from './TrainLayout.js';
+import { kit } from '../biomes/kit.js';
+import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
+import { makeCameraModel, glass, buildExtinguisherModel } from './CarBuilder.js';
+import { targetLane } from '../gameplay/TrackPath.js';
+import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
+import { TRACKS } from '../audio/MusicLibrary.js';
+
+const { part, PRIM } = kit;
+const F = CAR.floorY;
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+
+export const TASK_INFO = {
+  ticket: { icon: '🎫', name: 'Bilet kontrolü' },
+  bag: { icon: '🧳', name: 'Bagaj teslimi' },
+  fire: { icon: '🔥', name: 'Yangını söndür' },
+  window: { icon: '🪟', name: 'Kırık pencereyi kapat' },
+  boiler: { icon: '♨', name: 'Kazanı besle' },
+  lamps: { icon: '💡', name: 'Lambaları yak' },
+  ghost: { icon: '👻', name: 'Hayalet yolcularla konuş' },
+  crystal: { icon: '◆', name: 'Pencereden kristal yakala' },
+  photo: { icon: '📷', name: 'Fotoğraf çek' },
+  telescope: { icon: '🔭', name: 'Teleskopla gizli portalı bul' },
+  switch: { icon: '⇄', name: 'Makas kararı' },
+  lost: { icon: '🔍', name: 'Kayıp eşyayı bul' },
+  sick: { icon: '💊', name: 'Hasta yolcuya ilk yardım' },
+  windowReq: { icon: '🪟', name: 'Yolcu için pencereyi aç' },
+  stowaway: { icon: '👤', name: 'Kaçak yolcuyu yakala' },
+};
+
+// Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
+export const TASK_PACE = { gapStart: 40, gapEnd: 30, maxStart: 1, maxEnd: 2, rampSec: 600 };
+const PACED = ['ticket', 'bag', 'lost', 'sick', 'windowReq', 'stowaway'];
+
+/** runTime (sn) → { gap: iki görev arası en az süre, max: aynı anda en fazla görev } */
+export function taskPace(runTime) {
+  const k = Math.min(1, Math.max(0, runTime / TASK_PACE.rampSec));
+  return { gap: TASK_PACE.gapStart + (TASK_PACE.gapEnd - TASK_PACE.gapStart) * k, max: Math.round(TASK_PACE.maxStart + (TASK_PACE.maxEnd - TASK_PACE.maxStart) * k) };
+}
+
+const LOST_ITEMS = [
+  { label: 'Gözlük', mine: 'Gözlüğümü', yours: 'Gözlüğünüzü' },
+  { label: 'Şemsiye', mine: 'Şemsiyemi', yours: 'Şemsiyenizi' },
+  { label: 'Oyuncak ayı', mine: 'Oyuncak ayımı', yours: 'Oyuncak ayınızı' },
+  { label: 'Şapka', mine: 'Şapkamı', yours: 'Şapkanızı' },
+  { label: 'Cep saati', mine: 'Cep saatimi', yours: 'Cep saatinizi' },
+  { label: 'Defter', mine: 'Defterimi', yours: 'Defterinizi' },
+];
+const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz?', 'Pardon, yardımcı olur musunuz?', 'Hey kaptan, buraya bakar mısınız?'];
+// Yolcu seslendikten sonra gidip konuşmak için süre; kabul edildikten sonra görevi bitirmek için süre (sn)
+export const CALL_TIME = 100;
+export const ACCEPT_TIME = { bag: 150, lost: 170, sick: 130, windowReq: 90 };
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya' };
+
+function bubbleTexture(icon) {
+  return kit.textTexture(icon, { w: 128, h: 128, font: '88px "Segoe UI Emoji", "Apple Color Emoji", sans-serif', color: '#fff' });
+}
+
+export class InteriorGame {
+  constructor(game) {
+    this.game = game;
+    this.interior = game.interior;
+    this.raycaster = new THREE.Raycaster();
+    this.raycaster.far = PLAYER.reach;
+    this.bubbleTex = {};
+    // Oyuncunun taşıdığı lamba (yakın ışık)
+    this.playerLight = new THREE.PointLight(0xffe2b0, 0, 9, 1.6);
+    game.scene.add(this.playerLight);
+    // El modeli (eşya) kameraya bağlı
+    game.scene.add(game.camera);
+    this.hand = new THREE.Group();
+    this.hand.position.set(0.32, -0.3, -0.55);
+    game.camera.add(this.hand);
+    this.itemModels = this._buildItemModels();
+    this.sprayT = 0;
+    this.reset();
+  }
+
+  reset() {
+    this.held = null; // { type, data }
+    this.tasks = [];
+    this.npcs = [];
+    this.fires = [];
+    this.crystals = [];
+    this.ghosts = [];
+    this.suitcases = [];
+    this.pressure = 85;
+    this.brake = false;
+    this.lever = null;
+    this.hover = null;
+    this.prompt = '';
+    if (this.telescope) this._exitTelescope();
+    this.telescope = null;
+    this.stopTimer = 0;
+    this.stopStation = null;
+    this.taskUid = 1;
+    this.leverZone = null;
+    for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
+    this.photoTarget = null;
+    this.photoCooldown = 60; // ilk fotoğraf görevi en erken 1 dk sonra
+    this.lostItems = [];
+    for (const p of this.sprayParts || []) p.grp.remove(p.spr);
+    this.sprayParts = [];
+    this.stowaway = null;
+    this.stowawayIn = 100; // ilk kaçak yolcu en erken ~1,5 dk sonra
+    this.lastPacedT = -Infinity;
+    this.closeDialog();
+  }
+
+  /** Tempo: yeni yolcu/kaçak görevi şu an başlayabilir mi? */
+  _paceAllows() {
+    const t = this.game.runTime || 0;
+    const { gap, max } = taskPace(t);
+    const active = this.tasks.filter((x) => PACED.includes(x.type)).length;
+    return active < max && t - this.lastPacedT >= gap;
+  }
+
+  _pacedStarted() {
+    this.lastPacedT = this.game.runTime || 0;
+  }
+
+  _buildItemModels() {
+    const m = {
+      shovel: kit.mesh([part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.15, 0], r: [0.4, 0, 0], s: [0.035, 0.7, 0.035] }), part(PRIM.box, 0x6a6a72, { p: [0, -0.18, 0.16], r: [0.4, 0, 0], s: [0.22, 0.03, 0.26] })], { metal: true }),
+      shovelCoal: kit.mesh([part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.15, 0], r: [0.4, 0, 0], s: [0.035, 0.7, 0.035] }), part(PRIM.box, 0x6a6a72, { p: [0, -0.18, 0.16], r: [0.4, 0, 0], s: [0.22, 0.03, 0.26] }), ...[0, 1, 2, 3].map((i) => part(PRIM.dodeca, 0x16161a, { p: [(i - 1.5) * 0.05, -0.13, 0.16], s: 0.08 }))], { metal: true }),
+      plank: kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]),
+      extinguisher: (() => {
+        const w = new THREE.Group();
+        const ext = buildExtinguisherModel();
+        ext.position.set(-0.02, -0.33, 0.14);
+        ext.rotation.y = 0.14; // hortum ekranın ortasına doğru
+        w.add(ext);
+        w.userData.tip = ext.userData.tip;
+        return w;
+      })(),
+      suitcase: kit.mesh([part(PRIM.box, 0x7a4a2a, { p: [0, -0.05, 0], s: [0.4, 0.3, 0.12] }), part(PRIM.box, 0xd9a441, { p: [0, 0.13, 0], s: [0.14, 0.04, 0.04] })]),
+      camera: makeCameraModel(),
+      medkit: kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]),
+      lostItem: kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]),
+    };
+    for (const k of Object.keys(m)) {
+      m[k].visible = false;
+      this.hand.add(m[k]);
+    }
+    return m;
+  }
+
+  // ====================================================================== yardımcılar
+  get game_() {
+    return this.game;
+  }
+
+  popup(text, kind = 'small') {
+    this.game.bus.emit('popup', { text, kind });
+  }
+
+  addTask(type, data = {}, duration = 45) {
+    const t = { id: this.taskUid++, type, data, left: duration, duration, done: false };
+    this.tasks.push(t);
+    this.game.bus.emit('task:new', { task: t });
+    return t;
+  }
+
+  completeTask(t, points = 200, { combo = true, text = null } = {}) {
+    if (!t || t.done) return;
+    t.done = true;
+    this.tasks = this.tasks.filter((x) => x !== t);
+    const g = this.game;
+    if (combo) g.scoring.comboUp();
+    const gained = g.scoring.add(points, { reason: 'task', useCombo: combo });
+    g.run.tasksDone = (g.run.tasksDone || 0) + 1;
+    g.focus.gain(6);
+    g.director.record('passenger');
+    g.sfx.passenger({ variant: 'vip', combo: g.scoring.combo });
+    this.popup(`${text || TASK_INFO[t.type]?.name || 'Görev'} +${gained}`, 'gold');
+  }
+
+  failTask(t, text) {
+    if (!t || t.done) return;
+    t.done = true;
+    this.tasks = this.tasks.filter((x) => x !== t);
+    const g = this.game;
+    g.scoring.comboReset();
+    g.director.record('fail');
+    g.run.tasksFailed = (g.run.tasksFailed || 0) + 1;
+    this.popup(text || `${TASK_INFO[t.type]?.name || 'Görev'} kaçtı`, 'warn');
+  }
+
+  setHeld(type, data = null) {
+    for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
+    this.held = type ? { type, data } : null;
+    if (type && this.itemModels[type]) this.itemModels[type].visible = true;
+    // duvardaki orijinal eşyayı gizle/göster
+    this._syncHomes();
+  }
+
+  _syncHomes() {
+    for (const v of this.interior.allViews) {
+      v.group.traverse((o) => {
+        const it = o.userData.interact;
+        if (it?.kind === 'extinguisher') o.visible = !(this.held?.type === 'extinguisher' && this.held.data === o);
+        if (it?.kind === 'cameraPickup') o.visible = this.held?.type !== 'camera';
+        if (it?.kind === 'medkit') o.visible = this.held?.type !== 'medkit';
+      });
+    }
+  }
+
+  drop() {
+    if (this._dialogKey(1)) return;
+    if (!this.held) return;
+    if (this.held.type === 'suitcase') {
+      // bavul olduğu rafa döner
+      const s = this.held.data;
+      s.obj.visible = true;
+      s.carried = false;
+    }
+    if (this.held.type === 'lostItem') {
+      // kayıp eşya bulunduğu yere döner
+      this.held.data.obj.visible = true;
+      this.held.data.carried = false;
+    }
+    this.setHeld(null);
+  }
+
+  // ====================================================================== NPC'ler
+  /** Yolcu trene bindi: boş koltuğa yerleşir. */
+  addPassenger(variant, biome) {
+    // Henüz yolcu vagonu yoksa ilk yolcu onu açar
+    if (!this.interior.layout.passengerCars.length && variant !== 'ghost') this.game.unlockCar('passenger');
+    const seats = [];
+    for (const v of this.interior.allViews) for (const s of v.seats || []) if (!s.npc) seats.push({ s, v });
+    if (!seats.length) return null;
+    const { s, v } = seats[Math.floor(Math.random() * seats.length)];
+    const { look, obj } = buildPassengerFigure(variant, biome);
+    const holder = new THREE.Group();
+    holder.add(obj);
+    obj.position.y = -0.38;
+    obj.scale.setScalar(0.92);
+    holder.position.set(s.x, F, s.z);
+    holder.rotation.y = s.facing;
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🎫'), transparent: true, depthTest: true }));
+    bubble.scale.set(0.45, 0.45, 1);
+    bubble.position.y = 1.85;
+    bubble.visible = false;
+    holder.add(bubble);
+    v.group.add(holder);
+    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 2 + Math.random() * 5, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
+    holder.userData.interact = { kind: 'npc', npc };
+    s.npc = npc;
+    this.npcs.push(npc);
+    return npc;
+  }
+
+  _bubble(icon) {
+    if (!this.bubbleTex[icon]) this.bubbleTex[icon] = bubbleTexture(icon);
+    return this.bubbleTex[icon];
+  }
+
+  removeNpc(npc) {
+    npc.view.group.remove(npc.holder);
+    npc.seat.npc = null;
+    if (npc.task?.data.item) this._removeLostItem(npc.task.data.item);
+    if (npc.task) this.tasks = this.tasks.filter((t) => t !== npc.task);
+    this.npcs = this.npcs.filter((n) => n !== npc);
+  }
+
+  /** Yolcunun bundan sonra isteyebileceği şeyler. Bilet ve bavul birer kez; kayıp eşya / hastalık / pencere toplamda bir kez. */
+  _npcOptions(npc) {
+    const o = [];
+    if (!npc.ticketChecked) o.push(['ticket', 3]);
+    if (!npc.bagAsked && this._freeRack()) o.push(['bag', 2]);
+    if (!npc.extraDone) {
+      o.push(['lost', 1], ['sick', 1]);
+      if (this._windowFor(npc)) o.push(['windowReq', 1]);
+    }
+    return o;
+  }
+
+  _npcRequest(npc) {
+    if (npc.ghost) return;
+    const opts = this._npcOptions(npc);
+    if (!opts.length) {
+      // her şeyini istedi: bir daha istek yok (raf doluysa sonra tekrar bakılır)
+      npc.askIn = !npc.bagAsked ? 30 : Infinity;
+      return;
+    }
+    if (!this._paceAllows()) {
+      npc.askIn = 4 + Math.random() * 6; // sıra gelince tekrar dener
+      return;
+    }
+    // ilk istek her zaman bilet: yolcu binince önce bileti kontrol edilir
+    let type = opts[0][0] === 'ticket' && !npc.asked ? 'ticket' : null;
+    if (!type) {
+      let r = Math.random() * opts.reduce((s, x) => s + x[1], 0);
+      for (const [t, w] of opts) if ((r -= w) <= 0) { type = t; break; }
+      type ??= opts[opts.length - 1][0];
+    }
+    npc.asked = true;
+    if (type === 'bag') npc.bagAsked = true;
+    if (type === 'lost' || type === 'sick' || type === 'windowReq') npc.extraDone = true;
+    const data = { npc, accepted: false };
+    if (type === 'windowReq') data.pane = this._windowFor(npc);
+    // Yolcu önce seslenir; oyuncu gidip konuşunca görevi kabul eder ve asıl süre o zaman başlar
+    npc.task = this.addTask(type, data, CALL_TIME);
+    npc.request = type;
+    this._pacedStarted();
+    npc.bubble.material.map = this._bubble('❗');
+    npc.bubble.material.needsUpdate = true;
+    npc.bubble.visible = true;
+    const call = pick(CALLS);
+    this.popup(`${npc.name} (${this._carLabel(npc.view.car)}): "${call}"`, 'hint');
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  // ====================================================================== yolcu diyaloğu
+  /** Diyalog kutusu: yolcunun repliği + oyuncunun cevapları (E: ilk, Q: ikinci) ya da kısa karşılıklı konuşma */
+  openDialog(npc, line, options = [], { player = null, secs = null } = {}) {
+    this.dialog = { npc, line, options, player, left: secs ?? (options.length ? 20 : 4.5) };
+    const el = document.getElementById('dialog');
+    if (!el) return;
+    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    const keys = ['E', 'Q'];
+    el.innerHTML =
+      (player ? `<div class="dlg-player">Sen: “${esc(player)}”</div>` : '') +
+      `<div class="dlg-name">${esc(npc.name)}</div><div class="dlg-line">“${esc(line)}”</div>` +
+      (options.length ? `<div class="dlg-opts">${options.map((o, i) => `<div class="dlg-opt"><kbd>${keys[i]}</kbd> ${esc(o.text)}</div>`).join('')}</div>` : '');
+    el.classList.remove('hidden');
+  }
+
+  closeDialog() {
+    this.dialog = null;
+    document.getElementById('dialog')?.classList.add('hidden');
+  }
+
+  /** Diyalog açıkken E/Q seçim yapar. true dönerse tuş tüketildi. */
+  _dialogKey(i) {
+    const d = this.dialog;
+    if (!d || !d.options.length) return false;
+    const o = d.options[i];
+    if (!o) return false;
+    this.closeDialog();
+    o.fn();
+    return true;
+  }
+
+  /** Yolcu ile konuşma: görev durumuna göre repliği seç */
+  _talkTo(n) {
+    const t = n.task;
+    const h = this.held?.type;
+    const where = (car) => this._carLabel(car).toLowerCase();
+    // --- teslimler
+    if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) {
+      this._removeSuitcase(this.held.data);
+      this.setHeld(null);
+      this.openDialog(n, pick(['Bavulum! Çok sağ olun kaptan.', 'İşte bu! İçinde rüya defterim vardı, teşekkürler.']), [], { player: 'Bavulunuzu getirdim.' });
+      return this._resolveRequest(n, 350, 'Bavul teslim edildi');
+    }
+    if (n.request === 'lost' && h === 'lostItem' && this.held.data.owner === n) {
+      const kind = this.held.data.kind;
+      this._removeLostItem(this.held.data);
+      this.openDialog(n, pick(['Yaşasın! Çok sağ olun!', 'Aaa, buldunuz mu? Size minnettarım kaptan!', 'Bir tanesiniz, teşekkür ederim!']), [], { player: `${kind.yours} buldum, buyurun.` });
+      return this._resolveRequest(n, 350, 'Kayıp eşya sahibine döndü');
+    }
+    if (n.request === 'sick' && h === 'medkit' && t?.data.accepted) {
+      this.setHeld(null);
+      this.openDialog(n, pick(['Ohh… çok daha iyiyim, sağ olun.', 'Baş dönmem geçti, ellerinize sağlık kaptan.']), [], { player: 'Şu ilacı alın, geçmiş olsun.' });
+      return this._resolveRequest(n, 300, `${n.name} iyileşti`);
+    }
+    // --- kabul edilmiş görev: hatırlatma
+    if (t?.data.accepted) {
+      if (n.request === 'bag') {
+        const suit = t.data.suit;
+        if (suit && !suit.carried) this._highlightSuit(suit);
+        return this.openDialog(n, suit ? `Bavulum ${where(suit.rack.v.car)}, ${suit.rack.r.x < 0 ? 'sol' : 'sağ'} rafta olmalı.` : 'Bavulumu hâlâ bulamadım…');
+      }
+      if (n.request === 'lost') return this.openDialog(n, `${t.data.item.kind.mine.toLowerCase()} ${where(t.data.item.view.car)} tarafında düşürmüş olabilirim, parlayan bir şey görürseniz…`);
+      if (n.request === 'sick') return this.openDialog(n, 'İlk yardım çantası kabindeymiş, sol duvarda…');
+      if (n.request === 'windowReq') return this.openDialog(n, 'Şu yanımdaki pencereyi açabilirseniz…');
+      return;
+    }
+    // --- ilk konuşma: istek ve cevap seçenekleri
+    const accept = (text, fn) => ({ text, fn });
+    const later = accept('Şimdi işim var, sonra bakarım', () => {
+      this.openDialog(n, pick(['Peki… unutmayın ama.', 'Tamam, beklerim.']), [], { player: 'Şimdi işim var, sonra bakarım.' });
+      this.tasks = this.tasks.filter((x) => x !== n.task);
+      n.request = null;
+      n.task = null;
+      n.bubble.visible = false;
+      n.askIn = 60 + Math.random() * 30;
+      if (n.reqType === 'bag') n.bagAsked = false;
+    });
+    n.reqType = n.request;
+    switch (n.request) {
+      case 'ticket':
+        return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
+          accept('Bileti kes ✂', () => {
+            n.ticketChecked = true;
+            this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
+            this._resolveRequest(n, 200, 'Bilet kontrol edildi');
+          }),
+        ]);
+      case 'bag': {
+        return this.openDialog(n, 'Bavulumu bindirirken başka bir rafa koymuşlar, getirebilir misiniz?', [
+          accept('Hemen hallediyorum', () => {
+            const rack = this._freeRack(n.view);
+            const suit = this._spawnSuitcase(rack, n);
+            if (!suit) return this._resolveRequest(n, 0, 'Raflar dolu');
+            this._acceptTask(n, { suit }, 'bag');
+            this._highlightSuit(suit);
+            this.openDialog(n, `Sağ olun! ${where(rack.v.car)}, ${rack.r.x < 0 ? 'sol' : 'sağ'} rafta olmalı.`, [], { player: 'Hemen hallediyorum.' });
+          }),
+          later,
+        ]);
+      }
+      case 'lost': {
+        const kind = pick(LOST_ITEMS);
+        const probable = this._lostSpotView(n);
+        return this.openDialog(n, `Bakar mısınız kaptan? ${kind.mine} düşürdüm, galiba ${where(probable.car)}${where(probable.car).endsWith("vagonu") ? "nda" : "da"} kaldı.`, [
+          accept('Hemen hallediyorum', () => {
+            const it = this._spawnLostItem(n, probable, kind);
+            this._acceptTask(n, { item: it }, 'lost');
+            this.openDialog(n, 'Çok naziksiniz, burada bekliyorum!', [], { player: 'Hemen hallediyorum, merak etmeyin.' });
+          }),
+          later,
+        ]);
+      }
+      case 'sick':
+        return this.openDialog(n, 'Kaptan… başım dönüyor, midem bulanıyor. Yardım edebilir misiniz?', [
+          accept('İlk yardım çantasını getiriyorum', () => {
+            this._acceptTask(n, {}, 'sick');
+            this.openDialog(n, 'Ah, teşekkürler… acele edin lütfen.', [], { player: 'Kabinden ilk yardım çantasını getiriyorum.' });
+          }),
+          later,
+        ]);
+      case 'windowReq':
+        return this.openDialog(n, 'Burası çok havasız, şu pencereyi açabilir misiniz?', [
+          accept('Tabii, hemen açıyorum', () => {
+            this._acceptTask(n, {}, 'windowReq');
+            this.openDialog(n, 'Ne kadar naziksiniz.', [], { player: 'Tabii, hemen açıyorum.' });
+          }),
+          later,
+        ]);
+      default:
+        return undefined;
+    }
+  }
+
+  /** Görev kabul edildi: asıl süre başlar, baloncuk görev simgesine döner */
+  _acceptTask(n, extra, type) {
+    const t = n.task;
+    Object.assign(t.data, extra, { accepted: true });
+    t.duration = t.left = ACCEPT_TIME[type] || 90;
+    n.bubble.material.map = this._bubble({ bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[type] || '❗');
+    n.bubble.material.needsUpdate = true;
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  /** Yolcunun yanındaki kapalı, sağlam pencere */
+  _windowFor(npc) {
+    let best = null;
+    let bd = Infinity;
+    for (const p of npc.view.panes) {
+      if (p.side !== npc.seat.side || p.open || p.broken || p.boarded) continue;
+      const d = Math.abs(p.z - npc.seat.z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return bd < 2 ? best : null;
+  }
+
+  /** Kayıp eşyanın düşeceği vagon: mümkünse yolcunun vagonu dışında bir yolcu vagonu */
+  _lostSpotView(npc) {
+    const views = this.interior.allViews.filter((v) => v.seats?.length && v !== npc.view);
+    return views.length ? pick(views) : npc.view;
+  }
+
+  /** Kayıp eşya: verilen vagonda, bir koltuğun dibinde */
+  _spawnLostItem(npc, view = this._lostSpotView(npc), kind = pick(LOST_ITEMS)) {
+    const spots = (view.seats || []).filter((s) => s !== npc.seat).map((s) => ({ s, v: view }));
+    const { s, v } = pick(spots);
+    const obj = kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, 0.06, 0], s: [0.22, 0.12, 0.16] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.15, 0], s: 0.08 })]);
+    // koltuğun koridora bakan kenarında, yerde
+    const edge = Math.abs(s.x) - 0.48;
+    obj.position.set(Math.sign(s.x) * edge, F, s.z);
+    obj.rotation.y = Math.random() * 3;
+    const glow = kit.halo(0xffe48a, 0.7, 0.5);
+    glow.position.y = 0.12;
+    obj.add(glow);
+    v.group.add(obj);
+    const item = { obj, view: v, owner: npc, kind, name: kind.label, carried: false, glow };
+    obj.userData.interact = { kind: 'lostItem', item };
+    this.lostItems.push(item);
+    return item;
+  }
+
+  _removeLostItem(item) {
+    if (!item) return;
+    item.view.group.remove(item.obj);
+    this.lostItems = this.lostItems.filter((x) => x !== item);
+    if (this.held?.type === 'lostItem' && this.held.data === item) this.setHeld(null);
+  }
+
+  // ====================================================================== kaçak yolcu
+  _spawnStowaway() {
+    const cars = this.interior.layout.passengerCars;
+    if (!cars.length) return false;
+    const st = { flees: Math.random() < 0.5 ? 1 : 2, obj: null, view: null };
+    this.stowaway = st;
+    this._placeStowaway(st, null);
+    st.task = this.addTask('stowaway', { stowaway: st }, 75);
+    this._pacedStarted();
+    this.popup(`Biletsiz bir gölge görüldü: ${this._carLabel(st.view.car)}`, 'warn');
+    return true;
+  }
+
+  /** Kaçak yolcuyu bir yolcu vagonunun koridoruna koy (kaçarken başka vagona) */
+  _placeStowaway(st, avoidView) {
+    if (st.obj) st.view.group.remove(st.obj);
+    const views = this.interior.layout.passengerCars.map((c) => this.interior.viewOf(c));
+    const pool = views.length > 1 && avoidView ? views.filter((v) => v !== avoidView) : views;
+    const v = pool[Math.floor(Math.random() * pool.length)];
+    if (!st.obj) {
+      const { obj } = buildPassengerFigure('normal');
+      obj.traverse((o) => {
+        if (o.isMesh) {
+          o.material = new THREE.MeshBasicMaterial({ color: 0x15121c, transparent: true, opacity: 0.85 });
+        }
+      });
+      const g = new THREE.Group();
+      obj.position.y = -0.38;
+      g.add(obj);
+      const eyes = kit.glowMesh([part(PRIM.sphere, 0xffe48a, { p: [-0.07, 1.42, -0.2], s: 0.05 }), part(PRIM.sphere, 0xffe48a, { p: [0.07, 1.42, -0.2], s: 0.05 })], 2);
+      g.add(eyes);
+      const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('👤'), transparent: true }));
+      bubble.scale.set(0.45, 0.45, 1);
+      bubble.position.y = 1.95;
+      g.add(bubble);
+      g.userData.interact = { kind: 'stowaway', st };
+      st.obj = g;
+    }
+    const len = v.car.len;
+    st.obj.position.set(0, F, (Math.random() - 0.5) * (len - 3));
+    st.obj.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
+    st.view = v;
+    v.group.add(st.obj);
+  }
+
+  _removeStowaway() {
+    const st = this.stowaway;
+    if (!st) return;
+    if (st.obj) st.view.group.remove(st.obj);
+    this.stowaway = null;
+    this.stowawayIn = 180 + Math.random() * 90;
+  }
+
+  _freeRack(exceptView = null) {
+    const racks = [];
+    for (const v of this.interior.allViews) if (v !== exceptView) for (const r of v.racks || []) if (!r.used) racks.push({ r, v });
+    if (!racks.length) for (const v of this.interior.allViews) for (const r of v.racks || []) if (!r.used) racks.push({ r, v });
+    return racks.length ? racks[Math.floor(Math.random() * racks.length)] : null;
+  }
+
+  _spawnSuitcase(rack, npc) {
+    if (!rack) return null;
+    rack.r.used = true;
+    const colors = [0x7a4a2a, 0x2a4a7a, 0x6a2a5a, 0x3a6a3a];
+    const obj = kit.mesh([part(PRIM.box, colors[npc.seat.z > 0 ? 0 : 1 + Math.floor(Math.random() * 3)], { p: [0, 0.15, 0], s: [0.5, 0.3, 0.32] }), part(PRIM.box, 0xd9a441, { p: [0, 0.32, 0], s: [0.16, 0.05, 0.05] })]);
+    obj.position.set(rack.r.x, rack.r.y, rack.r.z + (Math.random() - 0.5) * 0.6);
+    rack.v.group.add(obj);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🧳'), transparent: true }));
+    tag.scale.set(0.3, 0.3, 1);
+    tag.position.y = 0.6;
+    obj.add(tag);
+    // Vurgulama: duvarların arkasından da görünen parlak hale ve büyük etiket (yolcu sorulunca açılır)
+    const beacon = new THREE.Group();
+    const halo = kit.halo(0xffd36b, 1.6, 0.9);
+    halo.material = halo.material.clone();
+    halo.material.depthTest = false;
+    halo.renderOrder = 20;
+    halo.position.y = 0.15;
+    const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🧳'), transparent: true, depthTest: false }));
+    pin.renderOrder = 21;
+    pin.scale.set(0.55, 0.55, 1);
+    pin.position.y = 0.85;
+    const frame = kit.glowMesh([
+      ...[[-0.27, 0], [0.27, 0]].map(([x]) => part(PRIM.box, 0xffd36b, { p: [x, 0.15, 0], s: [0.03, 0.34, 0.36] })),
+      ...[[0, -0.01], [0, 0.31]].map(([, y]) => part(PRIM.box, 0xffd36b, { p: [0, y, 0], s: [0.56, 0.03, 0.36] })),
+    ], 2.6);
+    beacon.add(halo, pin, frame);
+    beacon.visible = false;
+    obj.add(beacon);
+    const suit = { obj, rack, owner: npc, carried: false, tag, beacon, halo, highlight: 0 };
+    obj.userData.interact = { kind: 'suitcase', suit };
+    this.suitcases.push(suit);
+    return suit;
+  }
+
+  /** Yolcunun bavulunu parlat (duvar arkasından da görünür) */
+  _highlightSuit(suit, secs = 25) {
+    for (const o of this.suitcases) if (o !== suit) this._setSuitHighlight(o, 0);
+    this._setSuitHighlight(suit, secs);
+    this.game.sfx.sparkle();
+  }
+
+  _setSuitHighlight(suit, secs) {
+    suit.highlight = secs;
+    suit.beacon.visible = secs > 0;
+    suit.tag.visible = secs <= 0;
+  }
+
+  _removeSuitcase(suit) {
+    if (!suit) return;
+    suit.rack.v.group.remove(suit.obj);
+    suit.rack.r.used = false;
+    this.suitcases = this.suitcases.filter((s) => s !== suit);
+  }
+
+  // ====================================================================== tehlikeler
+  /** Çarpışmada: yangın veya kırık pencere + sendeleme */
+  onHit() {
+    const g = this.game;
+    g.fps.hitStagger(1);
+    if (Math.random() < 0.55) this.spawnFire();
+    else this.breakWindow();
+    if (g.health.lives <= 1 && this.interior.layout.passengerCars.length > 1) this.loseLastCar();
+  }
+
+  spawnFire(view = null) {
+    if (this.fires.length >= 3) return null;
+    const views = this.interior.allViews.filter((v) => v.car.type !== 'cab');
+    const v = view || views[Math.floor(Math.random() * views.length)];
+    const x = (Math.random() < 0.5 ? -1 : 1) * 0.3;
+    const z = (Math.random() - 0.5) * (v.car.len - 2.5);
+    const flames = kit.glowMesh(Array.from({ length: 5 }, (_, i) => part(PRIM.cone, i % 2 ? 0xff7a2a : 0xffc04a, { p: [(i - 2) * 0.12, 0.3, (i % 2) * 0.1], s: [0.22, 0.6 + (i % 3) * 0.2, 0.22] })), 2.6);
+    flames.position.set(x, F, z);
+    v.group.add(flames);
+    const fire = { obj: flames, view: v, hp: 1, burn: 0, task: null };
+    flames.userData.interact = { kind: 'fire', fire };
+    fire.task = this.addTask('fire', { fire }, 25);
+    this.fires.push(fire);
+    g_sfx(this.game, 'crash');
+    this.popup(`🔥 Yangın: ${v.car.type === 'boiler' ? 'kazan dairesi' : v.car.type === 'passenger' ? `${v.car.index}. vagon` : 'arka vagonlar'}`, 'warn');
+    return fire;
+  }
+
+  _extinguish(fire) {
+    fire.view.group.remove(fire.obj);
+    this.fires = this.fires.filter((f) => f !== fire);
+    this.completeTask(fire.task, 300, { text: 'Yangın söndürüldü' });
+  }
+
+  breakWindow() {
+    const panes = this.interior.allPanes().filter((p) => !p.broken && !p.boarded);
+    if (!panes.length) return null;
+    const pane = panes[Math.floor(Math.random() * panes.length)];
+    this.interior.setPaneBroken(pane, true);
+    pane.open = 0;
+    pane.task = this.addTask('window', { pane }, 60);
+    this.popup('Pencere kırıldı! Tahtayla kapat', 'warn');
+    return pane;
+  }
+
+  _boardWindow(pane) {
+    pane.broken = false;
+    pane.boarded = true;
+    pane.mesh.material = glass();
+    const board = kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0.25, 0], r: [0, 0, 0.12], s: [0.04, 0.22, 1.3] }), part(PRIM.box, 0x9a7044, { p: [0, -0.2, 0], r: [0, 0, -0.1], s: [0.04, 0.22, 1.3] })]);
+    board.position.set(pane.side * ((pane.car.hw || CAR.halfWidth) - 0.01), F + 1.5, pane.z);
+    pane.car && this.interior.viewOf(pane.car)?.group.add(board);
+    pane.board = board;
+    this.completeTask(pane.task, 250, { text: 'Pencere kapatıldı' });
+    pane.task = null;
+  }
+
+  loseLastCar() {
+    const g = this.game;
+    const view = this.interior.layout.passengerCars.slice(-1)[0] && this.interior.viewOf(this.interior.layout.passengerCars.slice(-1)[0]);
+    if (!view) return;
+    for (const n of this.npcs.filter((n) => n.view === view)) this.removeNpc(n);
+    for (const f of this.fires.filter((f) => f.view === view)) {
+      this.fires = this.fires.filter((x) => x !== f);
+      this.tasks = this.tasks.filter((t) => t !== f.task);
+    }
+    for (const s of this.suitcases.filter((s) => s.rack.v === view)) {
+      if (s.owner?.task) this.tasks = this.tasks.filter((t) => t !== s.owner.task);
+      this._removeSuitcase(s);
+    }
+    this.tasks = this.tasks.filter((t) => !(t.type === 'window' && t.data.pane.car === view.car));
+    const before = g.fps.pos.u;
+    const car = view.car;
+    this.interior.removeLastPassengerCar();
+    if (before >= car.uStart - 0.5) {
+      g.fps.pos.u = Math.min(before, this.interior.layout.length - 1);
+      g.flash = Math.max(g.flash, 1);
+    }
+    this.interior.layout.rescue(g.fps.pos, PLAYER.radius);
+    this._dirty = true;
+    this.popup('Bir vagon rüyada kayboldu!', 'warn');
+  }
+
+  // ====================================================================== olaylar
+  onEventStart(def) {
+    const g = this.game;
+    switch (def.id) {
+      case 'darkPassage':
+        this.interior.setLamps(false);
+        this.darkTask = this.addTask('lamps', {}, 60);
+        break;
+      case 'ghostTrain':
+        this.ghostTask = this.addTask('ghost', {}, 50);
+        this.ghostsReady = true;
+        break;
+      case 'crystalRain':
+        this._spawnWindowCrystals(4);
+        this.crystalTask = this.addTask('crystal', {}, 30);
+        break;
+      case 'secretPassage':
+        this.scopeTask = this.addTask('telescope', {}, 40);
+        break;
+      default:
+        break;
+    }
+    // Fotoğraf görevi: yalnızca büyük gösteriler ve karşılaşmalar, gözlem vagonu açıkken,
+    // görevler arasında en az 2 dakika ara ve oraya yürüyecek kadar süre
+    const photogenic = def.category === 'encounter' || ['giantCreature', 'spectacle', 'lightPortal'].includes(def.id);
+    if (photogenic && !this.photoTask && this.photoCooldown <= 0 && this.interior.layout.has('observation')) {
+      this.photoTask = this.addTask('photo', { event: def.id, name: def.name }, Math.max(45, def.duration || 0));
+      this.photoTarget = def;
+    }
+    void g;
+  }
+
+  onEventEnd(def) {
+    switch (def.id) {
+      case 'darkPassage':
+        this.interior.setLamps(true);
+        if (this.darkTask && !this.darkTask.done) this.failTask(this.darkTask, 'Karanlıkta yolcular korktu');
+        this.darkTask = null;
+        break;
+      case 'ghostTrain':
+        for (const n of this.npcs.filter((n) => n.ghost)) this.removeNpc(n);
+        if (this.ghostTask && !this.ghostTask.done) this.failTask(this.ghostTask, 'Hayaletler kayboldu');
+        this.ghostTask = null;
+        this.ghostsReady = false;
+        break;
+      default:
+        break;
+    }
+  }
+
+  onWhistle() {
+    if (this.ghostsReady && !this.npcs.some((n) => n.ghost)) {
+      let n = 0;
+      for (let i = 0; i < 3; i++) if (this.addPassenger('ghost', this.game.world.currentId)) n++;
+      if (n) this.popup(`${n} hayalet yolcu belirdi!`, 'whistle');
+    }
+  }
+
+  _spawnWindowCrystals(n) {
+    const panes = this.interior.allPanes().filter((p) => !p.boarded);
+    for (let i = 0; i < n && panes.length; i++) {
+      const pane = panes.splice(Math.floor(Math.random() * panes.length), 1)[0];
+      const variant = ['focus', 'score', 'prism', 'focus'][i % 4];
+      const col = { focus: 0x5fd8ff, score: 0xffd36b, prism: 0xffffff }[variant];
+      const obj = kit.glowMesh([part(PRIM.octa, col, { s: [0.35, 0.55, 0.35] })], 2.4);
+      obj.position.set(pane.side * (CAR.outerHalf + 0.45), F + 1.5, pane.z);
+      const view = this.interior.viewOf(pane.car);
+      view.group.add(obj);
+      const c = { obj, pane, view, variant, life: 28 };
+      obj.userData.interact = { kind: 'windowCrystal', c };
+      this.crystals.push(c);
+    }
+    this._dirty = true;
+  }
+
+  // ====================================================================== durak
+  /** İstasyonda duruş: yolcular biner */
+  stationArrive(station) {
+    this.stopStation = station;
+    this.stopTimer = 6;
+    const g = this.game;
+    g.sfx.station();
+    this.popup('Rüya Durağı — yolcular biniyor', 'big');
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const npc = this.addPassenger(Math.random() < 0.3 ? 'vip' : 'biome', g.world.currentId);
+      if (npc) {
+        npc.boardT = 0.001 + i * 0.6;
+        npc.holder.visible = false;
+        g.run.passengers++;
+        g.sinceWagon++;
+      }
+    }
+    g._wagonProgress();
+  }
+
+  // ====================================================================== etkileşim
+  _targets() {
+    // İç mekândaki nesne sayısı küçük; her kare yeniden toplamak güvenli ve basit
+    this._targetList = this.interior.interactables();
+    return this._targetList;
+  }
+
+  markDirty() {
+    this._dirty = true;
+  }
+
+  _findHover() {
+    const cam = this.game.camera;
+    cam.updateMatrixWorld();
+    this.raycaster.setFromCamera({ x: 0, y: 0 }, cam);
+    this.raycaster.far = PLAYER.reach + (this.held?.type === 'extinguisher' ? 1.2 : 0);
+    const hits = this.raycaster.intersectObjects(this._targets(), true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.interact) o = o.parent;
+      if (!o || !o.visible) continue;
+      return { obj: o, info: o.userData.interact, dist: h.distance };
+    }
+    return null;
+  }
+
+  /** Etkileşim etiketi (null = etkileşim yok) */
+  labelFor(info) {
+    const h = this.held?.type;
+    switch (info.kind) {
+      case 'lever':
+        return info.dir === 'L' ? 'Makası SOLA çevir' : info.dir === 'R' ? 'Makası SAĞA çevir' : 'Makası DÜZ bırak';
+      case 'brake':
+        return this.brake ? 'Freni bırak' : 'Fren yap (zaman kazan, skor düşer)';
+      case 'cord':
+        return 'Düdük ipini çek';
+      case 'firebox':
+        return h === 'shovelCoal' ? 'Kömürü kazana at' : 'Kazan kapağı (önce kömür al)';
+      case 'coal':
+        return h === 'shovelCoal' ? null : h && h !== 'shovel' ? 'Elin dolu (Q: bırak)' : 'Küreğe kömür al';
+      case 'planks':
+        return h === 'plank' ? null : h ? 'Elin dolu (Q: bırak)' : 'Tahta al';
+      case 'extinguisher':
+        return h ? 'Elin dolu (Q: bırak)' : 'Yangın söndürücüyü al';
+      case 'window': {
+        const p = info.pane;
+        if (p.broken) return h === 'plank' ? 'Pencereyi tahtayla kapat' : 'Kırık pencere (tahta gerekli)';
+        if (p.boarded) return null;
+        return p.open ? 'Pencereyi kapat' : 'Pencereyi aç';
+      }
+      case 'windowCrystal':
+        return info.c.pane.open ? 'Kristali yakala' : 'Kristal dışarıda — önce pencereyi aç';
+      case 'lamp':
+        return info.lamp.on ? null : 'Lambayı yak';
+      case 'telescope':
+        return this.telescope ? 'Teleskoptan ayrıl' : 'Teleskopa bak';
+      case 'cameraPickup':
+        return h ? 'Elin dolu (Q: bırak)' : 'Fotoğraf makinesini al';
+      case 'gramophone':
+        return 'Gramofon: başka plak çal';
+      case 'suitcase':
+        return h ? 'Elin dolu (Q: bırak)' : `${info.suit.owner?.name || 'Yolcunun'} bavulunu al`;
+      case 'npc': {
+        const n = info.npc;
+        if (n.ghost) return n.talked ? null : 'Hayaletle konuş';
+        if (this.dialog?.npc === n) return null;
+        if (!n.request) return null;
+        if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) return 'Bavulu teslim et';
+        if (n.request === 'lost' && h === 'lostItem' && this.held.data.owner === n) return `${this.held.data.name}: geri ver`;
+        if (n.request === 'sick' && h === 'medkit' && n.task?.data.accepted) return 'İlk yardım yap';
+        return `${n.name} ile konuş`;
+      }
+      case 'lostItem':
+        return h ? 'Elin dolu (Q: bırak)' : `${info.item.name} (${info.item.owner?.name || 'yolcu'}) — al`;
+      case 'medkit':
+        return h ? 'Elin dolu (Q: bırak)' : 'İlk yardım çantasını al';
+      case 'stowaway':
+        return 'Kaçak yolcuyu yakala';
+      case 'fire':
+        return h === 'extinguisher' ? 'Basılı tut: söndür (Sol tık / E)' : 'Yangın! Söndürücü al';
+      case 'npcBoard':
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /** E / sol tık */
+  interact() {
+    const g = this.game;
+    if (this._dialogKey(0)) return;
+    if (this.telescope) {
+      this._exitTelescope();
+      return;
+    }
+    const hv = this.hover;
+    if (this.held?.type === 'camera' && (!hv || hv.info.kind !== 'cameraPickup')) {
+      this._takePhoto();
+      return;
+    }
+    if (!hv) return;
+    const info = hv.info;
+    const h = this.held?.type;
+    switch (info.kind) {
+      case 'lever':
+        this.setLever(info.dir);
+        break;
+      case 'brake':
+        this.brake = !this.brake;
+        this.interior.setBrakeVisual(this.brake);
+        g.scoring.setBonus('brake', this.brake ? 0.7 : 1);
+        g.sfx.switch({ type: 'delayed' });
+        this.popup(this.brake ? 'Fren: tren yavaşlıyor (skor ×0.7)' : 'Fren bırakıldı', 'hint');
+        break;
+      case 'cord':
+        g.blowWhistle();
+        break;
+      case 'firebox':
+        if (h === 'shovelCoal') {
+          this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+          this.setHeld('shovel');
+          g.sfx.ui({ kind: 'click' });
+          g.sfx.rumble();
+          const bt = this.tasks.find((t) => t.type === 'boiler');
+          if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
+          else this.popup(`Basınç %${Math.round(this.pressure)}`, 'hint');
+        }
+        break;
+      case 'coal':
+        if (!h || h === 'shovel') {
+          this.setHeld('shovelCoal');
+          g.sfx.ui({ kind: 'click' });
+        }
+        break;
+      case 'planks':
+        if (!h) this.setHeld('plank');
+        break;
+      case 'extinguisher':
+        if (!h) this.setHeld('extinguisher', hv.obj);
+        break;
+      case 'window': {
+        const p = info.pane;
+        if (p.broken && h === 'plank') {
+          this._boardWindow(p);
+          this.setHeld(null);
+        } else if (!p.broken && !p.boarded) {
+          p.open = p.open ? 0 : 1;
+          g.sfx.ui({ kind: p.open ? 'click' : 'back' });
+        }
+        break;
+      }
+      case 'windowCrystal': {
+        const c = info.c;
+        if (!c.pane.open) {
+          this.popup('Önce pencereyi aç', 'hint');
+          break;
+        }
+        this._collectWindowCrystal(c);
+        break;
+      }
+      case 'lamp':
+        if (!info.lamp.on) {
+          this.interior.setLamp(info.lamp, true);
+          g.scoring.add(80, { useCombo: false });
+          g.sfx.ui({ kind: 'click' });
+          const { on, all } = this.interior.lampsLit;
+          if (this.darkTask && on >= all) {
+            this.completeTask(this.darkTask, 400, { text: 'Bütün lambalar yandı' });
+            this.darkTask = null;
+          }
+        }
+        break;
+      case 'telescope':
+        this._enterTelescope(info.scope);
+        break;
+      case 'cameraPickup':
+        if (!h) this.setHeld('camera');
+        break;
+      case 'gramophone': {
+        const id = g.music.playForBiome(g.world.currentId, 2);
+        g.run.gramophone = (g.run.gramophone || 0) + 1;
+        this.popup(`♫ ${TRACKS[id]?.name || 'Plak değişti'}`, 'hint');
+        break;
+      }
+      case 'suitcase':
+        if (!h) {
+          info.suit.obj.visible = false;
+          info.suit.carried = true;
+          this._setSuitHighlight(info.suit, 0);
+          this.setHeld('suitcase', info.suit);
+        }
+        break;
+      case 'npc': {
+        const n = info.npc;
+        if (n.ghost && !n.talked) {
+          n.talked = true;
+          g.run.ghosts = (g.run.ghosts || 0) + 1;
+          g.run.prisms++;
+          g.scoring.add(400);
+          g.sfx.passenger({ variant: 'ghost', combo: g.scoring.combo });
+          this.popup('Hayalet: "Rüyanı unutma…" +Prizma', 'whistle');
+          if (this.ghostTask && this.npcs.filter((x) => x.ghost).every((x) => x.talked)) {
+            this.completeTask(this.ghostTask, 600, { text: 'Hayaletler huzur buldu' });
+            this.ghostTask = null;
+          }
+        } else if (n.request) {
+          this._talkTo(n);
+        }
+        break;
+      }
+      case 'lostItem':
+        if (!h) {
+          info.item.obj.visible = false;
+          info.item.carried = true;
+          this.setHeld('lostItem', info.item);
+          g.sfx.ui({ kind: 'click' });
+        }
+        break;
+      case 'medkit':
+        if (!h) this.setHeld('medkit');
+        break;
+      case 'stowaway': {
+        const st = info.st;
+        if (st.flees > 0) {
+          st.flees--;
+          const from = st.view;
+          this._placeStowaway(st, from);
+          g.sfx.ui({ kind: 'back' });
+          this.popup(`Kaçtı! Şimdi ${this._carLabel(st.view.car).toLowerCase()} içinde`, 'warn');
+        } else {
+          this.completeTask(st.task, 450, { text: 'Kaçak yolcu yakalandı, bileti kesildi' });
+          this._removeStowaway();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  _resolveRequest(n, pts, text) {
+    const pointsMul = n.variant === 'vip' ? 2 : n.variant === 'rare' ? 3 : 1;
+    this.completeTask(n.task, pts * pointsMul, { text });
+    n.request = null;
+    n.task = null;
+    n.bubble.visible = false;
+    n.askIn = 25 + Math.random() * 30;
+  }
+
+  _collectWindowCrystal(c) {
+    const g = this.game;
+    c.view.group.remove(c.obj);
+    this.crystals = this.crystals.filter((x) => x !== c);
+    g.run.crystals++;
+    if (c.variant === 'focus') g.focus.gain(30);
+    else if (c.variant === 'prism') g.run.prisms++;
+    g.scoring.add(c.variant === 'score' ? 600 : 300, { useCombo: false });
+    g.sfx.crystal({ variant: c.variant });
+    this.popup('Kristal yakalandı!', 'crystal');
+    if (this.crystalTask && !this.crystals.length) {
+      this.completeTask(this.crystalTask, 400, { text: 'Kristal avı tamam' });
+      this.crystalTask = null;
+    }
+  }
+
+  setLever(dir) {
+    const g = this.game;
+    const zone = g.switches.activeZone();
+    if (!zone || !zone.windowOpen || zone.resolved) {
+      this.lever = dir;
+      this.interior.setLeverVisual(dir);
+      g.sfx.invalid();
+      this.popup('Yaklaşan makas yok', 'hint');
+      return;
+    }
+    const lane = g.path.laneAt(zone.d);
+    if (dir && !(zone.dirs[lane] || []).includes(dir)) {
+      g.sfx.invalid();
+      this.popup(dir === 'L' ? 'Bu makas sola gitmiyor' : 'Bu makas sağa gitmiyor', 'warn');
+      return;
+    }
+    g.switches.setLever(dir, g.gameTime, g.trainD, g.speed, g.path);
+    this.lever = dir;
+    this.leverZone = zone;
+    this.interior.setLeverVisual(dir);
+    if (dir === null) g.sfx.decision({ dir: 'S' });
+  }
+
+  _enterTelescope(scope) {
+    const g = this.game;
+    this.telescope = scope;
+    // göz merceği tüpün oda tarafındaki (+z) ucunun hemen arkası
+    g.fps.lockedView = { object: scope, offset: new THREE.Vector3(0, 0.12, 0.75) };
+    scope.visible = false; // tüp görüşü kapatmasın; yerine dairesel dürbün maskesi
+    document.getElementById('scope-overlay')?.classList.remove('hidden');
+    this._scopeReturn = { yaw: g.fps.yaw, pitch: g.fps.pitch };
+    // cama dön ve camdan aşağı bak (vagon yerelinde -x yönü)
+    g.fps.yaw = Math.PI / 2;
+    g.fps.pitch = -0.18;
+    g.fps.zoom = 1;
+  }
+
+  _exitTelescope() {
+    const g = this.game;
+    if (this.telescope) this.telescope.visible = true;
+    this.telescope = null;
+    document.getElementById('scope-overlay')?.classList.add('hidden');
+    g.fps.lockedView = null;
+    g.fps.zoom = 0;
+    if (this._scopeReturn) {
+      g.fps.yaw = this._scopeReturn.yaw;
+      g.fps.pitch = this._scopeReturn.pitch;
+      this._scopeReturn = null;
+    }
+  }
+
+  _takePhoto() {
+    const g = this.game;
+    g.flash = Math.max(g.flash, 0.35);
+    g.sfx.ui({ kind: 'click' });
+    // Duvara mı çekiyor? Görüş ışını iç mekânda 3 m içinde opak bir yüzeye çarpıyorsa başarısız.
+    this.raycaster.setFromCamera({ x: 0, y: 0 }, g.camera);
+    this.raycaster.far = 3;
+    const hits = this.raycaster.intersectObject(this.interior.root, true).filter((h) => !(h.object.material?.transparent) && h.object.visible);
+    this.raycaster.far = PLAYER.reach;
+    if (hits.length) {
+      this.popup('Duvarı çektin — pencereden dışarıyı çek', 'hint');
+      return;
+    }
+    if (this.photoTask) {
+      const name = this.photoTask.data.name;
+      const photos = (g.save.data.photos ||= []);
+      if (!photos.includes(this.photoTask.data.event)) photos.push(this.photoTask.data.event);
+      g.run.photos = (g.run.photos || 0) + 1;
+      this.completeTask(this.photoTask, 500, { text: `Fotoğraf: ${name}` });
+      this.photoTask = null;
+      this.photoCooldown = 120;
+    } else {
+      g.scoring.add(30, { useCombo: false });
+      this.popup('Güzel manzara! (Özel olaylarda fotoğraf çek)', 'hint');
+    }
+  }
+
+  // ====================================================================== güncelleme
+  update(dt) {
+    const g = this.game;
+    // Basınç düşer; düşük basınçta görev
+    if (this.stopTimer <= 0) this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1));
+    if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
+      this.addTask('boiler', {}, 9999);
+      this.popup('Basınç düşüyor! Kazanı besle', 'warn');
+    }
+    this.interior.setPressure(this.pressure / BOILER.max);
+
+    // Makas kolu: yeni makas gelince kol DÜZ konumuna döner
+    const zone = g.switches.activeZone();
+    if (zone !== this.leverZone) {
+      this.leverZone = zone;
+      this.lever = zone?.decision || null;
+      this.interior.setLeverVisual(this.lever);
+    }
+
+    // Görev süreleri
+    for (const t of this.tasks.slice()) {
+      if (t.type === 'boiler') {
+        if (this.pressure >= BOILER.lowThreshold + 15) this.completeTask(t, 0, { combo: false, text: 'Basınç normal' });
+        continue;
+      }
+      t.left -= dt;
+      if (t.left > 0) continue;
+      switch (t.type) {
+        case 'fire': {
+          const f = t.data.fire;
+          // yangın büyür: tren hasar alır, süre yenilenir
+          t.left = t.duration;
+          g.damageFromInside('fire');
+          f.obj.scale.multiplyScalar(1.2);
+          break;
+        }
+        case 'window':
+          t.left = t.duration;
+          g.scoring.comboReset();
+          this.popup('Rüzgâr yolcuları üşüttü', 'warn');
+          break;
+        case 'stowaway':
+          this.failTask(t, 'Kaçak yolcu gözden kayboldu');
+          this._removeStowaway();
+          break;
+        case 'ticket':
+        case 'bag':
+        case 'lost':
+        case 'sick':
+        case 'windowReq': {
+          const n = t.data.npc;
+          if (t.type === 'bag') this._removeSuitcase(t.data.suit);
+          if (t.type === 'lost') this._removeLostItem(t.data.item);
+          const msg = !t.data.accepted ? `${n.name} seslendi ama kimse gelmedi` : { bag: `${n.name} bavulunu bulamadı`, ticket: `${n.name} biletsiz kaldı`, lost: `${n.name} eşyasını bulamadı`, sick: `${n.name} hâlâ hasta`, windowReq: `${n.name} bunaldı` }[t.type];
+          this.failTask(t, msg);
+          if (n) {
+            n.request = null;
+            n.task = null;
+            n.bubble.visible = false;
+            n.askIn = 30 + Math.random() * 30;
+            n.happy = Math.max(0, n.happy - 0.5);
+          }
+          break;
+        }
+        case 'photo':
+          this.photoTask = null;
+          this.photoCooldown = 120;
+          this.tasks = this.tasks.filter((x) => x !== t);
+          break;
+        case 'crystal':
+          for (const c of this.crystals) c.view.group.remove(c.obj);
+          this.crystals = [];
+          this.crystalTask = null;
+          this.tasks = this.tasks.filter((x) => x !== t);
+          break;
+        case 'telescope':
+          this.scopeTask = null;
+          this.tasks = this.tasks.filter((x) => x !== t);
+          break;
+        default:
+          this.failTask(t);
+      }
+    }
+    // Pencere isteği: yolcunun yanındaki pencere açılınca tamam
+    for (const n of this.npcs) {
+      if (n.request !== 'windowReq') continue;
+      const p = n.task?.data.pane;
+      if (p && p.open) {
+        this.openDialog(n, pick(['Ohh, temiz hava! Sağ olun kaptan.', 'Oh be, nefes aldım. Teşekkürler!']), [], { player: 'Buyurun, pencereyi açtım.' });
+        this._resolveRequest(n, 200, 'Pencere açıldı');
+      }
+      else if (p && (p.broken || p.boarded)) this._resolveRequest(n, 0, 'Pencere kullanılamıyor');
+    }
+
+    // Diyalog: süre dolunca ya da oyuncu uzaklaşınca kapanır
+    if (this.dialog) {
+      this.dialog.left -= dt;
+      const n = this.dialog.npc;
+      const far = n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
+      if (this.dialog.left <= 0 || far || !this.npcs.includes(n)) this.closeDialog();
+    }
+
+    // Kaçak yolcu: tempo izin verdikçe ara sıra belirir
+    if (!this.stowaway && this.interior.layout.passengerCars.length) {
+      this.stowawayIn -= dt;
+      if (this.stowawayIn <= 0) {
+        if (this._paceAllows()) this._spawnStowaway();
+        else this.stowawayIn = 8;
+      }
+    }
+    if (this.stowaway?.obj) this.stowaway.obj.children[0].position.y = -0.38 + Math.sin(g.realTime * 3) * 0.03;
+
+    // Kayıp eşyalar hafifçe parıldar
+    for (const it of this.lostItems) it.glow.scale.setScalar(0.7 * (1 + Math.sin(g.realTime * 4) * 0.2));
+
+    // Kırık pencere varken skor düşer
+    g.scoring.setBonus('draft', this.interior.allPanes().some((p) => p.broken) ? 0.8 : 1);
+
+    // NPC istekleri ve animasyon
+    for (const n of this.npcs) {
+      n.phase += dt;
+      if (n.boardT > 0) {
+        n.boardT -= dt;
+        if (n.boardT <= 0) {
+          n.holder.visible = true;
+          n.holder.scale.setScalar(0.01);
+          n.grow = 0;
+        }
+      }
+      if (n.grow !== undefined && n.grow < 1) {
+        n.grow = Math.min(1, n.grow + dt * 3);
+        n.holder.scale.setScalar(n.grow);
+      }
+      n.figure.rotation.z = Math.sin(n.phase * 1.3) * 0.02;
+      if (n.ghost) n.figure.position.y = -0.2 + Math.sin(n.phase * 2) * 0.08;
+      if (!n.request && !n.ghost && n.holder.visible) {
+        n.askIn -= dt;
+        if (n.askIn <= 0) this._npcRequest(n);
+      }
+      if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
+    }
+
+    // Yangınlar: titreme + parçacık + söndürme
+    for (const f of this.fires) {
+      f.obj.scale.y = (0.8 + Math.sin(g.realTime * 17 + f.obj.id) * 0.15) * (f.obj.userData.base || 1);
+      if (Math.random() < 0.35) {
+        f.obj.getWorldPosition(_v);
+        g.particles.glow.emit({ x: _v.x, y: _v.y + 0.4, z: _v.z, count: 2, speed: 1.2, dir: [0, 1.5, 0], color: 0xff8a2a, color2: 0xffd36b, life: 0.6, size: 0.18, gravity: -2 });
+        g.particles.soft.emit({ x: _v.x, y: _v.y + 0.9, z: _v.z, count: 1, speed: 0.8, dir: [0, 1, 0], color: 0x3a3438, life: 1.4, size: 0.4, sizeEnd: 1.2, alpha: 0.5, gravity: -1 });
+      }
+    }
+    if (this.held?.type === 'extinguisher' && g.input.isDown('use') || (this.held?.type === 'extinguisher' && g.input.isDown('interact'))) {
+      this.sprayT += dt;
+      g.camera.getWorldPosition(_v);
+      g.camera.getWorldDirection(_dir);
+      if (this.sprayT > 0.04) {
+        this.sprayT = 0;
+        this._sprayWant = true; // kamera bu karede yerleşince ağızdan çıkarılır (postCamera)
+      }
+      for (const f of this.fires.slice()) {
+        f.obj.getWorldPosition(_v2);
+        _v2.y += 0.4;
+        const to = _v2.sub(_v);
+        const dist = to.length();
+        if (dist < 4 && to.normalize().dot(_dir) > 0.85) {
+          f.hp -= dt * 0.7;
+          f.obj.scale.setScalar(Math.max(0.2, f.hp));
+          if (f.hp <= 0) this._extinguish(f);
+        }
+      }
+    }
+
+    this._updateSpray(dt);
+
+    if (this.photoCooldown > 0) this.photoCooldown -= dt;
+
+    // Vurgulanan bavullar nabız gibi parlar
+    for (const su of this.suitcases) {
+      if (su.highlight <= 0) continue;
+      su.highlight -= dt;
+      const k = 1 + Math.sin(g.realTime * 6) * 0.25;
+      su.halo.scale.set(1.6 * k, 1.6 * k, 1);
+      su.beacon.children[1].position.y = 0.85 + Math.sin(g.realTime * 4) * 0.08;
+      if (su.highlight <= 0 || su.carried) this._setSuitHighlight(su, 0);
+    }
+
+    // Pencere kristalleri
+    for (const c of this.crystals.slice()) {
+      c.life -= dt;
+      c.obj.rotation.y += dt * 2;
+      c.obj.position.y = F + 1.5 + Math.sin(g.realTime * 2 + c.pane.z) * 0.15;
+      if (c.life <= 0) {
+        c.view.group.remove(c.obj);
+        this.crystals = this.crystals.filter((x) => x !== c);
+      }
+    }
+
+    // Kırık pencereden rüzgâr
+    for (const p of this.interior.allPanes()) {
+      if (!p.broken || Math.random() > 0.3) continue;
+      p.mesh.getWorldPosition(_v);
+      g.particles.soft.emit({ x: _v.x, y: _v.y, z: _v.z, count: 1, speed: 2, dir: [-p.side * 1.2, 0, 1], color: 0xe8f0ff, life: 1, size: 0.12, sizeEnd: 0.4, alpha: 0.4 });
+    }
+
+    // Teleskop: gizli portalı ara
+    if (this.telescope) {
+      g.camera.getWorldDirection(_dir);
+      for (const p of g.portals.portals) {
+        if (p.open || p.used) continue;
+        _v.set(laneX(p.lane), 3, -p.d).sub(g.camera.position).normalize();
+        if (_v.dot(_dir) > 0.994) {
+          p.open = true;
+          g.bus.emit('portal:open', { p });
+          this.popup(`Gizli portal ${p.lane === 0 ? 'SOL' : 'SAĞ'} şeritte! Makası ayarla`, 'big');
+          if (this.scopeTask) {
+            this.completeTask(this.scopeTask, 500, { text: 'Gizli portal bulundu' });
+            this.scopeTask = null;
+          }
+        }
+      }
+    }
+
+    // Durak duruşu
+    if (this.stopTimer > 0) {
+      this.stopTimer -= dt;
+      if (this.stopTimer <= 0) this.popup('Kalkış!', 'hint');
+    }
+
+    this.interior.update(dt, this.game.fps.pos.u);
+  }
+
+  /** Söndürücü spreyi: parçacıklar oyuncunun bulunduğu vagonun yerel uzayında yaşar,
+   *  böylece tren hızla ilerlerken geride kalmaz ve tam bakılan yöne gider. */
+  _emitSpray(camPos, camDir) {
+    const view = this.interior.viewOf(this.interior.layout.nearestCar(this.game.fps.pos.u));
+    if (!view) return;
+    const grp = view.group;
+    this._sprayQ ??= new THREE.Quaternion();
+    grp.getWorldQuaternion(this._sprayQ).invert();
+    const dirL = _v2.copy(camDir).applyQuaternion(this._sprayQ).normalize();
+    // çıkış: eldeki söndürücünün huni ucu; yön: ucundan nişangâhın baktığı noktaya
+    const nozzle = new THREE.Vector3();
+    this.itemModels.extinguisher.userData.tip.getWorldPosition(nozzle);
+    const aim = new THREE.Vector3().copy(camPos).addScaledVector(camDir, 4);
+    dirL.copy(aim.sub(nozzle)).normalize().applyQuaternion(this._sprayQ).normalize();
+    grp.worldToLocal(nozzle);
+    this.sprayParts ??= [];
+    for (let k = 0; k < 3; k++) {
+      const spr = kit.halo(0xffffff, 0.2, 0.75);
+      spr.material = spr.material.clone();
+      spr.material.blending = THREE.NormalBlending;
+      spr.position.copy(nozzle);
+      grp.add(spr);
+      const sp = 6 + Math.random() * 2.5;
+      const vel = new THREE.Vector3(dirL.x + (Math.random() - 0.5) * 0.16, dirL.y + (Math.random() - 0.5) * 0.16, dirL.z + (Math.random() - 0.5) * 0.16).multiplyScalar(sp);
+      this.sprayParts.push({ spr, grp, vel, life: 0.55, max: 0.55 });
+    }
+  }
+
+  _updateSpray(dt) {
+    if (!this.sprayParts?.length) return;
+    for (const p of this.sprayParts) {
+      p.life -= dt;
+      p.vel.multiplyScalar(Math.max(0, 1 - 2.2 * dt));
+      p.spr.position.addScaledVector(p.vel, dt);
+      const t = 1 - p.life / p.max;
+      p.spr.scale.setScalar(0.2 + t * 0.9);
+      p.spr.material.opacity = 0.75 * (1 - t);
+      if (p.life <= 0) {
+        p.grp.remove(p.spr);
+        p.spr.material.dispose();
+      }
+    }
+    this.sprayParts = this.sprayParts.filter((p) => p.life > 0);
+  }
+
+  /** Kamera bu karede konumlandıktan sonra: etkileşim hedefi, ipucu, el ve oyuncu ışığı. */
+  postCamera() {
+    const g = this.game;
+    // Etkileşim hedefi ve ipucu
+    this.hover = this._findHover();
+    const label = this.hover ? this.labelFor(this.hover.info) : null;
+    if (!label) this.hover = null;
+    this.prompt = label || '';
+    if (this.telescope) {
+      this.hover = null;
+      this.prompt = 'E: Teleskoptan ayrıl · fareyle etrafa bak';
+    }
+
+    // El sallanması
+    const bob = g.fps.speedNow > 0.2 ? Math.sin(g.fps.bobT) * 0.015 : 0;
+    this.hand.position.set(0.32, -0.3 + bob, -0.55);
+    if (this._sprayWant) {
+      this._sprayWant = false;
+      g.camera.updateMatrixWorld(true);
+      this._emitSpray(g.camera.getWorldPosition(_v), g.camera.getWorldDirection(_dir));
+    }
+
+    // Oyuncu ışığı
+    this.playerLight.position.copy(g.camera.position);
+    const dark = !this.interior.lampsOn;
+    this.playerLight.intensity = dark ? 3.5 : 1.6;
+  }
+
+  /** Hız çarpanı: kazan basıncı ve fren */
+  speedFactor() {
+    const p = Math.min(1, this.pressure / BOILER.lowThreshold);
+    let f = 0.4 + 0.6 * p;
+    if (this.brake) f *= 0.5;
+    return f;
+  }
+
+  /** HUD ve tren haritası için görev listesi */
+  taskList() {
+    return this.tasks.map((t) => {
+      let where = '';
+      if (t.data.npc) where = this._carLabel(t.data.npc.view.car);
+      else if (t.data.fire) where = this._carLabel(t.data.fire.view.car);
+      else if (t.data.pane) where = this._carLabel(t.data.pane.car);
+      else if (t.type === 'boiler') where = 'Kazan dairesi';
+      else if (t.type === 'telescope' || t.type === 'photo') where = 'Gözlem vagonu';
+      else if (t.data.stowaway) where = this._carLabel(t.data.stowaway.view?.car);
+      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || null };
+    });
+  }
+
+  _carLabel(car) {
+    if (!car) return '';
+    return { cab: 'Kabin', boiler: 'Kazan dairesi', observation: 'Gözlem vagonu', collection: 'Koleksiyon vagonu' }[car.type] || `${car.index}. yolcu vagonu`;
+  }
+
+  /** Sinyal panosu bilgisi */
+  signalInfo() {
+    const g = this.game;
+    const z = g.switches.activeZone();
+    if (!z || !z.windowOpen) return null;
+    const lane = g.path.laneAt(z.d);
+    const options = (z.dirs[lane] || []).map((d) => targetLane(lane, d));
+    const lanes = [0, 1, 2].map(() => ({ danger: false, reward: false }));
+    for (const o of g.obstacles.list) {
+      if (o.resolved || o.behavior === 'illusion') continue;
+      if (o.d > z.d && o.d < z.d + 60) for (const l of o.lanes) lanes[l].danger = true;
+    }
+    for (const p of g.passengers.list) if (p.d > z.d && p.d < z.d + 60 && p.state === 'waiting') lanes[p.lane].reward = true;
+    for (const c of g.collectibles.items) if (c.d > z.d && c.d < z.d + 60) lanes[c.lane].reward = true;
+    const seconds = (z.d - g.trainD) / Math.max(1, g.speed);
+    const target = z.decision ? targetLane(lane, z.decision) : lane;
+    const hidden = z.hidden && !z._track?.revealed;
+    const leverText = z.type === 'delayed' ? 'Gecikmeli: kolu en az 3 sn önce çek' : z.type === 'flicker' ? 'Titrek: kol yönü yakalayınca kilitlenir' : z.type === 'fast' ? 'Hızlı makas: acele et!' : `Kol: ${z.decision === 'L' ? 'SOL' : z.decision === 'R' ? 'SAĞ' : 'DÜZ'}`;
+    return { type: z.type, seconds, lane, options, lanes: hidden ? lanes.map(() => ({ danger: false, reward: false })) : lanes, target, hidden, leverText, decision: z.decision };
+  }
+
+  /** Durakta tren dursun mu? */
+  shouldStop() {
+    return this.stopTimer > 0;
+  }
+}
+
+function g_sfx(game, id) {
+  try {
+    if (id === 'crash') game.sfx.crash();
+  } catch {
+    /* ses kapalı */
+  }
+}
+
+export { OBSTACLE_KINDS };

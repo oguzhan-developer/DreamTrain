@@ -42,12 +42,16 @@ import { TrackManager } from '../world/TrackManager.js';
 import { SECRET_IDS } from '../config/biomeConfig.js';
 import { PASSENGER_INFO } from '../gameplay/PassengerManager.js';
 import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
+import { TrainInterior } from '../interior/TrainInterior.js';
+import { InteriorGame } from '../interior/InteriorGame.js';
+import { FirstPersonController } from '../player/FirstPersonController.js';
 
 const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
 
 export class Game {
   constructor(container) {
     this.container = container;
+    this.THREE = THREE;
     this.bus = new EventBus();
     this.state = new GameState(this.bus);
     this.save = new SaveSystem();
@@ -136,6 +140,13 @@ export class Game {
 
     // Sistemler
     this.input = new KeyboardInput(this.bus);
+    // Tren içi (FPS)
+    this.interior = new TrainInterior(this.scene);
+    this.fps = new FirstPersonController(this.camera, this.input);
+    this.fps.onLockChange = (locked) => {
+      if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause) this.pause();
+    };
+    this.inside = new InteriorGame(this);
     this.achievements = new AchievementSystem(this.save, this.bus);
     this.perf = new PerformanceMonitor();
 
@@ -283,6 +294,15 @@ export class Game {
       } else r.specialEvents.push(def.id);
       this.sfx.banner({ rarity: def.rarity });
     });
+    bus.on('event:start', ({ def }) => {
+      if (!this.attract) this.inside.onEventStart(def);
+    });
+    bus.on('atmo:start', ({ def }) => {
+      if (!this.attract) this.inside.onEventStart(def);
+    });
+    bus.on('event:end', ({ def }) => {
+      if (!this.attract) this.inside.onEventEnd(def);
+    });
     bus.on('event:end', ({ def }) => {
       if (def.encounter) this.music.endEncounter();
     });
@@ -318,6 +338,8 @@ export class Game {
     this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx, ambient: s.ambient });
     this.audio.setMuted(!!s.muted);
     this.cam.shakeEnabled = s.shake !== false;
+    this.fps.sensitivity = 0.0022 * (s.mouse ?? 1);
+    this.fps.invertY = !!s.invertY;
     this.input.setBindings(s.keys);
     let q = s.quality;
     if (q === 'auto') q = PerformanceMonitor.guessQuality(this.renderer.renderer);
@@ -399,7 +421,18 @@ export class Game {
     this.world.reset({ firstBiome: first, seed });
     this.generator.reset(0);
     this.train.setPalette(getBiomeData(first).palette);
-    this.train.setVisible(true);
+    this.train.setVisible(attract);
+    this.interior.setSkin(this.save.data.selected.train);
+    this.interior.setContext({ unlockedTrains: this.save.data.unlocked.trains, achievements: Object.keys(this.save.data.achievements).length });
+    // Oyun yalnızca kabin ve kazan dairesiyle başlar; diğer vagonlar ilerledikçe açılır
+    this.interior.rebuild(0, { observation: false, collection: false });
+    this._unlockT = 0;
+    this.interior.setVisible(!attract);
+    this.inside.reset();
+    this.fps.reset();
+    this.fps.enabled = !attract;
+    this.camera.fov = attract ? 62 : 74;
+    this.camera.updateProjectionMatrix();
     this.run.biomesSeen.push(first);
     this.cam.snap(this.train.front);
     this.cam.menuOrbit = attract ? 1 : 0;
@@ -411,12 +444,14 @@ export class Game {
     this.resetWorld({ attract: false });
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
+    this.fps.requestLock(this.renderer.domElement);
     this.bus.emit('run:start', {});
   }
 
   pause() {
     if (!this.state.is(STATE.PLAYING)) return;
     this.state.set(STATE.PAUSED);
+    this.fps.exitLock();
     this.audio.suspend();
   }
 
@@ -425,9 +460,11 @@ export class Game {
     this.unlockAudio();
     this.audio.resume();
     this.state.set(STATE.PLAYING);
+    this.fps.requestLock(this.renderer.domElement);
   }
 
   toMenu() {
+    this.fps.exitLock();
     this.audio.resume();
     this.resetWorld({ attract: true });
     this.state.set(STATE.MENU);
@@ -447,6 +484,7 @@ export class Game {
     const record = this.save.recordRun(r);
     this.achievements.checkUnlocks(r);
     this.state.set(STATE.GAMEOVER);
+    this.fps.exitLock();
     this.music.playGameOver();
     this.sfx.gameOver();
     this.bus.emit('run:end', { run: r, record, highScore: this.save.data.highScore, achievements: newAch });
@@ -474,19 +512,19 @@ export class Game {
     if (!this.state.is(STATE.PLAYING) || this.deadTimer >= 0) return;
     this.unlockAudio();
     switch (action) {
-      case 'left':
-      case 'right':
-        this.switches.input(action === 'left' ? 'L' : 'R', this.gameTime, this.trainD, this.speed, this.path);
+      case 'interact':
+        this.inside.interact();
         break;
-      case 'whistle': {
-        const r = this.whistle.blow({ trainD: this.trainD, passengers: this.passengers, obstacles: this.obstacles, portals: this.portals });
-        if (r) {
-          this.sfx.whistle();
-          const p = this.train.chimneyWorld(new THREE.Vector3());
-          this.particles.soft.emit({ x: p.x, y: p.y, z: p.z, count: 14, speed: 4, dir: [0, 2, 0], color: 0xffffff, life: 1.2, size: 1.2, sizeEnd: 4, alpha: 0.7, gravity: -1 });
-        }
+      case 'use':
+        // sol tık: söndürücü basılı tutularak kullanılır; diğer durumlarda etkileşim
+        if (this.inside.held?.type !== 'extinguisher') this.inside.interact();
         break;
-      }
+      case 'drop':
+        this.inside.drop();
+        break;
+      case 'map':
+        this.bus.emit('map:toggle', {});
+        break;
       case 'focus':
         if (!this.focus.activate() && !this.focus.active) this.bus.emit('popup', { text: 'Rüya Odağı dolmadı', kind: 'hint' });
         break;
@@ -495,10 +533,56 @@ export class Game {
     }
   }
 
+  /** Düdük: kabindeki veya vagonlardaki ip çekilince */
+  blowWhistle() {
+    const r = this.whistle.blow({ trainD: this.trainD, passengers: this.passengers, obstacles: this.obstacles, portals: this.portals });
+    if (!r) return null;
+    this.sfx.whistle();
+    this.inside.onWhistle();
+    const p = this.train.chimneyWorld(new THREE.Vector3());
+    this.particles.soft.emit({ x: p.x, y: p.y, z: p.z, count: 14, speed: 4, dir: [0, 2, 0], color: 0xffffff, life: 1.2, size: 1.2, sizeEnd: 4, alpha: 0.7, gravity: -1 });
+    return r;
+  }
+
   // ======================================================================== döngü
   speedTarget() {
-    if (this.attract) return 20;
-    return this.difficulty.speed;
+    if (this.attract) return 12;
+    if (this.inside.shouldStop()) return 0;
+    let v = this.difficulty.speed * this.inside.speedFactor();
+    // Rüya Durağı: tren yavaşlayıp durur, yolcular biner
+    for (const st of this.stations.stations) {
+      if (st.stopped) continue;
+      const rem = st.d - this.trainD;
+      // sabit yavaşlamalı fren eğrisi (≈0.6 m/s²), son metrelerde yürüme hızında yanaşma
+      if (rem > 0 && rem < 220) v = Math.min(v, Math.max(1.8, Math.sqrt(2 * 0.6 * Math.max(0, rem - 2))));
+    }
+    return v;
+  }
+
+  _checkStationStop() {
+    for (const st of this.stations.stations) {
+      if (st.stopped) continue;
+      const rem = st.d - this.trainD;
+      if (rem < 2.5 && rem > -5) {
+        st.stopped = true;
+        this.inside.stationArrive(st);
+      }
+    }
+  }
+
+  /** İç tehlikelerden (yangın) gelen hasar */
+  damageFromInside(source) {
+    const res = this.health.hit(source);
+    if (res === 'ignored' || res === 'shielded') return;
+    this.sfx.crash();
+    this.damagePulse = 1;
+    this.scoring.comboReset();
+    this.director.record('hit');
+    this.fps.hitStagger(0.5);
+    this.run.hits++;
+    this.run.timeSinceHit = 0;
+    this.bus.emit('popup', { text: 'Yangın treni yaktı!', kind: 'warn' });
+    if (res === 'dead') this.deadTimer = 0;
   }
 
   fixedUpdate(dt) {
@@ -580,6 +664,15 @@ export class Game {
     v.now = this.gameTime;
 
     this.world.update(gdt, this.realTime, this.trainD, v);
+    if (!this.attract) {
+      this.interior.updateTransforms(this.trainD, this.path, Math.sin(this.realTime * 11) * 0.012 * Math.min(1, this.speed / 8));
+      this.interior.drawSignal(this.inside.signalInfo(), dt);
+      if (playing) {
+        this._checkStationStop();
+        this._checkUnlocks(dt);
+        this.inside.update(gdt);
+      }
+    }
     this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, focusActive: this.focus.active, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });
 
     // Engeller ve çarpışmalar
@@ -632,7 +725,12 @@ export class Game {
     this.cam.gate = Math.max(approach * 0.6, Math.sin(Math.min(1, this.gatePulse) * Math.PI) * 0.9);
     this.cam.cinematic += ((this.focus.active ? 1 : 0) - this.cam.cinematic) * Math.min(1, dt * 3);
     this.cam.menuOrbit += ((this.attract ? 1 : 0) - this.cam.menuOrbit) * Math.min(1, dt * 1.5);
-    this.cam.update(dt, this.train.front, this.train.slope, this.speed);
+    if (this.attract) this.cam.update(dt, this.train.front, this.train.slope, this.speed);
+    else if (st !== STATE.PAUSED) {
+      this.cam.shakeAmp = Math.max(0, this.cam.shakeAmp - dt * 1.8);
+      this.fps.update(dt, this.interior.layout, this.interior, { canMove: playing && this.deadTimer < 0, focus: this.focus.active, shake: this.cam.shakeAmp * this.cam.shakeAmp });
+      if (playing) this.inside.postCamera();
+    }
 
     // Işık, parçacık, efektler
     this.lighting.update(dt, this.train.front, this.world.env.darkness);
@@ -706,6 +804,7 @@ export class Game {
     this.sfx.crash();
     this.cam.shake(1.1);
     this.train.hitEffect();
+    this.inside.onHit();
     this.damagePulse = 1;
     this.scoring.comboReset();
     this.director.record('hit');
@@ -714,7 +813,6 @@ export class Game {
     r.longestNoHit = Math.max(r.longestNoHit, r.timeSinceHit);
     r.timeSinceHit = 0;
     r.perfectStreak = 0;
-    if (this.train.wagons.detachLast(this.trainD)) this.sinceWagon = 0;
     // Toparlanma: hemen öndeki engeller erir
     this.obstacles.dissolveRange(this.trainD + 1, this.trainD + this.speed * 1.8);
     if (res === 'dead') {
@@ -752,11 +850,37 @@ export class Game {
     this.sfx.passenger({ variant: p.variant, combo: this.scoring.combo });
     this.particles.sparkle(p.x, 1.6, -p.d, PASSENGER_INFO[p.variant]?.color ?? 0xffffff, 18);
     this.bus.emit('popup', { text, kind: p.variant === 'normal' ? 'small' : 'gold' });
-    if (this.sinceWagon >= GAME.passengersPerWagon) {
-      if (this.train.wagons.add()) this.bus.emit('popup', { text: 'Yeni vagon!', kind: 'gold' });
-      this.sinceWagon = 0;
-    }
-    this.train.wagons.setFill(this.sinceWagon);
+    this.inside.addPassenger(p.variant === 'normal' ? (Math.random() < 0.5 ? 'biome' : 'normal') : p.variant, this.world.currentId);
+    this._wagonProgress();
+  }
+
+  /** Yeni vagon aç (yolcu / gözlem / koleksiyon) */
+  unlockCar(type) {
+    const view = type === 'passenger' ? this.interior.addPassengerCar() : this.interior.addCar(type);
+    if (!view) return null;
+    const names = { passenger: 'Yolcu Vagonu', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
+    this.bus.emit('popup', { text: `Yeni vagon açıldı: ${names[type]}`, kind: 'big' });
+    this.sfx.station();
+    this.run.carsUnlocked = (this.run.carsUnlocked || 0) + 1;
+    return view;
+  }
+
+  /** İlerlemeye bağlı vagon açılımları: gözlem (1. biyom kapısı ya da 2 dk), koleksiyon (2. kapı ya da 5 dk) */
+  _checkUnlocks(dt) {
+    this._unlockT = (this._unlockT || 0) + dt;
+    if (this._unlockT < 1) return;
+    this._unlockT = 0;
+    const L = this.interior.layout;
+    const passed = this.run.biomesPassed;
+    if (!L.has('observation') && (passed >= 1 || this.runTime >= 120)) this.unlockCar('observation');
+    else if (L.has('observation') && !L.has('collection') && (passed >= 2 || this.runTime >= 300)) this.unlockCar('collection');
+  }
+
+  /** Her 5 yolcuda bir yeni yolcu vagonu */
+  _wagonProgress() {
+    if (this.sinceWagon < GAME.passengersPerWagon) return;
+    this.sinceWagon = 0;
+    this.unlockCar('passenger');
   }
 
   _onCollectible(c) {

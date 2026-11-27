@@ -1,0 +1,663 @@
+// Vagon iç mekân modelleri. Her vagon kendi yerel koordinatında kurulur:
+// x = yanal (v), z = vagonun ortasına göre (ön = -len/2, arka = +len/2), y = ray seviyesi (zemin CAR.floorY'de).
+// Kabuk parçaları vertex-color ile birleştirilir; camlar, lambalar ve etkileşimli nesneler ayrı mesh'lerdir.
+import * as THREE from 'three';
+import { kit } from '../biomes/kit.js';
+import { CAR } from './TrainLayout.js';
+import { TRAIN_SKINS } from '../train/TrainSkins.js';
+
+const { part, merge, PRIM } = kit;
+const F = CAR.floorY;
+const H = CAR.height;
+// Vagon başına genişlik: buildCar her vagon için ayarlar
+let HW = CAR.halfWidth;
+let OH = CAR.outerHalf;
+
+const WOOD = 0x6a4428;
+const WOOD_D = 0x4a2e1a;
+const PANEL = 0x7a2e2a;
+const BRASS = 0xd9a441;
+const CREAM = 0xf0e2c4;
+const DARK = 0x2a2630;
+const SEAT = 0x8a2a3a;
+
+let glassMat = null;
+function glass() {
+  if (!glassMat) glassMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  return glassMat;
+}
+let brokenMat = null;
+function brokenGlass() {
+  if (!brokenMat) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      g.beginPath();
+      g.moveTo(64, 64);
+      const a = (i / 14) * Math.PI * 2;
+      g.lineTo(64 + Math.cos(a) * 70, 64 + Math.sin(a) * 70);
+      g.stroke();
+    }
+    for (let r = 14; r < 64; r += 16) {
+      g.beginPath();
+      g.arc(64, 64, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    brokenMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+  }
+  return brokenMat;
+}
+
+/** Etkileşim kaydı oluşturur */
+function interactable(obj, opts) {
+  obj.userData.interact = opts;
+  return obj;
+}
+
+/** Duvar: z0..z1 aralığında, pencereler (merkez z listesi) boşluk bırakır */
+function sideWall(parts, side, z0, z1, windows, winW, skin) {
+  const x = side * (HW + CAR.wall / 2);
+  const sill = F + 0.95;
+  const top = F + 2.05;
+  void skin;
+  // alt panel ve üst panel tam boy
+  parts.push(part(PRIM.box, PANEL, { p: [x, (F + sill) / 2, (z0 + z1) / 2], s: [CAR.wall, sill - F, z1 - z0] }));
+  parts.push(part(PRIM.box, CREAM, { p: [x, (top + F + H) / 2, (z0 + z1) / 2], s: [CAR.wall, F + H - top, z1 - z0] }));
+  parts.push(part(PRIM.box, BRASS, { p: [x - side * 0.07, sill, (z0 + z1) / 2], s: [0.04, 0.05, z1 - z0] }));
+  // pencere aralarındaki direkler
+  const edges = [z0];
+  for (const wz of windows) edges.push(wz - winW / 2, wz + winW / 2);
+  edges.push(z1);
+  for (let i = 0; i < edges.length; i += 2) {
+    const a = edges[i];
+    const b = edges[i + 1];
+    if (b - a > 0.01) parts.push(part(PRIM.box, CREAM, { p: [x, (sill + top) / 2, (a + b) / 2], s: [CAR.wall, top - sill, b - a] }));
+  }
+}
+
+/** Dış kaplamayı pencere boşluklarıyla birlikte ayrı kur (dışarıdan bakan ve diğer vagonlardan görünen yüzey) */
+function outerSkin(parts, side, z0, z1, windows, winW, skin) {
+  const xo = side * OH;
+  const sill = F + 0.95;
+  const top = F + 2.05;
+  parts.push(part(PRIM.box, skin.body, { p: [xo, (F - 0.2 + sill) / 2, (z0 + z1) / 2], s: [0.05, sill - F + 0.2, z1 - z0] }));
+  parts.push(part(PRIM.box, skin.body, { p: [xo, (top + F + H) / 2, (z0 + z1) / 2], s: [0.05, F + H - top, z1 - z0] }));
+  parts.push(part(PRIM.box, skin.trim, { p: [xo + side * 0.03, sill, (z0 + z1) / 2], s: [0.03, 0.08, z1 - z0] }));
+  const edges = [z0];
+  for (const wz of windows) edges.push(wz - winW / 2, wz + winW / 2);
+  edges.push(z1);
+  for (let i = 0; i < edges.length; i += 2) {
+    const a = edges[i];
+    const b = edges[i + 1];
+    if (b - a > 0.01) parts.push(part(PRIM.box, skin.body, { p: [xo, (sill + top) / 2, (a + b) / 2], s: [0.05, top - sill, b - a] }));
+  }
+}
+
+/** Uç duvar (kapılı veya kapısız), z konumunda */
+function endWall(parts, z, door, skin, windowed = false) {
+  const t = CAR.wall;
+  if (door) {
+    const dh = CAR.doorHalf;
+    const sideW = HW + 0.15 - dh;
+    for (const s of [-1, 1]) parts.push(part(PRIM.box, PANEL, { p: [s * (dh + sideW / 2), F + H / 2, z], s: [sideW, H, t] }));
+    parts.push(part(PRIM.box, CREAM, { p: [0, F + 2.15 + (H - 2.15) / 2, z], s: [dh * 2, H - 2.15, t] }));
+    parts.push(part(PRIM.box, BRASS, { p: [0, F + 2.15, z], s: [dh * 2 + 0.1, 0.06, t + 0.04] }));
+    for (const s of [-1, 1]) parts.push(part(PRIM.box, BRASS, { p: [s * dh, F + 1.08, z], s: [0.06, 2.16, t + 0.04] }));
+  } else if (windowed) {
+    parts.push(part(PRIM.box, PANEL, { p: [0, F + 0.5, z], s: [HW * 2 + 0.3, 1.0, t] }));
+    parts.push(part(PRIM.box, DARK, { p: [0, F + H - 0.15, z], s: [HW * 2 + 0.3, 0.3, t] }));
+    for (const s of [-1, 0, 1]) parts.push(part(PRIM.box, DARK, { p: [s * (HW + 0.05), F + 1.75, z], s: [0.12, 1.5, t] }));
+  } else {
+    parts.push(part(PRIM.box, PANEL, { p: [0, F + H / 2, z], s: [HW * 2 + 0.3, H, t] }));
+  }
+  void skin;
+}
+
+/** Ortak kabuk: zemin, tavan, çatı, alt şasi, yan duvarlar */
+function shell(parts, len, skin, { windows, winW = 1.25, glassRoof = false }) {
+  const z0 = -len / 2;
+  const z1 = len / 2;
+  parts.push(part(PRIM.box, WOOD, { p: [0, F - 0.08, 0], s: [OH * 2, 0.16, len] }));
+  for (let z = z0 + 0.15; z < z1; z += 0.3) parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.002, z], s: [HW * 2, 0.004, 0.02] }));
+  parts.push(part(PRIM.box, 0x3a1e2a, { p: [0, F + 0.005, 0], s: [0.9, 0.01, len - 0.4] })); // halı
+  parts.push(part(PRIM.box, DARK, { p: [0, F - 0.4, 0], s: [OH * 2 - 0.3, 0.5, len - 0.4] }));
+  for (const bz of [z0 + 1.4, z1 - 1.4]) {
+    parts.push(part(PRIM.box, DARK, { p: [0, 0.55, bz], s: [2, 0.4, 2] }));
+    for (const s of [-1, 1]) for (const dz of [-0.6, 0.6]) parts.push(part(PRIM.cyl, 0x1a1a20, { p: [s * 0.95, 0.45, bz + dz], r: [0, 0, Math.PI / 2], s: [0.9, 0.15, 0.9] }));
+  }
+  if (!glassRoof) {
+    parts.push(part(PRIM.box, CREAM, { p: [0, F + H, 0], s: [HW * 2 + 0.2, 0.08, len] }));
+    parts.push(part(new THREE.CylinderGeometry(1.7 * OH / 1.45, 1.7 * OH / 1.45, len, 20, 1, true, -0.95, 1.9).rotateX(Math.PI / 2), skin.body, { p: [0, F + H - 1.25, 0] }));
+  } else {
+    for (const s of [-1, 1]) parts.push(part(PRIM.box, BRASS, { p: [s * HW, F + H, 0], s: [0.1, 0.1, len] }));
+    for (let z = z0 + 1; z < z1; z += 1.6) parts.push(part(PRIM.box, BRASS, { p: [0, F + H + 0.35, z], r: [0, 0, 0], s: [HW * 2, 0.08, 0.08] }));
+  }
+  for (const side of [-1, 1]) {
+    sideWall(parts, side, z0, z1, windows, winW, skin);
+    outerSkin(parts, side, z0, z1, windows, winW, skin);
+  }
+}
+
+function windowsFor(len, spacing = 2.1, margin = 1.2) {
+  const n = Math.max(1, Math.floor((len - margin * 2) / spacing) + 1);
+  const span = (n - 1) * spacing;
+  return Array.from({ length: n }, (_, i) => -span / 2 + i * spacing);
+}
+
+function glassPanes(group, len, windows, winW, car) {
+  const panes = [];
+  for (const side of [-1, 1]) {
+    for (const wz of windows) {
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(winW, 1.1), glass());
+      g.rotation.y = Math.PI / 2;
+      g.position.set(side * (HW + 0.02), F + 1.5, wz);
+      group.add(g);
+      const pane = { mesh: g, side, z: wz, open: 0, broken: false, car, id: `${car.id}:${side}:${wz.toFixed(1)}` };
+      interactable(g, { kind: 'window', pane });
+      panes.push(pane);
+    }
+  }
+  return panes;
+}
+
+function lamps(group, len) {
+  const list = [];
+  const geo = kit.merge([part(PRIM.sphere, 0xffffff, { s: [0.32, 0.18, 0.32] })]);
+  const capGeo = kit.merge([part(PRIM.cyl, BRASS, { s: [0.2, 0.06, 0.2] })]);
+  for (let z = -len / 2 + 1.6; z < len / 2 - 0.5; z += 2.8) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2.2) }));
+    m.position.set(0, F + H - 0.2, z);
+    const cap = new THREE.Mesh(capGeo, kit.metal());
+    cap.position.set(0, F + H - 0.06, z);
+    group.add(m, cap);
+    const lamp = { mesh: m, on: true };
+    interactable(m, { kind: 'lamp', lamp });
+    list.push(lamp);
+  }
+  return list;
+}
+
+/** Sinyal panosu (makas bilgisi) — ortak canvas dokusu */
+export function createSignalTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { canvas: c, ctx: c.getContext('2d'), texture: t };
+}
+
+function signalBoard(group, tex, z, faceDir = 1) {
+  const frame = kit.mesh([part(PRIM.box, BRASS, { s: [1.24, 0.66, 0.05] })], { metal: true });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.575), new THREE.MeshBasicMaterial({ map: tex.texture, toneMapped: false }));
+  screen.position.z = 0.03;
+  const g = new THREE.Group();
+  g.add(frame, screen);
+  g.position.set(0, F + 2.42, z);
+  if (faceDir < 0) g.rotation.y = Math.PI;
+  group.add(g);
+  return g;
+}
+
+/**
+ * Gerçekçi el tipi yangın söndürücü (taban orijinde, yukarı +y, hortum ağzı -z yönünde).
+ * Dönen grubun userData.tip'i: püskürtme ağzının tam ucu (Object3D).
+ */
+export function buildExtinguisherModel() {
+  const RED = 0xc8161e;
+  const BLACK = 0x18181c;
+  const STEEL = 0xb8bcc4;
+  const g = new THREE.Group();
+  // gövde (boyalı)
+  const body = kit.mesh([
+    part(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 28), RED, { p: [0, 0.235, 0] }),
+    part(new THREE.SphereGeometry(0.075, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), RED, { p: [0, 0.445, 0], s: [1, 0.75, 1] }),
+    part(new THREE.CylinderGeometry(0.0765, 0.0765, 0.13, 28, 1, true), 0xf2eee4, { p: [0, 0.25, 0] }), // etiket
+    part(PRIM.box, RED, { p: [0, 0.27, -0.077], s: [0.07, 0.015, 0.002] }), // etiket şeridi
+    part(PRIM.box, RED, { p: [0, 0.23, -0.077], s: [0.05, 0.035, 0.002] }), // etiket alev simgesi
+  ]);
+  // metal ve kauçuk parçalar
+  const hose = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.535, -0.04),
+    new THREE.Vector3(0, 0.52, -0.1),
+    new THREE.Vector3(0, 0.47, -0.16),
+    new THREE.Vector3(0, 0.45, -0.22),
+  ]);
+  const metal = kit.mesh([
+    part(new THREE.CylinderGeometry(0.078, 0.078, 0.025, 28), BLACK, { p: [0, 0.0125, 0] }), // taban halkası
+    part(new THREE.CylinderGeometry(0.022, 0.026, 0.04, 16), STEEL, { p: [0, 0.5, 0] }), // boyun
+    part(PRIM.box, BLACK, { p: [0, 0.535, 0.005], s: [0.05, 0.04, 0.09] }), // vana gövdesi
+    part(PRIM.box, STEEL, { p: [0, 0.565, 0.035], r: [0.12, 0, 0], s: [0.028, 0.012, 0.15] }), // taşıma sapı
+    part(PRIM.box, BLACK, { p: [0, 0.595, 0.03], r: [-0.28, 0, 0], s: [0.03, 0.012, 0.14] }), // tetik kolu
+    part(new THREE.TorusGeometry(0.014, 0.003, 6, 16), 0xe8c050, { p: [0.032, 0.548, 0.02], r: [0, Math.PI / 2, 0] }), // emniyet pimi halkası
+    part(new THREE.CylinderGeometry(0.019, 0.019, 0.012, 18), STEEL, { p: [0.03, 0.53, -0.012], r: [0, 0, Math.PI / 2] }), // manometre
+    part(new THREE.CylinderGeometry(0.015, 0.015, 0.002, 18), 0xf8f6f0, { p: [0.0365, 0.53, -0.012], r: [0, 0, Math.PI / 2] }),
+    part(new THREE.CylinderGeometry(0.003, 0.003, 0.018, 6), 0x38a838, { p: [0.038, 0.535, -0.012], r: [0.6, 0, 0] }),
+    part(new THREE.TubeGeometry(hose, 16, 0.011, 8), BLACK), // hortum
+    part(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 12), STEEL, { p: [0, 0.45, -0.235], r: [Math.PI / 2, 0, 0] }), // hortum rakoru
+    part(new THREE.CylinderGeometry(0.026, 0.012, 0.075, 16, 1, true), BLACK, { p: [0, 0.45, -0.285], r: [-Math.PI / 2, 0, 0] }), // püskürtme hunisi
+  ], { metal: true });
+  g.add(body, metal);
+  const tip = new THREE.Object3D();
+  tip.position.set(0, 0.45, -0.325);
+  g.add(tip);
+  g.userData.tip = tip;
+  return g;
+}
+
+function extinguisher(group, x, z, car) {
+  const m = buildExtinguisherModel();
+  m.scale.setScalar(1.15);
+  m.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // hortum duvar boyunca
+  m.position.set(x, F + 0.55, z);
+  group.add(m);
+  interactable(m, { kind: 'extinguisher', car });
+  return m;
+}
+
+function pullCord(group, z, car) {
+  const cord = kit.mesh([part(PRIM.cyl, 0xd8c090, { p: [0, -0.35, 0], s: [0.03, 0.7, 0.03] }), part(PRIM.sphere, 0xd82a2a, { p: [0, -0.75, 0], s: 0.12 })]);
+  cord.position.set(0.9, F + H - 0.05, z);
+  group.add(cord);
+  interactable(cord, { kind: 'cord', car });
+  return cord;
+}
+
+// ------------------------------------------------------------------ vagon türleri
+
+function buildCab(car, skin, tex) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = [0.4];
+  shell(parts, len, skin, { windows, winW: 1.4 });
+  endWall(parts, -len / 2, false, skin, true); // ön cam
+  endWall(parts, len / 2, true, skin);
+  // burun (dış): cab-forward lokomotif ön çıkıntısı
+  parts.push(part(new THREE.CylinderGeometry(1.2, 1.45, 1.6, 20).rotateX(Math.PI / 2), skin.body, { p: [0, F - 0.1, -len / 2 - 0.7] }));
+  parts.push(part(PRIM.box, skin.trim, { p: [0, F - 0.65, -len / 2 - 1.3], r: [0.6, 0, 0], s: [2.6, 0.3, 0.6] }));
+  // kontrol konsolu
+  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.5, -len / 2 + 0.55], s: [HW * 2, 1.0, 0.9] }));
+  parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.35, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
+  parts.push(part(PRIM.box, BRASS, { p: [0, F + 1.05, -len / 2 + 0.98], s: [HW * 2, 0.04, 0.05] }));
+  // makinist koltuğu
+  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.5, -len / 2 + 1.9], s: [0.6, 0.12, 0.55] }));
+  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.85, -len / 2 + 2.15], s: [0.6, 0.6, 0.1] }));
+  parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.22, -len / 2 + 1.9], s: [0.08, 0.44, 0.08] }));
+  group.add(kit.mesh(parts));
+  car.blockers.push({ u0: 0, u1: 1.05, v0: -2, v1: 2 }); // konsol
+  car.blockers.push({ u0: 1.6, u1: 2.3, v0: -1.1, v1: -0.4 }); // koltuk
+
+  // Ön cam
+  const ws = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 1.5), glass());
+  ws.position.set(0, F + 1.75, -len / 2 - 0.02);
+  group.add(ws);
+
+  // Makas kolları: Sol / Düz / Sağ
+  const levers = {};
+  const labels = { L: 'SOL', S: 'DÜZ', R: 'SAĞ' };
+  const colors = { L: 0x5fe8ff, S: 0xffd36b, R: 0xff9ad8 };
+  [['L', -0.55], ['S', 0], ['R', 0.55]].forEach(([dir, x]) => {
+    const g = new THREE.Group();
+    const base = kit.mesh([part(PRIM.box, DARK, { s: [0.3, 0.08, 0.3] })], { metal: true });
+    const stick = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, 0.3, 0], s: [0.05, 0.6, 0.05] })], { metal: true });
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(colors[dir]).multiplyScalar(1.4) }));
+    knob.position.y = 0.62;
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.12), new THREE.MeshBasicMaterial({ map: kit.textTexture(labels[dir], { w: 256, h: 80, font: 'bold 56px Nunito, sans-serif', color: '#fff8ee', bg: '#2a1c14' }) }));
+    lbl.position.set(0, -0.18, 0.2);
+    g.add(base, stick, knob, lbl);
+    g.position.set(x, F + 1.08, -len / 2 + 1.12);
+    g.userData.stick = stick;
+    g.userData.knob = knob;
+    group.add(g);
+    interactable(g, { kind: 'lever', dir: dir === 'S' ? null : dir });
+    levers[dir] = g;
+  });
+  // Fren kolu
+  const brake = new THREE.Group();
+  const bstick = kit.mesh([part(PRIM.cyl, 0x8a8a9a, { p: [0, 0.3, 0], s: [0.05, 0.6, 0.05] }), part(PRIM.box, 0xd82a2a, { p: [0, 0.62, 0], s: [0.18, 0.08, 0.08] })], { metal: true });
+  brake.add(bstick);
+  brake.position.set(1.05, F + 1.0, -len / 2 + 1.0);
+  brake.userData.stick = bstick;
+  group.add(brake);
+  interactable(brake, { kind: 'brake' });
+  // Düdük ipi (kabin)
+  const cord = pullCord(group, -len / 2 + 1.6, car);
+  cord.position.x = 1.05;
+  // Pano ve göstergeler
+  const board = signalBoard(group, tex, -len / 2 + 1.0, 1);
+  board.position.set(-0.78, F + 2.35, -len / 2 + 0.35);
+  board.rotation.set(-0.2, 0.25, 0);
+  board.scale.setScalar(0.85);
+  const gauge = createGauge();
+  gauge.group.position.set(-0.95, F + 1.32, -len / 2 + 0.95);
+  gauge.group.rotation.x = -0.3;
+  group.add(gauge.group);
+  extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
+  // İlk yardım çantası: sol duvarda, arka kapıya yakın
+  const medkit = kit.mesh([
+    part(PRIM.box, 0xf4f0e8, { s: [0.12, 0.3, 0.42] }),
+    part(PRIM.box, 0xd82a2a, { p: [0.065, 0, 0], s: [0.01, 0.07, 0.22] }),
+    part(PRIM.box, 0xd82a2a, { p: [0.065, 0, 0], s: [0.01, 0.2, 0.07] }),
+    part(PRIM.box, 0x6a6a72, { p: [0, 0.17, 0], s: [0.04, 0.04, 0.16] }),
+  ]);
+  medkit.position.set(-HW + 0.08, F + 1.45, len / 2 - 0.9);
+  group.add(medkit);
+  interactable(medkit, { kind: 'medkit' });
+  const panes = glassPanes(group, len, windows, 1.4, car);
+  const lampList = lamps(group, len);
+  return { group, levers, brake, panes, lamps: lampList, gauges: [gauge], seats: [] };
+}
+
+/** Basınç göstergesi (ibre) */
+function createGauge() {
+  const g = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0xf8f0dc }));
+  const rim = kit.mesh([part(new THREE.TorusGeometry(0.16, 0.025, 8, 28), BRASS, {})], { metal: true });
+  const red = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 20, 1, -Math.PI * 0.25, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: 0xd82a2a }));
+  red.position.z = 0.002;
+  red.rotation.z = Math.PI * 0.5;
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.13, 0.01), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+  needle.geometry.translate(0, 0.055, 0.005);
+  g.add(face, rim, red, needle);
+  return {
+    group: g,
+    set(v) {
+      needle.rotation.z = Math.PI * 0.75 - v * Math.PI * 1.5;
+    },
+  };
+}
+
+function buildBoiler(car, skin, tex) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = [1.6];
+  shell(parts, len, skin, { windows });
+  endWall(parts, -len / 2, true, skin);
+  endWall(parts, len / 2, true, skin);
+  // Yerleşim: kazan ve kömür deposu sol duvara yaslı, tahtalar sağ duvarda.
+  // Ortada kapıdan kapıya en az ~0.75 m'lik kesintisiz bir koridor kalır.
+  const BX = -0.86; // kazan ekseni
+  const BR = 0.45; // kazan yarıçapı
+  const bz0 = -len / 2 + 0.6;
+  const bz1 = len / 2 - 2.3;
+  parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
+  for (let z = bz0 + 0.4; z < bz1; z += 0.9) parts.push(part(new THREE.TorusGeometry(BR + 0.01, 0.03, 6, 22), BRASS, { p: [BX, F + 0.95, z] }));
+  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [0.9, 0.44, bz1 - bz0] }));
+  parts.push(part(PRIM.cyl, DARK, { p: [BX, F + 2.0, bz0 + 0.6], s: [0.22, 1.2, 0.22] }));
+  // ateş kutusu (kazanın arka ucu)
+  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.75, bz1 + 0.15], s: [0.9, 1.1, 0.3] }));
+  // kömür deposu: sol arka köşe, ateş kutusunun hemen arkasında
+  const cz = len / 2 - 0.75;
+  parts.push(part(PRIM.box, WOOD_D, { p: [-0.9, F + 0.4, cz], s: [0.8, 0.8, 0.9] }));
+  for (let i = 0; i < 12; i++) parts.push(part(PRIM.dodeca, 0x1a1a1e, { p: [-1.15 + (i % 4) * 0.16, F + 0.84 + (i % 3) * 0.05, cz - 0.3 + Math.floor(i / 4) * 0.28], s: 0.17 }));
+  // tahta yığını: sağ duvara dayalı
+  for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 1.2], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
+  group.add(kit.mesh(parts));
+  car.blockers.push({ u0: 0.5, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
+  car.blockers.push({ u0: cz + len / 2 - 0.45, u1: cz + len / 2 + 0.45, v0: -1.4, v1: -0.5 }); // kömür
+  car.blockers.push({ u0: 0.45, u1: 1.95, v0: 0.98, v1: 1.4 }); // tahtalar
+
+  const door = new THREE.Group();
+  const doorMesh = kit.mesh([part(PRIM.box, 0x3a3a44, { p: [0, 0, 0], s: [0.5, 0.42, 0.06] }), part(PRIM.box, BRASS, { p: [0.16, 0, 0.05], s: [0.05, 0.25, 0.05] })], { metal: true });
+  const glowFire = kit.glowMesh([part(PRIM.box, 0xff7a2a, { s: [0.42, 0.32, 0.02] })], 3);
+  glowFire.position.z = -0.03;
+  door.add(glowFire, doorMesh);
+  door.position.set(BX, F + 0.75, bz1 + 0.32);
+  group.add(door);
+  interactable(door, { kind: 'firebox' });
+  const coal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+  coal.position.set(-0.9, F + 0.95, cz);
+  group.add(coal);
+  interactable(coal, { kind: 'coal' });
+  const planks = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 1.5), new THREE.MeshBasicMaterial({ visible: false }));
+  planks.position.set(1.1, F + 0.3, -len / 2 + 1.2);
+  group.add(planks);
+  interactable(planks, { kind: 'planks' });
+  const gauge = createGauge();
+  gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
+  gauge.group.rotation.y = Math.PI / 2;
+  gauge.group.scale.setScalar(1.6);
+  group.add(gauge.group);
+  signalBoard(group, tex, -len / 2 + 0.08, 1);
+  extinguisher(group, HW - 0.12, 0.2, car);
+  pullCord(group, 0.6, car);
+  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, seats: [] };
+}
+
+function buildPassenger(car, skin, tex) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = windowsFor(len, 2.1, 1.2);
+  shell(parts, len, skin, { windows });
+  endWall(parts, -len / 2, true, skin);
+  endWall(parts, len / 2, true, skin);
+  const seats = [];
+  // her pencerenin önünde karşılıklı koltuk çiftleri — duvara yaslı, ortada geniş koridor
+  const SXc = HW - 0.42; // koltuk merkezi
+  const SW = 0.72; // koltuk genişliği
+  const inner = SXc - SW / 2; // koltuğun koridora bakan kenarı
+  for (const wz of windows) {
+    for (const side of [-1, 1]) {
+      for (const dz of [-0.5, 0.5]) {
+        const zc = wz + dz;
+        const back = dz < 0 ? -1 : 1;
+        parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
+        parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
+        parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+        seats.push({ x: side * SXc, z: zc, facing: back > 0 ? 0 : Math.PI, side, npc: null, car });
+      }
+      parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] })); // pencere masası
+      // bagaj rafı
+      parts.push(part(PRIM.box, BRASS, { p: [side * (HW - 0.25), F + 2.2, wz], s: [0.45, 0.03, 1.6] }));
+    }
+    car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: inner - 0.02, v1: HW + 0.1 });
+    car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: -HW - 0.1, v1: -inner + 0.02 });
+  }
+  group.add(kit.mesh(parts));
+  signalBoard(group, tex, -len / 2 + 0.08, 1);
+  extinguisher(group, HW - 0.12, -len / 2 + 0.45, car);
+  pullCord(group, 0, car);
+  const racks = windows.flatMap((wz) => [-1, 1].map((side) => ({ x: side * (HW - 0.3), y: F + 2.32, z: wz, used: false, car })));
+  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), seats, racks };
+}
+
+function buildObservation(car, skin, tex) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = windowsFor(len, 1.7, 1.0);
+  shell(parts, len, skin, { windows, winW: 1.45, glassRoof: true });
+  endWall(parts, -len / 2, true, skin);
+  endWall(parts, len / 2, true, skin);
+  // yan kanepeler
+  for (const side of [-1, 1]) {
+    parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.0, F + 0.4, -0.8], s: [0.55, 0.2, 4.2] }));
+    parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.22, F + 0.75, -0.8], s: [0.12, 0.6, 4.2] }));
+  }
+  // teleskop sehpası: sol pencerenin önünde (kanepenin arkasında, cama dönük)
+  const SX = -0.78;
+  const SZ = windows.find((w) => w > 1.3 && w < 2.6) ?? 1.7;
+  parts.push(part(PRIM.cyl, DARK, { p: [SX, F + 0.55, SZ], s: [0.06, 1.1, 0.06] }));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    parts.push(part(PRIM.cyl, DARK, { p: [SX + Math.cos(a) * 0.2, F + 0.3, SZ + Math.sin(a) * 0.2], r: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], s: [0.04, 0.7, 0.04] }));
+  }
+  // fotoğraf masası
+  parts.push(part(PRIM.cyl, WOOD, { p: [0.75, F + 0.7, 1.4], s: [0.5, 0.05, 0.5] }));
+  parts.push(part(PRIM.cyl, WOOD_D, { p: [0.75, F + 0.35, 1.4], s: [0.08, 0.7, 0.08] }));
+  group.add(kit.mesh(parts));
+  car.blockers.push({ u0: len / 2 - 0.8 - 2.1 + len / 2 - len / 2, u1: len / 2 - 0.8 + 2.1, v0: 0.72, v1: 1.4 });
+  car.blockers.push({ u0: len / 2 - 0.8 - 2.1, u1: len / 2 - 0.8 + 2.1, v0: -1.4, v1: -0.72 });
+  car.blockers.push({ u0: SZ + len / 2 - 0.3, u1: SZ + len / 2 + 0.3, v0: -1.4, v1: SX + 0.28 }); // teleskop
+  car.blockers.push({ u0: len / 2 + 1.1, u1: len / 2 + 1.7, v0: 0.45, v1: 1.05 });
+  // cam tavan
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, len), glass());
+  roof.rotation.x = Math.PI / 2;
+  roof.position.y = F + H + 0.4;
+  group.add(roof);
+  // teleskop
+  const scope = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, 0, 0], r: [Math.PI / 2, 0, 0], s: [0.09, 0.9, 0.09] }), part(PRIM.cyl, DARK, { p: [0, 0, -0.45], r: [Math.PI / 2, 0, 0], s: [0.13, 0.12, 0.13] })], { metal: true });
+  // objektif (-z ucu) pencereye (-x) dönük, hafif aşağı eğik
+  scope.position.set(SX, F + 1.2, SZ);
+  scope.rotation.set(-0.15, Math.PI / 2, 0, 'YXZ');
+  group.add(scope);
+  interactable(scope, { kind: 'telescope', scope });
+  // fotoğraf makinesi
+  const cam = makeCameraModel();
+  cam.position.set(0.75, F + 0.82, 1.4);
+  group.add(cam);
+  interactable(cam, { kind: 'cameraPickup', home: cam });
+  signalBoard(group, tex, -len / 2 + 0.08, 1);
+  extinguisher(group, -HW + 0.12, len / 2 - 0.5, car);
+  return { group, panes: glassPanes(group, len, windows, 1.45, car), lamps: lamps(group, len), seats: [], scope, cameraModel: cam };
+}
+
+export function makeCameraModel() {
+  return kit.mesh([part(PRIM.box, 0x2a2a30, { s: [0.24, 0.15, 0.1] }), part(PRIM.cyl, 0x1a1a1e, { p: [0, 0, -0.08], r: [Math.PI / 2, 0, 0], s: [0.1, 0.1, 0.1] }), part(PRIM.box, BRASS, { p: [-0.07, 0.09, 0], s: [0.05, 0.03, 0.05] })], { metal: true });
+}
+
+function buildCollection(car, skin, tex, ctx) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = windowsFor(len, 2.4, 1.6);
+  shell(parts, len, skin, { windows });
+  endWall(parts, -len / 2, true, skin);
+  endWall(parts, len / 2, false, skin, true); // arka seyir camı
+  // raflar
+  for (const side of [-1, 1]) {
+    for (const y of [0.55, 1.15]) parts.push(part(PRIM.box, WOOD, { p: [side * 1.12, F + y, 0], s: [0.32, 0.05, len - 1.2] }));
+  }
+  // gramofon masası
+  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.4, len / 2 - 1.4], s: [0.9, 0.8, 0.7] }));
+  group.add(kit.mesh(parts));
+  car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: 0.95, v1: 1.4 });
+  car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: -1.4, v1: -0.95 });
+  car.blockers.push({ u0: len - 1.75, u1: len - 1.05, v0: -0.45, v1: 0.45 });
+  // arka cam
+  const rear = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 1.5), glass());
+  rear.position.set(0, F + 1.75, len / 2 + 0.02);
+  group.add(rear);
+  // gramofon
+  const gram = kit.mesh([
+    part(PRIM.box, WOOD, { p: [0, 0.08, 0], s: [0.4, 0.16, 0.4] }),
+    part(PRIM.cyl, 0x1a1a1a, { p: [0, 0.17, 0], s: [0.34, 0.02, 0.34] }),
+    part(PRIM.cyl, BRASS, { p: [0.12, 0.35, 0.1], s: [0.03, 0.4, 0.03] }),
+    part(PRIM.cone, BRASS, { p: [0.12, 0.68, 0.0], r: [-1.1, 0, 0], s: [0.38, 0.45, 0.38] }),
+  ], { metal: true });
+  gram.position.set(0, F + 0.8, len / 2 - 1.4);
+  group.add(gram);
+  interactable(gram, { kind: 'gramophone' });
+  // tren maketleri (kilidi açılmış kaplamalar) — sol raf
+  const unlocked = ctx.unlockedTrains || ['brass'];
+  const skins = Object.values(TRAIN_SKINS);
+  skins.forEach((s, i) => {
+    const owned = unlocked.includes(s.id);
+    const m = kit.mesh([part(PRIM.box, owned ? s.body : 0x444444, { p: [0, 0.07, 0], s: [0.1, 0.1, 0.36] }), part(PRIM.cyl, owned ? s.trim : 0x555555, { p: [0, 0.17, -0.1], s: [0.03, 0.1, 0.03] }), part(PRIM.box, owned ? s.glow : 0x333333, { p: [0, 0.06, -0.19], s: [0.06, 0.04, 0.02] })], { metal: owned });
+    m.position.set(-1.12, F + 0.6, -len / 2 + 1.2 + i * 0.95);
+    group.add(m);
+  });
+  // başarım kupaları — sağ raf
+  const n = Math.min(16, ctx.achievements || 0);
+  for (let i = 0; i < 16; i++) {
+    const got = i < n;
+    const m = got
+      ? kit.glowMesh([part(PRIM.cyl, 0xffd36b, { p: [0, 0.12, 0], s: [0.1, 0.06, 0.1] }), part(PRIM.cone, 0xffd36b, { p: [0, 0.2, 0], r: [Math.PI, 0, 0], s: [0.14, 0.14, 0.14] })], 1.3)
+      : kit.mesh([part(PRIM.cyl, 0x555560, { p: [0, 0.06, 0], s: [0.08, 0.12, 0.08] })]);
+    m.position.set(1.12, F + (i < 8 ? 0.6 : 1.2), -len / 2 + 1.0 + (i % 8) * 0.75);
+    group.add(m);
+  }
+  signalBoard(group, tex, -len / 2 + 0.08, 1);
+  extinguisher(group, -HW + 0.12, -len / 2 + 0.5, car);
+  pullCord(group, -1, car);
+  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), seats: [] };
+}
+
+/** Körük: vagonun arka ucundan sonrakinin önüne */
+export function buildBellows(len) {
+  const parts = [];
+  const g = CAR.gap;
+  const z = len / 2 + g / 2;
+  for (const s of [-1, 1]) parts.push(part(PRIM.box, 0x2a2228, { p: [s * (CAR.doorHalf + 0.08), F + 1.1, z], s: [0.08, 2.2, g + 0.1] }));
+  parts.push(part(PRIM.box, 0x2a2228, { p: [0, F + 2.22, z], s: [CAR.doorHalf * 2 + 0.2, 0.08, g + 0.1] }));
+  parts.push(part(PRIM.box, 0x4a3a30, { p: [0, F - 0.06, z], s: [CAR.doorHalf * 2 + 0.2, 0.08, g + 0.1] }));
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) parts.push(part(PRIM.box, 0x1a1418, { p: [s * (CAR.doorHalf + 0.14), F + 1.1, len / 2 + 0.15 + i * (g / 5)], s: [0.06, 2.2, 0.08] }));
+  return kit.mesh(parts);
+}
+
+export { buildBoiler };
+
+/** Vagonlar arası çift kanatlı kayar kapı (vagonun arka kapı boşluğunda).
+ *  set(open01) kanatları iki yana, duvarın içine kaydırır. */
+export function buildSlidingDoor(len) {
+  const dh = CAR.doorHalf;
+  const g = new THREE.Group();
+  const leaves = [];
+  for (const s of [-1, 1]) {
+    // çerçeve: alt panel, üst kuşak, iki dikme; ortası cam (arka vagon görünür)
+    const cx = s * dh / 2;
+    const gy0 = F + 0.85;
+    const gy1 = F + 2.0;
+    const leaf = kit.mesh([
+      part(PRIM.box, 0x5a2420, { p: [cx, (F + gy0) / 2, 0], s: [dh, gy0 - F, 0.05] }),
+      part(PRIM.box, 0x5a2420, { p: [cx, (gy1 + F + 2.15) / 2, 0], s: [dh, F + 2.15 - gy1, 0.05] }),
+      part(PRIM.box, 0x5a2420, { p: [s * 0.04, (gy0 + gy1) / 2, 0], s: [0.08, gy1 - gy0, 0.05] }),
+      part(PRIM.box, 0x5a2420, { p: [s * (dh - 0.04), (gy0 + gy1) / 2, 0], s: [0.08, gy1 - gy0, 0.05] }),
+      part(PRIM.box, BRASS, { p: [cx, F + 0.06, 0], s: [dh, 0.1, 0.07] }),
+      part(PRIM.box, BRASS, { p: [cx, gy0, 0], s: [dh, 0.03, 0.07] }),
+      part(PRIM.box, BRASS, { p: [s * 0.06, F + 0.65, 0], s: [0.03, 0.3, 0.1] }),
+    ]);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(dh - 0.16, gy1 - gy0), glass());
+    pane.position.set(cx, (gy0 + gy1) / 2, 0);
+    leaf.add(pane);
+    g.add(leaf);
+    leaves.push({ mesh: leaf, s });
+  }
+  g.position.z = len / 2 + CAR.wall / 2 + 0.04;
+  return {
+    group: g,
+    open: 0,
+    locked: false,
+    set(o) {
+      this.open = o;
+      for (const l of leaves) l.mesh.position.x = l.s * o * (dh + 0.02);
+    },
+  };
+}
+
+export function buildCar(car, skin, tex, ctx = {}) {
+  HW = car.hw || CAR.halfWidth;
+  OH = HW + (CAR.outerHalf - CAR.halfWidth);
+  try {
+    return buildCarInner(car, skin, tex, ctx);
+  } finally {
+    HW = CAR.halfWidth;
+    OH = CAR.outerHalf;
+  }
+}
+
+function buildCarInner(car, skin, tex, ctx) {
+  switch (car.type) {
+    case 'cab':
+      return buildCab(car, skin, tex);
+    case 'boiler':
+      return buildBoiler(car, skin, tex);
+    case 'passenger':
+      return buildPassenger(car, skin, tex);
+    case 'observation':
+      return buildObservation(car, skin, tex);
+    case 'collection':
+      return buildCollection(car, skin, tex, ctx);
+    default:
+      return buildPassenger(car, skin, tex);
+  }
+}
+
+export { brokenGlass, glass };

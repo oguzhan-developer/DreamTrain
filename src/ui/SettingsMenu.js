@@ -29,6 +29,9 @@ export class SettingsMenu {
       <label>Kamera sarsıntısı<input type="checkbox" data-opt="shake" ${s.shake !== false ? 'checked' : ''}></label>
       <label>FPS göstergesi<input type="checkbox" data-opt="showFps" ${s.showFps ? 'checked' : ''}></label>
       <label>Uyarlanabilir çözünürlük<input type="checkbox" data-opt="adaptive" ${s.adaptive !== false ? 'checked' : ''}></label>
+      <div class="group">Fare</div>
+      <label>Hassasiyet<input type="range" min="20" max="300" value="${Math.round((s.mouse ?? 1) * 100)}" data-mouse="1"></label>
+      <label>Y eksenini ters çevir<input type="checkbox" data-opt="invertY" ${s.invertY ? 'checked' : ''}></label>
       <div class="group">Kontroller</div>
       ${keys}`;
     const root = $('settings-content');
@@ -39,6 +42,13 @@ export class SettingsMenu {
       }),
     );
     root.querySelectorAll('[data-vol]').forEach((el) => el.addEventListener('change', () => g.save.save()));
+    root.querySelectorAll('[data-mouse]').forEach((el) =>
+      el.addEventListener('input', () => {
+        s.mouse = Number(el.value) / 100;
+        g.applySettings();
+        g.save.save();
+      }),
+    );
     root.querySelectorAll('[data-opt]').forEach((el) =>
       el.addEventListener('change', () => {
         const k = el.dataset.opt;

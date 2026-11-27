@@ -123,7 +123,7 @@ export class AudioManager {
     const t = this.ctx.currentTime;
     const v = this.volumes;
     this.master.gain.setTargetAtTime(this.muted ? 0 : v.master, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(v.music * 0.85, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(v.music * 0.32, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.05);
     this.ambientBus.gain.setTargetAtTime(v.ambient * 0.7, t, 0.05);
   }
