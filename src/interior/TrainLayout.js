@@ -67,27 +67,20 @@ export class TrainLayout {
     return this.cars.some((c) => c.type === type);
   }
 
-  /** Yeni yolcu vagonu: gözlem/koleksiyon vagonlarının önüne (yoksa sona) eklenir. */
+  /** Yeni yolcu vagonu: trenin en sonuna eklenir (açılan her vagon arkaya gelir). */
   addPassengerCar() {
     if (this.passengerCars.length >= MAX_PASSENGER_CARS) return null;
-    let idx = this.cars.findIndex((c) => c.type === 'observation' || c.type === 'collection');
-    if (idx < 0) idx = this.cars.length;
     const car = this._make('passenger');
-    this.cars.splice(idx, 0, car);
+    this.cars.push(car);
     this.recompute();
     return car;
   }
 
-  /** Gözlem veya koleksiyon vagonunu aç (gözlem koleksiyonun önünde durur). */
+  /** Gözlem veya koleksiyon vagonunu aç: trenin en sonuna eklenir. */
   addCar(type) {
     if (this.has(type)) return null;
     const car = this._make(type);
-    let idx = this.cars.length;
-    if (type === 'observation') {
-      const ci = this.cars.findIndex((c) => c.type === 'collection');
-      if (ci >= 0) idx = ci;
-    }
-    this.cars.splice(idx, 0, car);
+    this.cars.push(car);
     this.recompute();
     return car;
   }

@@ -71,6 +71,14 @@ export class TrainInterior {
   _refreshBellows() {
     const cars = this.layout.cars;
     cars.forEach((car, i) => {
+      // Koleksiyon vagonu: son vagonsa arkası cam, arkasına vagon eklendiyse kapılı model
+      if (car.type === 'collection' && !!car.rearDoor !== i < cars.length - 1) {
+        car.rearDoor = i < cars.length - 1;
+        const old = this.views.get(car.id);
+        this._disposeView(old);
+        car.blockers = [];
+        this._buildView(car);
+      }
       const view = this.views.get(car.id);
       if (view.bellows) {
         view.group.remove(view.bellows);
@@ -80,8 +88,8 @@ export class TrainInterior {
         view.bellows = buildBellows(car.len);
         view.group.add(view.bellows);
       }
-      // Arka kapı: koleksiyon vagonunun arka ucu camdır, kapısı yok
-      if (car.type !== 'collection' && !view.door) {
+      // Arka kapı: son vagon koleksiyonsa arka ucu camdır, kapısı yok
+      if (!(car.type === 'collection' && !car.rearDoor) && !view.door) {
         view.door = buildSlidingDoor(car.len);
         view.group.add(view.door.group);
       }

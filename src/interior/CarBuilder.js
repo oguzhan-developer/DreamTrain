@@ -721,21 +721,27 @@ function buildCollection(car, skin, tex, ctx) {
   const windows = windowsFor(len, 2.4, 1.6);
   shell(parts, len, skin, { windows });
   endWall(parts, -len / 2, true, skin);
-  endWall(parts, len / 2, false, skin, true); // arka seyir camı
+  // Son vagonsa arkası seyir camı; arkasına vagon eklendiyse kapılı uç duvar
+  const rearDoor = !!car.rearDoor;
+  endWall(parts, len / 2, rearDoor, skin, !rearDoor);
+  const tx = rearDoor ? 0.62 : 0; // kapı varsa gramofon masası yana çekilir, koridor açık kalır
+  const tw = rearDoor ? 0.55 : 0.9;
   // raflar
   for (const side of [-1, 1]) {
     for (const y of [0.55, 1.15]) parts.push(part(PRIM.box, WOOD, { p: [side * 1.12, F + y, 0], s: [0.32, 0.05, len - 1.2] }));
   }
   // gramofon masası
-  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.4, len / 2 - 1.4], s: [0.9, 0.8, 0.7] }));
+  parts.push(part(PRIM.box, WOOD_D, { p: [tx, F + 0.4, len / 2 - 1.4], s: [tw, 0.8, 0.7] }));
   group.add(kit.mesh(parts));
   car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: 0.95, v1: 1.4 });
   car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: -1.4, v1: -0.95 });
-  car.blockers.push({ u0: len - 1.75, u1: len - 1.05, v0: -0.45, v1: 0.45 });
-  // arka cam
-  const rear = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 1.5), glass());
-  rear.position.set(0, F + 1.75, len / 2 + 0.02);
-  group.add(rear);
+  car.blockers.push({ u0: len - 1.75, u1: len - 1.05, v0: tx - tw / 2, v1: tx + tw / 2 });
+  // arka cam (yalnızca son vagonken)
+  if (!rearDoor) {
+    const rear = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 1.5), glass());
+    rear.position.set(0, F + 1.75, len / 2 + 0.02);
+    group.add(rear);
+  }
   // gramofon
   const gram = kit.mesh([
     part(PRIM.box, WOOD, { p: [0, 0.08, 0], s: [0.4, 0.16, 0.4] }),
@@ -743,7 +749,7 @@ function buildCollection(car, skin, tex, ctx) {
     part(PRIM.cyl, BRASS, { p: [0.12, 0.35, 0.1], s: [0.03, 0.4, 0.03] }),
     part(PRIM.cone, BRASS, { p: [0.12, 0.68, 0.0], r: [-1.1, 0, 0], s: [0.38, 0.45, 0.38] }),
   ], { metal: true });
-  gram.position.set(0, F + 0.8, len / 2 - 1.4);
+  gram.position.set(tx, F + 0.8, len / 2 - 1.4);
   group.add(gram);
   interactable(gram, { kind: 'gramophone' });
   // tren maketleri (kilidi açılmış kaplamalar) — sol raf

@@ -35,7 +35,7 @@ describe('Tren iç düzeni', () => {
     const l = new TrainLayout(1);
     for (let i = 0; i < 10; i++) l.addPassengerCar();
     expect(l.passengerCars.length).toBe(MAX_PASSENGER_CARS);
-    expect(l.cars[l.cars.length - 2].type).toBe('observation');
+    expect(l.cars[l.cars.length - 1].type).toBe('passenger'); // yeni vagonlar en arkaya eklenir
     for (let i = 0; i < 10; i++) l.removeLastPassengerCar();
     expect(l.passengerCars.length).toBe(1);
   });
@@ -57,17 +57,17 @@ describe('Tren iç düzeni', () => {
     expect(l.walkable(l.cars[0].uCenter + 1, CAR.halfWidth)).toBe(false);
   });
 
-  it('oyun yalnızca kabin ve kazanla başlar, vagonlar doğru sırayla açılır', () => {
+  it('oyun yalnızca kabin ve kazanla başlar, açılan her vagon en arkaya eklenir', () => {
     const l = new TrainLayout(0, { observation: false, collection: false });
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler']);
     l.addPassengerCar();
     l.addCar('collection');
     l.addCar('observation');
     l.addPassengerCar();
-    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'passenger', 'observation', 'collection']);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'collection', 'observation', 'passenger']);
     expect(l.addCar('observation')).toBe(null);
     const p = { u: 2, v: 0 };
     for (let i = 0; i < 800; i++) l.move(p, 0.1, 0);
-    expect(p.u).toBeGreaterThan(l.carOfType('collection').uStart);
+    expect(p.u).toBeGreaterThan(l.cars[l.cars.length - 1].uStart);
   });
 });
