@@ -230,14 +230,38 @@ export class HUD {
     const total = layout.length;
     const tasks = g.inside.taskList();
     const names = { cab: 'Kabin', boiler: 'Kazan', passenger: 'Yolcu', observation: 'Gözlem', collection: 'Koleksiyon' };
+    const ig = g.inside;
+    const held = ig.held?.type;
+    // vagon başına işaretler: görevler, seslenen yolcular, aranan eşyalar, ekipman standları
+    const marks = new Map(layout.cars.map((c) => [c, { task: [], find: [], gear: [] }]));
+    const add = (car, kind, html) => car && marks.get(car)?.[kind].push(html);
+    for (const t of tasks) {
+      const car = t.car || (t.type === 'boiler' ? layout.carOfType('boiler') : t.type === 'photo' || t.type === 'telescope' ? layout.carOfType('observation') : null);
+      add(car, 'task', `<b title="${t.name}">${t.icon}</b>`);
+    }
+    for (const n of ig.npcs) if (n.request && !n.task?.data.accepted && !n.ghost) add(n.view.car, 'task', '<b class="call" title="Seslenen yolcu">❗</b>');
+    for (const it of ig.lostItems) if (!it.carried) add(it.view.car, 'find', '<b title="Kayıp eşyanın yeri">📍</b>');
+    for (const su of ig.suitcases) if (!su.carried && su.owner?.request === 'bag' && su.owner.task?.data.accepted) add(su.rack.v.car, 'find', '<b title="Bavulun yeri">📍</b>');
+    if (ig.vendor) add(ig.vendor.view.car, 'find', '<b title="Seyyar satıcı">🛒</b>');
+    for (const car of layout.cars) {
+      const v = g.interior.viewOf(car);
+      v?.group.traverse((o) => {
+        const k = o.userData.interact?.kind;
+        if (k === 'extinguisher') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Söndürücü standı">🧯</b>`);
+        else if (k === 'medkit') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="İlk yardım standı">✚</b>`);
+        else if (k === 'shovelStand') add(car, 'gear', `<b class="${held === 'shovel' || held === 'shovelCoal' ? 'off' : ''}" title="Kürek standı">⛏</b>`);
+      });
+    }
     let html = '<div class="map-title">TREN HARİTASI <small>(baş → son)</small></div><div class="map-row">';
     for (const car of layout.cars) {
       const w = (car.len / total) * 100;
-      const icons = tasks.filter((t) => t.car === car || (t.type === 'boiler' && car.type === 'boiler') || ((t.type === 'photo' || t.type === 'telescope') && car.type === 'observation')).map((t) => t.icon).join('');
+      const m = marks.get(car);
       const here = g.fps.pos.u >= car.uStart - 0.7 && g.fps.pos.u <= car.uEnd + 0.7;
-      html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${icons}</i>${here ? '<em>▼ SEN</em>' : ''}</div>`;
+      html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${m.task.join('')}${m.find.join('')}</i><u>${m.gear.join('')}</u>${here ? '<em>▼ SEN</em>' : ''}</div>`;
     }
     html += '</div>';
+    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya' }[held];
+    html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🛒 satıcı · 🧯✚⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
     const z = g.switches.activeZone();
     if (z && z.windowOpen) {
       const sec = (z.d - g.trainD) / Math.max(1, g.speed);

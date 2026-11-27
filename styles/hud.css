@@ -116,7 +116,7 @@
 .map-title { font-family: var(--font-title); color: var(--accent); margin-bottom: 8px; }
 .map-title small { font-family: var(--font-ui); opacity: 0.6; font-size: 12px; }
 .map-row { display: flex; gap: 4px; }
-.map-car { position: relative; height: 54px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); padding: 4px 6px; font-size: 11px; overflow: hidden; }
+.map-car { position: relative; height: 74px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); padding: 4px 6px; font-size: 11px; overflow: hidden; }
 .map-car.cab { background: rgba(255, 211, 107, 0.25); }
 .map-car.boiler { background: rgba(255, 140, 60, 0.22); }
 .map-car.observation { background: rgba(110, 200, 255, 0.2); }
@@ -169,3 +169,11 @@
 .stop-panel.stopped { border-color: #7ac8ff; }
 .stop-panel:not(.hidden) ~ .tasks { top: 150px; }
 .stop-panel .sp-time.small { font-size: 15px; line-height: 1.3; }
+
+.map-car i b { font-weight: normal; margin-right: 1px; }
+.map-car i b.call { animation: pulse 0.9s infinite; display: inline-block; }
+.map-car u { position: absolute; left: 6px; bottom: 3px; text-decoration: none; font-size: 12px; opacity: 0.95; }
+.map-car u b { font-weight: normal; margin-right: 2px; }
+.map-car u b.off { opacity: 0.25; filter: grayscale(1); }
+.map-legend { margin-top: 6px; font-size: 11.5px; opacity: 0.75; }
+.map-legend b { opacity: 1; color: #ffd36b; }
