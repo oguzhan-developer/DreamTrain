@@ -445,9 +445,14 @@ function buildCab(car, skin, tex) {
   board.rotation.set(-0.2, 0.25, 0);
   board.scale.setScalar(0.85);
   const gauge = createGauge();
-  gauge.group.position.set(-0.95, F + 1.28, -len / 2 + 0.9); // konsolun üstünde, gömülmeden
-  gauge.group.rotation.x = -0.3;
+  // basınç göstergesi: konsolun üstünde kısa bir direğe oturtulmuş, oyuncuya dönük
+  gauge.group.position.set(-0.95, F + 1.5, -len / 2 + 0.92);
+  gauge.group.rotation.x = -0.12;
   group.add(gauge.group);
+  group.add(kit.mesh([
+    part(PRIM.cyl, BRASS, { p: [-0.95, F + 1.18, -len / 2 + 0.9], s: [0.04, 0.34, 0.04] }),
+    part(PRIM.cyl, DARK, { p: [-0.95, F + 1.02, -len / 2 + 0.9], s: [0.12, 0.04, 0.12] }),
+  ], { metal: true }));
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
   // İlk yardım çantası: sol duvarda, arka kapıya yakın
   // ADİSYON STANDI: makas kollarının hemen arkasında, sağ duvarda ahşap tutucu; içinde bilet koçanı
@@ -552,10 +557,18 @@ function buildBoiler(car, skin, tex) {
   car.blockers.push({ u0: 0.45, u1: 1.95, v0: 0.98, v1: 1.4 }); // tahtalar
 
   const door = new THREE.Group();
-  const doorMesh = kit.mesh([part(PRIM.box, 0x3a3a44, { p: [0, 0, 0], s: [0.5, 0.42, 0.06] }), part(PRIM.box, BRASS, { p: [0.16, 0, 0.05], s: [0.05, 0.25, 0.05] })], { metal: true });
+  // kapak menteşeden (sol kenar) açılır: pivot grubunun içinde kapak yarı genişlik kadar kaydırılmış
+  const doorMesh = kit.mesh([
+    part(PRIM.box, 0x3a3a44, { p: [0.25, 0, 0], s: [0.5, 0.42, 0.06] }),
+    part(PRIM.box, BRASS, { p: [0.41, 0, 0.05], s: [0.05, 0.25, 0.05] }), // tutamak
+    ...[-0.14, 0.14].map((y) => part(PRIM.box, 0x1a1a1e, { p: [0.0, y, 0.0], s: [0.05, 0.08, 0.08] })), // menteşeler
+  ], { metal: true });
+  const doorPivot = new THREE.Group();
+  doorPivot.position.x = -0.25;
+  doorPivot.add(doorMesh);
   const glowFire = kit.glowMesh([part(PRIM.box, 0xff7a2a, { s: [0.42, 0.32, 0.02] })], 3);
   glowFire.position.z = -0.03;
-  door.add(glowFire, doorMesh);
+  door.add(glowFire, doorPivot);
   door.position.set(BX, F + 0.75, bz1 + 0.32);
   group.add(door);
   interactable(door, { kind: 'firebox' });
@@ -618,7 +631,7 @@ function buildBoiler(car, skin, tex) {
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, 0.2, car);
   pullCord(group, 0.6, car);
-  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, seats: [] };
 }
 
 function buildPassenger(car, skin, tex) {

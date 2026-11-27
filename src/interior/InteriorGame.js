@@ -138,6 +138,7 @@ export class InteriorGame {
     this.spareMedkit = 0;
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
     this.sprayParts = [];
+    this._stoke = null;
     this.stowaway = null;
     this.stowawayIn = 100; // ilk kaçak yolcu en erken ~1,5 dk sonra
     this.lastPacedT = -Infinity;
@@ -1194,15 +1195,13 @@ export class InteriorGame {
         }
         break;
       case 'firebox':
-        if (h === 'shovelCoal') {
-          this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
-          g.tutorial?.complete('coal');
-          g.sfx.coal({ throwIn: true });
-          this.setHeld('shovel');
-          g.sfx.ui({ kind: 'click' });
-          g.sfx.rumble();
-          const bt = this.tasks.find((t) => t.type === 'boiler');
-          if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
+        // kapak açılır, kürekteki kömür içeri atılır, kapak kapanır (animasyon _updateStoke'ta)
+        if (h === 'shovelCoal' && !this._stoke) {
+          const view = this.interior.viewOf(this.interior.layout.carOfType('boiler'));
+          if (view?.fireDoor) {
+            this._stoke = { t: 0, view, thrown: false };
+            g.sfx.ui({ kind: 'click' });
+          } else this._feedBoiler();
         }
         break;
       case 'shovelStand':
@@ -1626,7 +1625,8 @@ export class InteriorGame {
         g.particles.soft.emit({ x: _v.x, y: _v.y + 0.9, z: _v.z, count: 1, speed: 0.8, dir: [0, 1, 0], color: 0x3a3438, life: 1.4, size: 0.4, sizeEnd: 1.2, alpha: 0.5, gravity: -1 });
       }
     }
-    if (this.held?.type === 'extinguisher' && g.input.isDown('use') || (this.held?.type === 'extinguisher' && g.input.isDown('interact'))) {
+    // söndürücü yalnızca sol tıkla sıkılır (E standdan alırken püskürtmesin)
+    if (this.held?.type === 'extinguisher' && g.input.isDown('use')) {
       this.sprayT += dt;
       g.camera.getWorldPosition(_v);
       g.camera.getWorldDirection(_dir);
@@ -1650,6 +1650,7 @@ export class InteriorGame {
 
     this._updateSpray(dt);
     this._updateCords(dt);
+    this._updateStoke(dt);
     this._updateLeavers(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
@@ -1745,6 +1746,40 @@ export class InteriorGame {
     }
   }
 
+  /** Kazanı besle: basınç artar, kürek boşalır */
+  _feedBoiler() {
+    const g = this.game;
+    this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+    g.tutorial?.complete('coal');
+    g.sfx.coal({ throwIn: true });
+    this.setHeld('shovel');
+    g.sfx.rumble();
+    const bt = this.tasks.find((t) => t.type === 'boiler');
+    if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
+  }
+
+  /** Kazan kapağı: 0–0.3 açılır, 0.3–0.6 kömür atılır, 0.75–1.1 kapanır */
+  _updateStoke(dt) {
+    const s = this._stoke;
+    if (!s) return;
+    const g = this.game;
+    s.t += dt;
+    const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+    const open = s.t < 0.75 ? ease(s.t / 0.3) : 1 - ease((s.t - 0.75) / 0.35);
+    s.view.fireDoor.rotation.y = -1.9 * open;
+    s.view.firebox.scale.setScalar(Math.max(s.view.firebox.scale.x, 0.4 + open * 0.7));
+    if (!s.thrown && s.t >= 0.48) {
+      s.thrown = true;
+      this._feedBoiler();
+      s.view.fireMouth.getWorldPosition(_v);
+      g.particles.glow.emit({ x: _v.x, y: _v.y, z: _v.z, count: 18, speed: 2.2, dir: [0, 1.4, 0], spread: [0.6, 0.5, 0.6], color: 0xff8a2a, color2: 0xffd36b, life: 0.7, size: 0.12, gravity: -1.5 });
+    }
+    if (s.t >= 1.1) {
+      s.view.fireDoor.rotation.y = 0;
+      this._stoke = null;
+    }
+  }
+
   /** Düdük ipi: hızla aşağı çekilir, yaylanarak eski yerine döner */
   _pullCord(obj) {
     if (!obj) return;
@@ -1818,8 +1853,10 @@ export class InteriorGame {
     this._prevPitch = g.fps.pitch;
     this._swayX = THREE.MathUtils.lerp(this._swayX || 0, THREE.MathUtils.clamp(dyaw * 1.2, -0.05, 0.05), Math.min(1, hdt * 10));
     this._swayY = THREE.MathUtils.lerp(this._swayY || 0, THREE.MathUtils.clamp(-dpitch * 1.2, -0.04, 0.04), Math.min(1, hdt * 10));
-    this.hand.position.set(0.32 + bobX + this._swayX, -0.3 + bobY + this._swayY - 0.32 * (1 - k), -0.55);
-    this.hand.rotation.set(-0.5 * (1 - k), 0, 0);
+    // kazana kömür atarken kürek ileri savrulur
+    const st = this._stoke ? Math.sin(Math.min(1, Math.max(0, (this._stoke.t - 0.25) / 0.4)) * Math.PI) : 0;
+    this.hand.position.set(0.32 + bobX + this._swayX - st * 0.08, -0.3 + bobY + this._swayY - 0.32 * (1 - k) + st * 0.06, -0.55 - st * 0.28);
+    this.hand.rotation.set(-0.5 * (1 - k) - st * 0.45, 0, 0);
     if (this._sprayWant) {
       this._sprayWant = false;
       g.camera.updateMatrixWorld(true);
