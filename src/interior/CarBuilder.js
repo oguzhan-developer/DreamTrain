@@ -204,6 +204,55 @@ function signalBoard(group, tex, z, faceDir = 1) {
 }
 
 /**
+ * Elde tutulan kömür küreği (sap +z'de, ağız -z yönünde, kepçe yüzü yukarı).
+ * coal=true: kepçede kömür yığını ve için için yanan birkaç kor.
+ */
+export function buildShovelModel({ coal = false } = {}) {
+  const WOODC = 0x9a6a3a;
+  const STEEL = 0xa4a8b2;
+  const RIM = 0xd0d4dc;
+  const g = new THREE.Group();
+  const wood = kit.mesh([
+    // D tutamak
+    part(new THREE.TorusGeometry(0.045, 0.012, 8, 16, Math.PI), WOODC, { p: [0, 0, 0.13], r: [Math.PI / 2, 0, 0] }),
+    part(PRIM.cyl, WOODC, { p: [0, 0, 0.13], r: [0, 0, Math.PI / 2], s: [0.024, 0.09, 0.024] }),
+    // sap
+    part(PRIM.cyl, WOODC, { p: [0, 0, -0.2], r: [Math.PI / 2, 0, 0], s: [0.032, 0.62, 0.032] }),
+  ]);
+  const metal = kit.mesh([
+    // sap bileziği ve boyun
+    part(PRIM.cyl, RIM, { p: [0, 0, 0.1], r: [Math.PI / 2, 0, 0], s: [0.04, 0.03, 0.04] }),
+    part(PRIM.cyl, STEEL, { p: [0, -0.004, -0.53], r: [Math.PI / 2, 0, 0], s: [0.042, 0.1, 0.042] }),
+    part(PRIM.box, STEEL, { p: [0, -0.012, -0.6], s: [0.07, 0.018, 0.08] }),
+    // kepçe: taban + yan kenarlar + arka kenar (hafif kavisli görünsün diye kademeli)
+    part(PRIM.box, STEEL, { p: [0, -0.03, -0.76], s: [0.24, 0.012, 0.3] }),
+    part(PRIM.box, STEEL, { p: [0, -0.034, -0.92], r: [0.18, 0, 0], s: [0.24, 0.01, 0.05] }), // ağız (hafif aşağı)
+    ...[-1, 1].map((sx) => part(PRIM.box, STEEL, { p: [sx * 0.122, -0.006, -0.76], r: [0, 0, sx * -0.35], s: [0.012, 0.055, 0.3] })),
+    part(PRIM.box, STEEL, { p: [0, -0.002, -0.615], r: [-0.3, 0, 0], s: [0.24, 0.06, 0.012] }),
+    // parlak kenar şeridi ve perçinler
+    ...[-1, 1].map((sx) => part(PRIM.box, RIM, { p: [sx * 0.132, 0.02, -0.76], s: [0.008, 0.008, 0.3] })),
+    ...[-0.03, 0.03].map((x) => part(PRIM.sphere, RIM, { p: [x, -0.02, -0.6], s: 0.014 })),
+  ], { metal: true });
+  g.add(wood, metal);
+  if (coal) {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const lumps = [];
+    for (let i = 0; i < 20; i++) {
+      const x = rnd(-0.085, 0.085);
+      const z = rnd(-0.86, -0.66);
+      const mound = 0.035 * (1 - Math.abs(x) / 0.12) * (1 - Math.abs(z + 0.76) / 0.14); // ortası tümsek
+      lumps.push(part(PRIM.dodeca, i % 3 ? 0x1c1c22 : 0x34343c, { p: [x, -0.006 + rnd(0, 0.022) + mound, z], r: [rnd(0, 3), rnd(0, 3), 0], s: rnd(0.045, 0.07) }));
+    }
+    g.add(kit.mesh(lumps, { flat: true }));
+    // birkaç kor (hafif parlayan)
+    const embers = [];
+    for (let i = 0; i < 4; i++) embers.push(part(PRIM.dodeca, i % 2 ? 0xff7a2a : 0xffb040, { p: [rnd(-0.06, 0.06), 0.022 + rnd(0, 0.01), rnd(-0.82, -0.7)], s: rnd(0.018, 0.026) }));
+    g.add(kit.glowMesh(embers, 2.4));
+  }
+  return g;
+}
+
+/**
  * Gerçekçi el tipi yangın söndürücü (taban orijinde, yukarı +y, hortum ağzı -z yönünde).
  * Dönen grubun userData.tip'i: püskürtme ağzının tam ucu (Object3D).
  */

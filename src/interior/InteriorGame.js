@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel } from './CarBuilder.js';
+import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -61,6 +61,16 @@ export const ACCEPT_TIME = { bag: 150, lost: 170, sick: 130, windowReq: 90 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya' };
+
+/** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
+function handShovel(coal) {
+  const w = new THREE.Group();
+  const m = buildShovelModel({ coal });
+  m.position.set(0.06, -0.04, 0.02); // tutamak sağ altta ekrandan çıkar
+  m.rotation.set(0.3, 0.32, -0.1, 'YXZ'); // kepçe yüzü oyuncuya dönük: içindeki kömür görünür
+  w.add(m);
+  return w;
+}
 
 function bubbleTexture(icon) {
   return kit.textTexture(icon, { w: 128, h: 128, font: '88px "Segoe UI Emoji", "Apple Color Emoji", sans-serif', color: '#fff' });
@@ -136,8 +146,8 @@ export class InteriorGame {
 
   _buildItemModels() {
     const m = {
-      shovel: kit.mesh([part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.15, 0], r: [0.4, 0, 0], s: [0.035, 0.7, 0.035] }), part(PRIM.box, 0x6a6a72, { p: [0, -0.18, 0.16], r: [0.4, 0, 0], s: [0.22, 0.03, 0.26] })], { metal: true }),
-      shovelCoal: kit.mesh([part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.15, 0], r: [0.4, 0, 0], s: [0.035, 0.7, 0.035] }), part(PRIM.box, 0x6a6a72, { p: [0, -0.18, 0.16], r: [0.4, 0, 0], s: [0.22, 0.03, 0.26] }), ...[0, 1, 2, 3].map((i) => part(PRIM.dodeca, 0x16161a, { p: [(i - 1.5) * 0.05, -0.13, 0.16], s: 0.08 }))], { metal: true }),
+      shovel: handShovel(false),
+      shovelCoal: handShovel(true),
       plank: kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]),
       extinguisher: (() => {
         const w = new THREE.Group();
