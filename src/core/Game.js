@@ -279,20 +279,17 @@ export class Game {
       if (!this.attract) this.bus.emit('popup', { text: 'RÜYA ODAĞI HAZIR — Boşluk', kind: 'focus' });
     });
     bus.on('focus:start', () => {
+      // Rüya Odağı (tren içi): zaman yavaşlar, oyuncu hızlanır — kalkan/ödül çekme yok
       this.sfx.focusStart();
       this.audio.setFocus(true);
-      this.health.addShield(1);
-      this.focusShield = true;
-      this.scoring.setBonus('focus', GAME.focusScoreBonus);
-      this.lighting.auraTarget = 40;
-      this.lighting.auraColor.set(0x9fd8ff);
+      this.tutorial?.complete('focus');
+      document.getElementById('hud')?.classList.add('focus-on');
+      this.bus.emit('popup', { text: 'Rüya Odağı: zaman yavaşladı!', kind: 'focus' });
     });
     bus.on('focus:end', () => {
       this.sfx.focusEnd();
       this.audio.setFocus(false);
-      if (this.focusShield && this.health.shield > 0) this.health.shield--;
-      this.focusShield = false;
-      this.scoring.setBonus('focus', 1);
+      document.getElementById('hud')?.classList.remove('focus-on');
       this.lighting.auraTarget = 0;
     });
     bus.on('combo:tier', ({ tier }) => {
@@ -575,7 +572,7 @@ export class Game {
     // durumla ilgili ipuçları: yaklaşan durak (duyurudan önce de) ve kalkışa hazır durak
     const next = this.stops.stops.find((x) => x.state === 'ahead' && x.d - this.trainD < 900);
     const here = this.stops.stops.find((x) => x.state === 'stopped');
-    this.tutorial.update(dt, { stopSoon: !!next, stopReady: !!here && this.stops.ready(here) });
+    this.tutorial.update(dt, { stopSoon: !!next, stopReady: !!here && this.stops.ready(here), focusReady: this.focus.ready });
     // birkaç metre yürüyünce ilk adım tamam
     const p = this.fps.pos;
     if (this._tutLast) this._tutWalked = (this._tutWalked || 0) + Math.hypot(p.u - this._tutLast.u, p.v - this._tutLast.v);
@@ -886,7 +883,7 @@ export class Game {
     const o = (this._mo ||= {});
     o.trainD = this.trainD;
     o.path = this.path;
-    o.magnet = this.focus.active;
+    o.magnet = false; // Rüya Odağı artık ödülleri trene çekmez
     o.trainPos = this.train.front;
     o.wagonCount = this.train.wagons.count;
     o.pixelRatio = this.renderer.renderer.getPixelRatio();
@@ -943,11 +940,11 @@ export class Game {
     const u = this.post.u;
     u.uFlash.value = this.flash;
     u.uDamage.value = this.damagePulse;
-    u.uFocus.value += ((this.focus.active ? 1 : 0) - u.uFocus.value) * Math.min(1, dt * 4);
+    u.uFocus.value += ((this.focus.active ? 0.3 : 0) - u.uFocus.value) * Math.min(1, dt * 4); // tren içinde hafif rüya tonu
     u.uSpeedBlur.value = Math.max(0, (this.speed - 24) / 40) + (this.difficulty.speedMultiplier > 1.05 ? 0.4 : 0);
     u.uDark.value = this.world.env.darkness;
     this.post.setBloomStrength(this.world.env.bloom);
-    this.post.bloomBoost = this.focus.active ? 0.35 : 0;
+    this.post.bloomBoost = this.focus.active ? 0.06 : 0;
     this.renderer.renderer.toneMappingExposure = this.world.env.exposure;
 
     // Ses

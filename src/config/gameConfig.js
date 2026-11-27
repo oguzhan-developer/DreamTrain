@@ -42,8 +42,8 @@ export const GAME = {
   invulnerableTime: 1.6,
 
   // Odak / düdük
-  focusDuration: 4,
-  focusTimeScale: 0.55,
+  focusDuration: 8, // Rüya Odağı süresi (gerçek sn)
+  focusTimeScale: 0.6, // dünya, makas sayacı, görev süreleri ve yangınlar ~%40 yavaş akar
   focusScoreBonus: 2,
   focusMagnetRange: 28,
   whistleCooldown: 1.2,
@@ -81,11 +81,14 @@ export const SCORE = {
 
 export const COMBO_TIERS = [0, 3, 6, 10, 15]; // ×1..×5 eşikleri
 
+// Rüya Odağı yalnızca tren içi başarılarla dolar
 export const FOCUS_GAIN = {
-  perfect: 12,
-  passenger: 4,
-  nearMiss: 7,
-  crystal: 25,
+  perfect: 14, // mükemmel makas
+  task: 15, // görev tamamlama
+  onTime: 20, // zamanında kalkış
+  passenger: 0,
+  nearMiss: 0,
+  crystal: 0,
 };
 
 export const QUALITY = {

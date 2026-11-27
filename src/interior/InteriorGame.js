@@ -1,7 +1,7 @@
 // TREN İÇİ OYNANIŞ — etkileşimler, elde taşınan eşyalar, kabin kontrolleri, kazan, yolcu NPC'leri ve görevler.
 // Game bu sınıfı koşu sırasında her karede günceller; tren dışı sistemler (makas, engel, Director) olaylarla bağlanır.
 import * as THREE from 'three';
-import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
+import { GAME, BOILER, PLAYER, SCORE, laneX, FOCUS_GAIN } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
@@ -238,7 +238,7 @@ export class InteriorGame {
     if (combo) g.scoring.comboUp();
     const gained = g.scoring.add(points, { reason: 'task', useCombo: combo });
     g.run.tasksDone = (g.run.tasksDone || 0) + 1;
-    g.focus.gain(6);
+    g.focus.gain(FOCUS_GAIN.task);
     g.director.record('passenger');
     g.sfx.taskDone();
     void gained;
@@ -1027,6 +1027,7 @@ export class InteriorGame {
     if (left !== null && left >= 0) {
       for (const n of this.npcs) if (!n.ghost) n.happy = Math.min(1.2, (n.happy ?? 1) + 0.1);
       this.journalNote('⏱', `${stop.name} Durağı'ndan tam vaktinde kalkış`, false);
+      g.focus.gain(FOCUS_GAIN.onTime);
     }
     this._wait = null;
     this.stopTimer = 0;
@@ -1841,7 +1842,7 @@ export class InteriorGame {
     c.view.group.remove(c.obj);
     this.crystals = this.crystals.filter((x) => x !== c);
     g.run.crystals++;
-    if (c.variant === 'focus') g.focus.gain(30);
+    if (c.variant === 'focus') g.focus.gain(20); // pencereden yakalanan kristal (tren içi etkinlik)
     else if (c.variant === 'prism') g.run.prisms++;
     g.scoring.add(c.variant === 'score' ? 600 : 300, { useCombo: false });
     g.sfx.crystal({ variant: c.variant });

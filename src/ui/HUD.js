@@ -169,6 +169,8 @@ export class HUD {
     if (this.cache.fstate !== fstate) {
       this.el.focusWrap.className = `focus-wrap ${fstate}`;
       this.cache.fstate = fstate;
+      const key = keyLabel(g.input.bindings.focus[0]);
+      this.el.focusKey.textContent = f.active ? '· ETKİN — zaman yavaş' : f.ready ? `· HAZIR — ${key}` : `[${key}]`;
     }
     const wp = `${Math.round(g.whistle.progress * 100)}%`;
     if (this.cache.wp !== wp) {
