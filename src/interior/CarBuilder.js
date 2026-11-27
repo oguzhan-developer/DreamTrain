@@ -445,8 +445,8 @@ function buildCab(car, skin, tex) {
   board.rotation.set(-0.2, 0.25, 0);
   board.scale.setScalar(0.85);
   const gauge = createGauge();
-  gauge.group.position.set(-0.95, F + 1.12, -len / 2 + 0.98);
-  gauge.group.rotation.x = -0.6;
+  gauge.group.position.set(-0.95, F + 1.28, -len / 2 + 0.9); // konsolun üstünde, gömülmeden
+  gauge.group.rotation.x = -0.3;
   group.add(gauge.group);
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
   // İlk yardım çantası: sol duvarda, arka kapıya yakın

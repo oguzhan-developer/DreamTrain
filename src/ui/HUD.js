@@ -171,7 +171,7 @@ export class HUD {
     }
     // Etkileşim ipucu ve nişangâh
     const prompt = g.inside.prompt;
-    if (this._set('prompt', this.el.prompt, prompt ? `${g.inside.hover ? `<kbd>${keyLabel(g.input.bindings.interact[0])}</kbd> ` : ''}${prompt}` : '', 'innerHTML')) this.el.prompt.classList.toggle('show', !!prompt);
+    if (this._set('prompt', this.el.prompt, prompt || '', 'textContent')) this.el.prompt.classList.toggle('show', !!prompt); // yalnızca nesnenin adı, kartsız
     const hov = !!g.inside.hover;
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
     const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause;

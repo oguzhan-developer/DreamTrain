@@ -32,7 +32,6 @@
 .switch-indicator,
 .stop-panel,
 .task,
-.prompt,
 .tutorial,
 .jcard,
 .dialog,
@@ -203,12 +202,11 @@ kbd {
 /* orta: nişangâh ve etkileşim ipucu */
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 6px rgba(0, 0, 0, 0.6); transition: transform 0.15s, background 0.15s, box-shadow 0.15s; }
 #crosshair.hot { transform: scale(2.4); background: transparent; box-shadow: 0 0 0 1px var(--brass), 0 0 8px rgba(226, 180, 92, 0.8); }
-.prompt { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); display: flex; align-items: center; font-size: 14.5px; font-weight: 800; padding: 6px 14px 6px 8px; border-radius: 999px; opacity: 0; transition: opacity 0.12s; white-space: nowrap; }
-.prompt:not(:has(kbd)) { padding-left: 14px; }
+.prompt { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); font-size: 17px; font-weight: 800; letter-spacing: 0.02em; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.7); opacity: 0; transition: opacity 0.12s; white-space: nowrap; }
 .prompt.show { opacity: 1; }
 
 /* alt: ipucu kartı */
-.tutorial { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: min(470px, calc(100vw - 32px)); padding: 9px 18px 11px; font-size: 14.5px; font-weight: 700; line-height: 1.4; text-align: center; animation: tutIn 0.35s ease-out; }
+.tutorial { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); max-width: min(470px, calc(100vw - 32px)); padding: 9px 18px 11px; font-size: 14.5px; font-weight: 700; line-height: 1.4; text-align: center; animation: tutIn 0.35s ease-out; }
 .tutorial small { display: block; margin-bottom: 3px; }
 .tutorial b { color: var(--brass-hi); }
 .tutorial.done { border-color: var(--ok); }
@@ -226,7 +224,7 @@ kbd {
 @keyframes jIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
 
 /* yolcu konuşma kartı */
-.dialog { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); width: min(580px, calc(100vw - 32px)); padding: 0 0 12px; overflow: hidden; animation: dlgIn 0.25s ease-out; }
+.dialog { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(580px, calc(100vw - 32px)); padding: 0 0 12px; overflow: hidden; animation: dlgIn 0.25s ease-out; }
 .dialog .dlg-player { margin: 0; padding: 8px 18px; font-size: 13.5px; font-style: italic; color: var(--sky); background: rgba(169, 220, 255, 0.06); border-bottom: 1px solid var(--brass-faint); }
 .dialog .dlg-player::first-letter { font-style: normal; }
 .dialog .dlg-name { display: flex; align-items: center; gap: 10px; padding: 11px 18px 0; font-size: 11.5px; }
