@@ -1,5 +1,6 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
 import { StopSystem, STOP } from '../gameplay/StopSystem.js';
+const WAGON_FILL = 0.9; // yeni yolcu vagonu için doluluk eşiği
 import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
 import { EventBus } from './EventBus.js';
@@ -1064,10 +1065,14 @@ export class Game {
   }
 
   /** Her 5 yolcuda bir yeni yolcu vagonu */
+  /** Yeni yolcu vagonu yalnızca mevcut yolcu vagonları neredeyse dolunca açılır (koltukların %90'ı) */
   _wagonProgress() {
-    if (this.sinceWagon < GAME.passengersPerWagon) return;
     this.sinceWagon = 0;
-    this.unlockCar('passenger');
+    const seats = [];
+    for (const car of this.interior.layout.passengerCars) seats.push(...(this.interior.viewOf(car)?.seats || []));
+    if (!seats.length) return;
+    const used = seats.filter((s) => s.npc).length;
+    if (used / seats.length >= WAGON_FILL) this.unlockCar('passenger');
   }
 
   _onCollectible(c) {

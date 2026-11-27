@@ -338,8 +338,15 @@ export class InteriorGame {
   addPassenger(variant, biome) {
     // Henüz yolcu vagonu yoksa ilk yolcu onu açar
     if (!this.interior.layout.passengerCars.length && variant !== 'ghost') this.game.unlockCar('passenger');
-    const seats = [];
-    for (const v of this.interior.allViews) for (const s of v.seats || []) if (!s.npc) seats.push({ s, v });
+    // vagonlar sırayla dolar: boş koltuğu olan ilk yolcu vagonuna (içinde rastgele) oturur
+    let seats = [];
+    for (const v of this.interior.allViews) {
+      const free = (v.seats || []).filter((s) => !s.npc).map((s) => ({ s, v }));
+      if (free.length) {
+        seats = free;
+        break;
+      }
+    }
     if (!seats.length) return null;
     const { s, v } = seats[Math.floor(Math.random() * seats.length)];
     const { look, obj } = buildPassengerFigure(variant, biome);
