@@ -249,6 +249,10 @@ export class HUD {
     }
     for (const n of ig.npcs) if (n.request && !n.task?.data.accepted && !n.ghost) add(n.view.car, 'task', '<b class="call" title="Seslenen yolcu">❗</b>');
     for (const c of new Set(ig.npcs.filter((n) => n.ticketPending).map((n) => n.view.car))) add(c, 'find', '<b title="Bileti kesilmemiş yeni yolcu">🎫</b>');
+    for (const n of ig.npcs) {
+      const vc = ig.life?.visitingCar(n);
+      if (vc) add(vc, 'find', `<b title="${n.name} gezinmede">🚶</b>`);
+    }
     for (const it of ig.lostItems) if (!it.carried) add(it.view.car, 'find', '<b title="Kayıp eşyanın yeri">📍</b>');
     for (const su of ig.suitcases) if (!su.carried && su.owner?.request === 'bag' && su.owner.task?.data.accepted) add(su.rack.v.car, 'find', '<b title="Bavulun yeri">📍</b>');
     if (ig.vendor) add(ig.vendor.view.car, 'find', '<b title="Seyyar satıcı">🛒</b>');

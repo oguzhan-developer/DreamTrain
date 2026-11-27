@@ -258,13 +258,15 @@ export class TrainInterior {
     if (b && b.firebox) b.firebox.scale.setScalar(0.4 + p01 * 0.6);
   }
 
-  update(dt, playerU = null) {
+  update(dt, playerU = null, otherUs = []) {
     this.time += dt;
     // Kayar kapılar: oyuncu yaklaşınca açılır, uzaklaşınca yumuşakça kapanır
     for (const car of this.layout.cars) {
       const d = this.views.get(car.id)?.door;
       if (!d) continue;
-      const du = playerU == null ? Infinity : Math.abs(playerU - (car.uEnd + CAR.gap / 2));
+      const gu = car.uEnd + CAR.gap / 2;
+      let du = playerU == null ? Infinity : Math.abs(playerU - gu);
+      for (const u of otherUs) du = Math.min(du, Math.abs(u - gu) + 0.6);
       const target = !d.locked && !d.jammed && du < 2.4 ? 1 : 0;
       if (d.jamLights) for (const l of d.jamLights) l.visible = d.jammed && Math.sin(this.time * 8) > 0;
       if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);

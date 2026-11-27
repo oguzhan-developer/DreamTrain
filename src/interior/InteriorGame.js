@@ -1155,6 +1155,7 @@ export class InteriorGame {
   /** Durak duyurulunca o durakta inecekler hazırlanır */
   onStopAnnounce(stop) {
     const goers = this.npcs.filter((n) => !n.ghost && n.destNo === stop.no);
+    for (const n of goers) this.life?.endAct(n); // gezindiyse koltuğuna döner
     goers.forEach((n, i) => setTimeout(() => this.moodBubble(n, '🧳', 6), i * 400));
     if (goers.length) {
       const n = goers[0];
@@ -2194,7 +2195,7 @@ export class InteriorGame {
       if (this.stopTimer <= 0) this.popup('Kalkış!', 'hint');
     }
 
-    this.interior.update(dt, this.game.fps.pos.u);
+    this.interior.update(dt, this.game.fps.pos.u, this.life.walkerUs());
   }
 
   /** Söndürücü spreyi: parçacıklar oyuncunun bulunduğu vagonun yerel uzayında yaşar,

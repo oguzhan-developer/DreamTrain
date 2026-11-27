@@ -91,4 +91,12 @@ describe('Tren iç düzeni', () => {
     for (let i = 0; i < 200; i++) l.move(p, 0.05, 0);
     expect(p.u).toBeGreaterThan(l.cars[2].uStart);
   });
+
+  it('gezinen yolcunun hareketli engeli tren boyunca (körükte de) geçerlidir', () => {
+    const l = new TrainLayout(2);
+    const gapU = l.cars[2].uEnd + CAR.gap / 2;
+    expect(l.walkable(gapU, 0)).toBe(true);
+    l.dyn.push({ u0: gapU - 0.2, u1: gapU + 0.2, v0: -0.2, v1: 0.2 });
+    expect(l.walkable(gapU, 0)).toBe(false);
+  });
 });

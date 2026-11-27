@@ -8,6 +8,7 @@ const F = CAR.floorY;
 const WALK_SPEED = 0.9; // m/sn
 const NEAR_PLAYER = 1.15; // oyuncu bu kadar yakınsa gezinen yolcu durur ve kenara çekilir
 const THINK = 0.2; // karar aralığı (sn)
+const VISIT_CHANCE = 0.15; // gezinmenin yan vagona uzanma olasılığı
 
 /** Ağırlıklı seçim: [[değer, ağırlık], ...] */
 export function weightedPick(items, r = Math.random()) {
@@ -62,12 +63,13 @@ export class PassengerLife {
     for (const n of list) this.endAct(n, true);
   }
 
-  /** Davranışı bitir; instant: koltuğa anında dön */
+  /** Davranışı bitir; instant: koltuğa anında dön (yan vagondaysa kendi vagonuna taşınır) */
   endAct(n, instant = false) {
     const a = n.act;
     if (!a) return;
-    if (a.blocker) n.view.car.blockers = n.view.car.blockers.filter((b) => b !== a.blocker);
     if (instant || a.type === 'sleep' || a.type === 'window' || a.type === 'chat') {
+      if (a.blocker) this._layout().dyn = this._layout().dyn.filter((b) => b !== a.blocker);
+      if (n.holder.parent !== n.view.group) n.view.group.add(n.holder);
       n.holder.position.set(n.seat.x, F, n.seat.z);
       n.holder.rotation.y = n.seat.facing;
       n.figure.rotation.set(0, 0, 0);
@@ -80,8 +82,26 @@ export class PassengerLife {
       n.idleIn = 40 + Math.random() * 80;
       return;
     }
-    // gezinmedeyken: koltuğa geri yürü
+    // gezinmedeyken: koltuğa geri yürü (yan vagondaysa kapıdan geri geçer)
     a.phase = 'back';
+  }
+
+  _layout() {
+    return this.ig.interior.layout;
+  }
+
+  /** Gezinen yolcuların tren-u konumları (kapılar onlara da açılır) */
+  walkerUs() {
+    const out = [];
+    for (const n of this.ig.npcs) if (n.act && n.act.u !== undefined && (n.act.phase === 'walk' || n.act.phase === 'back')) out.push(n.act.u);
+    return out;
+  }
+
+  /** Şu an kendi vagonu dışında bulunan yolcunun bulunduğu vagon (harita için) */
+  visitingCar(n) {
+    if (!n.act || n.act.u === undefined) return null;
+    const c = this._layout().nearestCar(n.act.u);
+    return c !== n.view.car ? c : null;
   }
 
   update(dt) {
@@ -152,17 +172,30 @@ export class PassengerLife {
         break;
       case 'wander':
       case 'shop': {
-        let tz;
+        const L = this._layout();
+        const car = n.view.car;
+        let tu;
         let tx = 0;
+        let visit = false;
         if (type === 'shop' && ig.vendor) {
-          tz = ig.vendor.stallPos.z;
+          tu = ig.vendor.view.car.uCenter + ig.vendor.stallPos.z;
           tx = ig.vendor.stallPos.x;
         } else {
-          tz = THREE.MathUtils.clamp(n.seat.z + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5), -len / 2 + 0.9, len / 2 - 0.9);
+          // nadiren (~%15) komşu vagona kadar gider; aynı anda yalnızca bir yolcu
+          const idx = L.cars.indexOf(car);
+          const neighbors = [L.cars[idx - 1], L.cars[idx + 1]].filter((c) => c && c.type !== 'cab' && c.type !== 'boiler'); // yolcular kabine/kazan dairesine girmez
+          const someoneVisiting = ig.npcs.some((m) => m.act?.visit);
+          if (neighbors.length && !someoneVisiting && Math.random() < VISIT_CHANCE) {
+            const nb = neighbors[Math.floor(Math.random() * neighbors.length)];
+            tu = nb.uCenter + (Math.random() - 0.5) * (nb.len - 3);
+            visit = true;
+          } else {
+            tu = THREE.MathUtils.clamp(car.uCenter + n.seat.z + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5), car.uStart + 0.9, car.uEnd - 0.9);
+          }
         }
         const blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
-        n.view.car.blockers.push(blocker);
-        n.act = { type, phase: 'stand', t: 0, x: n.seat.x, z: n.seat.z, tz, tx, pause: type === 'shop' ? 4 : 2 + Math.random() * 3, blocker, stepT: 0 };
+        L.dyn.push(blocker);
+        n.act = { type, phase: 'stand', t: 0, u: car.uCenter + n.seat.z, v: n.seat.x, tu, tx, visit, pause: type === 'shop' ? 4 : 2 + Math.random() * 3, blocker, stepT: 0 };
         break;
       }
       default:
@@ -219,32 +252,37 @@ export class PassengerLife {
 
   _walk(n, a, dt) {
     const h = n.holder;
-    const car = n.view.car;
+    const L = this._layout();
     const g = this.game;
-    // oyuncu yakınsa dur ve kenara çekil
-    const pl = this._playerLocal(n);
+    const pu = g.fps.pos.u;
+    const pv = g.fps.pos.v;
+    const seatU = n.view.car.uCenter + n.seat.z;
+    // oyuncu yakınsa dur ve kenara çekil (körükte yalnızca bekler)
+    const inGap = !L.carAt(a.u);
     let blocked = false;
-    if (pl && Math.abs(pl.z - h.position.z) < NEAR_PLAYER && Math.abs(pl.x - h.position.x) < 0.8) {
+    if (Math.abs(pu - a.u) < NEAR_PLAYER && Math.abs(pv - a.v) < 0.55) {
+      // oyuncunun karşı tarafına kenara çekilir; çekilince yanından geçip yoluna devam eder
       blocked = a.phase === 'walk' || a.phase === 'back';
-      const side = pl.x > 0 ? -0.42 : 0.42;
-      if (blocked) h.position.x += (side - h.position.x) * Math.min(1, dt * 4);
+      if (blocked && !inGap) a.v += ((pv > 0 ? -0.45 : 0.45) - a.v) * Math.min(1, dt * 5);
     }
-    const aisle = a.type === 'shop' && a.phase === 'pause' ? a.tx * 0.55 : 0;
     const step = WALK_SPEED * dt;
+    // oyuncu yakınken koridor ortasına dönmez (kenarda kalarak geçer)
+    const nearPl = Math.abs(pu - a.u) < NEAR_PLAYER + 0.6;
+    const toAisle = (k) => { if (!nearPl) a.v += (0 - a.v) * Math.min(1, dt * k); };
     switch (a.phase) {
       case 'stand': // koltuktan koridora
-        h.position.x += (0 - h.position.x) * Math.min(1, dt * 3);
-        if (Math.abs(h.position.x) < 0.06) {
+        toAisle(3);
+        if (Math.abs(a.v) < 0.06) {
           a.phase = 'walk';
           a.t = 0;
         }
         break;
       case 'walk': {
         if (blocked) break;
-        const d = a.tz - h.position.z;
-        h.rotation.y = faceAngle(0, Math.sign(d) || 1);
-        h.position.z += Math.sign(d) * Math.min(Math.abs(d), step);
-        h.position.x += (0 - h.position.x) * Math.min(1, dt * 2);
+        const d = a.tu - a.u;
+        a.u += Math.sign(d) * Math.min(Math.abs(d), step);
+        a.dir = Math.sign(d) || 1;
+        toAisle(2);
         if (Math.abs(d) < 0.03) {
           a.phase = 'pause';
           a.t = 0;
@@ -252,10 +290,9 @@ export class PassengerLife {
         break;
       }
       case 'pause': {
-        // pencereye/rafa ya da satıcıya bakar
-        const lookX = a.type === 'shop' ? Math.sign(a.tx) || -1 : n.seat.side;
-        h.rotation.y = faceAngle(lookX, 0);
-        h.position.x += (aisle - h.position.x) * Math.min(1, dt * 2);
+        const aisle = a.type === 'shop' ? a.tx * 0.55 : 0;
+        a.v += (aisle - a.v) * Math.min(1, dt * 2);
+        a.look = a.type === 'shop' ? Math.sign(a.tx) || -1 : n.seat.side;
         if (a.type === 'shop' && a.t > 0.5 && !a.talked && this._near(n, 7)) {
           a.talked = true;
           g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
@@ -269,10 +306,10 @@ export class PassengerLife {
       }
       case 'back': {
         if (blocked) break;
-        const d = n.seat.z - h.position.z;
-        h.rotation.y = faceAngle(0, Math.sign(d) || 1);
-        h.position.z += Math.sign(d) * Math.min(Math.abs(d), step);
-        h.position.x += (0 - h.position.x) * Math.min(1, dt * 2);
+        const d = seatU - a.u;
+        a.u += Math.sign(d) * Math.min(Math.abs(d), step);
+        a.dir = Math.sign(d) || 1;
+        toAisle(2);
         if (Math.abs(d) < 0.03) {
           a.phase = 'sit';
           a.t = 0;
@@ -280,9 +317,8 @@ export class PassengerLife {
         break;
       }
       case 'sit':
-        h.position.x += (n.seat.x - h.position.x) * Math.min(1, dt * 3);
-        h.rotation.y = n.seat.facing;
-        if (Math.abs(h.position.x - n.seat.x) < 0.05) {
+        a.v += (n.seat.x - a.v) * Math.min(1, dt * 3);
+        if (Math.abs(a.v - n.seat.x) < 0.05) {
           this.endAct(n, true);
           return;
         }
@@ -290,6 +326,15 @@ export class PassengerLife {
       default:
         break;
     }
+    // figürü bulunduğu vagona taşı (dünya konumu korunur: vagon grubu değişse de tren-u aynı)
+    const car = L.nearestCar(a.u);
+    const view = this.ig.interior.viewOf(car);
+    if (view && h.parent !== view.group) view.group.add(h);
+    h.position.x = a.v;
+    h.position.z = a.u - car.uCenter;
+    if (a.phase === 'walk' || a.phase === 'back') h.rotation.y = faceAngle(0, a.dir || 1);
+    else if (a.phase === 'pause') h.rotation.y = faceAngle(a.look || 1, 0);
+    else if (a.phase === 'sit') h.rotation.y = n.seat.facing;
     // yürürken gövde salınımı ve çok kısık ayak sesi
     const moving = (a.phase === 'walk' || a.phase === 'back') && !blocked;
     h.position.y = F + (moving ? Math.abs(Math.sin(a.t * 8)) * 0.035 : 0);
@@ -298,25 +343,16 @@ export class PassengerLife {
       a.stepT = 0.5;
       if (this._near(n, 6)) g.sfx.footstep({ soft: true, alt: Math.random() < 0.5 });
     }
-    // dinamik engel: oyuncu yolcunun içinden geçemez (oyuncunun üstüne konmaz)
-    const lu = h.position.z + car.len / 2;
-    const nb = { u0: lu - 0.2, u1: lu + 0.2, v0: h.position.x - 0.2, v1: h.position.x + 0.2 };
-    const overlapsPlayer = pl && pl.z + car.len / 2 > nb.u0 - 0.32 && pl.z + car.len / 2 < nb.u1 + 0.32 && pl.x > nb.v0 - 0.32 && pl.x < nb.v1 + 0.32;
+    // dinamik engel (tren-u): oyuncu yolcunun içinden geçemez; oyuncunun üstüne konmaz
+    const nb = { u0: a.u - 0.2, u1: a.u + 0.2, v0: a.v - 0.2, v1: a.v + 0.2 };
+    const overlapsPlayer = pu > nb.u0 - 0.32 && pu < nb.u1 + 0.32 && pv > nb.v0 - 0.32 && pv < nb.v1 + 0.32;
     if (!overlapsPlayer) Object.assign(a.blocker, nb);
   }
 
-  /** Oyuncu bu yolcunun vagonundaysa, vagonun yerel koordinatında konumu */
-  _playerLocal(n) {
-    const g = this.game;
-    const car = n.view.car;
-    const u = g.fps.pos.u;
-    if (u < car.uStart - 0.5 || u > car.uEnd + 0.5) return null;
-    return { x: g.fps.pos.v, z: u - car.uCenter };
-  }
-
   _near(n, dist) {
-    const pl = this._playerLocal(n);
-    if (!pl) return false;
-    return Math.hypot(pl.x - n.holder.position.x, pl.z - n.holder.position.z) < dist;
+    const g = this.game;
+    const u = n.act?.u ?? n.view.car.uCenter + n.holder.position.z;
+    const v = n.act?.v ?? n.holder.position.x;
+    return Math.hypot(g.fps.pos.u - u, g.fps.pos.v - v) < dist;
   }
 }

@@ -30,6 +30,7 @@ export class TrainLayout {
     this.cars = [];
     this.uid = 1;
     this.jammed = new Set(); // arka kapısı sıkışmış vagonların id'leri
+    this.dyn = []; // gezinen yolcuların hareketli engelleri (tren-u, v)
     this.build(passengerCars, opts);
   }
 
@@ -37,6 +38,7 @@ export class TrainLayout {
   build(passengerCars, { observation = true, collection = true } = {}) {
     this.cars = [];
     this.jammed = new Set();
+    this.dyn = [];
     const types = ['cab', 'boiler', ...Array(passengerCars).fill('passenger')];
     if (observation) types.push('observation');
     if (collection) types.push('collection');
@@ -122,6 +124,7 @@ export class TrainLayout {
 
   /** Bir noktanın (yarıçaplı) yürünebilir olup olmadığı. */
   walkable(u, v, r = 0.3) {
+    for (const b of this.dyn) if (u > b.u0 - r && u < b.u1 + r && v > b.v0 - r && v < b.v1 + r) return false;
     const car = this.carAt(u);
     if (car && u >= car.uStart + r - 0.05 && u <= car.uEnd - r + 0.05) {
       if (Math.abs(v) > (car.hw || CAR.halfWidth) - r) return false;
