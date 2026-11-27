@@ -280,6 +280,18 @@ export function buildLuggageModel(kind = 'leather', color = 0x7a4a2a) {
   return g;
 }
 
+/** Levye: kırmızı boyalı çelik çubuk, bir ucu kıvrık çatallı (sıkışan kapılar için) */
+export function buildCrowbarModel() {
+  const g = new THREE.Group();
+  g.add(kit.mesh([
+    part(PRIM.cyl, 0xb82a2a, { p: [0, 0, 0], s: [0.03, 0.8, 0.03] }),
+    part(new THREE.TorusGeometry(0.07, 0.015, 6, 12, Math.PI * 0.7), 0x3a3a40, { p: [0.07, 0.4, 0], r: [0, 0, 0] }), // kıvrık uç
+    part(PRIM.box, 0x3a3a40, { p: [0.0, -0.42, 0], r: [0, 0, 0.3], s: [0.03, 0.08, 0.04] }), // yassı uç
+    part(PRIM.box, 0x3a3a40, { p: [0.12, 0.42, 0], s: [0.05, 0.02, 0.035] }), // çatal
+  ], { metal: true }));
+  return g;
+}
+
 /** Adisyon (bilet) koçanı: krem kağıt deste, kırmızı başlık, tel spiral ve kalem */
 export function buildTicketPadModel() {
   const g = new THREE.Group();
@@ -657,6 +669,23 @@ function buildBoiler(car, skin, tex) {
   planks.position.set(1.1, F + 0.3, -len / 2 + 1.2);
   group.add(planks);
   interactable(planks, { kind: 'planks' });
+  // LEVYE STANDI: sağ duvarda, tahtaların arkasında iki kancalı askı; sıkışan kapıları açmak için
+  const barStand = new THREE.Group();
+  barStand.add(kit.mesh([
+    part(PRIM.box, WOOD_D, { p: [0, 0, 0], s: [0.03, 0.42, 0.95] }), // duvar tahtası
+    ...[-0.3, 0.3].map((dz) => part(PRIM.box, BRASS, { p: [-0.05, -0.02, dz], s: [0.08, 0.03, 0.03] })), // kancalar
+    part(PRIM.box, 0xd82a2a, { p: [-0.017, 0.16, 0], s: [0.005, 0.06, 0.3] }), // kırmızı etiket şeridi
+  ], { metal: true }));
+  const bar = buildCrowbarModel();
+  bar.rotation.set(Math.PI / 2, 0, 0); // yatay, kancalara oturur
+  bar.position.set(-0.07, 0.0, 0.05);
+  const barHit = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.5, 1.0), new THREE.MeshBasicMaterial({ visible: false }));
+  barStand.add(bar, barHit);
+  barStand.position.set(HW - 0.03, F + 1.25, -len / 2 + 2.6);
+  barStand.userData.item = bar;
+  barStand.userData.empty = false;
+  group.add(barStand);
+  interactable(barStand, { kind: 'crowbarStand' });
   // KÜREK STANDI: kömürün karşısında, sağ arka köşede. Kürek standa yaslanır:
   // sapı duvardaki U kelepçeye oturur, kepçesi yerdeki kenarlı tepsinin içinde durur.
   // (stand yereli: -z duvara doğru, duvar yüzeyi z = -0.22; kürek x = 0 düzleminde)

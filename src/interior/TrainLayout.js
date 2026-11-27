@@ -29,12 +29,14 @@ export class TrainLayout {
   constructor(passengerCars = 2, opts = {}) {
     this.cars = [];
     this.uid = 1;
+    this.jammed = new Set(); // arka kapısı sıkışmış vagonların id'leri
     this.build(passengerCars, opts);
   }
 
   /** Kabin + kazan her zaman vardır; diğer vagonlar seçeneğe göre (oyun ilerledikçe açılır). */
   build(passengerCars, { observation = true, collection = true } = {}) {
     this.cars = [];
+    this.jammed = new Set();
     const types = ['cab', 'boiler', ...Array(passengerCars).fill('passenger')];
     if (observation) types.push('observation');
     if (collection) types.push('collection');
@@ -133,7 +135,10 @@ export class TrainLayout {
     for (let i = 0; i < this.cars.length - 1; i++) {
       const a = this.cars[i];
       const b = this.cars[i + 1];
-      if (u >= a.uEnd - r - 0.1 && u <= b.uStart + r + 0.1) return Math.abs(v) <= CAR.doorHalf - r * 0.6;
+      if (u >= a.uEnd - r - 0.1 && u <= b.uStart + r + 0.1) {
+        if (this.jammed?.has(a.id)) return false; // sıkışmış kapı: geçit kapalı
+        return Math.abs(v) <= CAR.doorHalf - r * 0.6;
+      }
     }
     return false;
   }

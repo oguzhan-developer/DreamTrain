@@ -219,6 +219,28 @@ export class TrainInterior {
     }
   }
 
+  /** Vagonun arka kapısını sıkıştır / serbest bırak: kırmızı uyarı ışıkları ve etkileşim */
+  setDoorJammed(car, on) {
+    const view = this.viewOf(car);
+    const d = view?.door;
+    if (!d) return false;
+    d.jammed = on;
+    if (on) this.layout.jammed.add(car.id);
+    else this.layout.jammed.delete(car.id);
+    if (!d.jamLights) {
+      d.jamLights = [];
+      for (const side of [-1, 1]) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3030).multiplyScalar(2.5) }));
+        l.position.set(side * 0.7, CAR.floorY + 2.3, 0);
+        d.group.add(l);
+        d.jamLights.push(l);
+      }
+    }
+    for (const l of d.jamLights) l.visible = on;
+    d.group.userData.interact = on ? { kind: 'jamDoor', car } : undefined;
+    return true;
+  }
+
   /** Durak şalteri: çekili (true) / yukarıda (false) */
   setStopLeverVisual(on) {
     const cab = this.viewOf(this.layout.carOfType('cab'));
@@ -243,7 +265,8 @@ export class TrainInterior {
       const d = this.views.get(car.id)?.door;
       if (!d) continue;
       const du = playerU == null ? Infinity : Math.abs(playerU - (car.uEnd + CAR.gap / 2));
-      const target = !d.locked && du < 2.4 ? 1 : 0;
+      const target = !d.locked && !d.jammed && du < 2.4 ? 1 : 0;
+      if (d.jamLights) for (const l of d.jamLights) l.visible = d.jammed && Math.sin(this.time * 8) > 0;
       if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);
       d.target = target;
       const o = d.open + (target - d.open) * Math.min(1, dt * (target ? 7 : 4));

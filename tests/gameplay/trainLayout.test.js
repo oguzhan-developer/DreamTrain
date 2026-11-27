@@ -79,4 +79,16 @@ describe('Tren iç düzeni', () => {
     for (let i = 0; i < 120; i++) l.move(p, 0.05, 0);
     expect(p.u).toBeGreaterThan(car.uStart + 3.4);
   });
+
+  it('sıkışan kapı geçidi kapatır, açılınca geçilir', () => {
+    const l = new TrainLayout(1);
+    const boiler = l.cars[1];
+    l.jammed.add(boiler.id);
+    const p = { u: boiler.uCenter, v: 0 };
+    for (let i = 0; i < 200; i++) l.move(p, 0.05, 0);
+    expect(p.u).toBeLessThan(boiler.uEnd + 0.5);
+    l.jammed.delete(boiler.id);
+    for (let i = 0; i < 200; i++) l.move(p, 0.05, 0);
+    expect(p.u).toBeGreaterThan(l.cars[2].uStart);
+  });
 });

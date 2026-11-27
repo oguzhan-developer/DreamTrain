@@ -256,6 +256,7 @@ export class HUD {
         const k = o.userData.interact?.kind;
         if (k === 'extinguisher') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Söndürücü standı">🧯</b>`);
         else if (k === 'medkit') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="İlk yardım standı">✚</b>`);
+        else if (k === 'crowbarStand') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Levye standı">🔧</b>`);
         else if (k === 'ticketPad') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Adisyon standı">🧾</b>`);
         else if (k === 'shovelStand') add(car, 'gear', `<b class="${held === 'shovel' || held === 'shovelCoal' ? 'off' : ''}" title="Kürek standı">⛏</b>`);
       });
@@ -268,7 +269,7 @@ export class HUD {
       html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${m.task.join('')}${m.find.join('')}</i><u>${m.gear.join('')}</u>${here ? '<em>▼ SEN</em>' : ''}</div>`;
     }
     html += '</div>';
-    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya' }[held];
+    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya' }[held];
     html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🛒 satıcı · 🧯✚🧾⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
     const z = g.switches.activeZone();
     if (z && z.windowOpen) {
