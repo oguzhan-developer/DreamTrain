@@ -69,4 +69,15 @@ describe('Rüya durakları', () => {
     expect(s.toggleSwitch(st.d - 399, 12).result).toBe('cancelled');
     expect(st.state).toBe('ahead');
   });
+
+  it('kalkış saati: yolcular bindikten sonra geri sayar, sonra gecikmeye döner', () => {
+    const s = mk();
+    const st = s.plan(STOP.firstAt);
+    st.state = 'stopped';
+    st.dwell = 0;
+    expect(s.departLeft(st)).toBeCloseTo(STOP.boardTime + STOP.departWindow);
+    s.update(STOP.boardTime + STOP.departWindow + 10, st.d, 0, []);
+    expect(s.departLeft(st)).toBeCloseTo(-10);
+    expect(st.state).toBe('stopped'); // kendiliğinden kalkmaz
+  });
 });

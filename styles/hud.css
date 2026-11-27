@@ -313,3 +313,7 @@ kbd {
 
 .stop-panel .sp-gift { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--brass-faint); font-size: 12px; color: var(--ink-dim); }
 .stop-panel .sp-gift b { color: var(--brass-hi); }
+.stop-panel .sp-clock { margin-top: 6px; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.stop-panel .sp-clock.ok { color: var(--ok); }
+.stop-panel .sp-clock.soon { color: #ffb04a; }
+.stop-panel .sp-clock.late { color: var(--bad); }

@@ -46,6 +46,7 @@ export function taskPace(runTime) {
 }
 
 export const VENDOR = { coal: 2, medkit: 2 };
+const STOP_WAIT_NOTE = 60; // kalkış saatinden sonra deftere not (sn)
 
 const LOST_ITEMS = [
   { label: 'Gözlük', mine: 'Gözlüğümü', yours: 'Gözlüğünüzü' },
@@ -933,6 +934,13 @@ export class InteriorGame {
 
   stopDepart(stop) {
     const g = this.game;
+    // kalkış saati içinde kalkılırsa yolcular memnun
+    const left = g.stops.departLeft({ ...stop, state: 'stopped' });
+    if (left !== null && left >= 0) {
+      for (const n of this.npcs) if (!n.ghost) n.happy = Math.min(1.2, (n.happy ?? 1) + 0.1);
+      this.journalNote('⏱', `${stop.name} Durağı'ndan tam vaktinde kalkış`, false);
+    }
+    this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
     this._removeVendor();
@@ -942,6 +950,65 @@ export class InteriorGame {
     }
     g.sfx.whistle?.();
     this.popup(`${stop.name} Durağı'ndan kalkış`, 'hint');
+  }
+
+  // ---------------------------------------------------------------------- ruh hâli baloncuğu
+  /** Görevi olmayan yolcunun başında geçici bir duygu simgesi (😠 ⌛ 💤 💬 👀 🧳) */
+  moodBubble(n, icon, secs = 4) {
+    if (!n || n.ghost || n.request) return;
+    n.moodT = secs;
+    n.moodIcon = icon;
+    n.bubble.material.map = this._bubble(icon);
+    n.bubble.material.needsUpdate = true;
+    n.bubble.visible = true;
+  }
+
+  _updateMood(n, dt) {
+    if (!(n.moodT > 0)) return;
+    n.moodT -= dt;
+    if (n.request) {
+      n.moodT = 0;
+      return;
+    }
+    n.bubble.position.y = 1.85 + Math.sin(n.phase * 2.5) * 0.04;
+    if (n.moodT <= 0) n.bubble.visible = false;
+  }
+
+  /** Durakta kalkış saati: süre geçince yolcular sabırsızlanır, anons tekrar çalar */
+  _updateStopWait(dt) {
+    const g = this.game;
+    const st = this.stopStation;
+    if (!st || st.state !== 'stopped' || !g.stops.ready(st)) return;
+    const left = g.stops.departLeft(st);
+    this._wait ??= { warned: false, nextT: 0, noted: false };
+    const w = this._wait;
+    if (left > 0) return;
+    const over = -left;
+    if (!w.warned) {
+      w.warned = true;
+      w.nextT = 15;
+      g.sfx.announce({ words: 6 });
+      this.popup('Tren kalkmak üzere! Yolcular sabırsızlanıyor', 'warn');
+      const pool = this.npcs.filter((n) => !n.ghost && !n.leaving && n.holder.visible);
+      for (const n of pool.sort(() => Math.random() - 0.5).slice(0, 3)) {
+        n.happy = (n.happy ?? 1) - 0.15;
+        this.moodBubble(n, '⌛', 6);
+      }
+    } else if (over >= w.nextT) {
+      w.nextT += 15;
+      const pool = this.npcs.filter((n) => !n.ghost && !n.leaving && n.holder.visible);
+      const n = pick(pool.length ? pool : [null]);
+      if (n) {
+        n.happy = (n.happy ?? 1) - 0.2;
+        this.moodBubble(n, '⌛', 6);
+        g.sfx.voice({ pitch: (n.voicePitch || 1) * 0.9, syllables: 4 });
+        this.popup(`${n.name}: "${pick(['Ne zaman kalkıyoruz?', 'Kaptan, geç kalıyoruz!', 'Bu bekleme de ne böyle?'])}"`, 'hint');
+      }
+    }
+    if (!w.noted && over >= STOP_WAIT_NOTE) {
+      w.noted = true;
+      this.journalNote('⌛', `${st.name} Durağı'nda gereğinden fazla beklendi`, false);
+    }
   }
 
   /** İnen yolcunun koridordan çıkışı ve perondaki vedası */
@@ -965,7 +1032,7 @@ export class InteriorGame {
     const g = this.game;
     const stop = n.leaving.stop;
     n.holder.getWorldPosition(_v);
-    const helped = (n.helped || 0) > 0 && n.happy >= 1;
+    const helped = (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
     this.removeNpc(n);
     if (stop?.group) g.stops.addLeaver(stop, n.seat.side || 1, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
     const thanks = helped
@@ -1580,7 +1647,8 @@ export class InteriorGame {
   update(dt) {
     const g = this.game;
     // Basınç düşer; düşük basınçta görev
-    if (this.stopTimer <= 0) this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1));
+    // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
+    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1));
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
       this.popup('Basınç düşüyor! Kazanı besle', 'warn');
@@ -1717,6 +1785,7 @@ export class InteriorGame {
         if (n.askIn <= 0) this._npcRequest(n);
       }
       if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
+      this._updateMood(n, dt);
     }
 
     // Yangınlar: titreme + parçacık + söndürme
@@ -1755,6 +1824,7 @@ export class InteriorGame {
     this._updateCords(dt);
     this._updateStoke(dt);
     this._updateLeavers(dt);
+    this._updateStopWait(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
     const fps = g.fps;

@@ -15,6 +15,8 @@ export const STOP = {
   decel: 0.9, // şalterle fren ivmesi (m/s²)
   margin: 10, // frenleme noktasına ek pay (m)
   boardTime: 6, // yolcuların inip binmesi için en az bekleme (sn); kalkış şalter kaldırılınca
+  departWindow: 25, // yolcular bindikten sonra 'kalkış saati': bu süre içinde kalkmak zamanında sayılır
+  overstayNote: 60, // kalkış saatinden bu kadar sonra deftere 'fazla beklendi' notu
   zoneBefore: 90, // engelsiz bölge (durak noktasından önce / sonra)
   zoneAfter: 70,
   platformX: 6.6, // peron kenarı (ray ekseninden)
@@ -134,6 +136,12 @@ export class StopSystem {
       }
     }
     return events;
+  }
+
+  /** Kalkış saatine kalan süre (sn). Negatifse gecikme. Durakta değilse null. */
+  departLeft(s) {
+    if (!s || s.state !== 'stopped') return null;
+    return STOP.boardTime + STOP.departWindow - s.dwell;
   }
 
   /** Durakta yolcuların inip binmesi bitti mi? */
