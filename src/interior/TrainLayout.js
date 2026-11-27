@@ -50,6 +50,15 @@ export class TrainLayout {
     return { id: this.uid++, type, len: CAR_TYPES[type].len, hw: CAR_TYPES[type].hw || CAR.halfWidth, blockers: [] };
   }
 
+  /** Kayıttan: vagon türleri sırasıyla (ör. ['cab','boiler','passenger','observation','passenger']) */
+  buildTypes(types) {
+    this.cars = [];
+    this.jammed = new Set();
+    this.dyn = [];
+    for (const t of types) if (CAR_TYPES[t]) this.cars.push(this._make(t));
+    this.recompute();
+  }
+
   recompute() {
     let u = 0;
     let pIndex = 0;

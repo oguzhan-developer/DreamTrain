@@ -234,8 +234,16 @@ export function passengerLook(variant, biome) {
 }
 
 /** Yolcu figürü üret (hata olursa genel görünüm). */
-export function buildPassengerFigure(variant, biome) {
-  const look = passengerLook(variant, biome);
+/** Kayıttan geri yükleme: görünüm kimliğiyle aynı figürü bul (bulunamazsa null) */
+export function lookById(id, biome) {
+  if (!id) return null;
+  const pools = [GENERIC_LOOKS, RARE_LOOKS, [MYSTERY_LOOK, GHOST_LOOK], biomePassengers(biome)];
+  for (const p of pools) for (const l of p) if (l.id === id) return l;
+  return null;
+}
+
+export function buildPassengerFigure(variant, biome, lookId = null) {
+  const look = lookById(lookId, biome) || passengerLook(variant, biome);
   try {
     return { look, obj: look.build(kit) };
   } catch (err) {

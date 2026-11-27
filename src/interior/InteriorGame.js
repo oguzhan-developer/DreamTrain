@@ -356,21 +356,26 @@ export class InteriorGame {
 
   // ====================================================================== NPC'ler
   /** Yolcu trene bindi: boş koltuğa yerleşir. */
-  addPassenger(variant, biome) {
+  addPassenger(variant, biome, opts = {}) {
     // Henüz yolcu vagonu yoksa ilk yolcu onu açar
     if (!this.interior.layout.passengerCars.length && variant !== 'ghost') this.game.unlockCar('passenger');
     // vagonlar sırayla dolar: boş koltuğu olan ilk yolcu vagonuna (içinde rastgele) oturur
     let seats = [];
-    for (const v of this.interior.allViews) {
-      const free = (v.seats || []).filter((s) => !s.npc).map((s) => ({ s, v }));
-      if (free.length) {
-        seats = free;
-        break;
+    // kayıttan: belirli vagon ve koltuk
+    const fixedView = opts.carIdx != null ? this.interior.viewOf(this.interior.layout.cars[opts.carIdx]) : null;
+    const fixedSeat = fixedView?.seats?.[opts.seatIdx];
+    if (fixedSeat && !fixedSeat.npc) seats = [{ s: fixedSeat, v: fixedView }];
+    else
+      for (const v of this.interior.allViews) {
+        const free = (v.seats || []).filter((s) => !s.npc).map((s) => ({ s, v }));
+        if (free.length) {
+          seats = free;
+          break;
+        }
       }
-    }
     if (!seats.length) return null;
     const { s, v } = seats[Math.floor(Math.random() * seats.length)];
-    const { look, obj } = buildPassengerFigure(variant, biome);
+    const { look, obj } = buildPassengerFigure(variant, opts.lookBiome || biome, opts.lookId);
     const holder = new THREE.Group();
     holder.add(obj);
     obj.position.y = -0.38;
@@ -385,6 +390,8 @@ export class InteriorGame {
     v.group.add(holder);
     const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
+    npc.lookId = look.id;
+    npc.lookBiome = opts.lookBiome || biome;
     npc.boardedAt = this.game.runTime || 0;
     npc.helped = 0;
     holder.userData.interact = { kind: 'npc', npc };
@@ -687,9 +694,10 @@ export class InteriorGame {
   }
 
   /** Kayıp eşya: verilen vagonda, bir koltuğun dibinde */
-  _spawnLostItem(npc, view = this._lostSpotView(npc), kind = pick(LOST_ITEMS)) {
+  _spawnLostItem(npc, view = this._lostSpotView(npc), kind = pick(LOST_ITEMS), seatIdx = null) {
     const spots = (view.seats || []).filter((s) => s !== npc.seat).map((s) => ({ s, v: view }));
-    const { s, v } = pick(spots);
+    const fixed = seatIdx != null && view.seats?.[seatIdx] && view.seats[seatIdx] !== npc.seat ? { s: view.seats[seatIdx], v: view } : null;
+    const { s, v } = fixed || pick(spots);
     const obj = kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, 0.06, 0], s: [0.22, 0.12, 0.16] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.15, 0], s: 0.08 })]);
     // koltuğun koridora bakan kenarında, yerde
     const edge = Math.abs(s.x) - 0.48;
@@ -699,7 +707,7 @@ export class InteriorGame {
     glow.position.y = 0.12;
     obj.add(glow);
     v.group.add(obj);
-    const item = { obj, view: v, owner: npc, kind, name: kind.label, carried: false, glow };
+    const item = { obj, view: v, seat: s, owner: npc, kind, name: kind.label, carried: false, glow };
     obj.userData.interact = { kind: 'lostItem', item };
     this.lostItems.push(item);
     return item;
@@ -772,12 +780,12 @@ export class InteriorGame {
     return racks.length ? racks[Math.floor(Math.random() * racks.length)] : null;
   }
 
-  _spawnSuitcase(rack, npc) {
+  _spawnSuitcase(rack, npc, fixed = null) {
     if (!rack) return null;
     rack.r.used = true;
-    const kind = pick(LUGGAGE_KINDS);
+    const kind = fixed?.kind || pick(LUGGAGE_KINDS);
     const palettes = { leather: [0x7a4a2a, 0x5a3420, 0x8a5a30], trunk: [0x2a4a7a, 0x3a6a3a, 0x6a2a3a], carpet: [0x8a2a4a, 0x2a5a6a, 0x6a4a8a], hatbox: [0xe8a0b8, 0xa0c8e8, 0xf0d890], case: [0x3a8a8a, 0xc85a3a, 0x4a4a6a] };
-    const color = pick(palettes[kind]);
+    const color = fixed?.color ?? pick(palettes[kind]);
     const obj = buildLuggageModel(kind, color);
     obj.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.3; // raf boyunca yatık
     obj.position.set(rack.r.x, rack.r.y, rack.r.z + (Math.random() - 0.5) * 0.6);
@@ -1181,6 +1189,85 @@ export class InteriorGame {
       this.journalNote('😠', `${names}${more} durağını kaçırdığı için kızgın`, false);
     }
     if (waiting > 0) this.journalNote('🚉', `${stop.name} Durağı'nda ${waiting} yolcu trenini kaçırdı`, false);
+  }
+
+  // ---------------------------------------------------------------------- kayıt (v2)
+  /** Yolcuların ve süren yolcu görevlerinin kayda yazılabilir hâli */
+  packState() {
+    const L = this.interior.layout;
+    const npcs = this.npcs.filter((n) => !n.ghost && !n.leaving);
+    const idxOf = (n) => npcs.indexOf(n);
+    const seatRef = (n) => {
+      const view = n.view;
+      return { carIdx: L.cars.indexOf(view.car), seatIdx: view.seats.indexOf(n.seat) };
+    };
+    const packed = npcs.map((n) => ({
+      variant: n.variant, lookId: n.lookId, lookBiome: n.lookBiome, ...seatRef(n),
+      ticketChecked: !!n.ticketChecked, ticketPending: !!n.ticketPending, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone,
+      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked,
+    }));
+    const tasks = [];
+    for (const t of this.tasks) {
+      const n = t.data?.npc;
+      if (!n || idxOf(n) < 0 || !['ticket', 'bag', 'lost', 'sick', 'windowReq'].includes(t.type)) continue;
+      const e = { type: t.type, npc: idxOf(n), left: t.left, duration: t.duration, accepted: !!t.data.accepted };
+      if (t.type === 'bag' && t.data.suit) {
+        const su = t.data.suit;
+        e.suit = { carIdx: L.cars.indexOf(su.rack.v.car), rackIdx: su.rack.v.racks.indexOf(su.rack.r), kind: su.kind, color: su.color, carried: !!su.carried };
+      }
+      if (t.type === 'lost' && t.data.item) e.item = { carIdx: L.cars.indexOf(t.data.item.view.car), seatIdx: t.data.item.view.seats?.indexOf(t.data.item.seat), kind: t.data.item.kind?.label };
+      if (t.type === 'windowReq' && t.data.pane) e.pane = n.view.panes.indexOf(t.data.pane);
+      tasks.push(e);
+    }
+    const tour = this.tour ? { npcs: this.tour.data.npcs.map(idxOf).filter((i) => i >= 0), done: this.tour.data.done, total: this.tour.data.total, left: this.tour.left, stopName: this.tour.data.stopName } : null;
+    return { npcs: packed, tasks, tour };
+  }
+
+  /** Kayıttan yolcuları ve görevlerini geri kur */
+  unpackState(state, biome) {
+    const L = this.interior.layout;
+    const made = [];
+    for (const p of state.npcs || []) {
+      const n = this.addPassenger(p.variant, biome, { lookId: p.lookId, lookBiome: p.lookBiome, carIdx: p.carIdx, seatIdx: p.seatIdx });
+      made.push(n);
+      if (!n) continue;
+      Object.assign(n, { ticketChecked: p.ticketChecked, ticketPending: p.ticketPending, bagAsked: p.bagAsked, extraDone: p.extraDone, helped: p.helped, happy: p.happy, angry: p.angry, asked: p.asked ?? true });
+      if (p.destNo != null) {
+        n.destNo = p.destNo;
+        n.destName = this.game.stops.nameFor(n.destNo);
+      }
+      n.askIn = 15 + Math.random() * 30;
+    }
+    for (const e of state.tasks || []) {
+      const n = made[e.npc];
+      if (!n) continue;
+      const data = { npc: n, accepted: e.accepted };
+      if (e.type === 'bag' && e.suit) {
+        const view = this.interior.viewOf(L.cars[e.suit.carIdx]);
+        const r = view?.racks?.[e.suit.rackIdx];
+        if (r && !r.used) data.suit = this._spawnSuitcase({ r, v: view }, n, { kind: e.suit.kind, color: e.suit.color });
+      }
+      if (e.type === 'lost' && e.item) {
+        const view = this.interior.viewOf(L.cars[e.item.carIdx]) || this._lostSpotView(n);
+        const kind = LOST_ITEMS.find((k) => k.label === e.item.kind) || pick(LOST_ITEMS);
+        if (e.accepted) data.item = this._spawnLostItem(n, view, kind, e.item.seatIdx);
+      }
+      if (e.type === 'windowReq') data.pane = n.view.panes[e.pane] || this._windowFor(n);
+      n.request = e.type;
+      n.task = this.addTask(e.type, data, e.left);
+      n.task.duration = e.duration;
+      n.bubble.material.map = this._bubble(e.accepted ? { ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[e.type] : '❗');
+      n.bubble.material.needsUpdate = true;
+      n.bubble.visible = true;
+    }
+    if (state.tour) {
+      const list = state.tour.npcs.map((i) => made[i]).filter(Boolean);
+      if (list.length) {
+        this.tour = this.addTask('ticketTour', { npcs: list, done: state.tour.done, total: state.tour.total, stopName: state.tour.stopName }, state.tour.left);
+        for (const n of list) n.ticketPending = true;
+      }
+    }
+    return made.filter(Boolean).length;
   }
 
   // ---------------------------------------------------------------------- bilet turu

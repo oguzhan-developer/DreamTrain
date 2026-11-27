@@ -40,6 +40,16 @@ export class TrainInterior {
   }
 
   /** Bütün treni baştan kur (yeni koşu). */
+  /** Kayıttan: vagon türleri sırasıyla */
+  rebuildTypes(types) {
+    for (const v of this.views.values()) this._disposeView(v);
+    this.views.clear();
+    this.layout.buildTypes(types);
+    for (const car of this.layout.cars) this._buildView(car);
+    this._refreshBellows();
+    this.lampsOn = true;
+  }
+
   rebuild(passengerCars = 2, opts = {}) {
     for (const v of this.views.values()) this._disposeView(v);
     this.views.clear();

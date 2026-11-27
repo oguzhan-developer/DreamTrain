@@ -1,6 +1,7 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
 import { StopSystem, STOP } from '../gameplay/StopSystem.js';
 import { CAR } from '../interior/TrainLayout.js';
+import { normalizeResume, RESUME_VERSION } from '../systems/ResumeState.js';
 const CAR_GAP = CAR.gap;
 const WAGON_FILL = 0.9; // yeni yolcu vagonu için doluluk eşiği
 import { Tutorial } from '../interior/Tutorial.js';
@@ -397,9 +398,9 @@ export class Game {
     }
   }
 
-  resetWorld({ attract }) {
+  resetWorld({ attract, seed: fixedSeed = null }) {
     this.attract = attract;
-    const seed = (Math.random() * 1e9) >>> 0;
+    const seed = fixedSeed ?? (Math.random() * 1e9) >>> 0;
     this.seed = seed;
     this.generator.rng.setSeed(seed ^ 0x1234);
     this.director.rng.setSeed(seed ^ 0x9876);
@@ -632,23 +633,31 @@ export class Game {
     const L = this.interior.layout;
     const ig = this.inside;
     const run = { ...this.run, distance: this.distBase + this.trainD };
+    const st = ig.packState();
     this.save.data.resume = {
-      v: 1,
+      v: RESUME_VERSION,
       stopName: stop.name,
+      stopNo: stop.no,
+      nameBase: this.stops.nameBase,
       savedAt: Date.now(),
       dist: this.distBase + this.trainD,
+      seed: this.seed,
+      lane: this.path.targetLane,
+      nextIn: Math.max(400, this.stops.nextD - this.trainD),
       runTime: this.runTime,
       biome: this.world.currentId,
       lives: this.health.lives,
+      shield: this.health.shield || 0,
+      focus: this.focus.energy || 0,
       run,
       sinceWagon: this.sinceWagon,
-      cars: { passenger: L.passengerCars.length, observation: L.has('observation'), collection: L.has('collection') },
-      npcs: ig.npcs
-        .filter((n) => !n.ghost && !n.leaving)
-        .map((n) => ({ variant: n.variant, ticketChecked: !!n.ticketChecked, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone, helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destIn: Math.max(1, (n.destNo ?? stop.no + 1) - stop.no) })),
+      cars: L.cars.map((c) => c.type),
+      npcs: st.npcs,
+      tasks: st.tasks,
+      tour: st.tour,
       pressure: ig.pressure,
       spareMedkit: ig.spareMedkit || 0,
-      standCoal: !!ig.standCoal,
+      standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır
     };
     this.save.save();
     this.bus.emit('popup', { text: 'Yolculuk kaydedildi', kind: 'hint' });
@@ -660,35 +669,58 @@ export class Game {
     this.save.save();
   }
 
-  /** Kayıtlı duraktan yolculuğa devam et */
+  /** Kayıtlı duraktan yolculuğa devam et (v2: aynı dünya tohumu ve mesafe, aynı yolcular/koltuklar/görevler) */
   continueRun() {
-    const d = this.save.data.resume;
+    const d = normalizeResume(this.save.data.resume);
     if (!d) return this.startRun();
     this.unlockAudio();
     this.forcedBiome = d.biome;
-    this.resetWorld({ attract: false });
+    this.resetWorld({ attract: false, seed: d.seed });
     this.forcedBiome = null;
-    this.distBase = d.dist;
+    if (!d.legacy && d.seed != null) {
+      // aynı mesafeye konumlan: aynı tohumdan dünya o noktadan devam eder
+      this.trainD = d.dist;
+      this.distBase = 0;
+      this.path.reset(d.lane ?? 1, this.trainD);
+      this.world.warp(this.trainD, d.biome);
+      this.generator.restartAt(this.trainD + 30);
+      this.obstacles.clearAfter(-1e9);
+    } else {
+      this.distBase = d.dist;
+    }
     this.runTime = d.runTime;
     this.run = Object.assign(this.run, d.run, { time: d.runTime });
     this.health.lives = d.lives;
+    this.health.shield = d.shield || 0;
+    this.focus.energy = d.focus || 0;
     this.sinceWagon = d.sinceWagon || 0;
-    this.interior.rebuild(d.cars.passenger, { observation: d.cars.observation, collection: d.cars.collection });
+    this.interior.rebuildTypes(d.cars);
     const ig = this.inside;
     ig.reset();
     ig.pressure = d.pressure;
     ig.spareMedkit = d.spareMedkit;
     ig.standCoal = d.standCoal;
-    for (const s of d.npcs) {
-      const n = ig.addPassenger(s.variant, this.world.currentId);
-      if (!n) continue;
-      Object.assign(n, { ticketChecked: s.ticketChecked, bagAsked: s.bagAsked, extraDone: s.extraDone, helped: s.helped, happy: s.happy, angry: !!s.angry, asked: true });
-      n.destNo = (s.destIn || 1) - 1; // kayıttan sonra ilk durak no=0
-      n.destName = this.stops.nameFor(n.destNo);
-      n.askIn = 15 + Math.random() * 30;
-    }
+    // duraklar: aynı adlar ve sıra; kayıt durağında duruyoruz (yolcular binmiş, kalkışa hazır)
+    const S = this.stops;
+    if (d.nameBase != null) S.nameBase = d.nameBase;
+    S.made = d.stopNo || 0;
+    const st = S._create(this.trainD + 1, S.nameFor(S.made));
+    for (const w of st.waiting) st.group.remove(w.fig);
+    st.waiting = [];
+    st.gift = null;
+    st.announced = true;
+    st.state = 'stopped';
+    st.dwell = STOP.boardTime;
+    S.nextD = this.trainD + (d.nextIn || 1200);
+    this.obstacles.dissolveRange(this.trainD - STOP.zoneBefore, this.trainD + STOP.zoneAfter);
+    this.speed = 0;
+    ig.stopTimer = Infinity;
+    ig.stopStation = st;
+    this.interior.setStopLeverVisual(true);
+    // yolcular eski kayıtta göreli varış durağı taşır
+    if (d.legacy) for (const n of d.npcs) n.destNo = (S.made || 0) + (n.destIn || 1);
+    ig.unpackState(d, this.world.currentId);
     ig._syncHomes();
-    this.stops.nextD = 900; // bir sonraki durak normal aralıkla gelsin (ilk durak gecikmesi yok)
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
     this.fps.requestLock(this.renderer.domElement);
