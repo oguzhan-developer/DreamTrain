@@ -442,6 +442,34 @@ function buildBoiler(car, skin, tex) {
   planks.position.set(1.1, F + 0.3, -len / 2 + 1.2);
   group.add(planks);
   interactable(planks, { kind: 'planks' });
+  // KÜREK STANDI: kömürün karşısında, sağ arka köşede duvara yaslı
+  const stand = new THREE.Group();
+  stand.add(kit.mesh([
+    part(PRIM.box, DARK, { p: [0, 0.03, 0], s: [0.36, 0.06, 0.36] }), // taban
+    part(PRIM.cyl, DARK, { p: [0.1, 0.6, 0], s: [0.05, 1.2, 0.05] }), // dikme (duvar tarafı)
+    part(PRIM.box, BRASS, { p: [0.02, 1.12, 0], s: [0.18, 0.04, 0.04] }), // üst kanca
+    part(PRIM.box, BRASS, { p: [-0.04, 1.16, 0], s: [0.04, 0.1, 0.04] }),
+    part(PRIM.box, BRASS, { p: [0.02, 0.2, 0], s: [0.18, 0.04, 0.2] }), // alt ayak yuvası
+  ], { metal: true }));
+  // standdaki kürek (oyuncu alınca gizlenir)
+  const shovelOnStand = kit.mesh([
+    part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.78, 0], s: [0.05, 0.9, 0.05] }),
+    part(PRIM.box, 0x5a4a3a, { p: [0, 1.25, 0], s: [0.16, 0.05, 0.05] }),
+    part(PRIM.box, 0x7a7a84, { p: [0, 0.22, 0.01], r: [0.12, 0, 0], s: [0.3, 0.38, 0.03] }),
+    part(PRIM.box, 0x7a7a84, { p: [0, 0.05, 0.06], r: [1.1, 0, 0], s: [0.3, 0.1, 0.03] }),
+  ], { metal: true });
+  shovelOnStand.position.x = -0.04;
+  stand.add(shovelOnStand);
+  stand.position.set(HW - 0.22, F, len / 2 - 0.55);
+  stand.rotation.y = -Math.PI / 2; // kürek yüzü koridora dönük
+  stand.userData.shovel = shovelOnStand;
+  // görünmez tıklama kutusu: ince sap ve kanca kolay hedeflensin
+  const standHit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
+  standHit.position.y = 0.67;
+  stand.add(standHit);
+  group.add(stand);
+  interactable(stand, { kind: 'shovelStand' });
+  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.45, v1: 1.4 });
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
   gauge.group.rotation.y = Math.PI / 2;

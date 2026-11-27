@@ -4,7 +4,7 @@
 export const TUTORIAL_STEPS = [
   { id: 'walk', text: '<b>W A S D</b> ile yürü, fareyle etrafına bak' },
   { id: 'lever', text: 'Makas yaklaşınca kabindeki <b>SOL / DÜZ / SAĞ</b> kollarından birini çek' },
-  { id: 'coal', text: '<b>Kazan dairesinde</b> küreğe kömür al ve kazan kapağına at' },
+  { id: 'coal', text: '<b>Kazan dairesinde</b> standdan küreği al, küreğe kömür doldur ve kazan kapağına at' },
   { id: 'talk', text: 'Başında <b>❗</b> olan bir yolcuyla konuş' },
   {
     id: 'stopArm',

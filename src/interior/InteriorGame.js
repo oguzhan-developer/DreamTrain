@@ -229,6 +229,7 @@ export class InteriorGame {
         if (it?.kind === 'extinguisher') o.visible = !(this.held?.type === 'extinguisher' && this.held.data === o);
         if (it?.kind === 'cameraPickup') o.visible = this.held?.type !== 'camera';
         if (it?.kind === 'medkit') o.visible = this.held?.type !== 'medkit';
+        if (it?.kind === 'shovelStand') o.userData.shovel.visible = this.held?.type !== 'shovel' && this.held?.type !== 'shovelCoal';
       });
     }
   }
@@ -236,6 +237,10 @@ export class InteriorGame {
   drop() {
     if (this._dialogKey(1)) return;
     if (!this.held) return;
+    if (this.held.type === 'shovel' || this.held.type === 'shovelCoal') {
+      this.popup('Küreği kazan dairesindeki standına bırak', 'hint');
+      return;
+    }
     if (this.held.type === 'suitcase') {
       // bavul olduğu rafa döner
       const s = this.held.data;
@@ -921,16 +926,16 @@ export class InteriorGame {
     ]);
     cart.position.set(0, 0, 0.6); // yanında (vagon boyunca)
     holder.add(cart);
-    holder.position.set(1.0, F, len / 2 - 1.3);
+    holder.position.set(1.0, F, len / 2 - 1.7);
     holder.rotation.y = Math.PI; // koridora dönük
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
     bubble.scale.set(0.45, 0.45, 1);
     bubble.position.y = 1.95;
     holder.add(bubble);
     view.group.add(holder);
-    const blocker = { u0: len - 2.3, u1: len - 0.85, v0: 0.62, v1: 1.4 }; // satıcı ve tezgâhın içinden geçilmesin
+    const blocker = { u0: len - 2.7, u1: len - 1.25, v0: 0.62, v1: 1.4 }; // satıcı ve tezgâhın içinden geçilmesin
     view.car.blockers.push(blocker);
-    const v = { name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, blocker, seat: { z: len / 2 - 1.3, side: 1 }, voicePitch: 0.85 };
+    const v = { name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, blocker, seat: { z: len / 2 - 1.7, side: 1 }, voicePitch: 0.85 };
     holder.userData.interact = { kind: 'vendor', v };
     this.vendor = v;
     this.popup('Seyyar satıcı kazan dairesine geldi 🛒', 'hint');
@@ -1033,9 +1038,14 @@ export class InteriorGame {
       case 'cord':
         return 'Düdük ipini çek';
       case 'firebox':
-        return h === 'shovelCoal' ? 'Kömürü kazana at' : 'Kazan kapağı (önce kömür al)';
+        return h === 'shovelCoal' ? 'Kömürü kazana at' : h === 'shovel' ? 'Kazan kapağı (önce küreğe kömür al)' : 'Kazan kapağı (önce standdan küreği al)';
       case 'coal':
-        return h === 'shovelCoal' ? null : h && h !== 'shovel' ? 'Elin dolu (Q: bırak)' : 'Küreğe kömür al';
+        if (h === 'shovelCoal') return null;
+        if (h === 'shovel') return 'Küreğe kömür al';
+        return h ? 'Elin dolu' : 'Kömür (önce standdan küreği al)';
+      case 'shovelStand':
+        if (h === 'shovel' || h === 'shovelCoal') return 'Küreği standına bırak';
+        return h ? 'Elin dolu (Q: bırak)' : 'Küreği al';
       case 'planks':
         return h === 'plank' ? null : h ? 'Elin dolu (Q: bırak)' : 'Tahta al';
       case 'extinguisher':
@@ -1132,11 +1142,19 @@ export class InteriorGame {
           g.sfx.rumble();
           const bt = this.tasks.find((t) => t.type === 'boiler');
           if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
-          else this.popup(`Basınç %${Math.round(this.pressure)}`, 'hint');
+        }
+        break;
+      case 'shovelStand':
+        if (h === 'shovel' || h === 'shovelCoal') {
+          this.setHeld(null); // kürek standına döner
+          g.sfx.ui({ kind: 'back' });
+        } else if (!h) {
+          this.setHeld('shovel');
+          g.sfx.ui({ kind: 'click' });
         }
         break;
       case 'coal':
-        if (!h || h === 'shovel') {
+        if (h === 'shovel') {
           this.setHeld('shovelCoal');
           g.sfx.coal();
           g.sfx.ui({ kind: 'click' });
