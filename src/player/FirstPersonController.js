@@ -147,7 +147,7 @@ export class FirstPersonController {
 
     // Kafa sallanması + tren titreşimi
     this.bobT += dt * (this.speedNow > 0.2 ? 6 + this.speedNow * 1.3 : 0);
-    const bob = this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
+    const bob = this.headBob === false ? 0 : this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
     this.stagger = Math.max(0, this.stagger - dt * 1.5);
     let eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
     if (this.seated || this.seatBlend > 0.01) eye += ((this.seated?.eye ?? 1.72) - eye) * this.seatBlend;
@@ -167,12 +167,13 @@ export class FirstPersonController {
     this.camera.position.copy(_p);
 
     interior.carQuaternion(this.pos.u, _q);
-    _e.set(this.pitch, this.yaw, Math.sin(this.bobT * 0.5) * 0.006 * Math.min(1, this.speedNow) + this.stagger * 0.12 * Math.sin(this.stagger * 20));
+    _e.set(this.pitch, this.yaw, (this.headBob === false ? 0 : Math.sin(this.bobT * 0.5) * 0.006 * Math.min(1, this.speedNow)) + this.stagger * 0.12 * Math.sin(this.stagger * 20));
     _qLook.setFromEuler(_e);
     this.camera.quaternion.copy(_q).multiply(_qLook);
 
     // FOV: teleskop ve koşu
-    const targetFov = this.zoom > 0.5 ? 24 : wantRun ? 80 : 74;
+    const base = this.baseFov || 74;
+    const targetFov = this.zoom > 0.5 ? 24 : wantRun ? base + 6 : base;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
       this.camera.updateProjectionMatrix();

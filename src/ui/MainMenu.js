@@ -10,7 +10,10 @@ export class MainMenu {
   }
 
   refresh() {
-    $('menu-highscore').textContent = this.game.save.data.highScore.toLocaleString('tr-TR');
+    const d = this.game.save.data;
+    $('menu-highscore').textContent = d.highScore.toLocaleString('tr-TR');
+    $('menu-best-dist').textContent = `${(d.best.distance || 0).toLocaleString('tr-TR')} m`;
+    $('menu-best-helped').textContent = `${d.best.helped || 0} yolcu`;
     // durakta kaydedilmiş yolculuk varsa "devam et" düğmesi
     const r = this.game.save.data.resume;
     const btn = $('btn-continue');

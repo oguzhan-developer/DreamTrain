@@ -352,6 +352,10 @@ export class Game {
     this.cam.shakeEnabled = s.shake !== false;
     this.fps.sensitivity = 0.0022 * (s.mouse ?? 1);
     this.fps.invertY = !!s.invertY;
+    this.fps.baseFov = Math.max(60, Math.min(100, Number(s.fov) || 74));
+    this.fps.headBob = s.headBob !== false;
+    document.documentElement.style.setProperty('--ui-zoom', String({ small: 0.88, normal: 1, large: 1.2 }[s.textSize] || 1));
+    document.body.classList.toggle('no-prompt', s.showPrompt === false);
     this.input.setBindings(s.keys);
     let q = s.quality;
     if (q === 'auto') q = PerformanceMonitor.guessQuality(this.renderer.renderer);
@@ -446,7 +450,7 @@ export class Game {
     this.inside.reset();
     this.fps.reset();
     this.fps.enabled = !attract;
-    this.camera.fov = attract ? 62 : 74;
+    this.camera.fov = attract ? 62 : this.fps.baseFov || 74;
     this.camera.updateProjectionMatrix();
     this.run.biomesSeen.push(first);
     this.cam.snap(this.train.front);

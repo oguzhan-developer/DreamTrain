@@ -2408,7 +2408,7 @@ export class InteriorGame {
     this._handT = now;
     this._raise = Math.min(1, (this._raise ?? 1) + hdt * 4.5);
     const k = 1 - Math.pow(1 - this._raise, 3); // easeOutCubic
-    const moving = g.fps.speedNow > 0.2;
+    const moving = g.fps.speedNow > 0.2 && g.fps.headBob !== false;
     const bobY = moving ? Math.abs(Math.sin(g.fps.bobT)) * -0.018 : Math.sin(now * 1.6) * 0.004; // nefes
     const bobX = moving ? Math.sin(g.fps.bobT) * 0.012 : 0;
     const dyaw = g.fps.yaw - (this._prevYaw ?? g.fps.yaw);

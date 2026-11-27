@@ -35,6 +35,16 @@ export class UIController {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
+      // menülerde ok tuşlarıyla düğmeler arasında gezinme
+      if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && this.current && !game.input.capture) {
+        const btns = [...document.querySelectorAll(`#${this.current} button:not(.hidden)`)].filter((b) => b.offsetParent);
+        if (btns.length) {
+          const i = btns.indexOf(document.activeElement);
+          const n = e.code === 'ArrowDown' ? (i + 1) % btns.length : (i - 1 + btns.length) % btns.length;
+          btns[i < 0 ? 0 : n].focus();
+          e.preventDefault();
+        }
+      }
       if (e.code === 'Enter' && this.current === 'menu-main' && !game.input.capture && document.activeElement?.tagName !== 'BUTTON') this.action('start');
       if (e.code === 'Escape' && this.stack.length && !game.input.capture && ['menu-howto', 'menu-collection', 'menu-stats', 'menu-settings'].includes(this.current)) this.action('back');
     });

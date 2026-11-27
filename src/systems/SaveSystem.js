@@ -9,7 +9,7 @@ export function defaultSave() {
     highScore: 0,
     runs: 0,
     totals: { passengers: 0, distance: 0, crystals: 0, prisms: 0, perfectSwitches: 0, nearMisses: 0, playTime: 0, encounters: 0 },
-    best: { distance: 0, combo: 0, biomes: 0, passengers: 0, time: 0 },
+    best: { distance: 0, combo: 0, biomes: 0, passengers: 0, time: 0, helped: 0 },
     biomesSeen: [],
     secretsFound: [],
     eventsSeen: [],
@@ -26,6 +26,10 @@ export function defaultSave() {
       quality: 'auto',
       shake: true,
       showFps: false,
+      fov: 74, // görüş açısı
+      textSize: 'normal', // small | normal | large
+      headBob: true, // yürürken baş/el sallanması
+      showPrompt: true, // bakılan nesnenin adı
       muted: false,
       keys: null,
     },
@@ -121,6 +125,7 @@ export class SaveSystem {
     d.best.biomes = Math.max(d.best.biomes, run.biomesPassed);
     d.best.passengers = Math.max(d.best.passengers, run.passengers);
     d.best.time = Math.max(d.best.time, Math.round(run.time));
+    d.best.helped = Math.max(d.best.helped || 0, run.happyPassengers || 0);
     for (const b of run.biomesSeen) if (!d.biomesSeen.includes(b)) d.biomesSeen.push(b);
     for (const s of run.secretsFound) if (!d.secretsFound.includes(s)) d.secretsFound.push(s);
     for (const e of [...run.specialEvents, ...run.encounters]) if (!d.eventsSeen.includes(e)) d.eventsSeen.push(e);
