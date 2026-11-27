@@ -175,13 +175,11 @@ export const EVENTS = [
 
   // Oynanış
   { id: 'crystalRain', name: 'Kristal Yağmuru', category: 'gameplay', rarity: 'common', cooldown: 50, minTime: 20, length: 240, generate: genCrystalRain, perf: { struggling: 2.2, excelling: 0.8 } },
-  { id: 'goldenConvoy', name: 'Altın Yolcu Konvoyu', category: 'gameplay', rarity: 'rare', cooldown: 70, minTime: 30, length: 260, generate: genGoldenConvoy, perf: { struggling: 1.2, excelling: 1.3 } },
   { id: 'ghostTrain', name: 'Hayalet Tren', category: 'gameplay', rarity: 'rare', cooldown: 80, minTime: 40, length: 260, generate: genGhostTrain },
   { id: 'speedTunnel', name: 'Hız Tüneli', category: 'gameplay', rarity: 'rare', cooldown: 70, minTime: 45, length: 300, generate: genSpeedTunnel, speedMult: 1.32, scoreMult: 2, perf: { struggling: 0.4, excelling: 1.6 } },
   { id: 'darkPassage', name: 'Karanlık Geçit', category: 'gameplay', rarity: 'veryRare', cooldown: 100, minTime: 75, length: 260, generate: genDarkPassage, perf: { struggling: 0.2, excelling: 1.6 } },
   { id: 'dreamChain', name: 'Rüya Zinciri', category: 'gameplay', rarity: 'common', cooldown: 45, minTime: 25, length: 260, generate: genDreamChain },
   { id: 'riskRoute', name: 'Riskli Rota', category: 'gameplay', rarity: 'common', cooldown: 40, minTime: 35, length: 0, generate: genRiskRoute, perf: { struggling: 0.5, excelling: 2.0 } },
-  { id: 'specialStation', name: 'Özel İstasyon', category: 'gameplay', rarity: 'rare', cooldown: 90, minTime: 40, length: 0, generate: genStation, perf: { struggling: 1.8, excelling: 1 } },
   { id: 'secretPassage', name: 'Gizli Geçit', category: 'gameplay', rarity: 'veryRare', cooldown: 150, minTime: 60, length: 0, generate: genSecretPassage, noMicro: true },
 
   // Özel karşılaşmalar (set-piece)

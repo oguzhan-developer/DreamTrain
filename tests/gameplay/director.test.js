@@ -39,7 +39,7 @@ describe('Olay seçimi', () => {
     }
     expect(counts.cosmicGate).toBeGreaterThan(0);
     expect(counts.cosmicGate).toBeLessThan(counts.crystalRain / 8);
-    expect(counts.dreamChain).toBeGreaterThan(counts.goldenConvoy);
+    expect(counts.dreamChain).toBeGreaterThan(counts.ghostTrain); // yaygın olay, nadir olaydan sık seçilir
   });
 
   it('biyom uyumu: Leviathan çölde görünmez', () => {

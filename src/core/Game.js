@@ -228,7 +228,8 @@ export class Game {
         this.obstacles.add(s);
         break;
       case 'passenger':
-        this.passengers.add(s);
+        // Tren içinde yolcular yalnızca duraklardan biner; raydaki yolcular yalnızca menü sahnesinde
+        if (this.attract) this.passengers.add(s);
         break;
       case 'crystal':
       case 'orb':
@@ -236,7 +237,8 @@ export class Game {
         this.collectibles.add(s);
         break;
       case 'station':
-        this.stations.add(s);
+        // eski üç şeritli ödül istasyonu kaldırıldı (ödüller artık durak hediye sandığında)
+        if (this.attract) this.stations.add(s);
         break;
       case 'sign':
         this.risk.addSign(s);

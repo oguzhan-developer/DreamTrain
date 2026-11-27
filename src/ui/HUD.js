@@ -4,7 +4,7 @@ import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
 import { BOILER } from '../config/gameConfig.js';
-import { secondsToBrakePoint } from '../gameplay/StopSystem.js';
+import { secondsToBrakePoint, STOP_GIFTS } from '../gameplay/StopSystem.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,13 +71,14 @@ export class HUD {
     let cls = '';
     if (st) {
       const rem = Math.max(0, st.d - g.trainD);
+      const gift = st.gift && st.state !== 'stopped' ? `<div class="sp-gift">🎁 Bu durakta hediye: <b>${STOP_GIFTS[st.gift].name}</b></div>` : '';
       if (st.state === 'ahead') {
         const s = secondsToBrakePoint(rem, g.speed);
         cls = s < 6 ? 'urgent' : '';
-        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-dist">${Math.round(rem)} m</div><div class="sp-act">Durmak için kabindeki <b>DURAK şalterini</b> çek</div><div class="sp-time">${Math.max(0, Math.ceil(s))} sn</div>`;
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-dist">${Math.round(rem)} m</div><div class="sp-act">Durmak için kabindeki <b>DURAK şalterini</b> çek</div><div class="sp-time">${Math.max(0, Math.ceil(s))} sn</div>${gift}`;
       } else if (st.state === 'armed') {
         cls = 'armed';
-        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>`;
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>${gift}`;
       } else if (st.state === 'stopped') {
         cls = 'stopped';
         const ready = g.stops.ready(st);
@@ -243,6 +244,7 @@ export class HUD {
     for (const it of ig.lostItems) if (!it.carried) add(it.view.car, 'find', '<b title="Kayıp eşyanın yeri">📍</b>');
     for (const su of ig.suitcases) if (!su.carried && su.owner?.request === 'bag' && su.owner.task?.data.accepted) add(su.rack.v.car, 'find', '<b title="Bavulun yeri">📍</b>');
     if (ig.vendor) add(ig.vendor.view.car, 'find', '<b title="Seyyar satıcı">🛒</b>');
+    if (ig.gift) add(ig.gift.view.car, 'find', '<b title="Hediye sandığı">🎁</b>');
     for (const car of layout.cars) {
       const v = g.interior.viewOf(car);
       v?.group.traverse((o) => {

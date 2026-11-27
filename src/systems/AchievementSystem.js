@@ -12,7 +12,7 @@ export const ACHIEVEMENTS = [
   { id: 'combo15', name: 'Beşinci Kat', desc: '×5 combo çarpanına ulaş.', check: (r) => r.maxCombo >= 15 },
   { id: 'distance3k', name: 'Uzun Yolculuk', desc: 'Tek koşuda 3 km yol al.', check: (r) => r.distance >= 3000 },
   { id: 'riskTaker', name: 'Cesur Rota', desc: 'Riskli bir rotayı baştan sona tamamla.', check: (r) => (r.riskDone || 0) > 0 },
-  { id: 'station', name: 'İstasyon Şefi', desc: 'Bir Rüya İstasyonu\'ndan ödül al.', check: (r) => r.stations > 0 },
+  { id: 'station', name: 'İstasyon Şefi', desc: 'Bir durak hediye sandığını aç.', check: (r) => r.stations > 0 },
   { id: 'whaleFriend', name: 'Balinanın Dostu', desc: 'Dev Gökyüzü Balinası ile karşılaş.', check: (r) => r.encounters.includes('skyWhale') },
   { id: 'ghostSeer', name: 'Hayaletleri Gördüm', desc: 'Bir hayalet yolcu topla.', check: (r) => (r.ghosts || 0) > 0 },
   { id: 'focusMaster', name: 'Rüya Ustası', desc: 'Bir koşuda 3 kez Rüya Odağı kullan.', check: (r) => (r.focusUses || 0) >= 3 },

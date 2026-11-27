@@ -23,6 +23,21 @@ export const STOP = {
 
 export const STOP_NAMES = ['Lale Bahçesi', 'Ay Işığı', 'Pamuk Tepe', 'Fener Koyu', 'Mavi Çarşı', 'Kristal Köprü', 'Yıldız Pazarı', 'Sisli Liman', 'Kuş Tüyü', 'Gül Kurusu', 'Bal Peteği', 'Gümüş Su'];
 
+/** Durak hediyeleri: bazı duraklarda görevli trene bir hediye sandığı bırakır (eski ödül istasyonunun yerine) */
+export const STOP_GIFTS = {
+  heal: { name: 'Tamir Takımı', icon: '❤', desc: '1 can yenilenir' },
+  shield: { name: 'Koruyucu Muska', icon: '⬢', desc: 'Bir çarpışmaya karşı kalkan' },
+  prisms: { name: 'Prizma Kesesi', icon: '◆', desc: '3 prizma' },
+  coal: { name: 'Kömür Sandığı', icon: '♨', desc: 'Kazan tam dolar' },
+  focus: { name: 'Rüya Tozu', icon: '✦', desc: 'Rüya Odağı dolar' },
+};
+const GIFT_CHANCE = 0.45;
+function pickGift() {
+  if (Math.random() > GIFT_CHANCE) return null;
+  const ids = Object.keys(STOP_GIFTS);
+  return ids[Math.floor(Math.random() * ids.length)];
+}
+
 /** v hızındaki trenin şalterle durması için gereken mesafe */
 export function brakeDistance(v) {
   return (v * v) / (2 * STOP.decel) + STOP.margin;
@@ -200,7 +215,7 @@ export class StopSystem {
 
   _create(d, name) {
     if (this.headless) {
-      const stop = { d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [] };
+      const stop = { d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
       this.stops.push(stop);
       return stop;
     }
@@ -225,7 +240,7 @@ export class StopSystem {
       }
     }
     this.scene.add(g);
-    const stop = { d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [] };
+    const stop = { d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) {
@@ -249,12 +264,24 @@ export class StopSystem {
     return holder;
   }
 
-  /** Durakta bekleyenler trene doğru yürür; boarding sayısını döndürür */
-  boardWaiting(stop) {
+  /** Durakta bekleyenlerden en fazla `max` kişi trene doğru yürür; binenlerin sayısını döndürür. Yer yoksa kalanlar peronda bekler. */
+  boardWaiting(stop, max = Infinity) {
+    let n = 0;
     for (const w of stop.waiting) {
+      if (w.walk || w.left) continue;
+      if (n >= max) {
+        w.left = true; // trene sığmadı: peronda kalır
+        continue;
+      }
       w.walk = { from: w.fig.position.x, to: w.side * (STOP.platformX + 0.35), t: 0 };
+      n++;
     }
-    return stop.waiting.length;
+    return n;
+  }
+
+  /** Bekleyen (henüz binmemiş) yolcu sayısı */
+  waitingCount(stop) {
+    return stop.waiting.filter((w) => !w.walk).length;
   }
 
   /** İnen yolcu perona çıkar, uzaklaşırken el sallar. worldZ: yolcunun dünya z'si */
