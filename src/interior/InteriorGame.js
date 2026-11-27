@@ -81,6 +81,8 @@ export class InteriorGame {
     game.camera.add(this.hand);
     this.itemModels = this._buildItemModels();
     this.sprayT = 0;
+    this.interior.onDoor = (open) => game.sfx.door({ open });
+    this._stepPhase = 0;
     this.reset();
   }
 
@@ -253,6 +255,7 @@ export class InteriorGame {
     holder.add(bubble);
     v.group.add(holder);
     const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 2 + Math.random() * 5, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
+    npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
     holder.userData.interact = { kind: 'npc', npc };
     s.npc = npc;
     this.npcs.push(npc);
@@ -325,6 +328,7 @@ export class InteriorGame {
   openDialog(npc, line, options = [], { player = null, secs = null } = {}) {
     this.dialog = { npc, line, options, player, left: secs ?? (options.length ? 20 : 4.5) };
     this.game.tutorial?.complete('talk');
+    this.game.sfx.voice({ pitch: npc.voicePitch || 1, syllables: Math.min(12, 3 + Math.round(line.length / 9)) });
     const el = document.getElementById('dialog');
     if (!el) return;
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -926,6 +930,7 @@ export class InteriorGame {
         if (h === 'shovelCoal') {
           this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
           g.tutorial?.complete('coal');
+          g.sfx.coal({ throwIn: true });
           this.setHeld('shovel');
           g.sfx.ui({ kind: 'click' });
           g.sfx.rumble();
@@ -937,6 +942,7 @@ export class InteriorGame {
       case 'coal':
         if (!h || h === 'shovel') {
           this.setHeld('shovelCoal');
+          g.sfx.coal();
           g.sfx.ui({ kind: 'click' });
         }
         break;
@@ -1307,7 +1313,8 @@ export class InteriorGame {
       g.camera.getWorldDirection(_dir);
       if (this.sprayT > 0.04) {
         this.sprayT = 0;
-        this._sprayWant = true; // kamera bu karede yerleşince ağızdan çıkarılır (postCamera)
+        this._sprayWant = true;
+        g.sfx.spray(); // kamera bu karede yerleşince ağızdan çıkarılır (postCamera)
       }
       for (const f of this.fires.slice()) {
         f.obj.getWorldPosition(_v2);
@@ -1323,6 +1330,14 @@ export class InteriorGame {
     }
 
     this._updateSpray(dt);
+
+    // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
+    const fps = g.fps;
+    const phase = Math.floor(fps.bobT / Math.PI);
+    if (phase !== this._stepPhase) {
+      this._stepPhase = phase;
+      if (fps.speedNow > 0.4) g.sfx.footstep({ run: fps.speedNow > PLAYER.walkSpeed + 0.4, soft: fps.crouch > 0.5, alt: phase % 2 === 0 });
+    }
 
     if (this.photoCooldown > 0) this.photoCooldown -= dt;
 

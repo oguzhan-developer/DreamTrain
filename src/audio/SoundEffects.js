@@ -368,6 +368,64 @@ export class SoundEffects {
     for (let i = 0; i < 6; i++) this._inst('glass', 88 + Math.floor(Math.random() * 12), t + i * 0.05, 0.4, 0.4);
   }
 
+  // ---------------------------------------------------------------- tren içi
+  /** Ahşap zemine ayak sesi; koşarken daha sert, eğilirken daha yumuşak */
+  footstep({ run = false, soft = false, alt = false } = {}) {
+    if (!this._ok('step', 0.12)) return;
+    const t = this.ctx.currentTime;
+    const v = (run ? 0.32 : 0.22) * (soft ? 0.5 : 1);
+    const f = (alt ? 180 : 210) * (0.9 + Math.random() * 0.2);
+    this._noise(t, 0.07, 'bandpass', f * 4, 1.2, v * 0.6);
+    this._tone('sine', f, f * 0.6, t, 0.08, v * 0.5);
+    this._noise(t + 0.01, 0.03, 'highpass', 3000, 0.7, v * 0.12); // tahta gıcırtısı
+  }
+
+  /** Kayar kapı: açılırken hava sesi + ray kızağı, kapanınca yumuşak çarpma */
+  door({ open = true } = {}) {
+    if (!this._ok(open ? 'doorOpen' : 'doorClose', 0.4)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 0.45, 'bandpass', open ? 900 : 1400, 1.2, 0.12, null, 0.05);
+    n.f.frequency.exponentialRampToValueAtTime(open ? 1600 : 700, t + 0.4);
+    this._noise(t, 0.35, 'bandpass', 2600, 5, 0.035, null, 0.04); // kızak
+    if (!open) {
+      this._tone('sine', 140, 90, t + 0.38, 0.12, 0.14);
+      this._noise(t + 0.38, 0.05, 'lowpass', 600, 1, 0.12);
+    }
+  }
+
+  /** Küreğe kömür alma (shovel=false) ve kazana atma (shovel=true) */
+  coal({ throwIn = false } = {}) {
+    if (!this._ok('coal', 0.15)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 5; i++) this._noise(t + i * 0.035 + Math.random() * 0.02, 0.06, 'bandpass', 1800 + Math.random() * 1500, 3, 0.12);
+    this._noise(t, 0.12, 'bandpass', 500, 2, 0.18); // kürek metali
+    if (throwIn) {
+      const w = this._noise(t + 0.12, 0.7, 'lowpass', 300, 1, 0.3, null, 0.08); // ateşin harlanması
+      w.f.frequency.exponentialRampToValueAtTime(1200, t + 0.5);
+    }
+  }
+
+  /** Söndürücü fısıltısı (basılı tutarken sık sık çağrılır) */
+  spray() {
+    if (!this._ok('spray', 0.05)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.12, 'highpass', 2500, 0.6, 0.09, null, 0.02);
+    this._noise(t, 0.12, 'bandpass', 900, 0.8, 0.04, null, 0.02);
+  }
+
+  /** Yolcu mırıltısı: anlamsız heceler (her yolcunun kendi ses perdesi) */
+  voice({ pitch = 1, syllables = 6 } = {}) {
+    if (!this._ok('voice', 0.25)) return;
+    const t = this.ctx.currentTime;
+    const base = 190 * pitch;
+    for (let i = 0; i < syllables; i++) {
+      const st = t + i * 0.085 + Math.random() * 0.02;
+      const f = base * (0.85 + Math.random() * 0.45);
+      this._tone('triangle', f, f * (0.9 + Math.random() * 0.25), st, 0.07, 0.07, null, 0.008);
+      this._noise(st, 0.05, 'bandpass', f * (3 + Math.random() * 3), 6, 0.025);
+    }
+  }
+
   // ---------------------------------------------------------------- motor
   startEngine() {
     if (!this.audio.ready || this.engine) return;
@@ -413,7 +471,7 @@ export class SoundEffects {
   }
 
   /** Hıza bağlı motor sesi ve ray takırtısı */
-  updateEngine(dt, speed, active) {
+  updateEngine(dt, speed, active, between = false) {
     const e = this.engine;
     if (!e) return;
     const t = this.ctx.currentTime;
@@ -427,8 +485,14 @@ export class SoundEffects {
     e.clack -= dt * speed;
     if (e.clack <= 0) {
       e.clack += 13;
-      this._noise(t, 0.04, 'bandpass', 1100, 4, 0.12);
-      this._noise(t + 0.09, 0.04, 'bandpass', 950, 4, 0.1);
+      // vagonlar arası körükte tekerlek takırtısı çok daha net duyulur
+      const k2 = between ? 2.6 : 1;
+      this._noise(t, 0.04, 'bandpass', 1100, 4, 0.12 * k2);
+      this._noise(t + 0.09, 0.04, 'bandpass', 950, 4, 0.1 * k2);
+      if (between) {
+        this._tone('sine', 95, 70, t, 0.08, 0.12);
+        this._tone('sine', 90, 65, t + 0.09, 0.08, 0.1);
+      }
     }
   }
 

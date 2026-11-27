@@ -764,7 +764,7 @@ export class Game {
     // Ses
     this.music.update();
     this.ambient.update(dt);
-    this.sfx.updateEngine(dt, this.speed, st !== STATE.PAUSED);
+    this.sfx.updateEngine(dt, this.speed, st !== STATE.PAUSED, st === STATE.PLAYING && !this.interior.layout.carAt(this.fps.pos.u));
     if (playing) {
       let danger = 0;
       for (const ob of this.obstacles.list) if (!ob.resolved && ob.d - this.trainD < 70) danger++;

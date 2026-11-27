@@ -230,6 +230,8 @@ export class TrainInterior {
       if (!d) continue;
       const du = playerU == null ? Infinity : Math.abs(playerU - (car.uEnd + CAR.gap / 2));
       const target = !d.locked && du < 2.4 ? 1 : 0;
+      if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);
+      d.target = target;
       const o = d.open + (target - d.open) * Math.min(1, dt * (target ? 7 : 4));
       d.set(Math.abs(o - target) < 0.002 ? target : o);
     }
