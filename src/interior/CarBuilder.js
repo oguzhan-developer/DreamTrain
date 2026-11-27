@@ -525,24 +525,33 @@ function buildBoiler(car, skin, tex) {
   planks.position.set(1.1, F + 0.3, -len / 2 + 1.2);
   group.add(planks);
   interactable(planks, { kind: 'planks' });
-  // KÜREK STANDI: kömürün karşısında, sağ arka köşede duvara yaslı
+  // KÜREK STANDI: kömürün karşısında, sağ arka köşede. Kürek standa yaslanır:
+  // sapı duvardaki U kelepçeye oturur, kepçesi yerdeki kenarlı tepsinin içinde durur.
+  // (stand yereli: -z duvara doğru, duvar yüzeyi z = -0.22; kürek x = 0 düzleminde)
   const stand = new THREE.Group();
+  const SY = 0.81; // kürek modelinin yüksekliği: kepçe ucu tepsiye değer
+  const lean = -Math.PI / 2 + 0.55;
+  const onShaft = (zm) => [SY + Math.sin(-lean) * zm, -Math.cos(lean) * zm]; // model z -> (y, yerel z)
+  const [ky, kz] = onShaft(0.05); // sapın kelepçeye oturduğu nokta
   stand.add(kit.mesh([
-    part(PRIM.box, DARK, { p: [0, 0.03, 0], s: [0.36, 0.06, 0.36] }), // taban
-    part(PRIM.cyl, DARK, { p: [0.1, 0.6, 0], s: [0.05, 1.2, 0.05] }), // dikme (duvar tarafı)
-    part(PRIM.box, BRASS, { p: [0.02, 1.12, 0], s: [0.18, 0.04, 0.04] }), // üst kanca
-    part(PRIM.box, BRASS, { p: [-0.04, 1.16, 0], s: [0.04, 0.1, 0.04] }),
-    part(PRIM.box, BRASS, { p: [0.02, 0.2, 0], s: [0.18, 0.04, 0.2] }), // alt ayak yuvası
+    // duvar plakası ve kelepçe kolları
+    part(PRIM.box, DARK, { p: [0, ky + 0.02, -0.21], s: [0.24, 0.34, 0.02] }),
+    ...[-1, 1].map((sx) => part(PRIM.box, BRASS, { p: [sx * 0.055, ky - 0.02, (kz - 0.21) / 2], s: [0.022, 0.022, Math.abs(kz + 0.21)] })),
+    part(PRIM.box, BRASS, { p: [0, ky - 0.02, kz + 0.035], s: [0.132, 0.022, 0.022] }), // U kelepçenin önü
+    ...[-1, 1].map((sx) => part(PRIM.box, BRASS, { p: [sx * 0.055, ky + 0.03, kz + 0.035], s: [0.022, 0.09, 0.022] })),
+    // yer tepsisi (kepçe yatağı)
+    part(PRIM.box, DARK, { p: [0, 0.015, 0.4], s: [0.36, 0.03, 0.4] }),
+    part(PRIM.box, DARK, { p: [0, 0.05, 0.6], s: [0.36, 0.08, 0.025] }),
+    ...[-1, 1].map((sx) => part(PRIM.box, DARK, { p: [sx * 0.18, 0.045, 0.4], s: [0.025, 0.06, 0.4] })),
+    part(PRIM.box, BRASS, { p: [0, 0.092, 0.6], s: [0.36, 0.012, 0.03] }),
   ], { metal: true }));
-  // standdaki kürek (oyuncu alınca gizlenir)
-  // standdaki kürek: eldekiyle aynı model, ağzı aşağıda dik durur; kömürlü ve boş hâlleri
+  // standdaki kürek: eldekiyle aynı model; kömürlü ve boş hâlleri
   const shovelOnStand = new THREE.Group();
   const standEmpty = buildShovelModel({ coal: false });
   const standFull = buildShovelModel({ coal: true });
   for (const m of [standEmpty, standFull]) {
-    // standa yaslı: sap duvara doğru, kepçe yüzü yukarı-koridora dönük (içindeki kömür görünür)
-    m.rotation.set(-Math.PI / 2 + 0.55, Math.PI, 0, 'YXZ');
-    m.position.set(-0.32, 0.88, 0);
+    m.rotation.set(lean, Math.PI, 0, 'YXZ'); // sap duvara, kepçe yüzü yukarı-koridora (kömür görünür)
+    m.position.set(0, SY, 0);
     shovelOnStand.add(m);
   }
   standFull.visible = false;
@@ -550,15 +559,15 @@ function buildBoiler(car, skin, tex) {
   shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
   stand.position.set(HW - 0.22, F, len / 2 - 0.55);
-  stand.rotation.y = -Math.PI / 2; // kürek yüzü koridora dönük
+  stand.rotation.y = -Math.PI / 2;
   stand.userData.shovel = shovelOnStand;
-  // görünmez tıklama kutusu: ince sap ve kanca kolay hedeflensin
-  const standHit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
-  standHit.position.y = 0.67;
+  // görünmez tıklama kutusu: kürek ve stand kolay hedeflensin
+  const standHit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 0.85), new THREE.MeshBasicMaterial({ visible: false }));
+  standHit.position.set(0, 0.5, 0.2);
   stand.add(standHit);
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
-  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.7, v1: 1.4 });
+  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.9, v1: 1.4 });
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
   gauge.group.rotation.y = Math.PI / 2;
