@@ -1,0 +1,23 @@
+{
+  "name": "ruya-treni",
+  "private": true,
+  "version": "2.1.0",
+  "description": "RÜYA TRENİ — rüya dünyaları arasında yolculuk eden tarayıcı tabanlı 3D tren oyunu",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "5.1.1",
+    "@fontsource/nunito": "5.1.1",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}

@@ -1,0 +1,441 @@
+// Ses efektleri — hepsi sentezlenir. Her makas türünün kendine özgü metalik sesi vardır;
+// yolcu, kristal, çarpışma ve özel olay sesleri birbirinden farklıdır. Motor sesi hıza göre değişir.
+import { INSTRUMENTS, mtof } from './Instruments.js';
+
+export class SoundEffects {
+  constructor(audio) {
+    this.audio = audio;
+    this.whistleType = 'classic';
+    this.engine = null;
+    this.lastPlay = new Map();
+  }
+
+  get ctx() {
+    return this.audio.ctx;
+  }
+
+  _ok(id, minGap = 0.03) {
+    if (!this.audio.ready) return false;
+    const now = this.audio.ctx.currentTime;
+    const last = this.lastPlay.get(id) || -1;
+    if (now - last < minGap) return false;
+    this.lastPlay.set(id, now);
+    return true;
+  }
+
+  _g(v = 1, dest = null) {
+    const g = this.ctx.createGain();
+    g.gain.value = v;
+    g.connect(dest || this.audio.sfxBus);
+    return g;
+  }
+
+  _noise(t, dur, filterType, freq, q, peak, dest, attack = 0.002) {
+    const ctx = this.ctx;
+    const s = ctx.createBufferSource();
+    s.buffer = this.audio.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = filterType;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(dest || this.audio.sfxBus);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.05);
+    return { s, f, g };
+  }
+
+  _tone(type, f0, f1, t, dur, peak, dest, attack = 0.005) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(dest || this.audio.sfxBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    return o;
+  }
+
+  _inst(name, midi, t, dur = 0.3, vel = 0.8, dest = null) {
+    INSTRUMENTS[name](this.ctx, dest || this.audio.sfxBus, t, midi, dur, vel, this.audio.noise);
+  }
+
+  /** Genel kimlikli efekt çağrısı (biyom modülleri ve olaylar için). */
+  play(id, opts = {}) {
+    const fn = this[id];
+    if (typeof fn === 'function') fn.call(this, opts);
+  }
+
+  // ---------------------------------------------------------------- makaslar
+  switch({ type = 'double', perfect = false } = {}) {
+    if (!this._ok('switch', 0.05)) return;
+    const t = this.ctx.currentTime;
+    const metal = { single: 1800, double: 1500, chain: 2200, flicker: 2600, delayed: 1200, fast: 3000, hidden: 2000 }[type] || 1500;
+    this._noise(t, 0.08, 'bandpass', metal, 6, 0.5);
+    this._tone('square', metal * 0.5, metal * 0.3, t, 0.06, 0.08);
+    this._tone('triangle', 220, 140, t + 0.01, 0.12, 0.25);
+    if (type === 'double' || type === 'chain') this._noise(t + 0.07, 0.07, 'bandpass', metal * 1.2, 6, 0.35);
+    if (type === 'flicker') this._tone('sawtooth', 120, 60, t, 0.15, 0.06);
+    if (type === 'delayed') this._tone('sawtooth', 300, 900, t, 0.35, 0.05);
+    if (type === 'hidden') this._inst('glass', 96, t + 0.02, 0.4, 0.5);
+    if (perfect) {
+      this._inst('bell', 88, t + 0.04, 0.4, 0.7);
+      this._inst('glass', 100, t + 0.09, 0.4, 0.5);
+    }
+  }
+
+  decision({ dir }) {
+    if (!this._ok('decision', 0.04)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.05, 'bandpass', 2400, 8, 0.25);
+    this._tone('square', dir === 'L' ? 700 : 880, null, t, 0.05, 0.05);
+  }
+
+  invalid() {
+    if (!this._ok('invalid', 0.1)) return;
+    const t = this.ctx.currentTime;
+    this._tone('square', 140, 90, t, 0.12, 0.08);
+  }
+
+  fail() {
+    if (!this._ok('fail', 0.2)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sawtooth', 300, 110, t, 0.3, 0.08);
+  }
+
+  // ---------------------------------------------------------------- toplama
+  passenger({ variant = 'normal', combo = 1 } = {}) {
+    if (!this._ok('passenger', 0.035)) return;
+    const t = this.ctx.currentTime;
+    const base = 72 + Math.min(12, combo);
+    if (variant === 'vip') {
+      [0, 4, 7, 12].forEach((s, i) => this._inst('bell', base + s, t + i * 0.05, 0.3, 0.7));
+    } else if (variant === 'rare') {
+      [0, 7, 12, 16, 19].forEach((s, i) => this._inst('glass', base + s, t + i * 0.06, 0.4, 0.8));
+    } else if (variant === 'mystery') {
+      [0, 6, 1, 7].forEach((s, i) => this._inst('musicBox', base + s, t + i * 0.07, 0.3, 0.7));
+    } else if (variant === 'ghost') {
+      this._inst('choir', base, t, 0.4, 0.7);
+      this._inst('glass', base + 12, t + 0.05, 0.4, 0.6);
+    } else {
+      this._inst('marimba', base, t, 0.15, 0.8);
+      this._inst('marimba', base + 7, t + 0.06, 0.15, 0.7);
+    }
+  }
+
+  crystal({ variant = 'focus' } = {}) {
+    if (!this._ok('crystal', 0.04)) return;
+    const t = this.ctx.currentTime;
+    const notes = { focus: [84, 91, 96], score: [88, 92, 95, 100], life: [76, 80, 83, 88], prism: [84, 88, 91, 96, 100, 103] }[variant] || [84, 91];
+    notes.forEach((n, i) => this._inst('glass', n, t + i * 0.045, 0.4, 0.7));
+  }
+
+  orb({ step = 0 } = {}) {
+    if (!this._ok('orb', 0.03)) return;
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+    this._inst('bell', 79 + scale[Math.min(scale.length - 1, step)], this.ctx.currentTime, 0.3, 0.7);
+  }
+
+  ring() {
+    if (!this._ok('ring', 0.05)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.6, 'bandpass', 1200, 1, 0.25, null, 0.2);
+    [72, 79, 84].forEach((n, i) => this._inst('glass', n, t + i * 0.04, 0.5, 0.6));
+  }
+
+  life() {
+    if (!this._ok('life', 0.1)) return;
+    const t = this.ctx.currentTime;
+    [72, 76, 79, 84].forEach((n, i) => this._inst('harp', n, t + i * 0.07, 0.6, 0.8));
+  }
+
+  // ---------------------------------------------------------------- hasar
+  crash() {
+    if (!this._ok('crash', 0.1)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.6, 'lowpass', 1800, 0.5, 0.9);
+    this._noise(t, 0.25, 'bandpass', 3500, 3, 0.4);
+    this._tone('sine', 120, 40, t, 0.5, 0.7);
+    this._tone('square', 400, 90, t, 0.25, 0.1);
+  }
+
+  shieldBlock() {
+    if (!this._ok('shield', 0.1)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sine', 900, 1800, t, 0.25, 0.2);
+    this._inst('glass', 91, t, 0.5, 0.8);
+    this._noise(t, 0.3, 'highpass', 4000, 1, 0.2);
+  }
+
+  nearMiss() {
+    if (!this._ok('near', 0.15)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.35, 'bandpass', 900, 2, 0.35, null, 0.08).f.frequency.exponentialRampToValueAtTime(3000, t + 0.3);
+  }
+
+  comboTier({ tier = 2 } = {}) {
+    if (!this._ok('combo', 0.1)) return;
+    const t = this.ctx.currentTime;
+    const base = 67 + tier * 2;
+    [0, 4, 7, 12].forEach((s, i) => this._inst('pluck', base + s, t + i * 0.04, 0.2, 0.7));
+  }
+
+  comboBreak() {
+    if (!this._ok('cbreak', 0.2)) return;
+    const t = this.ctx.currentTime;
+    [79, 74, 70].forEach((n, i) => this._inst('pluck', n, t + i * 0.06, 0.15, 0.6));
+  }
+
+  // ---------------------------------------------------------------- yetenekler
+  focusStart() {
+    if (!this._ok('focusS', 0.2)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 1.0, 'bandpass', 400, 4, 0.35, null, 0.3);
+    n.f.frequency.exponentialRampToValueAtTime(4000, t + 0.9);
+    [60, 67, 72, 79].forEach((m, i) => this._inst('choir', m, t + i * 0.03, 1.4, 0.6));
+  }
+
+  focusEnd() {
+    if (!this._ok('focusE', 0.2)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 0.6, 'bandpass', 3000, 3, 0.2, null, 0.05);
+    n.f.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+  }
+
+  focusReady() {
+    if (!this._ok('focusR', 0.5)) return;
+    const t = this.ctx.currentTime;
+    [84, 88, 91].forEach((n, i) => this._inst('bell', n, t + i * 0.08, 0.4, 0.5));
+  }
+
+  whistle() {
+    if (!this._ok('whistle', 0.3)) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const type = this.whistleType;
+    const out = this._g(1);
+    const voices = {
+      classic: [[69, 1], [73, 0.8], [76, 0.7]],
+      chord: [[64, 0.6], [68, 0.6], [71, 0.6], [75, 0.5], [78, 0.4]],
+      flute: [[84, 1]],
+      cosmic: [[60, 0.8], [67, 0.6], [79, 0.4]],
+      toy: [[83, 1], [88, 0.6]],
+    }[type] || [[69, 1], [73, 0.8], [76, 0.7]];
+    const dur = type === 'toy' ? 0.35 : type === 'flute' ? 0.7 : 0.95;
+    for (const [m, v] of voices) {
+      const o = ctx.createOscillator();
+      o.type = type === 'toy' ? 'square' : type === 'cosmic' ? 'sine' : 'triangle';
+      const f = mtof(m);
+      o.frequency.setValueAtTime(f * 0.94, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+      if (type === 'flute') {
+        o.frequency.setValueAtTime(f, t + 0.25);
+        o.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.35);
+      }
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.12 * v, t + 0.05);
+      g.gain.setValueAtTime(0.12 * v, t + dur - 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = type === 'cosmic' ? 3 : 6;
+      const lg = ctx.createGain();
+      lg.gain.value = type === 'cosmic' ? 25 : 8;
+      lfo.connect(lg).connect(o.detune);
+      o.connect(g).connect(out);
+      if (type === 'cosmic') g.connect(this.audio.sfxReverb);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
+    }
+    // buhar tıslaması
+    if (type === 'classic' || type === 'chord') this._noise(t, dur, 'highpass', 3000, 0.7, 0.07, null, 0.05);
+  }
+
+  // ---------------------------------------------------------------- dünya ve olaylar
+  gate() {
+    if (!this._ok('gate', 0.5)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 2.2, 'bandpass', 200, 2, 0.45, null, 1.2);
+    n.f.frequency.exponentialRampToValueAtTime(6000, t + 2.0);
+    [60, 64, 67, 71, 74].forEach((m, i) => this._inst('glass', m + 12, t + 1.0 + i * 0.06, 1, 0.6, this.audio.sfxReverb));
+    this._tone('sine', 55, 110, t + 0.8, 1.6, 0.3);
+  }
+
+  gateApproach() {
+    if (!this._ok('gateA', 2)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 3, 'bandpass', 150, 3, 0.12, null, 2.5);
+    n.f.frequency.exponentialRampToValueAtTime(1200, t + 3);
+  }
+
+  warp() {
+    if (!this._ok('warp', 0.5)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sine', 80, 1600, t, 0.8, 0.3);
+    const n = this._noise(t, 1.0, 'bandpass', 300, 2, 0.5, null, 0.2);
+    n.f.frequency.exponentialRampToValueAtTime(8000, t + 0.8);
+    [72, 76, 79, 83, 86].forEach((m, i) => this._inst('glass', m + 12, t + 0.3 + i * 0.05, 1, 0.7));
+  }
+
+  station() {
+    if (!this._ok('station', 0.3)) return;
+    const t = this.ctx.currentTime;
+    [76, 72, 79, 84].forEach((m, i) => this._inst('bell', m, t + i * 0.18, 0.6, 0.7));
+  }
+
+  achievement() {
+    if (!this._ok('ach', 0.3)) return;
+    const t = this.ctx.currentTime;
+    [72, 76, 79, 84, 88].forEach((m, i) => this._inst('harp', m, t + i * 0.06, 0.8, 0.8));
+    this._inst('bell', 96, t + 0.32, 1.2, 0.7);
+  }
+
+  banner({ rarity = 'common' } = {}) {
+    if (!this._ok('banner', 0.4)) return;
+    const t = this.ctx.currentTime;
+    const sets = { common: [79, 84], rare: [76, 83, 88], veryRare: [72, 79, 84, 91], legendary: [67, 74, 79, 86, 91, 98] };
+    (sets[rarity] || sets.common).forEach((m, i) => this._inst('glass', m, t + i * 0.07, 0.6, 0.6));
+  }
+
+  ui({ kind = 'click' } = {}) {
+    if (!this._ok('ui', 0.03)) return;
+    const t = this.ctx.currentTime;
+    if (kind === 'hover') this._tone('sine', 1400, 1500, t, 0.04, 0.025);
+    else if (kind === 'back') this._tone('triangle', 700, 500, t, 0.08, 0.08);
+    else this._tone('triangle', 900, 1200, t, 0.07, 0.08);
+  }
+
+  gameOver() {
+    if (!this.audio.ready) return;
+    const t = this.ctx.currentTime;
+    [72, 67, 64, 60, 55].forEach((m, i) => this._inst('piano', m, t + i * 0.22, 0.8, 0.6));
+    this._tone('sine', 220, 55, t, 1.5, 0.2);
+  }
+
+  // biyom modüllerinin kullanabileceği genel efektler
+  whaleSong() {
+    if (!this._ok('whale', 3)) return;
+    const t = this.ctx.currentTime;
+    const out = this._g(0.6);
+    out.connect(this.audio.sfxReverb);
+    for (let i = 0; i < 3; i++) {
+      const o = this._tone('sine', 220 + i * 40, 160 + i * 70, t + i * 0.9, 1.6, 0.12, out, 0.4);
+      o.frequency.exponentialRampToValueAtTime(330 + i * 30, t + i * 0.9 + 0.8);
+    }
+  }
+
+  rumble() {
+    if (!this._ok('rumble', 1)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 2.5, 'lowpass', 160, 1, 0.6, null, 0.4);
+    this._tone('sine', 50, 30, t, 2.2, 0.35, null, 0.3);
+  }
+
+  roar() {
+    if (!this._ok('roar', 2)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 1.6, 'bandpass', 300, 2, 0.5, null, 0.25);
+    n.f.frequency.exponentialRampToValueAtTime(140, t + 1.5);
+    this._tone('sawtooth', 90, 55, t, 1.5, 0.12, null, 0.2);
+  }
+
+  chime() {
+    if (!this._ok('chime', 0.5)) return;
+    const t = this.ctx.currentTime;
+    [84, 79, 76, 72].forEach((m, i) => this._inst('bell', m, t + i * 0.3, 1.5, 0.6));
+  }
+
+  whoosh() {
+    if (!this._ok('whoosh', 0.4)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 1.2, 'bandpass', 400, 1.5, 0.35, null, 0.4);
+    n.f.frequency.exponentialRampToValueAtTime(2500, t + 1.1);
+  }
+
+  sparkle() {
+    if (!this._ok('sparkle', 0.2)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 6; i++) this._inst('glass', 88 + Math.floor(Math.random() * 12), t + i * 0.05, 0.4, 0.4);
+  }
+
+  // ---------------------------------------------------------------- motor
+  startEngine() {
+    if (!this.audio.ready || this.engine) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.audio.pink;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 220;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    src.connect(lp).connect(g).connect(this.audio.sfxBus);
+    src.start();
+    const hum = ctx.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.value = 42;
+    const hlp = ctx.createBiquadFilter();
+    hlp.type = 'lowpass';
+    hlp.frequency.value = 120;
+    const hg = ctx.createGain();
+    hg.gain.value = 0;
+    hum.connect(hlp).connect(hg).connect(this.audio.sfxBus);
+    hum.start();
+    this.engine = { src, lp, g, hum, hg, clack: 0 };
+  }
+
+  stopEngine() {
+    if (!this.engine) return;
+    const t = this.ctx.currentTime;
+    this.engine.g.gain.setTargetAtTime(0, t, 0.3);
+    this.engine.hg.gain.setTargetAtTime(0, t, 0.3);
+    const e = this.engine;
+    setTimeout(() => {
+      try {
+        e.src.stop();
+        e.hum.stop();
+      } catch {
+        /* zaten durdu */
+      }
+    }, 1500);
+    this.engine = null;
+  }
+
+  /** Hıza bağlı motor sesi ve ray takırtısı */
+  updateEngine(dt, speed, active) {
+    const e = this.engine;
+    if (!e) return;
+    const t = this.ctx.currentTime;
+    const k = active ? Math.min(1, speed / 38) : 0;
+    e.g.gain.setTargetAtTime(active ? 0.1 + k * 0.12 : 0, t, 0.2);
+    e.lp.frequency.setTargetAtTime(160 + k * 380, t, 0.2);
+    e.hg.gain.setTargetAtTime(active ? 0.03 + k * 0.03 : 0, t, 0.2);
+    e.hum.frequency.setTargetAtTime(36 + k * 30, t, 0.3);
+    if (!active) return;
+    // ray birleşimi takırtısı (her ~13 m'de iki tık)
+    e.clack -= dt * speed;
+    if (e.clack <= 0) {
+      e.clack += 13;
+      this._noise(t, 0.04, 'bandpass', 1100, 4, 0.12);
+      this._noise(t + 0.09, 0.04, 'bandpass', 950, 4, 0.1);
+    }
+  }
+
+  chuff(speed) {
+    if (!this.engine || !this._ok('chuff', 0.06)) return;
+    const t = this.ctx.currentTime;
+    const v = 0.05 + Math.min(1, speed / 38) * 0.05;
+    this._noise(t, 0.16, 'bandpass', 650, 1.5, v, null, 0.01);
+  }
+}

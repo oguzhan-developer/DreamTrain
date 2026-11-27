@@ -1,0 +1,890 @@
+// Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
+import * as THREE from 'three';
+import { EventBus } from './EventBus.js';
+import { GameLoop } from './GameLoop.js';
+import { GameState, STATE, createRunStats } from './GameState.js';
+import { Random } from './Random.js';
+import { GAME, SCORE, FOCUS_GAIN, laneX } from '../config/gameConfig.js';
+import { BIOMES, getBiomeData } from '../config/biomeConfig.js';
+import { Renderer } from '../rendering/Renderer.js';
+import { FollowCamera } from '../rendering/Camera.js';
+import { Lighting } from '../rendering/Lighting.js';
+import { ParticleSystem } from '../rendering/ParticleSystem.js';
+import { PostProcessing } from '../rendering/PostProcessing.js';
+import { WorldManager } from '../world/WorldManager.js';
+import { Train } from '../train/Train.js';
+import { TrainPath, targetLane } from '../gameplay/TrackPath.js';
+import { SwitchSystem } from '../gameplay/SwitchSystem.js';
+import { PatternGenerator } from '../gameplay/PatternGenerator.js';
+import { ObstacleManager } from '../gameplay/ObstacleManager.js';
+import { PassengerManager } from '../gameplay/PassengerManager.js';
+import { CollectibleManager } from '../gameplay/CollectibleManager.js';
+import { StationSystem, STATION_REWARDS } from '../gameplay/StationSystem.js';
+import { RiskRewardSystem } from '../gameplay/RiskRewardSystem.js';
+import { SecretPortalManager } from '../gameplay/SecretPortalManager.js';
+import { WhistleSystem } from '../gameplay/WhistleSystem.js';
+import { ScoringSystem } from '../gameplay/ScoringSystem.js';
+import { HealthSystem } from '../gameplay/HealthSystem.js';
+import { DreamFocus } from '../gameplay/DreamFocus.js';
+import { DifficultyDirector } from '../director/DifficultyDirector.js';
+import { DreamDirector } from '../director/DreamDirector.js';
+import { EventDirector } from '../director/EventDirector.js';
+import { EncounterDirector } from '../director/EncounterDirector.js';
+import { AudioManager } from '../audio/AudioManager.js';
+import { MusicDirector } from '../audio/MusicDirector.js';
+import { SoundEffects } from '../audio/SoundEffects.js';
+import { AmbientSounds } from '../audio/AmbientSounds.js';
+import { KeyboardInput } from '../input/KeyboardInput.js';
+import { SaveSystem } from '../systems/SaveSystem.js';
+import { AchievementSystem } from '../systems/AchievementSystem.js';
+import { PerformanceMonitor } from '../systems/PerformanceMonitor.js';
+import { TrackManager } from '../world/TrackManager.js';
+import { SECRET_IDS } from '../config/biomeConfig.js';
+import { PASSENGER_INFO } from '../gameplay/PassengerManager.js';
+import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
+
+const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
+
+export class Game {
+  constructor(container) {
+    this.container = container;
+    this.bus = new EventBus();
+    this.state = new GameState(this.bus);
+    this.save = new SaveSystem();
+    this.rng = new Random(Date.now() >>> 0);
+
+    // Render
+    this.renderer = new Renderer(container);
+    this.scene = new THREE.Scene();
+    this.cam = new FollowCamera(window.innerWidth / window.innerHeight);
+    this.camera = this.cam.camera;
+    this.lighting = new Lighting(this.scene);
+    this.particles = new ParticleSystem(this.scene);
+    this.post = new PostProcessing(this.renderer.renderer, this.scene, this.camera);
+    this.renderer.onResize((w, h, pr) => {
+      this.cam.setAspect(w / h);
+      this.post.setSize(w, h, pr);
+    });
+
+    // Dünya ve tren
+    this.world = new WorldManager({ scene: this.scene, bus: this.bus, lighting: this.lighting, particles: this.particles, rng: this.rng });
+    this.path = new TrainPath();
+    this.train = new Train(this.scene, this.particles);
+
+    // Oynanış
+    this.scoring = new ScoringSystem(this.bus);
+    this.health = new HealthSystem(this.bus);
+    this.focus = new DreamFocus(this.bus);
+    this.whistle = new WhistleSystem(this.bus);
+    this.obstacles = new ObstacleManager(this.scene, this.bus, this.particles);
+    this.passengers = new PassengerManager(this.scene, this.bus, this.particles);
+    this.collectibles = new CollectibleManager(this.scene, this.bus, this.particles);
+    this.stations = new StationSystem(this.scene, this.bus);
+    this.risk = new RiskRewardSystem(this.scene, this.bus);
+    this.portals = new SecretPortalManager(this.scene, this.bus);
+    this.switches = new SwitchSystem(this._switchCallbacks());
+
+    // Yönetmenler
+    this.difficulty = new DifficultyDirector({
+      ctx: { time: () => this.runTime, loop: () => this.world.plan.loop, mood: () => this.director.mood, relief: () => this.director.relief, biomesPassed: () => this.world.biomesPassed },
+    });
+    this.director = new DreamDirector({
+      bus: this.bus,
+      rng: this.rng.fork(3),
+      ctx: {
+        time: () => this.runTime,
+        trainD: () => this.trainD,
+        biomeId: () => this.world.currentId,
+        biomeIdAt: (d) => this.world.plan.segmentAt(d).id,
+        isMicroAt: (d) => this.world.plan.segmentAt(d).micro,
+        isTransitioning: () => this.world.isTransitioning(),
+        distToGate: (d) => this.world.plan.distToGate(d),
+        isSafeAt: (d) => this.world.plan.isSafe(d),
+      },
+    });
+    this.generator = new PatternGenerator({
+      rng: this.rng.fork(5),
+      sink: { add: (s) => this._spawn(s) },
+      ctx: {
+        speed: () => this.speedTarget(),
+        stage: () => this.difficulty.stage(),
+        windowScale: () => this.difficulty.windowScale(),
+        biomeAt: (d) => this.world.plan.segmentAt(d),
+        isSafe: (d) => this.world.plan.isSafe(d),
+        nearGate: (d, r) => this.world.plan.nearGate(d, r),
+        planContent: (d, gen) => (this.attract ? null : this.director.planContent(d, gen)),
+        lives: () => this.health.lives,
+        maxLives: () => this.health.maxLives,
+      },
+    });
+    const view = () => this.view;
+    this.events = new EventDirector(this.bus, {
+      scene: this.scene, particles: this.particles, env: this.world.env, biomes: this.world.biomes, camera: this.cam,
+      trainPos: () => this.train.front, speed: () => this.speed, difficulty: this.difficulty, scoring: this.scoring, view,
+    });
+    // EventDirector'ın kamera nesnesine ihtiyacı (position) var; FOV için FollowCamera'yı ayrıca ver
+    this.events.ctx.camera = this.camera;
+    this.events.ctx.cam = this.cam;
+    this.encounters = new EncounterDirector(this.bus, { scene: this.scene, particles: this.particles, sky: this.world.env.sky, trainPos: () => this.train.front, speed: () => this.speed });
+
+    // Ses
+    this.audio = new AudioManager();
+    this.music = new MusicDirector(this.audio, this.rng.fork(9), this.bus);
+    this.sfx = new SoundEffects(this.audio);
+    this.ambient = new AmbientSounds(this.audio);
+    this.train.onChuff = () => this.sfx.chuff(this.speed);
+
+    // Sistemler
+    this.input = new KeyboardInput(this.bus);
+    this.achievements = new AchievementSystem(this.save, this.bus);
+    this.perf = new PerformanceMonitor();
+
+    this.view = { camera: this.camera, scene: this.scene, speed: 0, trainD: 0, trainPos: this.train.front, bus: this.bus, particles: this.particles, rng: this.rng, now: 0, path: this.path, switches: this.switches };
+
+    this.trainD = 0;
+    this.speed = 0;
+    this.runTime = 0;
+    this.gameTime = 0;
+    this.realTime = 0;
+    this.attract = true;
+    this.autopilot = false;
+    this.deadTimer = -1;
+    this.sinceWagon = 0;
+    this.biomeBonusPending = false;
+    this.focusShield = false;
+    this.flash = 0;
+    this.damagePulse = 0;
+    this.gatePulse = 0;
+    this.chain = { step: 0 };
+    this.loop = new GameLoop({ fixedUpdate: (dt) => this.fixedUpdate(dt), update: (dt) => this.update(dt), render: (dt) => this.render(dt) });
+
+    this._wireEvents();
+    this.applySettings();
+    this.achievements.checkUnlocks();
+  }
+
+  // ======================================================================== kurulum
+  _switchCallbacks() {
+    return {
+      onDecision: (zone, dir) => {
+        this.sfx.decision({ dir });
+        this.bus.emit('switch:decision', { zone, dir });
+      },
+      onExecute: (zone, dir, lane, to, perfect) => {
+        this.sfx.switch({ type: zone.type, perfect: perfect && !this.attract });
+        if (this.attract) return;
+        const r = this.run;
+        r.switches++;
+        if (perfect) {
+          r.perfectSwitches++;
+          r.perfectStreak++;
+          r.bestPerfectStreak = Math.max(r.bestPerfectStreak, r.perfectStreak);
+          this.scoring.add(SCORE.perfectSwitch, { reason: 'perfect' });
+          this.focus.gain(FOCUS_GAIN.perfect);
+          this.director.record('perfect');
+          this.bus.emit('popup', { text: 'MÜKEMMEL', kind: 'perfect' });
+        } else r.perfectStreak = 0;
+      },
+      onFail: () => {
+        this.sfx.fail();
+        if (!this.attract) {
+          this.director.record('fail');
+          this.run.perfectStreak = 0;
+          this.bus.emit('popup', { text: 'Mekanizma yetişmedi!', kind: 'warn' });
+        }
+      },
+      onInvalid: () => this.sfx.invalid(),
+      onBufferExpired: () => {
+        if (!this.attract) this.bus.emit('popup', { text: 'Makas yok', kind: 'hint' });
+      },
+    };
+  }
+
+  _spawn(s) {
+    switch (s.kind) {
+      case 'switch': {
+        this.switches.add(s.zone);
+        const seg = this.world.plan.segmentAt(s.zone.d);
+        this.world.track.addZone(s.zone, this._trackStyle(seg.id));
+        break;
+      }
+      case 'obstacle':
+        this.obstacles.add(s);
+        break;
+      case 'passenger':
+        this.passengers.add(s);
+        break;
+      case 'crystal':
+      case 'orb':
+      case 'ring':
+        this.collectibles.add(s);
+        break;
+      case 'station':
+        this.stations.add(s);
+        break;
+      case 'sign':
+        this.risk.addSign(s);
+        break;
+      case 'riskSection':
+        this.risk.addSection(s);
+        break;
+      case 'secretPortal':
+        this.portals.add(s);
+        break;
+      default:
+        break;
+    }
+  }
+
+  _trackStyle(id) {
+    this._styles ||= new Map();
+    if (!this._styles.has(id)) this._styles.set(id, TrackManager.styleFromPalette(getBiomeData(id).palette));
+    return this._styles.get(id);
+  }
+
+  _wireEvents() {
+    const bus = this.bus;
+    bus.on('input', ({ action }) => this.onAction(action));
+    bus.on('sfx', ({ id }) => this.sfx.play(id));
+    bus.on('biome:enter', (e) => this.onBiomeEnter(e));
+    bus.on('gate:approach', () => this.sfx.gateApproach());
+    bus.on('focus:ready', () => {
+      this.sfx.focusReady();
+      if (!this.attract) this.bus.emit('popup', { text: 'RÜYA ODAĞI HAZIR — Boşluk', kind: 'focus' });
+    });
+    bus.on('focus:start', () => {
+      this.sfx.focusStart();
+      this.audio.setFocus(true);
+      this.health.addShield(1);
+      this.focusShield = true;
+      this.scoring.setBonus('focus', GAME.focusScoreBonus);
+      this.lighting.auraTarget = 40;
+      this.lighting.auraColor.set(0x9fd8ff);
+    });
+    bus.on('focus:end', () => {
+      this.sfx.focusEnd();
+      this.audio.setFocus(false);
+      if (this.focusShield && this.health.shield > 0) this.health.shield--;
+      this.focusShield = false;
+      this.scoring.setBonus('focus', 1);
+      this.lighting.auraTarget = 0;
+    });
+    bus.on('combo:tier', ({ tier }) => {
+      if (tier > 1) this.sfx.comboTier({ tier });
+    });
+    bus.on('combo:break', () => this.sfx.comboBreak());
+    bus.on('event:start', ({ def }) => {
+      if (this.attract) return;
+      const r = this.run;
+      if (def.category === 'encounter') {
+        if (!r.encounters.includes(def.id)) r.encounters.push(def.id);
+        if (def.legendary) r.legendary++;
+        this.music.playEncounter(def.encounter);
+      } else r.specialEvents.push(def.id);
+      this.sfx.banner({ rarity: def.rarity });
+    });
+    bus.on('event:end', ({ def }) => {
+      if (def.encounter) this.music.endEncounter();
+    });
+    bus.on('atmo:start', ({ def }) => {
+      if (!this.attract) this.run.specialEvents.push(def.id);
+    });
+    bus.on('risk:complete', ({ risky }) => {
+      if (this.attract || !risky) return;
+      this.run.riskDone = (this.run.riskDone || 0) + 1;
+      const g = this.scoring.add(2000, { reason: 'risk' });
+      this.bus.emit('popup', { text: `RİSKLİ ROTA +${g}`, kind: 'big' });
+    });
+    bus.on('achievement', ({ def }) => this.sfx.achievement());
+    bus.on('whistle', (r) => {
+      if (this.attract) return;
+      const parts = [];
+      if (r.revealed) parts.push(`${r.revealed} hayalet`);
+      if (r.scared) parts.push(`${r.scared} yaratık kaçtı`);
+      if (r.called) parts.push(`${r.called} yolcu çağrıldı`);
+      if (r.portals) parts.push('gizli portal açıldı');
+      if (parts.length) this.bus.emit('popup', { text: parts.join(' · '), kind: 'whistle' });
+    });
+    bus.on('portal:open', () => this.sfx.sparkle());
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.noAutoPause && this.state.is(STATE.PLAYING)) this.pause();
+    });
+  }
+
+  // ======================================================================== ayarlar
+  applySettings() {
+    const s = this.save.data.settings;
+    this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx, ambient: s.ambient });
+    this.audio.setMuted(!!s.muted);
+    this.cam.shakeEnabled = s.shake !== false;
+    this.input.setBindings(s.keys);
+    let q = s.quality;
+    if (q === 'auto') q = PerformanceMonitor.guessQuality(this.renderer.renderer);
+    this.setQuality(q);
+    this.perf.adaptive = s.quality === 'auto' || s.adaptive !== false;
+    const sel = this.save.data.selected;
+    this.train.setSkin(sel.train);
+    this.sfx.whistleType = sel.whistle;
+  }
+
+  setQuality(name) {
+    this.qualityName = name;
+    this.renderer.setQuality(name);
+    const q = this.renderer.quality;
+    this.post.setQuality(q);
+    this.particles.setQuality(q);
+    this.lighting.setShadows(q.shadows);
+    this.world.biomes.setQuality(q.particles);
+    this.perf.scale = 1;
+    this.renderer.resize();
+  }
+
+  // ======================================================================== yaşam döngüsü
+  start() {
+    this.resetWorld({ attract: true });
+    this.state.set(STATE.MENU);
+    this.loop.start();
+  }
+
+  /** İlk kullanıcı etkileşiminde ses başlat. */
+  unlockAudio() {
+    if (this.audio.init()) {
+      this.sfx.startEngine();
+      if (!this.music.current) {
+        if (this.state.is(STATE.MENU)) this.music.playMenu();
+        else this.music.playForBiome(this.world.currentId);
+      }
+      if (!this.ambient.id) this.ambient.setBiome(this.world.currentId);
+    }
+  }
+
+  resetWorld({ attract }) {
+    this.attract = attract;
+    const seed = (Math.random() * 1e9) >>> 0;
+    this.seed = seed;
+    this.generator.rng.setSeed(seed ^ 0x1234);
+    this.director.rng.setSeed(seed ^ 0x9876);
+    this.obstacles.reset();
+    this.passengers.reset();
+    this.collectibles.reset();
+    this.stations.reset();
+    this.risk.reset();
+    this.portals.reset();
+    this.switches.reset();
+    this.events.reset();
+    this.encounters.stop();
+    this.particles.clearBursts();
+    this.director.reset();
+    this.difficulty.reset();
+    this.scoring.reset();
+    this.health.reset();
+    this.health.godMode = attract || this.godMode === true;
+    this.focus.reset();
+    this.whistle.reset();
+    this.train.reset();
+    this.path.reset(1, 0);
+    this.trainD = 0;
+    this.runTime = 0;
+    this.gameTime = 0;
+    this.speed = attract ? 20 : GAME.baseSpeed;
+    this.deadTimer = -1;
+    this.sinceWagon = 0;
+    this.biomeBonusPending = false;
+    this.focusShield = false;
+    this.chain = { step: 0 };
+    this.run = createRunStats();
+    const calm = Object.values(BIOMES).filter((b) => b.calm).map((b) => b.id);
+    const first = this.forcedBiome || (this.save.data.runs === 0 && !attract ? 'clouds' : this.rng.pick(calm));
+    this.world.reset({ firstBiome: first, seed });
+    this.generator.reset(0);
+    this.train.setPalette(getBiomeData(first).palette);
+    this.train.setVisible(true);
+    this.run.biomesSeen.push(first);
+    this.cam.snap(this.train.front);
+    this.cam.menuOrbit = attract ? 1 : 0;
+    this.bus.emit('biome:enter', { id: first, data: getBiomeData(first), initial: true });
+  }
+
+  startRun() {
+    this.unlockAudio();
+    this.resetWorld({ attract: false });
+    this.input.enabled = true;
+    this.state.set(STATE.PLAYING);
+    this.bus.emit('run:start', {});
+  }
+
+  pause() {
+    if (!this.state.is(STATE.PLAYING)) return;
+    this.state.set(STATE.PAUSED);
+    this.audio.suspend();
+  }
+
+  resume() {
+    if (!this.state.is(STATE.PAUSED)) return;
+    this.unlockAudio();
+    this.audio.resume();
+    this.state.set(STATE.PLAYING);
+  }
+
+  toMenu() {
+    this.audio.resume();
+    this.resetWorld({ attract: true });
+    this.state.set(STATE.MENU);
+    this.music.playMenu();
+  }
+
+  endRun() {
+    if (!this.state.is(STATE.PLAYING)) return;
+    const r = this.run;
+    r.score = this.scoring.score;
+    r.maxCombo = this.scoring.maxCombo;
+    r.distance = this.trainD;
+    r.time = this.runTime;
+    r.focusUses = this.focus.uses;
+    r.longestNoHit = Math.max(r.longestNoHit, r.timeSinceHit);
+    const newAch = this.achievements.check(r);
+    const record = this.save.recordRun(r);
+    this.achievements.checkUnlocks(r);
+    this.state.set(STATE.GAMEOVER);
+    this.music.playGameOver();
+    this.sfx.gameOver();
+    this.bus.emit('run:end', { run: r, record, highScore: this.save.data.highScore, achievements: newAch });
+  }
+
+  // ======================================================================== giriş
+  onAction(action) {
+    if (action === 'mute') {
+      const s = this.save.data.settings;
+      s.muted = !s.muted;
+      this.audio.setMuted(s.muted);
+      this.save.save();
+      this.bus.emit('popup', { text: s.muted ? 'Ses kapalı' : 'Ses açık', kind: 'hint' });
+      return;
+    }
+    if (action === 'debug') {
+      this.bus.emit('debug:toggle', {});
+      return;
+    }
+    if (action === 'pause') {
+      if (this.state.is(STATE.PLAYING)) this.pause();
+      else if (this.state.is(STATE.PAUSED)) this.resume();
+      return;
+    }
+    if (!this.state.is(STATE.PLAYING) || this.deadTimer >= 0) return;
+    this.unlockAudio();
+    switch (action) {
+      case 'left':
+      case 'right':
+        this.switches.input(action === 'left' ? 'L' : 'R', this.gameTime, this.trainD, this.speed, this.path);
+        break;
+      case 'whistle': {
+        const r = this.whistle.blow({ trainD: this.trainD, passengers: this.passengers, obstacles: this.obstacles, portals: this.portals });
+        if (r) {
+          this.sfx.whistle();
+          const p = this.train.chimneyWorld(new THREE.Vector3());
+          this.particles.soft.emit({ x: p.x, y: p.y, z: p.z, count: 14, speed: 4, dir: [0, 2, 0], color: 0xffffff, life: 1.2, size: 1.2, sizeEnd: 4, alpha: 0.7, gravity: -1 });
+        }
+        break;
+      }
+      case 'focus':
+        if (!this.focus.activate() && !this.focus.active) this.bus.emit('popup', { text: 'Rüya Odağı dolmadı', kind: 'hint' });
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ======================================================================== döngü
+  speedTarget() {
+    if (this.attract) return 20;
+    return this.difficulty.speed;
+  }
+
+  fixedUpdate(dt) {
+    const st = this.state.state;
+    const running = st === STATE.PLAYING || st === STATE.MENU || st === STATE.GAMEOVER;
+    if (!running) return;
+    const ts = this.focus.timeScale;
+    const gdt = dt * ts;
+    this.gameTime += gdt;
+    if (st === STATE.PLAYING && this.deadTimer < 0) {
+      this.runTime += gdt;
+      this.run.time = this.runTime;
+      this.run.timeSinceHit += gdt;
+    }
+    this.difficulty.update(gdt);
+    // Hız: hedefe yumuşak yaklaşım; oyun sonunda yavaşla
+    let target = this.speedTarget();
+    if (this.deadTimer >= 0 || st === STATE.GAMEOVER) target = 0;
+    this.speed += (target - this.speed) * Math.min(1, dt * (target < this.speed ? 1.6 : 0.8));
+    const move = this.speed * gdt;
+    this.trainD += move;
+    if (st === STATE.PLAYING && this.deadTimer < 0) this.scoring.addDistance(move);
+    this.path.update(this.trainD);
+    this.switches.update(this.trainD, this.speed, this.gameTime, this.path);
+    this.switches.cleanup(this.trainD);
+    this.health.update(gdt);
+    this.whistle.update(dt);
+    this.focus.update(dt);
+    if (this.attract || this.autopilot) this._autopilot();
+  }
+
+  /** Menü sahnesi ve otomatik test için basit pilot: engelden kaçar, yolculara yönelir. */
+  _autopilot() {
+    const zone = this.switches.activeZone();
+    if (!zone || !zone.windowOpen || zone.decision || zone._apDone) return;
+    zone._apDone = true;
+    const lane = this.path.laneAt(zone.d);
+    const blocked = new Set();
+    for (const o of this.obstacles.list) {
+      if (o.behavior === 'illusion' || o.resolved) continue;
+      if (o.d > zone.d && o.d < zone.d + 55) for (const l of o.lanes) blocked.add(l);
+    }
+    const options = [{ dir: null, to: lane }, ...zone.dirs[lane].map((dir) => ({ dir, to: targetLane(lane, dir) }))];
+    let best = null;
+    let bestScore = -1e9;
+    for (const opt of options) {
+      let s = blocked.has(opt.to) ? -100 : 0;
+      for (const p of this.passengers.list) if (p.lane === opt.to && p.d > zone.d && p.d < zone.d + 50) s += 3;
+      s += Math.random();
+      if (s > bestScore) {
+        bestScore = s;
+        best = opt;
+      }
+    }
+    if (best && best.dir) this.switches.input(best.dir, this.gameTime, this.trainD, this.speed, this.path);
+  }
+
+  update(dt) {
+    this.realTime += dt;
+    this.perf.frame(dt);
+    const sc = this.perf.adapt(dt);
+    if (sc !== null) this.renderer.setScale(sc);
+    const st = this.state.state;
+    if (st === STATE.PAUSED) {
+      this.ui?.update(dt);
+      return;
+    }
+    const gdt = dt * this.focus.timeScale;
+    const playing = st === STATE.PLAYING;
+
+    // İçerik üretimi: hız arttıkça ufuk uzar
+    const horizon = this.trainD + Math.max(GAME.contentHorizonMin, this.speed * GAME.contentHorizonTime);
+    this.generator.generateUntil(horizon);
+
+    // Görünüm bağlamı
+    const v = this.view;
+    v.speed = this.speed;
+    v.trainD = this.trainD;
+    v.now = this.gameTime;
+
+    this.world.update(gdt, this.realTime, this.trainD, v);
+    this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, focusActive: this.focus.active, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });
+
+    // Engeller ve çarpışmalar
+    const evs = (this._evs ||= []);
+    evs.length = 0;
+    this.obstacles.update(gdt, this.trainD, this.speed, this.path, evs);
+    if (playing && this.deadTimer < 0) for (const e of evs) this._onObstacleEvent(e);
+
+    const o = (this._mo ||= {});
+    o.trainD = this.trainD;
+    o.path = this.path;
+    o.magnet = this.focus.active;
+    o.trainPos = this.train.front;
+    o.wagonCount = this.train.wagons.count;
+    o.pixelRatio = this.renderer.renderer.getPixelRatio();
+    const got = (this._got ||= []);
+    got.length = 0;
+    this.passengers.update(gdt, o, got);
+    if (playing) for (const p of got) this._onPassenger(p);
+    got.length = 0;
+    this.collectibles.update(gdt, o, got);
+    if (playing) for (const c of got) this._onCollectible(c);
+    got.length = 0;
+    this.stations.update(gdt, this.trainD, this.path, got);
+    if (playing) for (const s of got) this._onStation(s);
+    this.risk.update(gdt, this.trainD, this.path);
+    const portal = this.portals.update(gdt, this.trainD, this.path);
+    if (portal && playing) this._enterSecret(portal);
+
+    // Yönetmenler
+    if (!this.attract) {
+      this.director.update(gdt);
+    }
+    this.events.update(gdt);
+    this.encounters.update(gdt);
+
+    // Oyun sonu yavaşlaması
+    if (this.deadTimer >= 0) {
+      this.deadTimer += dt;
+      if (this.deadTimer > 1.8) {
+        this.deadTimer = -1;
+        this.endRun();
+      }
+    }
+
+    // Kamera
+    this.gatePulse = Math.max(0, this.gatePulse - dt * 0.35);
+    const gateRem = this.world.gate.active ? this.world.gate.d - this.trainD : 999;
+    const approach = gateRem > 0 && gateRem < 120 ? 1 - gateRem / 120 : 0;
+    this.cam.gate = Math.max(approach * 0.6, Math.sin(Math.min(1, this.gatePulse) * Math.PI) * 0.9);
+    this.cam.cinematic += ((this.focus.active ? 1 : 0) - this.cam.cinematic) * Math.min(1, dt * 3);
+    this.cam.menuOrbit += ((this.attract ? 1 : 0) - this.cam.menuOrbit) * Math.min(1, dt * 1.5);
+    this.cam.update(dt, this.train.front, this.train.slope, this.speed);
+
+    // Işık, parçacık, efektler
+    this.lighting.update(dt, this.train.front, this.world.env.darkness);
+    this.particles.update(gdt, this.camera, this.renderer.renderer.getPixelRatio());
+    this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.damagePulse = Math.max(0, this.damagePulse - dt * 1.5);
+    const u = this.post.u;
+    u.uFlash.value = this.flash;
+    u.uDamage.value = this.damagePulse;
+    u.uFocus.value += ((this.focus.active ? 1 : 0) - u.uFocus.value) * Math.min(1, dt * 4);
+    u.uSpeedBlur.value = Math.max(0, (this.speed - 24) / 40) + (this.difficulty.speedMultiplier > 1.05 ? 0.4 : 0);
+    u.uDark.value = this.world.env.darkness;
+    this.post.setBloomStrength(this.world.env.bloom);
+    this.post.bloomBoost = this.focus.active ? 0.35 : 0;
+    this.renderer.renderer.toneMappingExposure = this.world.env.exposure;
+
+    // Ses
+    this.music.update();
+    this.ambient.update(dt);
+    this.sfx.updateEngine(dt, this.speed, st !== STATE.PAUSED);
+    if (playing) {
+      let danger = 0;
+      for (const ob of this.obstacles.list) if (!ob.resolved && ob.d - this.trainD < 70) danger++;
+      this.music.setIntensity(Math.min(1, (this.scoring.multiplier - 1) / 4 + (this.focus.active ? 0.3 : 0)), Math.min(1, danger / 3 + (this.encounters.active ? 0.5 : 0)));
+    }
+
+    // Periyodik başarım kontrolü
+    if (playing) {
+      this._achT = (this._achT || 0) + dt;
+      if (this._achT > 1) {
+        this._achT = 0;
+        const r = this.run;
+        r.score = this.scoring.score;
+        r.maxCombo = this.scoring.maxCombo;
+        r.distance = this.trainD;
+        r.focusUses = this.focus.uses;
+        this.achievements.check(r);
+      }
+    }
+    this.ui?.update(dt);
+    this.debug?.update(dt);
+  }
+
+  render(dt) {
+    const info = this.renderer.renderer.info;
+    info.autoReset = false;
+    info.reset();
+    this.post.render(dt);
+  }
+
+  // ======================================================================== oynanış olayları
+  _onObstacleEvent(e) {
+    if (e.type === 'near') {
+      this.run.nearMisses++;
+      this.scoring.add(SCORE.nearMiss, { reason: 'near' });
+      this.focus.gain(FOCUS_GAIN.nearMiss);
+      this.director.record('nearMiss');
+      this.sfx.nearMiss();
+      this.bus.emit('popup', { text: 'KIL PAYI!', kind: 'near' });
+      return;
+    }
+    const res = this.health.hit(e.o.type);
+    if (res === 'ignored') return;
+    if (res === 'shielded') {
+      this.sfx.shieldBlock();
+      this.cam.shake(0.4);
+      this.particles.sparkle(this.train.front.x, 2, this.train.front.z - 2, 0x8fffd0, 40);
+      this.bus.emit('popup', { text: 'KALKAN!', kind: 'focus' });
+      return;
+    }
+    this.sfx.crash();
+    this.cam.shake(1.1);
+    this.train.hitEffect();
+    this.damagePulse = 1;
+    this.scoring.comboReset();
+    this.director.record('hit');
+    const r = this.run;
+    r.hits++;
+    r.longestNoHit = Math.max(r.longestNoHit, r.timeSinceHit);
+    r.timeSinceHit = 0;
+    r.perfectStreak = 0;
+    if (this.train.wagons.detachLast(this.trainD)) this.sinceWagon = 0;
+    // Toparlanma: hemen öndeki engeller erir
+    this.obstacles.dissolveRange(this.trainD + 1, this.trainD + this.speed * 1.8);
+    if (res === 'dead') {
+      this.deadTimer = 0;
+      this.input.enabled = true;
+    }
+  }
+
+  _onPassenger(p) {
+    const r = this.run;
+    r.passengers++;
+    this.sinceWagon++;
+    let pts = PASSENGER_POINTS[p.variant] || SCORE.passenger;
+    if (p.variant === 'ghost') r.ghosts = (r.ghosts || 0) + 1;
+    this.scoring.comboUp();
+    let text = `+${this.scoring.add(pts, { reason: 'passenger' })}`;
+    if (p.variant === 'mystery') {
+      const roll = Math.random();
+      if (roll < 0.3) {
+        this.focus.gain(50);
+        text = 'Gizemli: Odak enerjisi!';
+      } else if (roll < 0.5 && this.health.lives < this.health.maxLives) {
+        this.health.heal(1);
+        text = 'Gizemli: +1 can!';
+      } else if (roll < 0.7) {
+        this.run.prisms++;
+        text = 'Gizemli: Prizma kristal!';
+      } else {
+        text = `Gizemli: +${this.scoring.add(1200, { reason: 'mystery' })}`;
+      }
+    }
+    if (p.variant !== 'normal') text = `${PASSENGER_INFO[p.variant]?.name || ''} ${text}`;
+    this.focus.gain(FOCUS_GAIN.passenger);
+    this.director.record('passenger');
+    this.sfx.passenger({ variant: p.variant, combo: this.scoring.combo });
+    this.particles.sparkle(p.x, 1.6, -p.d, PASSENGER_INFO[p.variant]?.color ?? 0xffffff, 18);
+    this.bus.emit('popup', { text, kind: p.variant === 'normal' ? 'small' : 'gold' });
+    if (this.sinceWagon >= GAME.passengersPerWagon) {
+      if (this.train.wagons.add()) this.bus.emit('popup', { text: 'Yeni vagon!', kind: 'gold' });
+      this.sinceWagon = 0;
+    }
+    this.train.wagons.setFill(this.sinceWagon);
+  }
+
+  _onCollectible(c) {
+    const r = this.run;
+    if (c.kind === 'crystal') {
+      r.crystals++;
+      this.director.record('crystal');
+      this.sfx.crystal({ variant: c.variant });
+      switch (c.variant) {
+        case 'focus':
+          this.focus.gain(FOCUS_GAIN.crystal);
+          break;
+        case 'score':
+          this.scoring.add(SCORE.crystalScore, { reason: 'crystal', useCombo: false });
+          break;
+        case 'life':
+          if (this.health.heal(1)) this.sfx.life();
+          else this.scoring.add(800, { useCombo: false });
+          break;
+        case 'prism':
+          r.prisms++;
+          this.scoring.add(1000, { useCombo: false });
+          break;
+        default:
+          break;
+      }
+      this.bus.emit('popup', { text: CRYSTAL_INFO[c.variant]?.name || 'Kristal', kind: 'crystal' });
+    } else if (c.kind === 'orb') {
+      if (c.missed) {
+        if (this.chain.step > 0) this.bus.emit('popup', { text: 'Zincir koptu', kind: 'warn' });
+        this.chain.step = 0;
+        return;
+      }
+      this.chain.step++;
+      this.sfx.orb({ step: this.chain.step });
+      const g = this.scoring.add(SCORE.chainStep * this.chain.step, { reason: 'chain' });
+      this.bus.emit('popup', { text: `Zincir ×${this.chain.step} +${g}`, kind: 'gold' });
+    } else if (c.kind === 'ring') {
+      this.sfx.ring();
+      const g = this.scoring.add(SCORE.ringPass * (c.variant === 'cosmic' ? 2 : 1), { reason: 'ring' });
+      this.bus.emit('popup', { text: `Halka +${g}`, kind: 'gold' });
+    }
+  }
+
+  _onStation({ reward }) {
+    this.run.stations++;
+    this.sfx.station();
+    const info = STATION_REWARDS[reward];
+    switch (reward) {
+      case 'heal':
+        this.health.heal(1);
+        break;
+      case 'score':
+        this.scoring.add(SCORE.stationScore, { useCombo: false });
+        break;
+      case 'crystals':
+        this.focus.gain(100);
+        this.run.prisms += 2;
+        this.run.crystals += 5;
+        break;
+      case 'biomeBonus':
+        this.biomeBonusPending = true;
+        break;
+      case 'shield':
+        this.health.addShield(1);
+        break;
+      default:
+        break;
+    }
+    this.bus.emit('popup', { text: `İstasyon: ${info?.name || reward}`, kind: 'big' });
+  }
+
+  _enterSecret(portal) {
+    const seen = this.save.data.secretsFound;
+    const pool = SECRET_IDS.filter((s) => !seen.includes(s));
+    const id = portal.target || this.rng.pick(pool.length ? pool : SECRET_IDS);
+    this.warpTo(id);
+    if (!this.run.secretsFound.includes(id)) this.run.secretsFound.push(id);
+    const g = this.scoring.add(SCORE.secretBiome, { useCombo: false });
+    this.bus.emit('popup', { text: `GİZLİ DÜNYA +${g}`, kind: 'big' });
+  }
+
+  /** Beyaz flaş altında başka biyoma ışınlan (gizli geçit / debug). */
+  warpTo(id) {
+    this.flash = 1.6;
+    this.sfx.warp();
+    const cut = this.trainD + 2;
+    this.obstacles.clearAfter(cut);
+    this.passengers.clearAfter(cut);
+    this.collectibles.clearAfter(cut);
+    this.stations.clearAfter(cut);
+    this.risk.clearAfter(cut);
+    this.portals.clearAfter(cut + 1);
+    this.switches.clearAfter(cut);
+    this.world.track.clearZonesAfter(cut);
+    this.director.clearAfter(cut);
+    this.world.warp(this.trainD, id);
+    this.generator.restartAt(this.trainD + 70);
+  }
+
+  onBiomeEnter(e) {
+    const data = e.data;
+    this.train.setPalette(data.palette);
+    this.ambient.setBiome(e.id);
+    if (!e.initial) {
+      this.gatePulse = 1;
+      this.train.gateEffect();
+      this.sfx.gate();
+      this.audio.gateSweep();
+      this.flash = Math.max(this.flash, e.warped ? 1.2 : 0.55);
+    }
+    if (this.attract) {
+      if (!e.initial && this.audio.ready && this.state.is(STATE.MENU)) {
+        /* menüde ana tema çalmaya devam eder */
+      }
+      return;
+    }
+    this.music.playForBiome(e.id);
+    const r = this.run;
+    if (!e.initial) {
+      r.biomesPassed++;
+      this.scoring.add(SCORE.biomeCleared, { useCombo: false, reason: 'biome' });
+    }
+    if (!r.biomesSeen.includes(e.id)) r.biomesSeen.push(e.id);
+    // İstasyon bonusu: bu biyom boyunca skor ×1.5
+    this.scoring.setBonus('biome', this.biomeBonusPending ? 1.5 : 1);
+    if (this.biomeBonusPending) this.bus.emit('popup', { text: 'Biyom bonusu: Skor ×1.5', kind: 'big' });
+    this.biomeBonusPending = false;
+    this.bus.emit('biome:banner', { id: e.id, name: data.name, subtitle: data.subtitle || (data.micro ? (data.secret ? 'Gizli dünya' : 'Mikro dünya') : ''), loop: this.world.plan.loop });
+  }
+}

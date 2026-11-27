@@ -1,0 +1,90 @@
+:root {
+  --accent: #ffd36b;
+  --ink: #fff8ee;
+  --ink-dim: rgba(255, 248, 238, 0.7);
+  --panel: rgba(18, 12, 34, 0.78);
+  --panel-border: rgba(255, 220, 160, 0.35);
+  --danger: #ff5a6a;
+  --good: #7affc8;
+  --font-title: 'Cinzel', Georgia, serif;
+  --font-ui: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0714;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app, #game-container { position: fixed; inset: 0; }
+#game-canvas { display: block; }
+
+#fx-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: #fff;
+  z-index: 5;
+}
+
+.hidden { display: none !important; }
+
+#error-box {
+  position: fixed;
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+  background: rgba(120, 20, 30, 0.92);
+  padding: 12px 18px;
+  border-radius: 10px;
+  z-index: 100;
+  max-width: 80vw;
+  font-size: 14px;
+}
+
+#toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.toast {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-left: 4px solid var(--accent);
+  padding: 10px 14px;
+  border-radius: 10px;
+  min-width: 240px;
+  backdrop-filter: blur(6px);
+  animation: toastIn 0.4s ease-out, toastOut 0.5s ease-in 3.6s forwards;
+}
+.toast b { display: block; color: var(--accent); font-size: 13px; letter-spacing: 1px; }
+.toast span { font-size: 15px; }
+
+#debug {
+  position: fixed;
+  left: 10px;
+  top: 120px;
+  background: rgba(0, 0, 0, 0.78);
+  font: 12px/1.45 Consolas, monospace;
+  padding: 10px 12px;
+  border-radius: 8px;
+  z-index: 70;
+  max-width: 360px;
+  pointer-events: auto;
+  white-space: pre;
+}
+#debug button, #debug select { font: 11px Consolas, monospace; margin: 2px; padding: 2px 6px; }

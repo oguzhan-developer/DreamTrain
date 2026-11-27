@@ -1,0 +1,311 @@
+// Biyom zemini — tek mesh, tek shader. İki parametre seti (A: mevcut biyom, B: sonraki biyom) dünya z sınırında
+// yumuşakça karışır; böylece yeni biyomun zemini tam olarak Rüya Kapısı'nda başlar. Desen, dalga ve yükseklik
+// dünya koordinatından hesaplanır, mesh kamerayla birlikte ızgaraya oturtularak taşınır (kayma yok).
+import * as THREE from 'three';
+
+const SIZE_X = 1000;
+const SIZE_Z = 1100;
+const SEG_X = 140;
+const SEG_Z = 170;
+
+const common = /* glsl */ `
+uniform float uTime;
+uniform float uBoundary;
+uniform float uPatA; uniform vec3 uA1; uniform vec3 uA2; uniform vec3 uA3; uniform float uScaleA; uniform float uHeightA; uniform float uSpeedA; uniform vec3 uEmA; uniform float uEmStrA; uniform float uYA;
+uniform float uPatB; uniform vec3 uB1; uniform vec3 uB2; uniform vec3 uB3; uniform float uScaleB; uniform float uHeightB; uniform float uSpeedB; uniform vec3 uEmB; uniform float uEmStrB; uniform float uYB;
+
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.07 + 13.1; a *= 0.5; } return v; }
+
+float heightFn(float pat, vec2 w, float scale, float speed) {
+  vec2 p = w * scale;
+  int k = int(pat + 0.5);
+  float t = uTime * speed;
+  if (k == 0) return fbm(p * 0.8 + vec2(t * 0.05, 0.0)) * 1.6 - 0.5;            // bulut denizi
+  if (k == 1) { float n = fbm(p * 0.6); return n + 0.35 * sin(p.x * 3.0 + n * 4.0); } // kum tepesi
+  if (k == 3) return sin(p.x * 2.0 + t) * 0.25 + sin(p.y * 1.7 - t * 1.3) * 0.25 + fbm(p * 2.0 + t * 0.2) * 0.5; // su
+  if (k == 5 || k == 9 || k == 10) return fbm(p * 0.7) - 0.3;
+  if (k == 6) return fbm(p * 0.5) * 1.2 - 0.4;
+  if (k == 8) return fbm(p * 0.6) - 0.3;
+  if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
+  return 0.0;
+}
+`;
+
+const vert = /* glsl */ `
+${common}
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vB;
+#include <fog_pars_vertex>
+
+float corridor(float x) { return smoothstep(7.0, 18.0, abs(x)); }
+
+float fullHeight(vec2 w, float b) {
+  float c = corridor(w.x);
+  float hA = heightFn(uPatA, w, uScaleA, uSpeedA) * uHeightA;
+  float hB = heightFn(uPatB, w, uScaleB, uSpeedB) * uHeightB;
+  float h = mix(hA, hB, b) * mix(0.12, 1.0, c);
+  float y = mix(uYA, uYB, b);
+  return y + h - (1.0 - c) * 0.6;
+}
+
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  float b = smoothstep(uBoundary + 4.0, uBoundary - 4.0, wp.z);
+  vB = b;
+  float h = fullHeight(wp.xz, b);
+  float e = 1.2;
+  float hx = fullHeight(wp.xz + vec2(e, 0.0), b);
+  float hz = fullHeight(wp.xz + vec2(0.0, e), b);
+  vNormalW = normalize(vec3(h - hx, e, h - hz));
+  wp.y = h;
+  vWorld = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const frag = /* glsl */ `
+${common}
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunInt; uniform vec3 uHemiSky; uniform vec3 uHemiGround; uniform float uHemiInt;
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vB;
+#include <fog_pars_fragment>
+
+vec2 voronoi(vec2 x) {
+  vec2 n = floor(x); vec2 f = fract(x);
+  float md = 8.0; float md2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = vec2(hash2(n + g), hash2(n + g + 17.0));
+    vec2 r = g + o - f;
+    float d = dot(r, r);
+    if (d < md) { md2 = md; md = d; } else if (d < md2) { md2 = d; }
+  }
+  return vec2(sqrt(md), sqrt(md2) - sqrt(md));
+}
+
+// Desen: rgb = albedo, emissive ayrı döner
+vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float speed, vec3 em, float emStr, out vec3 emissive, out float spec) {
+  vec2 p = w * scale;
+  int k = int(pat + 0.5);
+  float t = uTime * speed;
+  emissive = vec3(0.0);
+  spec = 0.0;
+  vec3 col = c1;
+  if (k == 0) { // bulut denizi
+    float n = fbm(p * 1.3 + vec2(t * 0.06, t * 0.02));
+    col = mix(c2, c1, smoothstep(0.3, 0.75, n));
+    col = mix(col, c3, smoothstep(0.55, 0.9, fbm(p * 0.4 - t * 0.03)) * 0.35);
+    emissive = em * emStr * smoothstep(0.5, 0.9, n);
+  } else if (k == 1) { // kum
+    float n = fbm(p * 0.8);
+    float rip = sin(p.x * 22.0 + n * 10.0 + p.y * 3.0) * 0.5 + 0.5;
+    col = mix(c2, c1, n + 0.25);
+    col = mix(col, c3, smoothstep(0.65, 1.0, rip) * 0.25);
+    spec = 0.05;
+  } else if (k == 2) { // ıslak şehir zemini
+    vec2 g = abs(fract(w * 0.05) - 0.5);
+    float lines = smoothstep(0.47, 0.5, max(g.x, g.y));
+    float tiles = hash2(floor(w * 0.05));
+    col = mix(c1, c2, tiles * 0.6);
+    float streak = pow(vnoise(vec2(w.x * 0.15, w.y * 0.01 + t)), 6.0);
+    emissive = em * emStr * lines + c3 * streak * 1.6 + em * pow(vnoise(w * 0.3), 12.0) * 2.0;
+    spec = 0.6;
+  } else if (k == 3) { // su
+    float n = fbm(p * 1.5 + vec2(t * 0.15, -t * 0.1));
+    col = mix(c1, c2, n);
+    float sp = pow(vnoise(w * 0.8 + vec2(t * 0.6, t * 0.4)), 14.0);
+    emissive = c3 * sp * 2.5 + em * emStr * smoothstep(0.55, 0.85, n) * 0.6;
+    spec = 0.7;
+  } else if (k == 4) { // boşluk / nebula
+    float n = fbm(p * 2.0 + t * 0.05);
+    col = mix(c1, c2, smoothstep(0.35, 0.95, n) * 0.6);
+    float stars = step(0.996, hash2(floor(w * 0.9)));
+    vec2 gg = abs(fract(w * 0.02) - 0.5);
+    float grid = smoothstep(0.48, 0.5, max(gg.x, gg.y));
+    emissive = c3 * stars * 2.0 + em * emStr * (grid * 0.5 + smoothstep(0.6, 0.95, n) * 0.4);
+  } else if (k == 5) { // orman tabanı
+    float n = fbm(p * 1.2);
+    col = mix(c1, c2, smoothstep(0.3, 0.8, n));
+    float flowers = step(0.985, hash2(floor(w * 1.6)));
+    col = mix(col, c3, flowers);
+    emissive = em * emStr * flowers * 3.0;
+  } else if (k == 6) { // buz
+    vec2 v = voronoi(p * 1.4);
+    float crack = smoothstep(0.06, 0.0, v.y);
+    col = mix(c2, c1, smoothstep(0.0, 0.6, v.x));
+    emissive = c3 * crack * emStr * 4.0 + em * emStr * 0.2;
+    spec = 0.8;
+  } else if (k == 7) { // kütüphane ahşabı
+    vec2 q = w * vec2(0.5, 0.08);
+    float plank = floor(q.x);
+    float off = hash2(vec2(plank, floor(q.y + hash2(vec2(plank)) * 4.0)));
+    float grain = vnoise(vec2(w.x * 4.0, w.y * 0.25)) * 0.3;
+    col = mix(c1, c2, off * 0.7 + grain);
+    float seam = smoothstep(0.03, 0.0, abs(fract(q.x) - 0.5) - 0.47);
+    col *= 1.0 - seam * 0.5;
+    vec2 ins = abs(fract(w * 0.02) - 0.5);
+    col = mix(col, c3, smoothstep(0.49, 0.5, max(ins.x, ins.y)) * 0.6);
+    spec = 0.25;
+  } else if (k == 8) { // lav
+    vec2 v = voronoi(p * 1.1);
+    float crack = smoothstep(0.12, 0.0, v.y);
+    float pulse = 0.65 + 0.35 * sin(uTime * 1.8 + v.x * 6.0);
+    col = mix(c1, c2, vnoise(p * 3.0));
+    emissive = c3 * crack * emStr * pulse + em * emStr * 0.05;
+    spec = 0.5;
+  } else if (k == 9) { // çimen
+    float n = fbm(p * 1.4);
+    col = mix(c1, c2, n);
+    float fl = step(0.975, hash2(floor(w * 2.2)));
+    vec3 fc = mix(c3, vec3(1.0, 0.95, 0.4), step(0.5, hash2(floor(w * 2.2) + 3.0)));
+    col = mix(col, fc, fl);
+  } else if (k == 10) { // sonbahar yaprakları
+    float n = fbm(p * 1.6);
+    float l = hash2(floor(w * 1.3));
+    col = mix(c1, c2, n);
+    col = mix(col, c3, step(0.7, l) * 0.6);
+  } else if (k == 11) { // kâğıt
+    vec2 q = p * 0.25;
+    vec2 cell = floor(q);
+    vec2 f = fract(q);
+    float tri = step(f.x, f.y);
+    float shade = hash2(cell + tri * 7.0);
+    col = mix(c1, c2, shade * 0.8);
+    float river = smoothstep(0.04, 0.0, abs(sin(w.x * 0.02 + w.y * 0.004) * 0.5 - 0.0) - 0.02);
+    col = mix(col, c3, river * step(40.0, abs(w.x)));
+  } else if (k == 12) { // gökkuşağı
+    float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
+    vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+    col = rb * 0.4;
+    emissive = rb * emStr * 0.6;
+  } else if (k == 13) { // ayna
+    vec2 q = floor(w * 0.08);
+    float ch = mod(q.x + q.y, 2.0);
+    col = mix(c1, c2, ch * 0.5);
+    vec2 g = abs(fract(w * 0.08) - 0.5);
+    emissive = c3 * smoothstep(0.47, 0.5, max(g.x, g.y)) * emStr * 2.0;
+    spec = 1.0;
+  }
+  return col;
+}
+
+void main() {
+  vec3 emA; float spA; vec3 emB; float spB;
+  vec3 colA = vec3(0.0); vec3 colB = vec3(0.0);
+  if (vB < 0.999) colA = pattern(uPatA, vWorld.xz, uA1, uA2, uA3, uScaleA, uSpeedA, uEmA, uEmStrA, emA, spA); else { emA = vec3(0.0); spA = 0.0; }
+  if (vB > 0.001) colB = pattern(uPatB, vWorld.xz, uB1, uB2, uB3, uScaleB, uSpeedB, uEmB, uEmStrB, emB, spB); else { emB = vec3(0.0); spB = 0.0; }
+  vec3 albedo = mix(colA, colB, vB);
+  vec3 emissive = mix(emA, emB, vB);
+  float spec = mix(spA, spB, vB);
+
+  vec3 n = normalize(vNormalW);
+  vec3 L = normalize(uSunDir);
+  float diff = max(dot(n, L), 0.0);
+  vec3 hemi = mix(uHemiGround, uHemiSky, n.y * 0.5 + 0.5) * uHemiInt;
+  vec3 V = normalize(cameraPosition - vWorld);
+  vec3 H = normalize(L + V);
+  float sp = pow(max(dot(n, H), 0.0), 60.0) * spec;
+  vec3 col = albedo * (hemi * 0.55 + uSunCol * uSunInt * diff * 0.32) + uSunCol * sp * 0.8 + emissive;
+  // sınırda ince parlayan çizgi (kapı izi)
+  float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
+  col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
+function setFromGround(u, prefix, g) {
+  u[`uPat${prefix}`].value = g.pattern;
+  u[`u${prefix}1`].value.set(g.colorA);
+  u[`u${prefix}2`].value.set(g.colorB);
+  u[`u${prefix}3`].value.set(g.colorC);
+  u[`uScale${prefix}`].value = g.scale;
+  u[`uHeight${prefix}`].value = g.height;
+  u[`uSpeed${prefix}`].value = g.speed;
+  u[`uEm${prefix}`].value.set(g.emissive);
+  u[`uEmStr${prefix}`].value = g.emissiveStrength;
+  u[`uY${prefix}`].value = g.y;
+}
+
+export class Ground {
+  constructor() {
+    const u = {
+      uTime: { value: 0 },
+      uBoundary: { value: -1e9 },
+      uSunDir: { value: new THREE.Vector3(0.3, 0.5, -1) },
+      uSunCol: { value: new THREE.Color(1, 1, 1) },
+      uSunInt: { value: 1.5 },
+      uHemiSky: { value: new THREE.Color(1, 1, 1) },
+      uHemiGround: { value: new THREE.Color(0.5, 0.5, 0.5) },
+      uHemiInt: { value: 1 },
+    };
+    for (const p of ['A', 'B']) {
+      u[`uPat${p}`] = { value: 0 };
+      u[`u${p}1`] = { value: new THREE.Color() };
+      u[`u${p}2`] = { value: new THREE.Color() };
+      u[`u${p}3`] = { value: new THREE.Color() };
+      u[`uScale${p}`] = { value: 0.05 };
+      u[`uHeight${p}`] = { value: 0 };
+      u[`uSpeed${p}`] = { value: 0 };
+      u[`uEm${p}`] = { value: new THREE.Color() };
+      u[`uEmStr${p}`] = { value: 0 };
+      u[`uY${p}`] = { value: -1 };
+    }
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, u]);
+    // merge kopyalar — renk referanslarını yeniden bağla
+    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: vert, fragmentShader: frag, fog: true });
+    const geo = new THREE.PlaneGeometry(SIZE_X, SIZE_Z, SEG_X, SEG_Z);
+    geo.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -10;
+    this.cellX = SIZE_X / SEG_X;
+    this.cellZ = SIZE_Z / SEG_Z;
+    this.currentA = null;
+    this.currentB = null;
+  }
+
+  /** Mevcut biyom zemini (A) — sınır yok. */
+  setGround(g) {
+    setFromGround(this.uniforms, 'A', g);
+    setFromGround(this.uniforms, 'B', g);
+    this.uniforms.uBoundary.value = -1e9;
+  }
+
+  /** Sonraki biyom zeminini kapının z konumundan itibaren hazırla. */
+  setNext(g, boundaryZ) {
+    setFromGround(this.uniforms, 'B', g);
+    this.uniforms.uBoundary.value = boundaryZ;
+  }
+
+  /** Geçiş tamamlandığında B'yi A'ya taşı. */
+  commitNext(g) {
+    this.setGround(g);
+  }
+
+  applyLight(p) {
+    const u = this.uniforms;
+    u.uSunDir.value.copy(p.sunDir);
+    u.uSunCol.value.copy(p.dirColor);
+    u.uSunInt.value = p.dirIntensity;
+    u.uHemiSky.value.copy(p.hemiSky);
+    u.uHemiGround.value.copy(p.hemiGround);
+    u.uHemiInt.value = p.hemiIntensity;
+  }
+
+  update(dt, camera) {
+    this.uniforms.uTime.value += dt;
+    const x = Math.round(camera.position.x / this.cellX) * this.cellX;
+    const z = Math.round((camera.position.z - SIZE_Z * 0.38) / this.cellZ) * this.cellZ;
+    this.mesh.position.set(x, 0, z);
+  }
+}

@@ -1,0 +1,359 @@
+// Ray çizimi: düz raylar (chunk slotları), çapraz raylar (makas bölgeleri), makas okları ve sinyal lambaları.
+// Hepsi InstancedMesh — toplam ~10 çizim çağrısı. Çapraz raylar trenle aynı eğri fonksiyonunu kullanır.
+import * as THREE from 'three';
+import { CHUNK_SLOTS, LANE_COUNT, laneX, GAME } from '../config/gameConfig.js';
+import { crossoverX, targetLane } from '../gameplay/TrackPath.js';
+
+const GAUGE = 0.75; // ray yarı açıklığı
+const SLEEPER_STEP = 1.5;
+const RAIL_Y = 0.22;
+const SEGMENTS = 12;
+const MAX_CROSS = 56;
+const MAX_ARROWS = 96;
+const MAX_ZONES = 24;
+
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _e = new THREE.Euler();
+const _c = new THREE.Color();
+
+export const SWITCH_COLORS = {
+  single: 0xffd36b,
+  double: 0x5fe8ff,
+  chain: 0xc08aff,
+  flicker: 0xff9a3a,
+  delayed: 0x7aff8a,
+  fast: 0xff4a5a,
+  hidden: 0xffffff,
+};
+
+function arrowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.shadowColor = '#fff';
+  g.shadowBlur = 12;
+  g.beginPath();
+  g.moveTo(64, 10);
+  g.lineTo(112, 64);
+  g.lineTo(84, 64);
+  g.lineTo(84, 118);
+  g.lineTo(44, 118);
+  g.lineTo(44, 64);
+  g.lineTo(16, 64);
+  g.closePath();
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeInstanced(geo, mat, count, { colors = true } = {}) {
+  const m = new THREE.InstancedMesh(geo, mat, count);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < count; i++) m.setMatrixAt(i, ZERO);
+  if (colors) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
+  m.frustumCulled = false;
+  return m;
+}
+
+function setInst(mesh, i, x, y, z, rotY, sx, sy, sz, color = null, colorScale = 1) {
+  _p.set(x, y, z);
+  _e.set(0, rotY, 0);
+  _q.setFromEuler(_e);
+  _s.set(sx, sy, sz);
+  _m.compose(_p, _q, _s);
+  mesh.setMatrixAt(i, _m);
+  if (color && mesh.instanceColor) {
+    _c.copy(color).multiplyScalar(colorScale);
+    mesh.setColorAt(i, _c);
+  }
+}
+
+export class TrackManager {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    this.group.name = 'track';
+    scene.add(this.group);
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.3 });
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.05, roughness: 0.9 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 1, transparent: true, opacity: 0.92 });
+
+    // Düz raylar: slot başına şerit × (2 ray + 2 ışık + 1 yatak + traversler)
+    this.sleepersPerLane = Math.ceil(90 / SLEEPER_STEP);
+    this.rails = makeInstanced(box, railMat, CHUNK_SLOTS * LANE_COUNT * 2);
+    this.glows = makeInstanced(box, glowMat, CHUNK_SLOTS * LANE_COUNT * 2);
+    this.beds = makeInstanced(box, bedMat, CHUNK_SLOTS * LANE_COUNT);
+    this.sleepers = makeInstanced(box, sleeperMat, CHUNK_SLOTS * LANE_COUNT * this.sleepersPerLane);
+    this.sleepers.receiveShadow = true;
+    this.beds.receiveShadow = true;
+
+    // Çapraz raylar
+    this.xRails = makeInstanced(box, railMat, MAX_CROSS * 2 * SEGMENTS);
+    this.xGlows = makeInstanced(box, glowMat, MAX_CROSS * 2 * SEGMENTS);
+    this.xSleepers = makeInstanced(box, sleeperMat, MAX_CROSS * SEGMENTS);
+    this.xSlots = new Array(MAX_CROSS).fill(null);
+
+    // Oklar ve sinyaller
+    const arrowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+    arrowGeo.rotateX(-Math.PI / 2);
+    this.arrowMat = new THREE.MeshBasicMaterial({ map: arrowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    this.arrows = makeInstanced(arrowGeo, this.arrowMat, MAX_ARROWS);
+    this.arrows.renderOrder = 4;
+    this.posts = makeInstanced(new THREE.CylinderGeometry(0.12, 0.16, 1, 8), new THREE.MeshStandardMaterial({ color: 0x3a3a44, metalness: 0.6, roughness: 0.4 }), MAX_ZONES, { colors: false });
+    this.lamps = makeInstanced(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_ZONES);
+    this.zoneSlots = new Array(MAX_ZONES).fill(null);
+
+    this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.arrows, this.posts, this.lamps);
+    this.slotStyles = new Array(CHUNK_SLOTS).fill(null);
+    this.time = 0;
+  }
+
+  static styleFromPalette(p) {
+    return {
+      rail: new THREE.Color(p.rail),
+      glow: new THREE.Color(p.railEmissive),
+      glowStrength: p.railGlow,
+      sleeper: new THREE.Color(p.sleeper),
+      bed: new THREE.Color(p.sleeper).multiplyScalar(0.45),
+    };
+  }
+
+  // ------------------------------------------------------------------ düz raylar
+  populateChunk(slot, start, end, style) {
+    this.slotStyles[slot] = style;
+    const len = end - start;
+    const zc = -(start + len / 2);
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      const x = laneX(lane);
+      const ri = (slot * LANE_COUNT + lane) * 2;
+      setInst(this.rails, ri, x - GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, len + 0.02, style.rail);
+      setInst(this.rails, ri + 1, x + GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, len + 0.02, style.rail);
+      const gs = Math.max(0.05, style.glowStrength);
+      setInst(this.glows, ri, x - GAUGE - 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, len + 0.02, style.glow, gs);
+      setInst(this.glows, ri + 1, x + GAUGE + 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, len + 0.02, style.glow, gs);
+      setInst(this.beds, slot * LANE_COUNT + lane, x, -0.12, zc, 0, 2.9, 0.2, len + 0.02, style.bed);
+      const sb = (slot * LANE_COUNT + lane) * this.sleepersPerLane;
+      for (let i = 0; i < this.sleepersPerLane; i++) {
+        const d = start + i * SLEEPER_STEP + SLEEPER_STEP / 2;
+        if (d > end) {
+          this.sleepers.setMatrixAt(sb + i, ZERO);
+          continue;
+        }
+        setInst(this.sleepers, sb + i, x, 0.04, -d, 0, 2.3, 0.14, 0.38, style.sleeper);
+      }
+    }
+    this._flagAll();
+  }
+
+  clearChunk(slot) {
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      const ri = (slot * LANE_COUNT + lane) * 2;
+      this.rails.setMatrixAt(ri, ZERO);
+      this.rails.setMatrixAt(ri + 1, ZERO);
+      this.glows.setMatrixAt(ri, ZERO);
+      this.glows.setMatrixAt(ri + 1, ZERO);
+      this.beds.setMatrixAt(slot * LANE_COUNT + lane, ZERO);
+      const sb = (slot * LANE_COUNT + lane) * this.sleepersPerLane;
+      for (let i = 0; i < this.sleepersPerLane; i++) this.sleepers.setMatrixAt(sb + i, ZERO);
+    }
+    this.slotStyles[slot] = null;
+    this._flagAll();
+  }
+
+  _flagAll() {
+    for (const m of [this.rails, this.glows, this.beds, this.sleepers]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // ------------------------------------------------------------------ makas bölgeleri
+  addZone(zone, style) {
+    const zi = this.zoneSlots.indexOf(null);
+    if (zi < 0) return;
+    const entry = { zone, style, crosses: [], arrows: [], born: this.time, revealed: !zone.hidden, revealTime: zone.hidden ? -1 : this.time, zi };
+    this.zoneSlots[zi] = entry;
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      for (const dir of zone.dirs[lane]) {
+        const xi = this.xSlots.indexOf(null);
+        if (xi < 0) continue;
+        const to = targetLane(lane, dir);
+        const cross = { xi, lane, to, dir };
+        this.xSlots[xi] = entry;
+        entry.crosses.push(cross);
+        const ai = this._allocArrow();
+        if (ai >= 0) entry.arrows.push({ ai, lane, dir });
+      }
+    }
+    zone._track = entry;
+    this._writeZone(entry, entry.revealed ? 0.001 : -1);
+  }
+
+  _allocArrow() {
+    this._arrowUsed ||= new Array(MAX_ARROWS).fill(false);
+    const i = this._arrowUsed.indexOf(false);
+    if (i >= 0) this._arrowUsed[i] = true;
+    return i;
+  }
+
+  /** Bölgenin çapraz raylarını yaz. rise: 0..1 (yükselme animasyonu), -1 gizli */
+  _writeZone(entry, rise) {
+    const z = entry.zone;
+    const L = GAME.crossoverLength;
+    const yOff = rise < 0 ? -50 : -2.5 * (1 - easeOut(rise));
+    const style = entry.style;
+    for (const c of entry.crosses) {
+      const x0 = laneX(c.lane);
+      const x1 = laneX(c.to);
+      for (let s = 0; s < SEGMENTS; s++) {
+        const t0 = s / SEGMENTS;
+        const t1 = (s + 1) / SEGMENTS;
+        const d0 = z.d + t0 * L;
+        const d1 = z.d + t1 * L;
+        for (let side = 0; side < 2; side++) {
+          const off = side ? GAUGE : -GAUGE;
+          const xa = crossoverX(x0, x1, t0) + off;
+          const xb = crossoverX(x0, x1, t1) + off;
+          const dx = xb - xa;
+          const dd = d1 - d0;
+          const len = Math.hypot(dx, dd) + 0.03;
+          const rot = Math.atan2(dx, -dd);
+          const idx = (c.xi * 2 + side) * SEGMENTS + s;
+          if (rise < 0) {
+            this.xRails.setMatrixAt(idx, ZERO);
+            this.xGlows.setMatrixAt(idx, ZERO);
+          } else {
+            setInst(this.xRails, idx, (xa + xb) / 2, RAIL_Y + 0.01 + yOff, -(d0 + d1) / 2, rot, 0.12, 0.2, len, style.rail);
+            setInst(this.xGlows, idx, (xa + xb) / 2 + (side ? 0.1 : -0.1), RAIL_Y - 0.05 + yOff, -(d0 + d1) / 2, rot, 0.05, 0.05, len, style.glow, Math.max(0.3, style.glowStrength) * 1.3);
+          }
+        }
+        const sIdx = c.xi * SEGMENTS + s;
+        if (rise < 0 || s % 2) this.xSleepers.setMatrixAt(sIdx, ZERO);
+        else {
+          const tm = (t0 + t1) / 2;
+          const xm = crossoverX(x0, x1, tm);
+          const dm = z.d + tm * L;
+          const slope = (crossoverX(x0, x1, tm + 0.01) - crossoverX(x0, x1, tm - 0.01)) / (0.02 * L);
+          setInst(this.xSleepers, sIdx, xm, 0.06 + yOff, -dm, Math.atan(slope), 2.3, 0.14, 0.36, style.sleeper);
+        }
+      }
+    }
+    for (const m of [this.xRails, this.xGlows, this.xSleepers]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
+    }
+    // sinyal direği (sağ taraf)
+    setInst(this.posts, entry.zi, laneX(2) + 3.2, 1.6 + yOff, -(z.d - 18), 0, 1, 3.2, 1);
+    this.posts.instanceMatrix.needsUpdate = true;
+  }
+
+  removeZone(entry) {
+    for (const c of entry.crosses) {
+      this.xSlots[c.xi] = null;
+      for (let s = 0; s < SEGMENTS; s++) {
+        this.xRails.setMatrixAt(c.xi * 2 * SEGMENTS + s, ZERO);
+        this.xRails.setMatrixAt((c.xi * 2 + 1) * SEGMENTS + s, ZERO);
+        this.xGlows.setMatrixAt(c.xi * 2 * SEGMENTS + s, ZERO);
+        this.xGlows.setMatrixAt((c.xi * 2 + 1) * SEGMENTS + s, ZERO);
+        this.xSleepers.setMatrixAt(c.xi * SEGMENTS + s, ZERO);
+      }
+    }
+    for (const a of entry.arrows) {
+      this.arrows.setMatrixAt(a.ai, ZERO);
+      this._arrowUsed[a.ai] = false;
+    }
+    this.posts.setMatrixAt(entry.zi, ZERO);
+    this.lamps.setMatrixAt(entry.zi, ZERO);
+    this.zoneSlots[entry.zi] = null;
+    for (const m of [this.xRails, this.xGlows, this.xSleepers, this.arrows, this.posts, this.lamps]) m.instanceMatrix.needsUpdate = true;
+  }
+
+  clearZonesAfter(d) {
+    for (const e of this.zoneSlots) if (e && e.zone.d >= d) this.removeZone(e);
+  }
+
+  clearAllZones() {
+    for (const e of this.zoneSlots) if (e) this.removeZone(e);
+  }
+
+  /**
+   * Her kare: yükselme animasyonları, gizli makasların açığa çıkması, ok durumları, temizlik.
+   * @param {number} trainD
+   * @param {number} now oyun zamanı (titrek makas fazı için)
+   * @param {object} path TrainPath
+   * @param {object} switches SwitchSystem
+   */
+  update(dt, trainD, now, path, switches) {
+    this.time += dt;
+    const pulse = 0.6 + 0.4 * Math.sin(this.time * 10);
+    let arrowsDirty = false;
+    for (const e of this.zoneSlots) {
+      if (!e) continue;
+      const z = e.zone;
+      if (z.d + GAME.crossoverLength < trainD - 25) {
+        this.removeZone(e);
+        continue;
+      }
+      // Gizli makas: yaklaşınca belir
+      if (!e.revealed && z.d - trainD < GAME.hiddenRevealDistance) {
+        e.revealed = true;
+        e.revealTime = this.time;
+      }
+      const age = e.revealed ? this.time - e.revealTime : -1;
+      if (e.revealed && age < 0.9) this._writeZone(e, Math.min(1, age / 0.7));
+      else if (!e.revealed && !e.hiddenWritten) {
+        this._writeZone(e, -1);
+        e.hiddenWritten = true;
+      }
+
+      // Oklar
+      const color = SWITCH_COLORS[z.type] || SWITCH_COLORS.double;
+      _c.set(color);
+      const lane = path.laneAt(z.d);
+      const blade = z.type === 'flicker' ? switches.flickerBlade(z, now) : null;
+      for (const a of e.arrows) {
+        let b = 0.35;
+        const fromCurrent = a.lane === lane;
+        if (!fromCurrent) b = 0.1;
+        if (z.windowOpen && fromCurrent) b = 0.75;
+        if (z.decision && fromCurrent) b = z.decision === a.dir ? (z.locked ? 2.6 : 1.6 * pulse + 0.4) : 0.08;
+        if (blade && fromCurrent && !z.locked) b *= blade === a.dir ? 1.6 : 0.3;
+        if (z.type === 'delayed' && z.decision === a.dir && fromCurrent) b *= 0.4 + Math.min(1, (now - z.throwStart) / GAME.delayedThrowTime) * 0.8;
+        if (z.resolved) b *= 0.25;
+        if (!e.revealed) {
+          // gizli makas: yalnızca ileride parlayan zemin işaretleri
+          const mx = laneX(a.lane);
+          setInst(this.arrows, a.ai, mx, RAIL_Y + 0.15, -(z.d - 22), 0, 0.9, 1, 0.9, _c.setRGB(1, 1, 1), 0.8 * pulse);
+        } else {
+          const rot = a.dir === 'L' ? 0.62 : -0.62;
+          setInst(this.arrows, a.ai, laneX(a.lane) + (a.dir === 'L' ? -0.6 : 0.6), RAIL_Y + 0.16, -(z.d - 4), rot, 1, 1, 1.25, _c.set(color), b);
+        }
+        arrowsDirty = true;
+      }
+      // Sinyal lambası: pencere açıkken parlak, kararda yeşil/kilit
+      let lamp = z.windowOpen ? 2.2 : 0.6;
+      if (z.decision) lamp = 3;
+      if (z.resolved) lamp = 0.3;
+      _c.set(color);
+      if (z.type === 'flicker' && !z.locked) lamp *= pulse;
+      setInst(this.lamps, e.zi, laneX(2) + 3.2, 3.4, -(z.d - 18), 0, 1, 1, 1, _c, lamp);
+    }
+    if (arrowsDirty) {
+      this.arrows.instanceMatrix.needsUpdate = true;
+      this.arrows.instanceColor.needsUpdate = true;
+    }
+    this.lamps.instanceMatrix.needsUpdate = true;
+    this.lamps.instanceColor.needsUpdate = true;
+  }
+}
+
+function easeOut(t) {
+  return 1 - (1 - t) * (1 - t) * (1 - t);
+}

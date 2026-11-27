@@ -1,0 +1,156 @@
+// Ortak geometri / materyal önbelleği ve prosedürel model kurma yardımcıları.
+// Prop'lar birden fazla ilkel şeklin vertex-color ile tek geometriye birleştirilmesiyle üretilir;
+// böylece çok renkli bir model tek çizim çağrısında çizilebilir.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _s = new THREE.Vector3();
+const _p = new THREE.Vector3();
+const _c = new THREE.Color();
+
+/**
+ * Bir ilkel geometriyi dönüştürüp renk niteliği ekler.
+ * @param {THREE.BufferGeometry} geo
+ * @param {number|string|THREE.Color} color
+ * @param {{p?:number[], r?:number[], s?:number[]|number}} t
+ */
+export function part(geo, color, t = {}) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  const p = t.p || [0, 0, 0];
+  const r = t.r || [0, 0, 0];
+  const s = t.s === undefined ? [1, 1, 1] : typeof t.s === 'number' ? [t.s, t.s, t.s] : t.s;
+  _p.set(p[0], p[1], p[2]);
+  _e.set(r[0], r[1], r[2]);
+  _q.setFromEuler(_e);
+  _s.set(s[0], s[1], s[2]);
+  _m.compose(_p, _q, _s);
+  g.applyMatrix4(_m);
+  _c.set(color);
+  const count = g.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = _c.r;
+    colors[i * 3 + 1] = _c.g;
+    colors[i * 3 + 2] = _c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (!g.attributes.uv) {
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  }
+  // Birleştirme için nitelik setini eşitle
+  for (const key of Object.keys(g.attributes)) {
+    if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key);
+  }
+  if (!g.attributes.normal) g.computeVertexNormals();
+  return g;
+}
+
+/** Parçaları tek geometride birleştirir. */
+export function merge(parts) {
+  const valid = parts.filter(Boolean);
+  if (!valid.length) return new THREE.BufferGeometry();
+  const g = mergeGeometries(valid, false);
+  for (const p of valid) p.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Geometriyi düz (flat) gölgelendirmeye uygun hale getirir — low-poly görünüm. */
+export function flatten(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.computeVertexNormals();
+  return g;
+}
+
+// Sık kullanılan ilkel geometriler (paylaşımlı, değiştirilmemeli)
+export const PRIM = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  sphere: new THREE.SphereGeometry(0.5, 14, 10),
+  sphereLow: new THREE.IcosahedronGeometry(0.5, 1),
+  ico: new THREE.IcosahedronGeometry(0.5, 0),
+  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
+  cylLow: new THREE.CylinderGeometry(0.5, 0.5, 1, 7),
+  cone: new THREE.ConeGeometry(0.5, 1, 12),
+  coneLow: new THREE.ConeGeometry(0.5, 1, 6),
+  torus: new THREE.TorusGeometry(0.5, 0.12, 8, 24),
+  plane: new THREE.PlaneGeometry(1, 1),
+  octa: new THREE.OctahedronGeometry(0.5, 0),
+  tetra: new THREE.TetrahedronGeometry(0.5, 0),
+  dodeca: new THREE.DodecahedronGeometry(0.5, 0),
+  capsule: new THREE.CapsuleGeometry(0.5, 1, 4, 10),
+};
+
+const materialCache = new Map();
+
+/** Anahtar ile önbelleklenmiş materyal. */
+export function cachedMaterial(key, factory) {
+  if (!materialCache.has(key)) materialCache.set(key, factory());
+  return materialCache.get(key);
+}
+
+export function vcStandard(opts = {}) {
+  return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, ...opts });
+}
+
+export function vcBasic(opts = {}) {
+  return new THREE.MeshBasicMaterial({ vertexColors: true, ...opts });
+}
+
+/** Canvas tabanlı yazı dokusu (tabelalar, istasyon panoları). */
+export function textTexture(text, { w = 512, h = 128, font = 'bold 64px Nunito, sans-serif', color = '#fff', bg = null, stroke = null } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (stroke) {
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = stroke;
+    ctx.strokeText(text, w / 2, h / 2);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(text, w / 2, h / 2);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Yumuşak radyal parıltı dokusu. */
+let glowTex = null;
+export function glowTexture() {
+  if (glowTex) return glowTex;
+  const s = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = s;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.6)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  glowTex = new THREE.CanvasTexture(canvas);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
+
+/** Bir Object3D ağacını ve kaynaklarını serbest bırakır (paylaşımlı olmayan). */
+export function disposeTree(obj) {
+  obj.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    if (o.material) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (!m.userData.shared) m.dispose();
+    }
+  });
+}

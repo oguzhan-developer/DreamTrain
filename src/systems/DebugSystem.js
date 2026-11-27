@@ -1,0 +1,123 @@
+// F3 debug paneli ve tarayıcı otomasyonu için window.__RT arayüzü.
+import { EVENTS } from '../director/EventCatalog.js';
+import { BIOMES, MICRO_BIOMES } from '../config/biomeConfig.js';
+import { STATE } from '../core/GameState.js';
+
+export class DebugSystem {
+  constructor(game) {
+    this.game = game;
+    game.debug = this;
+    this.el = document.getElementById('debug');
+    this.visible = false;
+    this.t = 0;
+    this.info = document.createElement('div');
+    this.controls = document.createElement('div');
+    this.el.append(this.info, this.controls);
+    const biomeOpts = [...Object.keys(BIOMES), ...Object.keys(MICRO_BIOMES)].map((b) => `<option>${b}</option>`).join('');
+    const evOpts = EVENTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('');
+    this.controls.innerHTML = `
+      <div><select data-d="biome">${biomeOpts}</select><button data-d="warp">Biyoma git</button></div>
+      <div><select data-d="event">${evOpts}</select><button data-d="force">Olayı tetikle</button></div>
+      <div><button data-d="god">Ölümsüz</button><button data-d="focus">Odak doldur</button><button data-d="life">+Can</button><button data-d="auto">Otopilot</button><button data-d="kill">Bitir</button></div>`;
+    this.controls.addEventListener('click', (e) => {
+      const d = e.target.dataset.d;
+      if (!d) return;
+      const sel = (n) => this.controls.querySelector(`[data-d="${n}"]`).value;
+      if (d === 'warp') this.api.warp(sel('biome'));
+      if (d === 'force') this.api.event(sel('event'));
+      if (d === 'god') this.api.god(!game.health.godMode);
+      if (d === 'focus') game.focus.gain(100);
+      if (d === 'life') game.health.heal(1);
+      if (d === 'auto') game.autopilot = !game.autopilot;
+      if (d === 'kill') this.api.kill();
+      e.target.blur();
+    });
+    game.bus.on('debug:toggle', () => this.toggle());
+
+    // Otomasyon API'si
+    this.api = {
+      game,
+      state: () => ({
+        state: game.state.state,
+        trainD: Math.round(game.trainD),
+        speed: +game.speed.toFixed(2),
+        lane: game.path.lane,
+        score: game.scoring.score,
+        combo: game.scoring.combo,
+        lives: game.health.lives,
+        biome: game.world.currentId,
+        biomesPassed: game.run.biomesPassed,
+        passengers: game.run.passengers,
+        wagons: game.train.wagons.count,
+        fps: Math.round(game.perf.fps),
+        music: game.music.history.slice(-5),
+        events: [...game.run.specialEvents, ...game.run.encounters],
+        obstacles: game.obstacles.count,
+      }),
+      start: () => game.startRun(),
+      warp: (id) => (game.attract ? null : game.warpTo(id)),
+      event: (id) => game.director.force(id),
+      god: (v = true) => {
+        game.godMode = v;
+        game.health.godMode = v;
+      },
+      autopilot: (v = true) => (game.autopilot = v),
+      noAutoPause: (v = true) => (game.noAutoPause = v),
+      resume: () => game.resume(),
+      /** Simülasyonu hızlı ileri sar (görünmeyen sekmede test için). */
+      step: (seconds = 1, dt = 1 / 30) => {
+        const n = Math.round(seconds / dt);
+        for (let i = 0; i < n; i++) {
+          for (let k = 0; k < 4; k++) game.fixedUpdate(dt / 4);
+          game.update(dt);
+        }
+        game.render(dt);
+        return game.trainD;
+      },
+      kill: () => {
+        game.health.godMode = false;
+        game.health.invulnerable = 0;
+        game.health.shield = 0;
+        while (!game.health.dead) {
+          game.health.invulnerable = 0;
+          game.health.hit('debug');
+        }
+        game.deadTimer = 0;
+      },
+      press: (action) => game.onAction(action),
+      perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),
+    };
+    window.__RT = this.api;
+  }
+
+  toggle() {
+    this.visible = !this.visible;
+    this.el.classList.toggle('hidden', !this.visible);
+  }
+
+  update(dt) {
+    if (!this.visible) return;
+    this.t += dt;
+    if (this.t < 0.25) return;
+    this.t = 0;
+    const g = this.game;
+    const r = g.renderer.info();
+    const d = g.difficulty.info();
+    const seg = g.world.plan.segmentAt(g.trainD);
+    this.info.textContent = [
+      `FPS ${g.perf.fps.toFixed(0)}  (${g.perf.frameMs.toFixed(1)} ms, en kötü ${g.perf.worstMs.toFixed(0)} ms)`,
+      `Draw ${r.calls}  Üçgen ${(r.triangles / 1000).toFixed(0)}k  Geo ${r.geometries}  Tex ${r.textures}`,
+      `Kalite ${g.qualityName}  ölçek ${g.renderer.scale.toFixed(2)}`,
+      `Durum ${g.state.state}${g.state.is(STATE.PLAYING) && g.autopilot ? ' (otopilot)' : ''}${g.health.godMode ? ' (ölümsüz)' : ''}`,
+      `Mesafe ${g.trainD.toFixed(0)} m  Hız ${g.speed.toFixed(1)} m/s  Süre ${g.runTime.toFixed(1)} s`,
+      `Biyom ${seg.id} [${seg.start}-${seg.end}]  döngü ${g.world.plan.loop}`,
+      `Aşama ${d.stage}  tepki ${d.reaction}  engel ${d.obstacle}  pencere ${d.window}`,
+      `Mod ${g.director.mood}  rahatlama ${g.director.relief > 0 ? 'evet' : 'hayır'}`,
+      `Planlı: ${g.director.upcoming().map((u) => u.id).join(', ') || '-'}`,
+      `Aktif karşılaşma: ${g.encounters.active?.id || '-'}`,
+      `Engel ${g.obstacles.count}  Yolcu ${g.passengers.count}  Kristal ${g.collectibles.count}  Chunk ${g.world.chunks.activeCount}`,
+      `Müzik: ${g.music.history.slice(-3).join(' → ')}`,
+      '',
+    ].join('\n');
+  }
+}

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RÜYA TRENİ</title>
+    <meta name="description" content="Rüya dünyaları arasında yolculuk eden 3D tren oyunu." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-container"></div>
+      <div id="fx-overlay"></div>
+
+      <!-- Yükleme -->
+      <div id="loading" class="screen visible">
+        <div class="loading-title">RÜYA TRENİ</div>
+        <div class="loading-bar"><span id="loading-fill"></span></div>
+        <div class="loading-text" id="loading-text">Rüyalar hazırlanıyor…</div>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud" class="hidden">
+        <div class="hud-tl">
+          <div id="hud-lives" class="lives"></div>
+          <div class="hud-stat"><span class="icon">☺</span><span id="hud-passengers">0</span><span class="sub">yolcu</span></div>
+          <div class="hud-stat small"><span class="icon">◆</span><span id="hud-prisms">0</span><span class="sub">prizma</span></div>
+        </div>
+        <div class="hud-tc">
+          <div id="hud-switch" class="switch-indicator">
+            <div class="switch-type" id="hud-switch-type">—</div>
+            <div class="switch-arrows"><span id="hud-arrow-l">◀</span><span id="hud-arrow-s">▲</span><span id="hud-arrow-r">▶</span></div>
+            <div class="switch-bar"><span id="hud-switch-fill"></span></div>
+          </div>
+        </div>
+        <div class="hud-tr">
+          <div id="hud-score" class="score">0</div>
+          <div id="hud-combo" class="combo"><span id="hud-combo-mult">×1</span><span id="hud-combo-count">0 combo</span></div>
+          <div id="hud-bonus" class="bonus"></div>
+        </div>
+        <div class="hud-bl">
+          <div class="speedo">
+            <svg viewBox="0 0 120 70"><path d="M10 64 A50 50 0 0 1 110 64" class="speedo-bg" /><path id="hud-speed-arc" d="M10 64 A50 50 0 0 1 110 64" class="speedo-fg" /></svg>
+            <div class="speedo-val"><span id="hud-speed">0</span><small>km/s</small></div>
+          </div>
+          <div class="hud-dist"><span id="hud-dist">0</span> m · <span id="hud-biome-small"></span></div>
+        </div>
+        <div class="hud-bc">
+          <div class="focus-wrap">
+            <div class="focus-label">RÜYA ODAĞI <span id="hud-focus-key">[Boşluk]</span></div>
+            <div class="focus-bar"><span id="hud-focus-fill"></span></div>
+          </div>
+          <div class="whistle-wrap"><div class="whistle-ring" id="hud-whistle">♪</div><small id="hud-whistle-key">W</small></div>
+        </div>
+        <div id="hud-station" class="station-panel hidden"></div>
+        <div id="popups"></div>
+        <div id="banner" class="banner"></div>
+        <div id="biome-banner" class="biome-banner"><div class="bb-name"></div><div class="bb-sub"></div></div>
+      </div>
+
+      <!-- Ana menü -->
+      <div id="menu-main" class="screen menu">
+        <div class="menu-box">
+          <h1 class="title">RÜYA TRENİ</h1>
+          <div class="tagline">Her yolculuk başka bir rüya, her rüyanın arkasında başka bir sürpriz.</div>
+          <div class="menu-buttons">
+            <button data-action="start" class="primary">Başla</button>
+            <button data-action="howto">Nasıl Oynanır</button>
+            <button data-action="collection">Koleksiyon</button>
+            <button data-action="stats">İstatistikler</button>
+            <button data-action="settings">Ayarlar</button>
+          </div>
+          <div class="highscore">En yüksek skor: <b id="menu-highscore">0</b></div>
+          <div class="hint">Başlamak için Enter</div>
+        </div>
+      </div>
+
+      <!-- Nasıl oynanır -->
+      <div id="menu-howto" class="screen menu">
+        <div class="panel wide">
+          <h2>Nasıl Oynanır</h2>
+          <div class="howto-grid" id="howto-content"></div>
+          <button data-action="back">Geri</button>
+        </div>
+      </div>
+
+      <!-- Koleksiyon -->
+      <div id="menu-collection" class="screen menu">
+        <div class="panel wide">
+          <h2>Koleksiyon</h2>
+          <div class="tabs" id="collection-tabs">
+            <button data-tab="trains" class="active">Trenler</button>
+            <button data-tab="whistles">Düdükler</button>
+            <button data-tab="achievements">Başarımlar</button>
+            <button data-tab="atlas">Rüya Atlası</button>
+          </div>
+          <div id="collection-content" class="collection-grid"></div>
+          <button data-action="back">Geri</button>
+        </div>
+      </div>
+
+      <!-- İstatistikler -->
+      <div id="menu-stats" class="screen menu">
+        <div class="panel">
+          <h2>İstatistikler</h2>
+          <div id="stats-content" class="stats-table"></div>
+          <button data-action="back">Geri</button>
+        </div>
+      </div>
+
+      <!-- Ayarlar -->
+      <div id="menu-settings" class="screen menu">
+        <div class="panel wide">
+          <h2>Ayarlar</h2>
+          <div id="settings-content" class="settings"></div>
+          <div class="row-buttons">
+            <button data-action="reset-keys">Tuşları sıfırla</button>
+            <button data-action="reset-progress" class="danger">İlerlemeyi sıfırla</button>
+            <button data-action="back">Geri</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Duraklatma -->
+      <div id="menu-pause" class="screen menu dim">
+        <div class="panel">
+          <h2>Duraklatıldı</h2>
+          <div class="menu-buttons">
+            <button data-action="resume" class="primary">Devam</button>
+            <button data-action="restart">Yeniden Başla</button>
+            <button data-action="settings">Ayarlar</button>
+            <button data-action="menu">Ana Menü</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Oyun sonu -->
+      <div id="menu-gameover" class="screen menu dim">
+        <div class="panel">
+          <h1 class="title small">UYANDIN</h1>
+          <div id="go-record" class="record hidden">YENİ REKOR!</div>
+          <div id="go-stats" class="stats-table"></div>
+          <div id="go-ach" class="go-ach"></div>
+          <div class="menu-buttons row">
+            <button data-action="restart" class="primary">Tekrar Dene</button>
+            <button data-action="menu">Ana Menü</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toasts"></div>
+      <div id="debug" class="hidden"></div>
+      <div id="error-box" class="hidden"></div>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
