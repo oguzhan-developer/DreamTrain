@@ -298,14 +298,31 @@ export function buildExtinguisherModel() {
   return g;
 }
 
+/** Duvara monte söndürücü standı: arka plaka, kelepçe, taban kabı ve tabela. Söndürücü yalnızca buradan alınır/buraya asılır. */
 function extinguisher(group, x, z, car) {
-  const m = buildExtinguisherModel();
-  m.scale.setScalar(1.15);
-  m.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // hortum duvar boyunca
-  m.position.set(x, F + 0.55, z);
-  group.add(m);
-  interactable(m, { kind: 'extinguisher', car });
-  return m;
+  const stand = new THREE.Group();
+  const bracket = kit.mesh([
+    part(PRIM.box, 0x2a2630, { p: [0, 0.34, -0.1], s: [0.17, 0.62, 0.02] }), // arka plaka (duvar tarafı yerel -z)
+    part(new THREE.TorusGeometry(0.081, 0.009, 6, 20), 0x2a2630, { p: [0, 0.36, 0], r: [Math.PI / 2, 0, 0] }), // kelepçe
+    part(PRIM.box, 0x2a2630, { p: [0, 0.36, -0.085], s: [0.03, 0.03, 0.03] }),
+    part(new THREE.CylinderGeometry(0.085, 0.07, 0.05, 20, 1, true), 0x2a2630, { p: [0, 0.03, 0] }), // taban kabı
+    part(PRIM.box, 0x2a2630, { p: [0, 0.005, -0.05], s: [0.1, 0.01, 0.1] }),
+    part(PRIM.box, 0xd82a2a, { p: [0, 0.78, -0.088], s: [0.15, 0.12, 0.004] }), // kırmızı tabela
+    part(PRIM.box, 0xf4f0e8, { p: [0, 0.78, -0.085], s: [0.05, 0.07, 0.003] }),
+  ], { metal: true });
+  const item = buildExtinguisherModel();
+  stand.add(bracket, item);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.3), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 0.4;
+  stand.add(hit);
+  stand.scale.setScalar(1.15);
+  stand.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+  stand.position.set(x, F + 0.55, z);
+  stand.userData.item = item;
+  stand.userData.empty = false;
+  group.add(stand);
+  interactable(stand, { kind: 'extinguisher', car });
+  return stand;
 }
 
 function pullCord(group, z, car) {
@@ -412,15 +429,31 @@ function buildCab(car, skin, tex) {
   group.add(gauge.group);
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
   // İlk yardım çantası: sol duvarda, arka kapıya yakın
+  // İLK YARDIM STANDI: sol duvarda yeşil çerçeveli askı; çanta yalnızca buradan alınır/buraya asılır
+  const medStand = new THREE.Group();
+  const medBracket = kit.mesh([
+    part(PRIM.box, 0x1f7a4a, { p: [-0.015, 0, 0], s: [0.02, 0.5, 0.58] }), // yeşil arka pano
+    part(PRIM.box, 0xf4f0e8, { p: [0.0, 0.31, 0], s: [0.01, 0.1, 0.1] }), // beyaz + tabela
+    part(PRIM.box, 0x1f7a4a, { p: [0.006, 0.31, 0], s: [0.004, 0.025, 0.07] }),
+    part(PRIM.box, 0x1f7a4a, { p: [0.006, 0.31, 0], s: [0.004, 0.07, 0.025] }),
+    part(PRIM.box, 0x9a9aa8, { p: [0.05, -0.19, 0], s: [0.1, 0.02, 0.48] }), // alt raf
+    ...[-0.12, 0.12].map((dz) => part(PRIM.box, 0x9a9aa8, { p: [0.04, 0.2, dz], s: [0.08, 0.02, 0.02] })), // kancalar
+  ], { metal: true });
   const medkit = kit.mesh([
     part(PRIM.box, 0xf4f0e8, { s: [0.12, 0.3, 0.42] }),
     part(PRIM.box, 0xd82a2a, { p: [0.065, 0, 0], s: [0.01, 0.07, 0.22] }),
     part(PRIM.box, 0xd82a2a, { p: [0.065, 0, 0], s: [0.01, 0.2, 0.07] }),
     part(PRIM.box, 0x6a6a72, { p: [0, 0.17, 0], s: [0.04, 0.04, 0.16] }),
   ]);
-  medkit.position.set(-HW + 0.08, F + 1.45, len / 2 - 0.9);
-  group.add(medkit);
-  interactable(medkit, { kind: 'medkit' });
+  medkit.position.set(0.07, -0.03, 0);
+  const medHit = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.55, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+  medHit.position.x = 0.08;
+  medStand.add(medBracket, medkit, medHit);
+  medStand.position.set(-HW + 0.01, F + 1.45, len / 2 - 0.9);
+  medStand.userData.item = medkit;
+  medStand.userData.empty = false;
+  group.add(medStand);
+  interactable(medStand, { kind: 'medkit' });
   const panes = glassPanes(group, len, windows, 1.8, car);
   const lampList = lamps(group, len);
   return { group, levers, brake, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
@@ -502,13 +535,19 @@ function buildBoiler(car, skin, tex) {
     part(PRIM.box, BRASS, { p: [0.02, 0.2, 0], s: [0.18, 0.04, 0.2] }), // alt ayak yuvası
   ], { metal: true }));
   // standdaki kürek (oyuncu alınca gizlenir)
-  const shovelOnStand = kit.mesh([
-    part(PRIM.cyl, 0x8a6a3a, { p: [0, 0.78, 0], s: [0.05, 0.9, 0.05] }),
-    part(PRIM.box, 0x5a4a3a, { p: [0, 1.25, 0], s: [0.16, 0.05, 0.05] }),
-    part(PRIM.box, 0x7a7a84, { p: [0, 0.22, 0.01], r: [0.12, 0, 0], s: [0.3, 0.38, 0.03] }),
-    part(PRIM.box, 0x7a7a84, { p: [0, 0.05, 0.06], r: [1.1, 0, 0], s: [0.3, 0.1, 0.03] }),
-  ], { metal: true });
-  shovelOnStand.position.x = -0.04;
+  // standdaki kürek: eldekiyle aynı model, ağzı aşağıda dik durur; kömürlü ve boş hâlleri
+  const shovelOnStand = new THREE.Group();
+  const standEmpty = buildShovelModel({ coal: false });
+  const standFull = buildShovelModel({ coal: true });
+  for (const m of [standEmpty, standFull]) {
+    // standa yaslı: sap duvara doğru, kepçe yüzü yukarı-koridora dönük (içindeki kömür görünür)
+    m.rotation.set(-Math.PI / 2 + 0.55, Math.PI, 0, 'YXZ');
+    m.position.set(-0.32, 0.88, 0);
+    shovelOnStand.add(m);
+  }
+  standFull.visible = false;
+  shovelOnStand.userData.empty = standEmpty;
+  shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
   stand.position.set(HW - 0.22, F, len / 2 - 0.55);
   stand.rotation.y = -Math.PI / 2; // kürek yüzü koridora dönük
@@ -519,7 +558,7 @@ function buildBoiler(car, skin, tex) {
   stand.add(standHit);
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
-  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.45, v1: 1.4 });
+  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.7, v1: 1.4 });
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
   gauge.group.rotation.y = Math.PI / 2;

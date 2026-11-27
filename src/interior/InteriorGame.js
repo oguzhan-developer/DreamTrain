@@ -121,6 +121,7 @@ export class InteriorGame {
     this.photoTarget = null;
     this.photoCooldown = 60; // ilk fotoğraf görevi en erken 1 dk sonra
     this.lostItems = [];
+    this.standCoal = false;
     if (this.vendor) this._removeVendor();
     this.vendor = null;
     this.spareMedkit = 0;
@@ -236,10 +237,14 @@ export class InteriorGame {
     for (const v of this.interior.allViews) {
       v.group.traverse((o) => {
         const it = o.userData.interact;
-        if (it?.kind === 'extinguisher') o.visible = !(this.held?.type === 'extinguisher' && this.held.data === o);
+        if (it?.kind === 'extinguisher' || it?.kind === 'medkit') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
         if (it?.kind === 'cameraPickup') o.visible = this.held?.type !== 'camera';
-        if (it?.kind === 'medkit') o.visible = this.held?.type !== 'medkit';
-        if (it?.kind === 'shovelStand') o.userData.shovel.visible = this.held?.type !== 'shovel' && this.held?.type !== 'shovelCoal';
+        if (it?.kind === 'shovelStand') {
+          const sh = o.userData.shovel;
+          sh.visible = this.held?.type !== 'shovel' && this.held?.type !== 'shovelCoal';
+          sh.userData.full.visible = !!this.standCoal; // standa dolu bırakılan kürekte kömür kalır
+          sh.userData.empty.visible = !this.standCoal;
+        }
       });
     }
   }
@@ -249,6 +254,14 @@ export class InteriorGame {
     if (!this.held) return;
     if (this.held.type === 'shovel' || this.held.type === 'shovelCoal') {
       this.popup('Küreği kazan dairesindeki standına bırak', 'hint');
+      return;
+    }
+    if (this.held.type === 'extinguisher') {
+      this.popup('Söndürücüyü boş bir söndürücü standına as', 'hint');
+      return;
+    }
+    if (this.held.type === 'medkit') {
+      this.popup('İlk yardım çantasını kabindeki standına as', 'hint');
       return;
     }
     if (this.held.type === 'suitcase') {
@@ -410,8 +423,7 @@ export class InteriorGame {
       return this._resolveRequest(n, 350, 'Kayıp eşya sahibine döndü');
     }
     if (n.request === 'sick' && t?.data.accepted && (h === 'medkit' || this.spareMedkit > 0)) {
-      if (h === 'medkit') this.setHeld(null);
-      else this.spareMedkit--; // duraktan alınan yedek ilk yardım malzemesi
+      if (h !== 'medkit') this.spareMedkit--; // duraktan alınan yedek ilk yardım malzemesi (çanta elde kalır, standına geri asılır)
       this.openDialog(n, pick(['Ohh… çok daha iyiyim, sağ olun.', 'Baş dönmem geçti, ellerinize sağlık kaptan.']), [], { player: 'Şu ilacı alın, geçmiş olsun.' });
       return this._resolveRequest(n, 300, `${n.name} iyileşti`);
     }
@@ -1058,8 +1070,11 @@ export class InteriorGame {
         return h ? 'Elin dolu (Q: bırak)' : 'Küreği al';
       case 'planks':
         return h === 'plank' ? null : h ? 'Elin dolu (Q: bırak)' : 'Tahta al';
-      case 'extinguisher':
-        return h ? 'Elin dolu (Q: bırak)' : 'Yangın söndürücüyü al';
+      case 'extinguisher': {
+        const empty = this.hover?.obj?.userData.empty ?? info.empty;
+        if (empty) return h === 'extinguisher' ? 'Söndürücüyü standına as' : null;
+        return h ? 'Elin dolu' : 'Yangın söndürücüyü al';
+      }
       case 'window': {
         const p = info.pane;
         if (p.broken) return h === 'plank' ? 'Pencereyi tahtayla kapat' : 'Kırık pencere (tahta gerekli)';
@@ -1090,8 +1105,11 @@ export class InteriorGame {
       }
       case 'lostItem':
         return h ? 'Elin dolu (Q: bırak)' : `${info.item.name} (${info.item.owner?.name || 'yolcu'}) — al`;
-      case 'medkit':
-        return h ? 'Elin dolu (Q: bırak)' : 'İlk yardım çantasını al';
+      case 'medkit': {
+        const empty = this.hover?.obj?.userData.empty;
+        if (empty) return h === 'medkit' ? 'İlk yardım çantasını standına as' : null;
+        return h ? 'Elin dolu' : 'İlk yardım çantasını al';
+      }
       case 'stopSwitch': {
         const st = this.game.stops.current();
         if (!st) return 'Durak şalteri (yaklaşan durak yok)';
@@ -1156,10 +1174,13 @@ export class InteriorGame {
         break;
       case 'shovelStand':
         if (h === 'shovel' || h === 'shovelCoal') {
+          this.standCoal = h === 'shovelCoal'; // kömür kürekte kalır
           this.setHeld(null); // kürek standına döner
           g.sfx.ui({ kind: 'back' });
         } else if (!h) {
-          this.setHeld('shovel');
+          const full = !!this.standCoal;
+          this.standCoal = false;
+          this.setHeld(full ? 'shovelCoal' : 'shovel');
           g.sfx.ui({ kind: 'click' });
         }
         break;
@@ -1173,9 +1194,19 @@ export class InteriorGame {
       case 'planks':
         if (!h) this.setHeld('plank');
         break;
-      case 'extinguisher':
-        if (!h) this.setHeld('extinguisher', hv.obj);
+      case 'extinguisher': {
+        const st = hv.obj;
+        if (!h && !st.userData.empty) {
+          st.userData.empty = true;
+          this.setHeld('extinguisher', st);
+          g.sfx.ui({ kind: 'click' });
+        } else if (h === 'extinguisher' && st.userData.empty) {
+          st.userData.empty = false; // herhangi bir boş söndürücü standına asılabilir
+          this.setHeld(null);
+          g.sfx.ui({ kind: 'back' });
+        }
         break;
+      }
       case 'window': {
         const p = info.pane;
         if (p.broken && h === 'plank') {
@@ -1254,9 +1285,19 @@ export class InteriorGame {
           g.sfx.ui({ kind: 'click' });
         }
         break;
-      case 'medkit':
-        if (!h) this.setHeld('medkit');
+      case 'medkit': {
+        const st = hv.obj;
+        if (!h && !st.userData.empty) {
+          st.userData.empty = true;
+          this.setHeld('medkit', st);
+          g.sfx.ui({ kind: 'click' });
+        } else if (h === 'medkit' && st.userData.empty) {
+          st.userData.empty = false;
+          this.setHeld(null);
+          g.sfx.ui({ kind: 'back' });
+        }
         break;
+      }
       case 'stopSwitch':
         g.toggleStopSwitch();
         break;
