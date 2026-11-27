@@ -206,8 +206,9 @@ export default class CloudsBiome extends BiomeVisual {
       name: 'Balonlu Çocuk',
       build: (k) => {
         const g = new THREE.Group();
-        g.add(k.mesh([...k.personParts({ body: 0xffb3c8, legs: 0x7a8ad8, scale: 0.72 }), k.part(k.PRIM.cyl, 0xffffff, { p: [0.3, 1.6, 0], s: [0.015, 1.6, 0.015] })]));
-        const b = k.glowMesh([k.part(k.PRIM.sphere, 0xff5a8a, { p: [0.3, 2.6, 0], s: [0.6, 0.7, 0.6] })], 1.3);
+        // balonun ipi kısa: elden biraz yukarıda süzülür (tren tavanına değmez)
+        g.add(k.mesh([...k.personParts({ body: 0xffb3c8, legs: 0x7a8ad8, scale: 0.72 }), k.part(k.PRIM.cyl, 0xffffff, { p: [0.3, 1.12, 0], s: [0.012, 0.7, 0.012] })]));
+        const b = k.glowMesh([k.part(k.PRIM.sphere, 0xff5a8a, { p: [0.3, 1.66, 0], s: [0.42, 0.5, 0.42] }), k.part(k.PRIM.cone, 0xff5a8a, { p: [0.3, 1.43, 0], r: [Math.PI, 0, 0], s: [0.06, 0.06, 0.06] })], 1.3);
         g.add(b);
         return g;
       },

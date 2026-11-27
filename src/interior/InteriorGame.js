@@ -974,7 +974,9 @@ export class InteriorGame {
     const count = g.stops.boardWaiting(stop, free);
     let boarded = 0;
     for (let i = 0; i < count; i++) {
-      const npc = this.addPassenger(Math.random() < 0.3 ? 'vip' : 'biome', g.world.currentId);
+      // çeşitlilik: çoğu genel yolcu (nine, memur, ressam, denizci…), bir kısmı biyoma özgü, az sayıda VIP
+      const r = Math.random();
+      const npc = this.addPassenger(r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip', g.world.currentId);
       if (!npc) continue;
       npc.boardT = 1.9 + i * 0.7;
       npc.holder.visible = false;
