@@ -47,6 +47,23 @@ export class FirstPersonController {
     this.zoom = 0; // teleskop
     this.lockedView = null; // teleskop gibi sabit bakış noktası
     this.velocity = { u: 0, v: 0 };
+    this.seated = null; // { u, v, eye, standU, standV }
+    this.seatBlend = 0;
+  }
+
+  /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
+  sit(seat) {
+    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.18, standU: this.pos.u, standV: this.pos.v };
+    this.velocity = { u: 0, v: 0 };
+    this.yaw = 0;
+    this.pitch = -0.08;
+  }
+
+  stand() {
+    if (!this.seated) return;
+    this.pos.u = this.seated.standU;
+    this.pos.v = this.seated.standV;
+    this.seated = null;
   }
 
   requestLock(el) {
@@ -96,6 +113,13 @@ export class FirstPersonController {
       if (inp.isDown('right')) s += 1;
       if (inp.isDown('left')) s -= 1;
     }
+    // oturuyorken: hareket tuşu kalkar, yoksa yerinde kalır
+    if (this.seated && (f || s)) this.stand();
+    if (this.seated) {
+      f = 0;
+      s = 0;
+    }
+    this.seatBlend += ((this.seated ? 1 : 0) - this.seatBlend) * Math.min(1, dt * 7);
     const crouching = inp.isDown('crouch');
     this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
     const wantRun = inp.isDown('run') && f > 0 && !crouching && this.stamina > 0.1;
@@ -115,22 +139,27 @@ export class FirstPersonController {
     this.velocity.v += (dv - this.velocity.v) * acc;
     this.push.u *= Math.max(0, 1 - dt * 5);
     this.push.v *= Math.max(0, 1 - dt * 5);
-    layout.move(this.pos, (this.velocity.u + this.push.u) * dt, (this.velocity.v + this.push.v) * dt, PLAYER.radius);
-    layout.rescue(this.pos, PLAYER.radius);
+    if (!this.seated) {
+      layout.move(this.pos, (this.velocity.u + this.push.u) * dt, (this.velocity.v + this.push.v) * dt, PLAYER.radius);
+      layout.rescue(this.pos, PLAYER.radius);
+    }
     this.speedNow = Math.hypot(this.velocity.u, this.velocity.v);
 
     // Kafa sallanması + tren titreşimi
     this.bobT += dt * (this.speedNow > 0.2 ? 6 + this.speedNow * 1.3 : 0);
     const bob = this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
     this.stagger = Math.max(0, this.stagger - dt * 1.5);
-    const eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
+    let eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
+    if (this.seated || this.seatBlend > 0.01) eye += ((this.seated?.eye ?? 1.18) - eye) * this.seatBlend;
 
     if (this.lockedView) {
       // teleskop: göz noktası teleskoba bağlı (tren hareket etse de birlikte gider), yalnızca bakış döner
       _p.copy(this.lockedView.offset);
       this.lockedView.object.localToWorld(_p);
     } else {
-      interior.toWorld(this.pos.u, this.pos.v, CAR.floorY + eye + bob, _p);
+      const pu = this.seated ? this.pos.u + (this.seated.u - this.pos.u) * this.seatBlend : this.pos.u;
+      const pv = this.seated ? this.pos.v + (this.seated.v - this.pos.v) * this.seatBlend : this.pos.v;
+      interior.toWorld(pu, pv, CAR.floorY + eye + bob, _p);
     }
     const shake = o.shake || 0;
     _p.x += (Math.random() - 0.5) * shake * 0.08;

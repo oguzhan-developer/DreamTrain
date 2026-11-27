@@ -1074,6 +1074,8 @@ export class InteriorGame {
         return this.brake ? 'Freni bırak' : 'Fren yap (zaman kazan, skor düşer)';
       case 'cord':
         return 'Düdük ipini çek';
+      case 'cabSeat':
+        return this.game.fps.seated ? null : 'Makinist koltuğuna otur';
       case 'firebox':
         return h === 'shovelCoal' ? 'Kömürü kazana at' : h === 'shovel' ? 'Kazan kapağı (önce küreğe kömür al)' : 'Kazan kapağı (önce standdan küreği al)';
       case 'coal':
@@ -1174,6 +1176,13 @@ export class InteriorGame {
         break;
       case 'cord':
         g.blowWhistle();
+        this._pullCord(hv.obj);
+        break;
+      case 'cabSeat':
+        if (!g.fps.seated) {
+          g.fps.sit({ u: info.u, v: info.v });
+          g.sfx.ui({ kind: 'click' });
+        }
         break;
       case 'firebox':
         if (h === 'shovelCoal') {
@@ -1618,6 +1627,7 @@ export class InteriorGame {
     }
 
     this._updateSpray(dt);
+    this._updateCords(dt);
     this._updateLeavers(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
@@ -1713,6 +1723,32 @@ export class InteriorGame {
     }
   }
 
+  /** Düdük ipi: hızla aşağı çekilir, yaylanarak eski yerine döner */
+  _pullCord(obj) {
+    if (!obj) return;
+    if (obj.userData.baseY === undefined) obj.userData.baseY = obj.position.y;
+    this._cords ??= [];
+    const ex = this._cords.find((c) => c.obj === obj);
+    if (ex) ex.t = 0;
+    else this._cords.push({ obj, t: 0 });
+  }
+
+  _updateCords(dt) {
+    if (!this._cords?.length) return;
+    for (const c of this._cords) {
+      c.t += dt;
+      const t = c.t;
+      const pull = 0.24;
+      const off = t < 0.11 ? -pull * (t / 0.11) : -pull * Math.exp(-6.5 * (t - 0.11)) * Math.cos(13 * (t - 0.11));
+      c.obj.position.y = c.obj.userData.baseY + off;
+    }
+    this._cords = this._cords.filter((c) => {
+      if (c.t < 1.2) return true;
+      c.obj.position.y = c.obj.userData.baseY;
+      return false;
+    });
+  }
+
   _updateSpray(dt) {
     if (!this.sprayParts?.length) return;
     for (const p of this.sprayParts) {
@@ -1741,6 +1777,8 @@ export class InteriorGame {
     if (this.telescope) {
       this.hover = null;
       this.prompt = 'E: Teleskoptan ayrıl · fareyle etrafa bak';
+    } else if (g.fps.seated && !label) {
+      this.prompt = 'Koltukta oturuyorsun · kalkmak için W A S D';
     }
 
     // El: yürüme salınımı, bakış gecikmesi (sway) ve eşya alma animasyonu

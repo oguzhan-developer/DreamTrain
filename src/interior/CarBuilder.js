@@ -356,6 +356,11 @@ function buildCab(car, skin, tex) {
   parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.85, -len / 2 + 2.15], s: [0.6, 0.6, 0.1] }));
   parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.22, -len / 2 + 1.9], s: [0.08, 0.44, 0.08] }));
   group.add(kit.mesh(parts));
+  // koltuk: oturulabilir (görünmez tıklama kutusu)
+  const seatHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
+  seatHit.position.set(-0.75, F + 0.6, -len / 2 + 2.0);
+  group.add(seatHit);
+  interactable(seatHit, { kind: 'cabSeat', u: 1.92, v: -0.75 });
   car.blockers.push({ u0: 0, u1: 1.05, v0: -2, v1: 2 }); // konsol
   car.blockers.push({ u0: 1.6, u1: 2.3, v0: -1.1, v1: -0.4 }); // koltuk
 
@@ -377,7 +382,8 @@ function buildCab(car, skin, tex) {
     const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.12), new THREE.MeshBasicMaterial({ map: kit.textTexture(labels[dir], { w: 256, h: 80, font: 'bold 56px Nunito, sans-serif', color: '#fff8ee', bg: '#2a1c14' }) }));
     lbl.position.set(0, -0.18, 0.2);
     g.add(base, stick, knob, lbl);
-    g.position.set(x, F + 1.08, -len / 2 + 1.12);
+    g.position.set(x, F + 1.06, -len / 2 + 1.12);
+    g.scale.setScalar(0.7); // daha zarif makas kolları
     g.userData.stick = stick;
     g.userData.knob = knob;
     group.add(g);
