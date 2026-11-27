@@ -63,6 +63,17 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
+/** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
+function carry(mesh, scale = 1) {
+  const w = new THREE.Group();
+  mesh.scale.multiplyScalar(scale);
+  mesh.position.add(new THREE.Vector3(-0.04, 0.04, -0.06));
+  mesh.rotation.y += -0.3;
+  mesh.rotation.x += 0.12;
+  w.add(mesh);
+  return w;
+}
+
 function handShovel(coal) {
   const w = new THREE.Group();
   const m = buildShovelModel({ coal });
@@ -149,7 +160,7 @@ export class InteriorGame {
     const m = {
       shovel: handShovel(false),
       shovelCoal: handShovel(true),
-      plank: kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]),
+      plank: carry(kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]), 0.8),
       extinguisher: (() => {
         const w = new THREE.Group();
         const ext = buildExtinguisherModel();
@@ -159,10 +170,10 @@ export class InteriorGame {
         w.userData.tip = ext.userData.tip;
         return w;
       })(),
-      suitcase: kit.mesh([part(PRIM.box, 0x7a4a2a, { p: [0, -0.05, 0], s: [0.4, 0.3, 0.12] }), part(PRIM.box, 0xd9a441, { p: [0, 0.13, 0], s: [0.14, 0.04, 0.04] })]),
-      camera: makeCameraModel(),
-      medkit: kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]),
-      lostItem: kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]),
+      suitcase: carry(kit.mesh([part(PRIM.box, 0x7a4a2a, { p: [0, -0.05, 0], s: [0.4, 0.3, 0.12] }), part(PRIM.box, 0xd9a441, { p: [0, 0.13, 0], s: [0.14, 0.04, 0.04] })]), 0.6),
+      camera: carry(makeCameraModel(), 1),
+      medkit: carry(kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]), 0.6),
+      lostItem: carry(kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]), 0.9),
     };
     for (const k of Object.keys(m)) {
       m[k].visible = false;
@@ -227,8 +238,12 @@ export class InteriorGame {
 
   setHeld(type, data = null) {
     for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
+    const prev = this.held?.type;
     this.held = type ? { type, data } : null;
     if (type && this.itemModels[type]) this.itemModels[type].visible = true;
+    // yeni eşya alınınca elden aşağıdan yukarı kalkma animasyonu (kürek dolup boşalınca değil)
+    const family = (t) => (t === 'shovelCoal' ? 'shovel' : t);
+    if (type && family(type) !== family(prev)) this._raise = 0;
     // duvardaki orijinal eşyayı gizle/göster
     this._syncHomes();
   }
@@ -1728,9 +1743,23 @@ export class InteriorGame {
       this.prompt = 'E: Teleskoptan ayrıl · fareyle etrafa bak';
     }
 
-    // El sallanması
-    const bob = g.fps.speedNow > 0.2 ? Math.sin(g.fps.bobT) * 0.015 : 0;
-    this.hand.position.set(0.32, -0.3 + bob, -0.55);
+    // El: yürüme salınımı, bakış gecikmesi (sway) ve eşya alma animasyonu
+    const now = g.realTime;
+    const hdt = Math.min(0.1, now - (this._handT ?? now));
+    this._handT = now;
+    this._raise = Math.min(1, (this._raise ?? 1) + hdt * 4.5);
+    const k = 1 - Math.pow(1 - this._raise, 3); // easeOutCubic
+    const moving = g.fps.speedNow > 0.2;
+    const bobY = moving ? Math.abs(Math.sin(g.fps.bobT)) * -0.018 : Math.sin(now * 1.6) * 0.004; // nefes
+    const bobX = moving ? Math.sin(g.fps.bobT) * 0.012 : 0;
+    const dyaw = g.fps.yaw - (this._prevYaw ?? g.fps.yaw);
+    const dpitch = g.fps.pitch - (this._prevPitch ?? g.fps.pitch);
+    this._prevYaw = g.fps.yaw;
+    this._prevPitch = g.fps.pitch;
+    this._swayX = THREE.MathUtils.lerp(this._swayX || 0, THREE.MathUtils.clamp(dyaw * 1.2, -0.05, 0.05), Math.min(1, hdt * 10));
+    this._swayY = THREE.MathUtils.lerp(this._swayY || 0, THREE.MathUtils.clamp(-dpitch * 1.2, -0.04, 0.04), Math.min(1, hdt * 10));
+    this.hand.position.set(0.32 + bobX + this._swayX, -0.3 + bobY + this._swayY - 0.32 * (1 - k), -0.55);
+    this.hand.rotation.set(-0.5 * (1 - k), 0, 0);
     if (this._sprayWant) {
       this._sprayWant = false;
       g.camera.updateMatrixWorld(true);
