@@ -35,6 +35,7 @@ export const TASK_INFO = {
   windowReq: { icon: '🪟', name: 'Yolcu için pencereyi aç' },
   stowaway: { icon: '👤', name: 'Kaçak yolcuyu yakala' },
   jam: { icon: '🚪', name: 'Sıkışan kapıyı levyeyle aç' },
+  ticketTour: { icon: '🎫', name: 'Bilet turu' },
 };
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
@@ -63,6 +64,8 @@ const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz
 export const CALL_TIME = 100;
 export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+/** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
+export const tourDuration = (n) => Math.max(90, n * 30);
 
 const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', crowbar: 'Levye' };
 
@@ -149,6 +152,7 @@ export class InteriorGame {
     this._heavy = null;
     this._pry = null;
     this.jamTask = null;
+    this.tour = null;
     this.life?.reset();
     this.stowaway = null;
     this.stowawayIn = 100; // ilk kaçak yolcu en erken ~1,5 dk sonra
@@ -158,6 +162,7 @@ export class InteriorGame {
 
   /** Tempo: yeni yolcu/kaçak görevi şu an başlayabilir mi? */
   _paceAllows() {
+    if (this.tour) return false; // bilet turu bitmeden yeni yolcu görevi açılmaz
     const t = this.game.runTime || 0;
     const { gap, max } = taskPace(t);
     const active = this.tasks.filter((x) => PACED.includes(x.type)).length;
@@ -395,6 +400,15 @@ export class InteriorGame {
 
   removeNpc(npc) {
     this.life?.endAct(npc, true);
+    if (npc.ticketPending && this.tour) {
+      npc.ticketPending = false;
+      this.tour.data.total--;
+      this.tour.data.npcs = this.tour.data.npcs.filter((x) => x !== npc);
+      if (this.tour.data.done >= this.tour.data.total) {
+        this.tasks = this.tasks.filter((x) => x !== this.tour);
+        this.tour = null;
+      }
+    }
     npc.view.group.remove(npc.holder);
     if (npc.seat.npc === npc) npc.seat.npc = null; // koltuk yeni binen yolcuya geçmiş olabilir
     if (npc.task?.data.item) this._removeLostItem(npc.task.data.item);
@@ -405,7 +419,7 @@ export class InteriorGame {
   /** Yolcunun bundan sonra isteyebileceği şeyler. Bilet ve bavul birer kez; kayıp eşya / hastalık / pencere toplamda bir kez. */
   _npcOptions(npc) {
     const o = [];
-    if (!npc.ticketChecked) o.push(['ticket', 3]);
+    if (!npc.ticketChecked && !npc.ticketPending) o.push(['ticket', 3]);
     if (!npc.bagAsked && this._freeRack()) o.push(['bag', 2]);
     if (!npc.extraDone) {
       o.push(['lost', 1], ['sick', 1]);
@@ -500,6 +514,16 @@ export class InteriorGame {
       this.openDialog(n, wasAngry ? 'Hıh… peki, bu çay iyi geldi. Kızgınlığım geçti kaptan.' : pick(['Ooo, ne incelik! Teşekkürler.', 'Tam da canım çay çekmişti, sağ olun!']), [], { player: 'Size bir çay getirdim.' });
       this.journalNote('☕', `${n.name} çay ikramına sevindi`, false);
       return undefined;
+    }
+    // --- bilet turu: yeni binen yolcu
+    if (n.ticketPending) {
+      if (h === 'ticketPad') {
+        return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Yeni bindim, buyurun biletim.']), [
+          { text: 'Bileti kes ✂', fn: () => this._punchTourTicket(n) },
+        ]);
+      }
+      this.popup('Adisyon kağıdı kabinde, makas kollarının arkasındaki standda', 'hint');
+      return this.openDialog(n, 'Biletim hazır kaptan, adisyon kağıdınızla gelin.');
     }
     // --- teslimler
     if (n.request === 'ticket' && h === 'ticketPad') {
@@ -970,6 +994,7 @@ export class InteriorGame {
     while (free < waiting && g.unlockCar('passenger')) free = this.freeSeats();
     const count = g.stops.boardWaiting(stop, free);
     let boarded = 0;
+    const newcomers = [];
     for (let i = 0; i < count; i++) {
       // çeşitlilik: çoğu genel yolcu (nine, memur, ressam, denizci…), bir kısmı biyoma özgü, az sayıda VIP
       const r = Math.random();
@@ -981,7 +1006,9 @@ export class InteriorGame {
       g.run.passengers++;
       g.sinceWagon++;
       boarded++;
+      newcomers.push(npc);
     }
+    if (newcomers.length) this._startTicketTour(newcomers, stop);
     const left = waiting - boarded;
     if (boarded) this.journalNote('🚉', `${stop.name} Durağı: ${boarded} yolcu bindi`, false);
     if (left > 0) {
@@ -1152,6 +1179,54 @@ export class InteriorGame {
       this.journalNote('😠', `${names}${more} durağını kaçırdığı için kızgın`, false);
     }
     if (waiting > 0) this.journalNote('🚉', `${stop.name} Durağı'nda ${waiting} yolcu trenini kaçırdı`, false);
+  }
+
+  // ---------------------------------------------------------------------- bilet turu
+  /** Durakta binenler için tek görev: hepsinin biletini kes */
+  _startTicketTour(list, stop) {
+    for (const n of list) {
+      n.ticketPending = true;
+      n.asked = true; // ayrı bilet isteği açılmaz
+    }
+    if (this.tour && !this.tour.done) {
+      const d = this.tour.data;
+      d.npcs.push(...list);
+      d.total += list.length;
+      this.tour.left = Math.max(this.tour.left, 30 * (d.total - d.done));
+      this.tour.duration = Math.max(this.tour.duration, this.tour.left);
+      return;
+    }
+    const dur = tourDuration(list.length);
+    this.tour = this.addTask('ticketTour', { npcs: list.slice(), done: 0, total: list.length, stopName: stop?.name }, dur);
+  }
+
+  _punchTourTicket(n) {
+    const t = this.tour;
+    n.ticketPending = false;
+    n.ticketChecked = true;
+    if (!n.request) n.bubble.visible = false;
+    this.game.sfx.ticketPunch?.();
+    this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun kaptan.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
+    if (!t) return;
+    t.data.done++;
+    if (t.data.done >= t.data.total) {
+      this.completeTask(t, 150 + 60 * t.data.total, { text: `Bilet turu tamam (${t.data.total} yolcu)` });
+      this.journalNote('🎫', `${t.data.stopName ? `${t.data.stopName} Durağı'ndan` : 'Yeni'} binen ${t.data.total} yolcunun bileti kesildi`, false);
+      this.tour = null;
+    }
+  }
+
+  /** Tur süresi doldu: kesilmeyenler biletsiz kalır, memnuniyetleri biraz düşer */
+  _failTicketTour(t) {
+    const left = t.data.npcs.filter((n) => n.ticketPending);
+    for (const n of left) {
+      n.ticketPending = false;
+      n.ticketChecked = true;
+      n.happy = (n.happy ?? 1) - 0.15;
+      if (!n.request) n.bubble.visible = false;
+    }
+    this.failTask(t, `Bilet turu yetişmedi: ${left.length} yolcu biletsiz kaldı`);
+    this.tour = null;
   }
 
   /** Trendeki boş koltuk sayısı */
@@ -1898,6 +1973,9 @@ export class InteriorGame {
           g.scoring.comboReset();
           this.popup('Rüzgâr yolcuları üşüttü', 'warn');
           break;
+        case 'ticketTour':
+          this._failTicketTour(t);
+          break;
         case 'stowaway':
           this.failTask(t, 'Kaçak yolcu gözden kayboldu');
           this._removeStowaway();
@@ -1999,6 +2077,15 @@ export class InteriorGame {
       }
       if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
       this._updateMood(n, dt);
+      if (n.ticketPending && !n.request && !(n.moodT > 0) && n.holder.visible && n.bubble.material.map !== this._bubble('🎫')) {
+        n.bubble.material.map = this._bubble('🎫');
+        n.bubble.material.needsUpdate = true;
+        n.bubble.visible = true;
+      }
+      if (n.ticketPending && !n.request && !(n.moodT > 0)) {
+        n.bubble.visible = n.holder.visible;
+        n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
+      }
       if (n.angry && !n.request && !(n.moodT > 0) && Math.random() < dt / 18) this.moodBubble(n, '😠', 4);
     }
 
@@ -2363,7 +2450,8 @@ export class InteriorGame {
       else if (t.type === 'telescope' || t.type === 'photo') where = 'Gözlem vagonu';
       else if (t.data.stowaway) where = this._carLabel(t.data.stowaway.view?.car);
       else if (t.data.jamCar) where = `${this._carLabel(t.data.jamCar)} arka kapısı`;
-      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
+      else if (t.type === 'ticketTour') where = [...new Set(t.data.npcs.filter((n) => n.ticketPending).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Adisyon: kabin';
+      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
     });
   }
 
