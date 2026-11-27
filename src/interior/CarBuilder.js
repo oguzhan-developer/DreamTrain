@@ -203,6 +203,20 @@ function signalBoard(group, tex, z, faceDir = 1) {
   return g;
 }
 
+/** Adisyon (bilet) koçanı: krem kağıt deste, kırmızı başlık, tel spiral ve kalem */
+export function buildTicketPadModel() {
+  const g = new THREE.Group();
+  g.add(kit.mesh([
+    part(PRIM.box, 0xf4ecd8, { p: [0, 0.075, 0], s: [0.15, 0.2, 0.025] }), // kağıt destesi
+    part(PRIM.box, 0xc8322e, { p: [0, 0.165, 0.002], s: [0.152, 0.03, 0.028] }), // kırmızı başlık
+    ...[0.03, 0.06, 0.09, 0.12].map((y) => part(PRIM.box, 0x9a8a70, { p: [0.0, y, 0.0135], s: [0.11, 0.004, 0.001] })), // satırlar
+    part(PRIM.cyl, 0x2a4a8a, { p: [0.09, 0.08, 0.012], r: [0, 0, 0.2], s: [0.012, 0.17, 0.012] }), // kalem
+    part(PRIM.cone, 0x3a2a1a, { p: [0.105, -0.01, 0.012], r: [Math.PI, 0, 0.2], s: [0.012, 0.02, 0.012] }),
+  ]));
+  g.add(kit.mesh([...[-0.05, -0.025, 0, 0.025, 0.05].map((x) => part(new THREE.TorusGeometry(0.008, 0.0015, 4, 10), 0xc8ccd4, { p: [x, 0.18, 0], r: [0, Math.PI / 2, 0] }))], { metal: true }));
+  return g;
+}
+
 /**
  * Elde tutulan kömür küreği (sap +z'de, ağız -z yönünde, kepçe yüzü yukarı).
  * coal=true: kepçede kömür yığını ve için için yanan birkaç kor.
@@ -435,6 +449,27 @@ function buildCab(car, skin, tex) {
   group.add(gauge.group);
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
   // İlk yardım çantası: sol duvarda, arka kapıya yakın
+  // ADİSYON STANDI: makas kollarının hemen arkasında, sağ duvarda ahşap tutucu; içinde bilet koçanı
+  const padStand = new THREE.Group();
+  padStand.add(kit.mesh([
+    part(PRIM.box, WOOD_D, { p: [0, 0.02, 0], s: [0.26, 0.04, 0.2] }), // taban
+    part(PRIM.box, WOOD, { p: [0, 0.11, -0.08], r: [-0.25, 0, 0], s: [0.24, 0.2, 0.025] }), // arka eğik sırt
+    part(PRIM.box, WOOD, { p: [0, 0.06, 0.085], s: [0.24, 0.06, 0.02] }), // ön dudak
+    part(PRIM.box, BRASS, { p: [0, 0.095, 0.097], s: [0.12, 0.02, 0.005] }), // pirinç etiket
+    part(PRIM.box, WOOD_D, { p: [0, -0.04, -0.06], r: [0.7, 0, 0], s: [0.04, 0.14, 0.02] }), // duvar desteği
+  ]));
+  const pad = buildTicketPadModel();
+  pad.position.set(0, 0.12, -0.02);
+  pad.rotation.x = -0.25;
+  const padHit = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.26), new THREE.MeshBasicMaterial({ visible: false }));
+  padHit.position.y = 0.12;
+  padStand.add(pad, padHit);
+  padStand.position.set(HW - 0.14, F + 1.2, -len / 2 + 2.0); // sağ duvarda raf: kollara birkaç adım
+  padStand.rotation.y = -Math.PI / 2; // koridora dönük
+  padStand.userData.item = pad;
+  padStand.userData.empty = false;
+  group.add(padStand);
+  interactable(padStand, { kind: 'ticketPad' });
   // İLK YARDIM STANDI: sol duvarda yeşil çerçeveli askı; çanta yalnızca buradan alınır/buraya asılır
   const medStand = new THREE.Group();
   const medBracket = kit.mesh([

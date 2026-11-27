@@ -467,6 +467,15 @@ export class SoundEffects {
     }
   }
 
+  /** Bilet zımbası: metal klik ve kağıt hışırtısı */
+  ticketPunch() {
+    if (!this._ok('punch', 0.2)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.03, 'bandpass', 3200, 6, 0.3);
+    this._tone('square', 1800, 900, t, 0.03, 0.05);
+    this._noise(t + 0.05, 0.18, 'highpass', 3500, 0.7, 0.06, null, 0.02);
+  }
+
   /** Görev tamamlandı: kısa, parlak bir başarı melodisi */
   taskDone() {
     if (!this._ok('taskDone', 0.25)) return;

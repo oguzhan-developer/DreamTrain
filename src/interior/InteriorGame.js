@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel } from './CarBuilder.js';
+import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -57,10 +57,10 @@ const LOST_ITEMS = [
 const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz?', 'Pardon, yardımcı olur musunuz?', 'Hey kaptan, buraya bakar mısınız?'];
 // Yolcu seslendikten sonra gidip konuşmak için süre; kabul edildikten sonra görevi bitirmek için süre (sn)
 export const CALL_TIME = 100;
-export const ACCEPT_TIME = { bag: 150, lost: 170, sick: 130, windowReq: 90 };
+export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya' };
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -173,6 +173,7 @@ export class InteriorGame {
       suitcase: carry(kit.mesh([part(PRIM.box, 0x7a4a2a, { p: [0, -0.05, 0], s: [0.4, 0.3, 0.12] }), part(PRIM.box, 0xd9a441, { p: [0, 0.13, 0], s: [0.14, 0.04, 0.04] })]), 0.6),
       camera: carry(makeCameraModel(), 1),
       medkit: carry(kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]), 0.6),
+      ticketPad: carry(buildTicketPadModel(), 1.1),
       lostItem: carry(kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]), 0.9),
     };
     for (const k of Object.keys(m)) {
@@ -252,7 +253,7 @@ export class InteriorGame {
     for (const v of this.interior.allViews) {
       v.group.traverse((o) => {
         const it = o.userData.interact;
-        if (it?.kind === 'extinguisher' || it?.kind === 'medkit') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
+        if (it?.kind === 'extinguisher' || it?.kind === 'medkit' || it?.kind === 'ticketPad') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
         if (it?.kind === 'cameraPickup') o.visible = this.held?.type !== 'camera';
         if (it?.kind === 'shovelStand') {
           const sh = o.userData.shovel;
@@ -277,6 +278,10 @@ export class InteriorGame {
     }
     if (this.held.type === 'medkit') {
       this.popup('İlk yardım çantasını kabindeki standına as', 'hint');
+      return;
+    }
+    if (this.held.type === 'ticketPad') {
+      this.popup('Adisyon kağıdını kabindeki standına koy', 'hint');
       return;
     }
     if (this.held.type === 'suitcase') {
@@ -425,6 +430,16 @@ export class InteriorGame {
     const h = this.held?.type;
     const where = (car) => this._carLabel(car).toLowerCase();
     // --- teslimler
+    if (n.request === 'ticket' && h === 'ticketPad') {
+      return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
+        { text: 'Bileti kes ✂', fn: () => {
+          n.ticketChecked = true;
+          this.game.sfx.ticketPunch?.();
+          this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
+          this._resolveRequest(n, 200, 'Bilet kesildi');
+        } },
+      ]);
+    }
     if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) {
       this._removeSuitcase(this.held.data);
       this.setHeld(null);
@@ -452,6 +467,7 @@ export class InteriorGame {
       if (n.request === 'lost') return this.openDialog(n, `${t.data.item.kind.mine.toLowerCase()} ${where(t.data.item.view.car)} tarafında düşürmüş olabilirim, parlayan bir şey görürseniz…`);
       if (n.request === 'sick') return this.openDialog(n, 'İlk yardım çantası kabindeymiş, sol duvarda…');
       if (n.request === 'windowReq') return this.openDialog(n, 'Şu yanımdaki pencereyi açabilirseniz…');
+      if (n.request === 'ticket') return this.openDialog(n, 'Biletim hazır, adisyon kağıdınızı bekliyorum kaptan.');
       return;
     }
     // --- ilk konuşma: istek ve cevap seçenekleri
@@ -468,12 +484,14 @@ export class InteriorGame {
     n.reqType = n.request;
     switch (n.request) {
       case 'ticket':
-        return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
-          accept('Bileti kes ✂', () => {
-            n.ticketChecked = true;
-            this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
-            this._resolveRequest(n, 200, 'Bilet kontrol edildi');
+        // adisyon kağıdı olmadan bilet kesilemez
+        return this.openDialog(n, pick(['Kaptan, biletimi kesecek misiniz?', 'Biletim hazır kaptan, buyurun.']), [
+          accept('Adisyon kağıdını getiriyorum', () => {
+            this._acceptTask(n, {}, 'ticket');
+            this.openDialog(n, 'Tamam, burada bekliyorum.', [], { player: 'Adisyon kağıdını kabinden alıp geliyorum.' });
+            this.popup('Adisyon kağıdı kabinde, makas kollarının yanındaki standda', 'hint');
           }),
+          later,
         ]);
       case 'bag': {
         return this.openDialog(n, 'Bavulumu bindirirken başka bir rafa koymuşlar, getirebilir misiniz?', [
@@ -536,7 +554,7 @@ export class InteriorGame {
     const t = n.task;
     Object.assign(t.data, extra, { accepted: true });
     t.duration = t.left = ACCEPT_TIME[type] || 90;
-    n.bubble.material.map = this._bubble({ bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[type] || '❗');
+    n.bubble.material.map = this._bubble({ ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[type] || '❗');
     n.bubble.material.needsUpdate = true;
     this.game.sfx.ui({ kind: 'click' });
   }
@@ -1115,6 +1133,7 @@ export class InteriorGame {
         if (n.ghost) return n.talked ? null : 'Hayaletle konuş';
         if (this.dialog?.npc === n) return null;
         if (!n.request || n.leaving) return null;
+        if (n.request === 'ticket' && h === 'ticketPad') return 'Bileti kes';
         if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) return 'Bavulu teslim et';
         if (n.request === 'lost' && h === 'lostItem' && this.held.data.owner === n) return `${this.held.data.name}: geri ver`;
         if (n.request === 'sick' && (h === 'medkit' || this.spareMedkit > 0) && n.task?.data.accepted) return 'İlk yardım yap';
@@ -1126,6 +1145,11 @@ export class InteriorGame {
         const empty = this.hover?.obj?.userData.empty;
         if (empty) return h === 'medkit' ? 'İlk yardım çantasını standına as' : null;
         return h ? 'Elin dolu' : 'İlk yardım çantasını al';
+      }
+      case 'ticketPad': {
+        const empty = this.hover?.obj?.userData.empty;
+        if (empty) return h === 'ticketPad' ? 'Adisyon kağıdını standına koy' : null;
+        return h ? 'Elin dolu' : 'Adisyon kağıdını al';
       }
       case 'stopSwitch': {
         const st = this.game.stops.current();
@@ -1309,6 +1333,19 @@ export class InteriorGame {
           g.sfx.ui({ kind: 'click' });
         }
         break;
+      case 'ticketPad': {
+        const st = hv.obj;
+        if (!h && !st.userData.empty) {
+          st.userData.empty = true;
+          this.setHeld('ticketPad', st);
+          g.sfx.ui({ kind: 'click' });
+        } else if (h === 'ticketPad' && st.userData.empty) {
+          st.userData.empty = false;
+          this.setHeld(null);
+          g.sfx.ui({ kind: 'back' });
+        }
+        break;
+      }
       case 'medkit': {
         const st = hv.obj;
         if (!h && !st.userData.empty) {
