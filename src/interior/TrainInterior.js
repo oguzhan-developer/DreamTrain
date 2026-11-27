@@ -244,9 +244,9 @@ export class TrainInterior {
     // açık pencereler aşağı kayar
     for (const v of this.views.values()) {
       for (const p of v.panes) {
-        const target = p.open ? 0.95 : 0;
+        const target = p.open ? (CAR.winTop - CAR.winSill) * 0.85 : 0;
         p.slide = (p.slide || 0) + (target - (p.slide || 0)) * Math.min(1, dt * 6);
-        p.mesh.position.y = CAR.floorY + 1.5 - p.slide;
+        p.mesh.position.y = CAR.floorY + (CAR.winSill + CAR.winTop) / 2 - p.slide;
       }
     }
   }

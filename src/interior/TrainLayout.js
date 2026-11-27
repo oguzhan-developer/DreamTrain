@@ -13,7 +13,10 @@ export const CAR_TYPES = {
 export const CAR = {
   halfWidth: 1.3, // iç yarı genişlik
   outerHalf: 1.45,
-  height: 2.75,
+  height: 3.2, // tavan yüksekliği (daha ferah iç mekân)
+  winSill: 0.85, // pencere alt kenarı (zeminden)
+  winTop: 2.35, // pencere üst kenarı
+  winW: 1.6, // varsayılan pencere genişliği
   floorY: 1.05, // ray üstünden zemin yüksekliği
   gap: 1.3, // körük
   doorHalf: 0.55,

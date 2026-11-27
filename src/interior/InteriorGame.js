@@ -725,8 +725,8 @@ export class InteriorGame {
     pane.broken = false;
     pane.boarded = true;
     pane.mesh.material = glass();
-    const board = kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0.25, 0], r: [0, 0, 0.12], s: [0.04, 0.22, 1.3] }), part(PRIM.box, 0x9a7044, { p: [0, -0.2, 0], r: [0, 0, -0.1], s: [0.04, 0.22, 1.3] })]);
-    board.position.set(pane.side * ((pane.car.hw || CAR.halfWidth) - 0.01), F + 1.5, pane.z);
+    const board = kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0.42, 0], r: [0.08, 0, 0], s: [0.04, 0.24, 1.75] }), part(PRIM.box, 0x9a7044, { p: [0, 0, 0], r: [-0.06, 0, 0], s: [0.04, 0.24, 1.75] }), part(PRIM.box, 0xb08050, { p: [0, -0.42, 0], r: [0.05, 0, 0], s: [0.04, 0.24, 1.75] })]);
+    board.position.set(pane.side * ((pane.car.hw || CAR.halfWidth) - 0.01), F + (CAR.winSill + CAR.winTop) / 2, pane.z);
     pane.car && this.interior.viewOf(pane.car)?.group.add(board);
     pane.board = board;
     this.completeTask(pane.task, 250, { text: 'Pencere kapatıldı' });
@@ -824,7 +824,7 @@ export class InteriorGame {
       const variant = ['focus', 'score', 'prism', 'focus'][i % 4];
       const col = { focus: 0x5fd8ff, score: 0xffd36b, prism: 0xffffff }[variant];
       const obj = kit.glowMesh([part(PRIM.octa, col, { s: [0.35, 0.55, 0.35] })], 2.4);
-      obj.position.set(pane.side * (CAR.outerHalf + 0.45), F + 1.5, pane.z);
+      obj.position.set(pane.side * (CAR.outerHalf + 0.45), F + (CAR.winSill + CAR.winTop) / 2, pane.z);
       const view = this.interior.viewOf(pane.car);
       view.group.add(obj);
       const c = { obj, pane, view, variant, life: 28 };
@@ -1588,7 +1588,7 @@ export class InteriorGame {
     for (const c of this.crystals.slice()) {
       c.life -= dt;
       c.obj.rotation.y += dt * 2;
-      c.obj.position.y = F + 1.5 + Math.sin(g.realTime * 2 + c.pane.z) * 0.15;
+      c.obj.position.y = F + (CAR.winSill + CAR.winTop) / 2 + Math.sin(g.realTime * 2 + c.pane.z) * 0.15;
       if (c.life <= 0) {
         c.view.group.remove(c.obj);
         this.crystals = this.crystals.filter((x) => x !== c);

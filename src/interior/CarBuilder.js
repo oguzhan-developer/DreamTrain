@@ -61,8 +61,8 @@ function interactable(obj, opts) {
 /** Duvar: z0..z1 aralığında, pencereler (merkez z listesi) boşluk bırakır */
 function sideWall(parts, side, z0, z1, windows, winW, skin) {
   const x = side * (HW + CAR.wall / 2);
-  const sill = F + 0.95;
-  const top = F + 2.05;
+  const sill = F + CAR.winSill;
+  const top = F + CAR.winTop;
   void skin;
   // alt panel ve üst panel tam boy
   parts.push(part(PRIM.box, PANEL, { p: [x, (F + sill) / 2, (z0 + z1) / 2], s: [CAR.wall, sill - F, z1 - z0] }));
@@ -82,8 +82,8 @@ function sideWall(parts, side, z0, z1, windows, winW, skin) {
 /** Dış kaplamayı pencere boşluklarıyla birlikte ayrı kur (dışarıdan bakan ve diğer vagonlardan görünen yüzey) */
 function outerSkin(parts, side, z0, z1, windows, winW, skin) {
   const xo = side * OH;
-  const sill = F + 0.95;
-  const top = F + 2.05;
+  const sill = F + CAR.winSill;
+  const top = F + CAR.winTop;
   parts.push(part(PRIM.box, skin.body, { p: [xo, (F - 0.2 + sill) / 2, (z0 + z1) / 2], s: [0.05, sill - F + 0.2, z1 - z0] }));
   parts.push(part(PRIM.box, skin.body, { p: [xo, (top + F + H) / 2, (z0 + z1) / 2], s: [0.05, F + H - top, z1 - z0] }));
   parts.push(part(PRIM.box, skin.trim, { p: [xo + side * 0.03, sill, (z0 + z1) / 2], s: [0.03, 0.08, z1 - z0] }));
@@ -109,7 +109,7 @@ function endWall(parts, z, door, skin, windowed = false) {
     for (const s of [-1, 1]) parts.push(part(PRIM.box, BRASS, { p: [s * dh, F + 1.08, z], s: [0.06, 2.16, t + 0.04] }));
   } else if (windowed) {
     parts.push(part(PRIM.box, PANEL, { p: [0, F + 0.5, z], s: [HW * 2 + 0.3, 1.0, t] }));
-    parts.push(part(PRIM.box, DARK, { p: [0, F + H - 0.15, z], s: [HW * 2 + 0.3, 0.3, t] }));
+    parts.push(part(PRIM.box, DARK, { p: [0, (F + 2.5 + F + H) / 2, z], s: [HW * 2 + 0.3, H - 2.5, t] }));
     for (const s of [-1, 0, 1]) parts.push(part(PRIM.box, DARK, { p: [s * (HW + 0.05), F + 1.75, z], s: [0.12, 1.5, t] }));
   } else {
     parts.push(part(PRIM.box, PANEL, { p: [0, F + H / 2, z], s: [HW * 2 + 0.3, H, t] }));
@@ -118,7 +118,7 @@ function endWall(parts, z, door, skin, windowed = false) {
 }
 
 /** Ortak kabuk: zemin, tavan, çatı, alt şasi, yan duvarlar */
-function shell(parts, len, skin, { windows, winW = 1.25, glassRoof = false }) {
+function shell(parts, len, skin, { windows, winW = CAR.winW, glassRoof = false }) {
   const z0 = -len / 2;
   const z1 = len / 2;
   parts.push(part(PRIM.box, WOOD, { p: [0, F - 0.08, 0], s: [OH * 2, 0.16, len] }));
@@ -152,9 +152,9 @@ function glassPanes(group, len, windows, winW, car) {
   const panes = [];
   for (const side of [-1, 1]) {
     for (const wz of windows) {
-      const g = new THREE.Mesh(new THREE.PlaneGeometry(winW, 1.1), glass());
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(winW, CAR.winTop - CAR.winSill), glass());
       g.rotation.y = Math.PI / 2;
-      g.position.set(side * (HW + 0.02), F + 1.5, wz);
+      g.position.set(side * (HW + 0.02), F + (CAR.winSill + CAR.winTop) / 2, wz);
       group.add(g);
       const pane = { mesh: g, side, z: wz, open: 0, broken: false, car, id: `${car.id}:${side}:${wz.toFixed(1)}` };
       interactable(g, { kind: 'window', pane });
@@ -197,7 +197,7 @@ function signalBoard(group, tex, z, faceDir = 1) {
   screen.position.z = 0.03;
   const g = new THREE.Group();
   g.add(frame, screen);
-  g.position.set(0, F + 2.42, z);
+  g.position.set(0, F + 2.6, z);
   if (faceDir < 0) g.rotation.y = Math.PI;
   group.add(g);
   return g;
@@ -309,7 +309,8 @@ function extinguisher(group, x, z, car) {
 }
 
 function pullCord(group, z, car) {
-  const cord = kit.mesh([part(PRIM.cyl, 0xd8c090, { p: [0, -0.35, 0], s: [0.03, 0.7, 0.03] }), part(PRIM.sphere, 0xd82a2a, { p: [0, -0.75, 0], s: 0.12 })]);
+  const L = H - 2.05; // tavan yüksekliği ne olursa olsun tutamak ~2 m'de (uzanılabilir)
+  const cord = kit.mesh([part(PRIM.cyl, 0xd8c090, { p: [0, -L / 2, 0], s: [0.03, L, 0.03] }), part(PRIM.sphere, 0xd82a2a, { p: [0, -L - 0.05, 0], s: 0.12 })]);
   cord.position.set(0.9, F + H - 0.05, z);
   group.add(cord);
   interactable(cord, { kind: 'cord', car });
@@ -323,7 +324,7 @@ function buildCab(car, skin, tex) {
   const parts = [];
   const len = car.len;
   const windows = [0.4];
-  shell(parts, len, skin, { windows, winW: 1.4 });
+  shell(parts, len, skin, { windows, winW: 1.8 });
   endWall(parts, -len / 2, false, skin, true); // ön cam
   endWall(parts, len / 2, true, skin);
   // burun (dış): cab-forward lokomotif ön çıkıntısı
@@ -420,7 +421,7 @@ function buildCab(car, skin, tex) {
   medkit.position.set(-HW + 0.08, F + 1.45, len / 2 - 0.9);
   group.add(medkit);
   interactable(medkit, { kind: 'medkit' });
-  const panes = glassPanes(group, len, windows, 1.4, car);
+  const panes = glassPanes(group, len, windows, 1.8, car);
   const lampList = lamps(group, len);
   return { group, levers, brake, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
 }
@@ -527,7 +528,7 @@ function buildBoiler(car, skin, tex) {
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, 0.2, car);
   pullCord(group, 0.6, car);
-  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, seats: [] };
 }
 
 function buildPassenger(car, skin, tex) {
@@ -555,7 +556,7 @@ function buildPassenger(car, skin, tex) {
       }
       parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] })); // pencere masası
       // bagaj rafı
-      parts.push(part(PRIM.box, BRASS, { p: [side * (HW - 0.25), F + 2.2, wz], s: [0.45, 0.03, 1.6] }));
+      parts.push(part(PRIM.box, BRASS, { p: [side * (HW - 0.25), F + 2.55, wz], s: [0.45, 0.03, 1.7] }));
     }
     car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: inner - 0.02, v1: HW + 0.1 });
     car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: -HW - 0.1, v1: -inner + 0.02 });
@@ -564,8 +565,8 @@ function buildPassenger(car, skin, tex) {
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, -len / 2 + 0.45, car);
   pullCord(group, 0, car);
-  const racks = windows.flatMap((wz) => [-1, 1].map((side) => ({ x: side * (HW - 0.3), y: F + 2.32, z: wz, used: false, car })));
-  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), seats, racks };
+  const racks = windows.flatMap((wz) => [-1, 1].map((side) => ({ x: side * (HW - 0.3), y: F + 2.67, z: wz, used: false, car })));
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats, racks };
 }
 
 function buildObservation(car, skin, tex) {
@@ -573,7 +574,7 @@ function buildObservation(car, skin, tex) {
   const parts = [];
   const len = car.len;
   const windows = windowsFor(len, 1.7, 1.0);
-  shell(parts, len, skin, { windows, winW: 1.45, glassRoof: true });
+  shell(parts, len, skin, { windows, winW: 1.58, glassRoof: true });
   endWall(parts, -len / 2, true, skin);
   endWall(parts, len / 2, true, skin);
   // yan kanepeler
@@ -616,7 +617,7 @@ function buildObservation(car, skin, tex) {
   interactable(cam, { kind: 'cameraPickup', home: cam });
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, len / 2 - 0.5, car);
-  return { group, panes: glassPanes(group, len, windows, 1.45, car), lamps: lamps(group, len), seats: [], scope, cameraModel: cam };
+  return { group, panes: glassPanes(group, len, windows, 1.58, car), lamps: lamps(group, len), seats: [], scope, cameraModel: cam };
 }
 
 export function makeCameraModel() {
@@ -677,7 +678,7 @@ function buildCollection(car, skin, tex, ctx) {
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, -len / 2 + 0.5, car);
   pullCord(group, -1, car);
-  return { group, panes: glassPanes(group, len, windows, 1.25, car), lamps: lamps(group, len), seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats: [] };
 }
 
 /** Körük: vagonun arka ucundan sonrakinin önüne */
