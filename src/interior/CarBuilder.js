@@ -366,17 +366,18 @@ function buildCab(car, skin, tex) {
   parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.35, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
   parts.push(part(PRIM.box, BRASS, { p: [0, F + 1.05, -len / 2 + 0.98], s: [HW * 2, 0.04, 0.05] }));
   // makinist koltuğu
-  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.5, -len / 2 + 1.9], s: [0.6, 0.12, 0.55] }));
-  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.85, -len / 2 + 2.15], s: [0.6, 0.6, 0.1] }));
-  parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.22, -len / 2 + 1.9], s: [0.08, 0.44, 0.08] }));
+  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.72, -len / 2 + 2.3], s: [0.6, 0.12, 0.55] })); // yüksek makinist koltuğu
+  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 1.08, -len / 2 + 2.55], s: [0.6, 0.62, 0.1] }));
+  parts.push(part(PRIM.box, DARK, { p: [-0.75, F + 0.3, -len / 2 + 2.05], s: [0.4, 0.04, 0.1] })); // ayak dayama
+  parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.33, -len / 2 + 2.3], s: [0.08, 0.66, 0.08] }));
   group.add(kit.mesh(parts));
   // koltuk: oturulabilir (görünmez tıklama kutusu)
   const seatHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
-  seatHit.position.set(-0.75, F + 0.6, -len / 2 + 2.0);
+  seatHit.position.set(-0.75, F + 0.75, -len / 2 + 2.35);
   group.add(seatHit);
-  interactable(seatHit, { kind: 'cabSeat', u: 1.92, v: -0.75 });
+  interactable(seatHit, { kind: 'cabSeat', u: 2.32, v: -0.75 });
   car.blockers.push({ u0: 0, u1: 1.05, v0: -2, v1: 2 }); // konsol
-  car.blockers.push({ u0: 1.6, u1: 2.3, v0: -1.1, v1: -0.4 }); // koltuk
+  car.blockers.push({ u0: 2.0, u1: 2.65, v0: -1.1, v1: -0.4 }); // koltuk
 
   // Ön cam
   const ws = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 1.5), glass());
@@ -412,9 +413,9 @@ function buildCab(car, skin, tex) {
   brake.userData.stick = bstick;
   group.add(brake);
   interactable(brake, { kind: 'brake' });
-  // DURAK ŞALTERİ: kabin solunda, konsolun arkasında ayaklı büyük kırmızı kol
+  // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında ayaklı büyük kırmızı kol
   const stopLever = new THREE.Group();
-  const SLz = -len / 2 + 1.45;
+  const SLz = -len / 2 + 3.05; // koltuğun yanında-arkasında: oturunca önü kapatmaz
   const pedestal = kit.mesh([
     part(PRIM.box, DARK, { p: [0, 0.45, 0], s: [0.3, 0.9, 0.3] }),
     ...[0, 1, 2, 3].map((i) => part(PRIM.box, i % 2 ? 0x1a1a1e : 0xf2c94c, { p: [0, 0.12 + i * 0.18, 0.152], r: [0, 0, 0.6], s: [0.3, 0.07, 0.005] })),
@@ -440,12 +441,12 @@ function buildCab(car, skin, tex) {
   cord.position.x = 1.05;
   // Pano ve göstergeler
   const board = signalBoard(group, tex, -len / 2 + 1.0, 1);
-  board.position.set(-0.78, F + 2.35, -len / 2 + 0.35);
+  board.position.set(-0.85, F + 2.72, -len / 2 + 0.35); // ön camın üstünde: koltuktan görüşü kapatmaz
   board.rotation.set(-0.2, 0.25, 0);
   board.scale.setScalar(0.85);
   const gauge = createGauge();
-  gauge.group.position.set(-0.95, F + 1.32, -len / 2 + 0.95);
-  gauge.group.rotation.x = -0.3;
+  gauge.group.position.set(-0.95, F + 1.12, -len / 2 + 0.98);
+  gauge.group.rotation.x = -0.6;
   group.add(gauge.group);
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
   // İlk yardım çantası: sol duvarda, arka kapıya yakın

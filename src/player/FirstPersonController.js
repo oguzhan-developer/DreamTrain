@@ -53,10 +53,10 @@ export class FirstPersonController {
 
   /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
   sit(seat) {
-    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.18, standU: this.pos.u, standV: this.pos.v };
+    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v };
     this.velocity = { u: 0, v: 0 };
     this.yaw = 0;
-    this.pitch = -0.08;
+    this.pitch = -0.06;
   }
 
   stand() {
@@ -150,7 +150,7 @@ export class FirstPersonController {
     const bob = this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
     this.stagger = Math.max(0, this.stagger - dt * 1.5);
     let eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
-    if (this.seated || this.seatBlend > 0.01) eye += ((this.seated?.eye ?? 1.18) - eye) * this.seatBlend;
+    if (this.seated || this.seatBlend > 0.01) eye += ((this.seated?.eye ?? 1.72) - eye) * this.seatBlend;
 
     if (this.lockedView) {
       // teleskop: göz noktası teleskoba bağlı (tren hareket etse de birlikte gider), yalnızca bakış döner

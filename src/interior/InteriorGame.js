@@ -1082,90 +1082,75 @@ export class InteriorGame {
     return null;
   }
 
-  /** Etkileşim etiketi (null = etkileşim yok) */
+  /** Etkileşim etiketi: yalnızca nesnenin adı (null = etkileşim yok). Ne yapılacağı nesneden anlaşılır. */
   labelFor(info) {
     const h = this.held?.type;
     switch (info.kind) {
       case 'lever':
-        return info.dir === 'L' ? 'Makası SOLA çevir' : info.dir === 'R' ? 'Makası SAĞA çevir' : 'Makası DÜZ bırak';
+        return `Makas Kolu · ${info.dir === 'L' ? 'Sol' : info.dir === 'R' ? 'Sağ' : 'Düz'}`;
       case 'brake':
-        return this.brake ? 'Freni bırak' : 'Fren yap (zaman kazan, skor düşer)';
+        return 'Fren Şalteri';
       case 'cord':
-        return 'Düdük ipini çek';
+        return 'Düdük İpi';
       case 'cabSeat':
-        return this.game.fps.seated ? null : 'Makinist koltuğuna otur';
+        return this.game.fps.seated ? null : 'Makinist Koltuğu';
       case 'firebox':
-        return h === 'shovelCoal' ? 'Kömürü kazana at' : h === 'shovel' ? 'Kazan kapağı (önce küreğe kömür al)' : 'Kazan kapağı (önce standdan küreği al)';
+        return 'Kömür Kazanı';
       case 'coal':
-        if (h === 'shovelCoal') return null;
-        if (h === 'shovel') return 'Küreğe kömür al';
-        return h ? 'Elin dolu' : 'Kömür (önce standdan küreği al)';
+        return h === 'shovelCoal' ? null : 'Kömür';
       case 'shovelStand':
-        if (h === 'shovel' || h === 'shovelCoal') return 'Küreği standına bırak';
-        return h ? 'Elin dolu (Q: bırak)' : 'Küreği al';
+        return h === 'shovel' || h === 'shovelCoal' ? 'Kürek Standı' : 'Kürek';
       case 'planks':
-        return h === 'plank' ? null : h ? 'Elin dolu (Q: bırak)' : 'Tahta al';
+        return h === 'plank' ? null : 'Tahta';
       case 'extinguisher': {
         const empty = this.hover?.obj?.userData.empty ?? info.empty;
-        if (empty) return h === 'extinguisher' ? 'Söndürücüyü standına as' : null;
-        return h ? 'Elin dolu' : 'Yangın söndürücüyü al';
+        if (empty) return h === 'extinguisher' ? 'Söndürücü Standı' : null;
+        return 'Yangın Söndürücü';
       }
       case 'window': {
         const p = info.pane;
-        if (p.broken) return h === 'plank' ? 'Pencereyi tahtayla kapat' : 'Kırık pencere (tahta gerekli)';
-        if (p.boarded) return null;
-        return p.open ? 'Pencereyi kapat' : 'Pencereyi aç';
+        if (p.boarded && !p.broken) return null;
+        return p.broken ? 'Kırık Pencere' : 'Pencere';
       }
       case 'windowCrystal':
-        return info.c.pane.open ? 'Kristali yakala' : 'Kristal dışarıda — önce pencereyi aç';
+        return 'Kristal';
       case 'lamp':
-        return info.lamp.on ? null : 'Lambayı yak';
+        return info.lamp.on ? null : 'Lamba';
       case 'telescope':
-        return this.telescope ? 'Teleskoptan ayrıl' : 'Teleskopa bak';
+        return 'Teleskop';
       case 'cameraPickup':
-        return h ? 'Elin dolu (Q: bırak)' : 'Fotoğraf makinesini al';
+        return 'Fotoğraf Makinesi';
       case 'gramophone':
-        return 'Gramofon: başka plak çal';
+        return 'Gramofon';
       case 'suitcase':
-        return h ? 'Elin dolu (Q: bırak)' : `${info.suit.owner?.name || 'Yolcunun'} bavulunu al`;
+        return 'Bavul';
       case 'npc': {
         const n = info.npc;
-        if (n.ghost) return n.talked ? null : 'Hayaletle konuş';
+        if (n.ghost) return n.talked ? null : 'Hayalet Yolcu';
         if (this.dialog?.npc === n) return null;
         if (!n.request || n.leaving) return null;
-        if (n.request === 'ticket' && h === 'ticketPad') return 'Bileti kes';
-        if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) return 'Bavulu teslim et';
-        if (n.request === 'lost' && h === 'lostItem' && this.held.data.owner === n) return `${this.held.data.name}: geri ver`;
-        if (n.request === 'sick' && (h === 'medkit' || this.spareMedkit > 0) && n.task?.data.accepted) return 'İlk yardım yap';
-        return `${n.name} ile konuş`;
+        return n.name;
       }
       case 'lostItem':
-        return h ? 'Elin dolu (Q: bırak)' : `${info.item.name} (${info.item.owner?.name || 'yolcu'}) — al`;
+        return info.item.name;
       case 'medkit': {
         const empty = this.hover?.obj?.userData.empty;
-        if (empty) return h === 'medkit' ? 'İlk yardım çantasını standına as' : null;
-        return h ? 'Elin dolu' : 'İlk yardım çantasını al';
+        if (empty) return h === 'medkit' ? 'İlk Yardım Standı' : null;
+        return 'İlk Yardım Çantası';
       }
       case 'ticketPad': {
         const empty = this.hover?.obj?.userData.empty;
-        if (empty) return h === 'ticketPad' ? 'Adisyon kağıdını standına koy' : null;
-        return h ? 'Elin dolu' : 'Adisyon kağıdını al';
+        if (empty) return h === 'ticketPad' ? 'Adisyon Standı' : null;
+        return 'Adisyon Kağıdı';
       }
-      case 'stopSwitch': {
-        const st = this.game.stops.current();
-        if (!st) return 'Durak şalteri (yaklaşan durak yok)';
-        if (st.state === 'armed') return 'Durak şalterini geri al';
-        if (st.state === 'stopped') return this.game.stops.ready(st) ? 'Durak şalterini kaldır: kalkış' : 'Yolcular iniyor ve biniyor…';
-        return `Durak şalterini çek: ${st.name} Durağı'nda dur`;
-      }
+      case 'stopSwitch':
+        return 'Durak Şalteri';
       case 'vendor':
-        return this.dialog?.npc === info.v ? null : `${info.v.name} ile konuş`;
+        return this.dialog?.npc === info.v ? null : info.v.name;
       case 'stowaway':
-        return 'Kaçak yolcuyu yakala';
+        return 'Kaçak Yolcu';
       case 'fire':
-        return h === 'extinguisher' ? 'Basılı tut: söndür (Sol tık / E)' : 'Yangın! Söndürücü al';
-      case 'npcBoard':
-        return null;
+        return 'Yangın';
       default:
         return null;
     }
