@@ -208,7 +208,7 @@ export class InteriorGame {
     g.run.tasksDone = (g.run.tasksDone || 0) + 1;
     g.focus.gain(6);
     g.director.record('passenger');
-    g.sfx.passenger({ variant: 'vip', combo: g.scoring.combo });
+    g.sfx.taskDone();
     void gained;
     // Yolculuk Defteri: puan yerine sakin bir not
     const npcTask = !!t.data.npc && !t.data.npc.ghost;
@@ -1325,7 +1325,7 @@ export class InteriorGame {
           st.flees--;
           const from = st.view;
           this._placeStowaway(st, from);
-          g.sfx.ui({ kind: 'back' });
+          g.sfx.stowawayFlee();
           this.popup(`Kaçtı! Şimdi ${this._carLabel(st.view.car).toLowerCase()} içinde`, 'warn');
         } else {
           this.completeTask(st.task, 450, { text: 'Kaçak yolcu yakalandı, bileti kesildi' });

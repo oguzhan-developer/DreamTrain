@@ -426,6 +426,55 @@ export class SoundEffects {
     }
   }
 
+  /** Kaçak yolcu kaçarken: hızlı küçük adımlar ve yükselen kıkırdama */
+  stowawayFlee() {
+    if (!this._ok('flee', 0.4)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 7; i++) {
+      const st = t + i * 0.075;
+      this._noise(st, 0.04, 'bandpass', 900 + (i % 2) * 200, 2, 0.16 * (1 - i / 9));
+      this._tone('sine', 240 - i * 8, 150, st, 0.04, 0.06);
+    }
+    // kıkırdama: kısa, yükselen, titrek heceler
+    for (let i = 0; i < 4; i++) {
+      const st = t + 0.12 + i * 0.11;
+      const f = 520 + i * 70;
+      const o = this._tone('triangle', f, f * 1.25, st, 0.08, 0.07, null, 0.004);
+      o.detune.setValueAtTime(30, st);
+      this._noise(st, 0.05, 'bandpass', f * 4, 7, 0.02);
+    }
+  }
+
+  /** Durak anonsu: iki tonlu "ding-dong" ve ardından hoparlörden konuşan anonsçu mırıltısı */
+  announce({ words = 8 } = {}) {
+    if (!this._ok('announce', 2)) return;
+    const t = this.ctx.currentTime;
+    const out = this._g(0.9);
+    out.connect(this.audio.sfxReverb);
+    this._inst('bell', 79, t, 0.9, 0.7, out);
+    this._inst('bell', 74, t + 0.42, 1.2, 0.7, out);
+    // anonsçu: alçak perdeli, bant geçiren (hoparlör) mırıltı
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.value = 1100;
+    lp.Q.value = 0.8;
+    const g = this._g(1.0);
+    lp.connect(g);
+    for (let i = 0; i < words; i++) {
+      const st = t + 1.25 + i * 0.13 + (i % 4 === 3 ? 0.12 : 0);
+      const f = 140 * (0.88 + Math.random() * 0.3) * (i === words - 1 ? 0.85 : 1);
+      this._tone('sawtooth', f, f * (0.92 + Math.random() * 0.15), st, 0.1, 0.045, lp, 0.01);
+    }
+  }
+
+  /** Görev tamamlandı: kısa, parlak bir başarı melodisi */
+  taskDone() {
+    if (!this._ok('taskDone', 0.25)) return;
+    const t = this.ctx.currentTime;
+    [72, 76, 79, 84].forEach((m, i) => this._inst('bell', m, t + i * 0.075, 0.45, 0.55));
+    this._inst('glass', 91, t + 0.32, 0.6, 0.35);
+  }
+
   // ---------------------------------------------------------------- motor
   startEngine() {
     if (!this.audio.ready || this.engine) return;

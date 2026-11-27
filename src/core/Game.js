@@ -566,7 +566,7 @@ export class Game {
       switch (e.type) {
         case 'announce':
           this.bus.emit('popup', { text: `Sıradaki durak: ${st.name}`, kind: 'hint' });
-          this.sfx.chime();
+          this.sfx.announce({ words: 5 + st.name.split(' ').length * 3 });
           break;
         case 'missed':
           this.interior.setStopLeverVisual(false);
