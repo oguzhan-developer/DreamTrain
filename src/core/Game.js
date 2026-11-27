@@ -1,5 +1,7 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
 import { StopSystem, STOP } from '../gameplay/StopSystem.js';
+import { CAR } from '../interior/TrainLayout.js';
+const CAR_GAP = CAR.gap;
 const WAGON_FILL = 0.9; // yeni yolcu vagonu için doluluk eşiği
 import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
@@ -88,6 +90,9 @@ export class Game {
     this.collectibles = new CollectibleManager(this.scene, this.bus, this.particles);
     this.stations = new StationSystem(this.scene, this.bus);
     this.stops = new StopSystem(this.scene, this.bus);
+    this.stops.trainLen = () => this.interior.layout.length;
+    // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
+    this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
     this.risk = new RiskRewardSystem(this.scene, this.bus);
     this.portals = new SecretPortalManager(this.scene, this.bus);
     this.switches = new SwitchSystem(this._switchCallbacks());
@@ -219,6 +224,8 @@ export class Game {
   _spawn(s) {
     switch (s.kind) {
       case 'switch': {
+        // durak bölgesinde makas açılmaz: tren perona hep aynı şeritten yanaşır
+        if (!this.attract && this.stops.blocks(s.zone.d)) break;
         this.switches.add(s.zone);
         const seg = this.world.plan.segmentAt(s.zone.d);
         this.world.track.addZone(s.zone, this._trackStyle(seg.id));
@@ -580,6 +587,14 @@ export class Game {
   _updateStops(dt, playing) {
     const made = this.stops.plan(this.trainD);
     if (made) this.obstacles.dissolveRange(made.d - STOP.zoneBefore, made.d + STOP.zoneAfter);
+    // peron trenin varacağı şeride yanaşır (durak bölgesinde makas yok, şerit sabit kalır)
+    const lx = laneX(this.path.targetLane);
+    for (const st of this.stops.stops) {
+      if (st.state !== 'ahead' && st.state !== 'armed') continue;
+      const rem = st.d - this.trainD;
+      if (rem < STOP.zoneBefore) st.group.position.x = lx;
+      else st.group.position.x += (lx - st.group.position.x) * Math.min(1, dt * 1.5);
+    }
     const evs = (this._stopEvs ||= []);
     evs.length = 0;
     this.stops.update(dt, this.trainD, this.speed, evs);

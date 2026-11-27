@@ -4,8 +4,17 @@
 import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from './PassengerManager.js';
+import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 
 const { part, PRIM } = kit;
+
+/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + körükler) */
+export function maxTrainLength() {
+  const lens = [CAR_TYPES.cab.len, CAR_TYPES.boiler.len, ...Array(MAX_PASSENGER_CARS).fill(CAR_TYPES.passenger.len), CAR_TYPES.observation.len, CAR_TYPES.collection.len];
+  return lens.reduce((a, b) => a + b, 0) + (lens.length - 1) * CAR.gap;
+}
+/** Peron boyu: en uzun tren + 16 m, 8 m'lik kanopi aralığına yuvarlanmış */
+export const PLATFORM_LEN = Math.max(64, Math.ceil((maxTrainLength() + 16) / 8) * 8);
 
 export const STOP = {
   firstAt: 1200, // durak planı başlangıcı (yolculuk zaten bir durakta başlar; bkz. Game._startAtStop)
@@ -17,10 +26,10 @@ export const STOP = {
   boardTime: 6, // yolcuların inip binmesi için en az bekleme (sn); kalkış şalter kaldırılınca
   departWindow: 25, // yolcular bindikten sonra 'kalkış saati': bu süre içinde kalkmak zamanında sayılır
   overstayNote: 60, // kalkış saatinden bu kadar sonra deftere 'fazla beklendi' notu
-  zoneBefore: 90, // engelsiz bölge (durak noktasından önce / sonra)
-  zoneAfter: 70,
-  platformX: 6.6, // peron kenarı (ray ekseninden)
-  length: 64, // peron boyu
+  zoneBefore: PLATFORM_LEN + 30, // engelsiz/makassız bölge: peron boyunca ve öncesinde
+  zoneAfter: 160, // durak noktasından sonra (kalkıştan sonra kaçılamayacak engel olmasın)
+  platformX: 2.15, // peron kenarı trenin şerit ekseninden (yolcu vagonu dış yarı genişliği 1,75 + 0,4 boşluk)
+  length: PLATFORM_LEN, // peron boyu: en uzun tren sığar
 };
 
 export const STOP_NAMES = ['Lale Bahçesi', 'Ay Işığı', 'Pamuk Tepe', 'Fener Koyu', 'Mavi Çarşı', 'Kristal Köprü', 'Yıldız Pazarı', 'Sisli Liman', 'Kuş Tüyü', 'Gül Kurusu', 'Bal Peteği', 'Gümüş Su'];
@@ -64,6 +73,8 @@ export class StopSystem {
     this.bus = bus;
     this.stops = [];
     this.nameBase = Math.floor(Math.random() * STOP_NAMES.length);
+    this.trainLen = () => 30; // Game bağlar: trenin o anki uzunluğu
+    this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
     this._shared = null;
     this.reset();
   }
@@ -210,7 +221,7 @@ export class StopSystem {
       parts.push(part(PRIM.box, 0xf2c94c, { p: [s * (px + 0.25), 0.905, 0], s: [0.22, 0.01, L] }));
       parts.push(part(PRIM.box, 0xb8ad9c, { p: [s * (px + 0.02), 0.85, 0], s: [0.06, 0.12, L] }));
       // kanopi: direkler + çatı
-      for (let z = -L / 2 + 4; z <= L / 2 - 4; z += 8) {
+      for (let z = -L / 2 + 4; z <= L / 2 - 8; z += 8) {
         parts.push(part(PRIM.cyl, 0x5a4a6a, { p: [s * (px + W - 0.7), 2.9, z], s: [0.22, 4, 0.22] }));
         // bank
         parts.push(part(PRIM.box, 0x8a5a3a, { p: [s * (px + W - 1.2), 1.35, z + 4], s: [0.5, 0.08, 1.8] }));
@@ -253,7 +264,7 @@ export class StopSystem {
         g.add(l);
       }
       // istasyon tabelaları (iki yüzlü)
-      for (const z of [-14, 10]) {
+      for (const z of [-STOP.length / 2 + 14, 0, STOP.length / 2 - 14]) {
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.66), new THREE.MeshBasicMaterial({ map: this._signTexture(name), side: THREE.DoubleSide }));
         sign.position.set(s * (STOP.platformX + 1.4), 3.9, z);
         sign.rotation.y = Math.PI / 2;
@@ -264,10 +275,13 @@ export class StopSystem {
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
+    // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
+    const front = -STOP.length / 2 + 6;
+    const span = Math.max(10, Math.min(STOP.length - 24, this.trainLen() - 18));
     for (let i = 0; i < n; i++) {
       const side = i % 2 ? 1 : -1;
       const fig = this._figure(Math.random() < 0.25 ? 'vip' : 'normal');
-      const lz = STOP.length / 2 - 6 - (4 + Math.random() * 30); // yerel z: vagon hizaları
+      const lz = front + 16 + Math.random() * span; // yerel z: vagon hizaları
       fig.position.set(side * (STOP.platformX + 1.4 + Math.random() * 1.2), 0.9, lz);
       fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // raya dönük
       g.add(fig);
@@ -294,7 +308,14 @@ export class StopSystem {
         w.left = true; // trene sığmadı: peronda kalır
         continue;
       }
-      w.walk = { from: w.fig.position.x, to: w.side * (STOP.platformX + 0.35), t: 0 };
+      const doors = this.doorZs().map((z) => z - stop.group.position.z);
+      let dz = w.fig.position.z;
+      let best = Infinity;
+      for (const z of doors) if (Math.abs(z - w.fig.position.z) < best) {
+        best = Math.abs(z - w.fig.position.z);
+        dz = z;
+      }
+      w.walk = { phase: 0, edgeX: w.side * (STOP.platformX + 0.35), doorZ: dz, t: 0, delay: n * 0.35 };
       n++;
     }
     return n;
@@ -305,11 +326,20 @@ export class StopSystem {
     return stop.waiting.filter((w) => !w.walk).length;
   }
 
-  /** İnen yolcu perona çıkar, uzaklaşırken el sallar. worldZ: yolcunun dünya z'si */
+  /** İnen yolcu en yakın kapıdan perona çıkar, uzaklaşırken el sallar. worldZ: yolcunun dünya z'si */
   addLeaver(stop, side, worldZ, variant = 'normal') {
     const fig = this._figure(variant);
-    const lz = worldZ - stop.group.position.z;
-    fig.position.set(side * (STOP.platformX + 0.5), 0.9, lz);
+    let lz = worldZ - stop.group.position.z;
+    let best = Infinity;
+    for (const z of this.doorZs()) {
+      const l = z - stop.group.position.z;
+      if (Math.abs(l - lz) < best) {
+        best = Math.abs(l - lz);
+        lz = l;
+      }
+    }
+    lz = Math.max(-STOP.length / 2 + 2, Math.min(STOP.length / 2 - 2, lz)); // peron içinde
+    fig.position.set(side * (STOP.platformX + 0.4), 0.9, lz);
     fig.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan uzağa
     stop.group.add(fig);
     stop.walkers.push({ fig, side, t: 0 });
@@ -319,11 +349,29 @@ export class StopSystem {
     for (const w of s.waiting) {
       w.phase += dt;
       if (w.walk) {
-        w.walk.t += dt / 1.8;
-        const k = Math.min(1, w.walk.t);
-        w.fig.position.x = w.walk.from + (w.walk.to - w.walk.from) * k;
-        w.fig.position.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.05;
-        if (k >= 1) w.fig.visible = false;
+        const wk = w.walk;
+        if ((wk.delay -= dt) > 0) continue;
+        const f = w.fig.position;
+        const step = 1.3 * dt;
+        f.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.05;
+        if (wk.phase === 0) {
+          // peron kenarına
+          f.x += Math.sign(wk.edgeX - f.x) * Math.min(Math.abs(wk.edgeX - f.x), step);
+          w.fig.rotation.y = w.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+          if (Math.abs(wk.edgeX - f.x) < 0.02) wk.phase = 1;
+        } else if (wk.phase === 1) {
+          // kenar boyunca en yakın vagon kapısına
+          const d = wk.doorZ - f.z;
+          w.fig.rotation.y = d > 0 ? 0 : Math.PI;
+          f.z += Math.sign(d) * Math.min(Math.abs(d), step);
+          if (Math.abs(d) < 0.03) wk.phase = 2;
+        } else {
+          // kapıdan trene adım atar ve içeri girer
+          w.fig.rotation.y = w.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+          f.x -= w.side * step;
+          f.y = 0.9 + Math.min(0.15, (wk.t += dt) * 0.4); // basamak
+          if (Math.abs(f.x) < STOP.platformX - 0.1) w.fig.visible = false;
+        }
       } else {
         w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
         // kaçırılan durakta yolcular boynunu büker

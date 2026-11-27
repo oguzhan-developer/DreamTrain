@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { StopSystem, STOP, brakeDistance, secondsToBrakePoint, brakingSpeed } from '../../src/gameplay/StopSystem.js';
+import { StopSystem, STOP, brakeDistance, secondsToBrakePoint, brakingSpeed, maxTrainLength, PLATFORM_LEN } from '../../src/gameplay/StopSystem.js';
 
 const bus = { emit() {} };
 const mk = () => new StopSystem(new THREE.Scene(), bus, { headless: true });
@@ -90,5 +90,12 @@ describe('Rüya durakları', () => {
     expect(b.no).toBe(1);
     expect(b.name).toBe(s.nameFor(1));
     expect(s.nextNo()).toBe(0);
+  });
+
+  it('peron en uzun trenin tamamını alır, engelsiz bölge peron boyunca uzanır', () => {
+    expect(maxTrainLength()).toBeGreaterThan(80);
+    expect(PLATFORM_LEN).toBeGreaterThanOrEqual(maxTrainLength() + 16);
+    expect(STOP.length).toBe(PLATFORM_LEN);
+    expect(STOP.zoneBefore).toBeGreaterThan(PLATFORM_LEN);
   });
 });
