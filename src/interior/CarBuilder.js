@@ -325,6 +325,29 @@ function buildCab(car, skin, tex) {
   brake.userData.stick = bstick;
   group.add(brake);
   interactable(brake, { kind: 'brake' });
+  // DURAK ŞALTERİ: kabin solunda, konsolun arkasında ayaklı büyük kırmızı kol
+  const stopLever = new THREE.Group();
+  const SLz = -len / 2 + 1.45;
+  const pedestal = kit.mesh([
+    part(PRIM.box, DARK, { p: [0, 0.45, 0], s: [0.3, 0.9, 0.3] }),
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, i % 2 ? 0x1a1a1e : 0xf2c94c, { p: [0, 0.12 + i * 0.18, 0.152], r: [0, 0, 0.6], s: [0.3, 0.07, 0.005] })),
+    part(PRIM.box, BRASS, { p: [0, 0.92, 0], s: [0.34, 0.04, 0.34] }),
+  ], { metal: true });
+  const slArm = new THREE.Group();
+  slArm.add(kit.mesh([
+    part(PRIM.cyl, 0x9a9aa8, { p: [0, 0.25, 0], s: [0.05, 0.5, 0.05] }),
+    part(PRIM.box, 0xd82a2a, { p: [0, 0.52, 0], s: [0.26, 0.09, 0.09] }),
+  ], { metal: true }));
+  slArm.position.y = 0.94;
+  const slLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.11), new THREE.MeshBasicMaterial({ map: kit.textTexture('DURAK', { w: 256, h: 80, font: 'bold 54px Nunito, sans-serif', color: '#fff8ee', bg: '#8a1a1a' }) }));
+  slLabel.position.set(0, 0.72, 0.153);
+  stopLever.add(pedestal, slArm, slLabel);
+  stopLever.position.set(-1.0, F, SLz);
+  stopLever.rotation.y = Math.PI / 2; // oyuncuya (koridora) dönük
+  stopLever.userData.arm = slArm;
+  group.add(stopLever);
+  interactable(stopLever, { kind: 'stopSwitch' });
+  car.blockers.push({ u0: SLz + len / 2 - 0.2, u1: SLz + len / 2 + 0.2, v0: -1.4, v1: -0.82 });
   // Düdük ipi (kabin)
   const cord = pullCord(group, -len / 2 + 1.6, car);
   cord.position.x = 1.05;
@@ -350,7 +373,7 @@ function buildCab(car, skin, tex) {
   interactable(medkit, { kind: 'medkit' });
   const panes = glassPanes(group, len, windows, 1.4, car);
   const lampList = lamps(group, len);
-  return { group, levers, brake, panes, lamps: lampList, gauges: [gauge], seats: [] };
+  return { group, levers, brake, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
 }
 
 /** Basınç göstergesi (ibre) */

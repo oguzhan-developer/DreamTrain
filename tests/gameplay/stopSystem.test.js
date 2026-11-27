@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { StopSystem, STOP, brakeDistance, secondsToBrakePoint, brakingSpeed } from '../../src/gameplay/StopSystem.js';
+
+const bus = { emit() {} };
+const mk = () => new StopSystem(new THREE.Scene(), bus, { headless: true });
+
+describe('Rüya durakları', () => {
+  it('fren mesafesi hızla büyür, kalan süre frenleme noktasına göre hesaplanır', () => {
+    expect(brakeDistance(16)).toBeGreaterThan(brakeDistance(9));
+    expect(secondsToBrakePoint(brakeDistance(12), 12)).toBeCloseTo(0);
+    expect(secondsToBrakePoint(brakeDistance(12) + 120, 12)).toBeCloseTo(10);
+    expect(brakingSpeed(0.2)).toBe(0);
+  });
+
+  it('duraklar ileriye planlanır ve çevresi engelsizdir', () => {
+    const s = mk();
+    const st = s.plan(0);
+    expect(st.d).toBe(STOP.firstAt);
+    expect(s.blocks(st.d - 50)).toBe(true);
+    expect(s.blocks(st.d + 300)).toBe(false);
+    expect(s.nextD - st.d).toBeGreaterThanOrEqual(STOP.gapMin);
+  });
+
+  it('şalter çekilmezse frenleme noktasında durak kaçar', () => {
+    const s = mk();
+    const st = s.plan(0);
+    const ev = [];
+    let d = st.d - STOP.announce - 5;
+    for (let i = 0; i < 600 && st.state === 'ahead'; i++) {
+      d += 1;
+      s.update(0.08, d, 12, ev);
+    }
+    expect(st.state).toBe('missed');
+    expect(ev.map((e) => e.type)).toEqual(['announce', 'missed']);
+    expect(st.d - d).toBeCloseTo(brakeDistance(12), -1);
+  });
+
+  it('şalter çekilince tren yavaşlar, durur, bekler ve kalkar', () => {
+    const s = mk();
+    const st = s.plan(0);
+    const ev = [];
+    let d = st.d - 400;
+    let v = 12;
+    s.update(0.016, d, v, ev);
+    expect(s.toggleSwitch(d, v).result).toBe('armed');
+    for (let i = 0; i < 20000 && st.state !== 'gone'; i++) {
+      const dt = 0.05;
+      v = Math.min(12, s.speedLimit(d));
+      d += v * dt;
+      s.update(dt, d, v, ev);
+    }
+    const types = ev.map((e) => e.type);
+    expect(types).toContain('arrive');
+    expect(types).toContain('depart');
+    expect(types).not.toContain('missed');
+  });
+
+  it('frenleme noktasından önce şalter geri alınabilir', () => {
+    const s = mk();
+    const st = s.plan(0);
+    s.update(0.016, st.d - 400, 12, []);
+    s.toggleSwitch(st.d - 400, 12);
+    expect(s.toggleSwitch(st.d - 399, 12).result).toBe('cancelled');
+    expect(st.state).toBe('ahead');
+  });
+});

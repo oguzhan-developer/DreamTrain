@@ -44,6 +44,9 @@ export function taskPace(runTime) {
   return { gap: TASK_PACE.gapStart + (TASK_PACE.gapEnd - TASK_PACE.gapStart) * k, max: Math.round(TASK_PACE.maxStart + (TASK_PACE.maxEnd - TASK_PACE.maxStart) * k) };
 }
 
+const STOP_DWELL = 16; // StopSystem STOP.dwell ile aynı
+export const VENDOR = { coal: 2, medkit: 2 };
+
 const LOST_ITEMS = [
   { label: 'Gözlük', mine: 'Gözlüğümü', yours: 'Gözlüğünüzü' },
   { label: 'Şemsiye', mine: 'Şemsiyemi', yours: 'Şemsiyenizi' },
@@ -109,6 +112,9 @@ export class InteriorGame {
     this.photoTarget = null;
     this.photoCooldown = 60; // ilk fotoğraf görevi en erken 1 dk sonra
     this.lostItems = [];
+    if (this.vendor) this._removeVendor();
+    this.vendor = null;
+    this.spareMedkit = 0;
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
     this.sprayParts = [];
     this.stowaway = null;
@@ -186,7 +192,13 @@ export class InteriorGame {
     // Yolculuk Defteri: puan yerine sakin bir not
     const npcTask = !!t.data.npc && !t.data.npc.ghost;
     if (npcTask) g.run.happyPassengers = (g.run.happyPassengers || 0) + 1;
-    const entry = { icon: TASK_INFO[t.type]?.icon || '✓', text: text || TASK_INFO[t.type]?.name || 'Görev', happy: npcTask, t: g.runTime || 0 };
+    this.journalNote(TASK_INFO[t.type]?.icon || '✓', text || TASK_INFO[t.type]?.name || 'Görev', npcTask);
+  }
+
+  /** Yolculuk Defteri'ne not düş ve sağ altta kart göster */
+  journalNote(icon, text, happy = false) {
+    const g = this.game;
+    const entry = { icon, text, happy, t: g.runTime || 0 };
     g.run.journal = g.run.journal || [];
     g.run.journal.push(entry);
     g.bus.emit('journal', entry);
@@ -263,6 +275,8 @@ export class InteriorGame {
     v.group.add(holder);
     const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 2 + Math.random() * 5, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
+    npc.boardedAt = this.game.runTime || 0;
+    npc.helped = 0;
     holder.userData.interact = { kind: 'npc', npc };
     s.npc = npc;
     this.npcs.push(npc);
@@ -381,8 +395,9 @@ export class InteriorGame {
       this.openDialog(n, pick(['Yaşasın! Çok sağ olun!', 'Aaa, buldunuz mu? Size minnettarım kaptan!', 'Bir tanesiniz, teşekkür ederim!']), [], { player: `${kind.yours} buldum, buyurun.` });
       return this._resolveRequest(n, 350, 'Kayıp eşya sahibine döndü');
     }
-    if (n.request === 'sick' && h === 'medkit' && t?.data.accepted) {
-      this.setHeld(null);
+    if (n.request === 'sick' && t?.data.accepted && (h === 'medkit' || this.spareMedkit > 0)) {
+      if (h === 'medkit') this.setHeld(null);
+      else this.spareMedkit--; // duraktan alınan yedek ilk yardım malzemesi
       this.openDialog(n, pick(['Ohh… çok daha iyiyim, sağ olun.', 'Baş dönmem geçti, ellerinize sağlık kaptan.']), [], { player: 'Şu ilacı alın, geçmiş olsun.' });
       return this._resolveRequest(n, 300, `${n.name} iyileşti`);
     }
@@ -445,6 +460,16 @@ export class InteriorGame {
         ]);
       }
       case 'sick':
+        if (this.spareMedkit > 0)
+          return this.openDialog(n, 'Kaptan… başım dönüyor, midem bulanıyor. Yardım edebilir misiniz?', [
+            accept('Yanımda ilk yardım malzemesi var', () => {
+              this.spareMedkit--;
+              this._acceptTask(n, {}, 'sick');
+              this.openDialog(n, 'Ohh… çok daha iyiyim, sağ olun.', [], { player: 'Şu ilacı alın, geçmiş olsun.' });
+              this._resolveRequest(n, 300, `${n.name} iyileşti`);
+            }),
+            later,
+          ]);
         return this.openDialog(n, 'Kaptan… başım dönüyor, midem bulanıyor. Yardım edebilir misiniz?', [
           accept('İlk yardım çantasını getiriyorum', () => {
             this._acceptTask(n, {}, 'sick');
@@ -797,6 +822,160 @@ export class InteriorGame {
 
   // ====================================================================== durak
   /** İstasyonda duruş: yolcular biner */
+  // ====================================================================== duraklar
+  /** Tren durağa yanaştı: inenler iner, peronda bekleyenler biner, satıcı gelir */
+  stopArrive(stop) {
+    const g = this.game;
+    this.stopTimer = STOP_DWELL;
+    this.stopStation = stop;
+    g.sfx.station();
+    g.run.stopsMade = (g.run.stopsMade || 0) + 1;
+    this.popup(`${stop.name} Durağı — kapılar açılıyor`, 'big');
+    // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
+    const now = g.runTime || 0;
+    const leavers = this.npcs
+      .filter((n) => !n.ghost && n.holder.visible && !n.request && !n.leaving && ((n.ticketChecked && (n.bagAsked || n.extraDone)) || now - (n.boardedAt || 0) > 150))
+      .slice(0, 2);
+    leavers.forEach((n, i) => {
+      n.leaving = { t: -i * 0.8, from: n.holder.position.clone(), stop };
+      n.bubble.visible = false;
+    });
+    // Binenler: peronda bekleyenler trene yürür, sonra koltuklara yerleşir
+    const count = g.stops.boardWaiting(stop);
+    for (let i = 0; i < count; i++) {
+      const npc = this.addPassenger(Math.random() < 0.3 ? 'vip' : 'biome', g.world.currentId);
+      if (npc) {
+        npc.boardT = 1.9 + i * 0.7;
+        npc.holder.visible = false;
+        g.run.passengers++;
+        g.sinceWagon++;
+      }
+    }
+    if (count) this.journalNote('🚉', `${stop.name} Durağı: ${count} yolcu bindi`, false);
+    g._wagonProgress();
+    this._spawnVendor();
+  }
+
+  stopDepart(stop) {
+    const g = this.game;
+    this._removeVendor();
+    g.sfx.whistle?.();
+    this.popup(`${stop.name} Durağı'ndan kalkış`, 'hint');
+  }
+
+  /** İnen yolcunun koridordan çıkışı ve perondaki vedası */
+  _updateLeavers(dt) {
+    for (const n of this.npcs.slice()) {
+      const L = n.leaving;
+      if (!L) continue;
+      L.t += dt;
+      if (L.t < 0) continue;
+      const k = Math.min(1, L.t / 1.6);
+      // önce koridora, sonra vagon kapısına doğru yürür ve kaybolur
+      n.holder.position.x = L.from.x * (1 - Math.min(1, k * 2));
+      n.holder.position.z = L.from.z + (k > 0.5 ? (k - 0.5) * 2 * (n.view.car.len / 2 - L.from.z - 0.4) : 0);
+      n.holder.rotation.y = k > 0.5 ? 0 : n.holder.rotation.y;
+      n.holder.position.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
+      if (k >= 1) this._farewell(n);
+    }
+  }
+
+  _farewell(n) {
+    const g = this.game;
+    const stop = n.leaving.stop;
+    n.holder.getWorldPosition(_v);
+    const helped = (n.helped || 0) > 0 && n.happy >= 1;
+    this.removeNpc(n);
+    if (stop?.group) g.stops.addLeaver(stop, n.seat.side || 1, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
+    const thanks = helped
+      ? pick(['Harika bir yolculuktu, teşekkürler kaptan!', 'Her şey için sağ olun, size bir prizma bıraktım!', 'Bir daha yine sizin treninize bineceğim!'])
+      : pick(['Vardık sonunda, iyi günler.', 'Hoşça kalın kaptan.', 'Yolculuk fena değildi.']);
+    if (helped) {
+      g.run.prisms++;
+      g.sfx.crystal({ variant: 'prism' });
+    }
+    g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
+    this.popup(`${n.name}: "${thanks}"${helped ? ' +◆' : ''}`, helped ? 'gold' : 'hint');
+    this.journalNote('👋', `${n.name} indi: "${thanks}"`, false);
+  }
+
+  // ---------------------------------------------------------------------- satıcı
+  _spawnVendor() {
+    if (this.vendor) return;
+    const view = this.interior.viewOf(this.interior.layout.carOfType('boiler'));
+    if (!view) return;
+    const len = view.car.len;
+    const { obj } = buildPassengerFigure('vip');
+    const holder = new THREE.Group();
+    obj.position.y = -0.38;
+    holder.add(obj);
+    // seyyar tezgâh: sepetli küçük araba
+    const cart = kit.mesh([
+      part(PRIM.box, 0x8a5a3a, { p: [0, 0.45, 0], s: [0.5, 0.35, 0.7] }),
+      part(PRIM.box, 0x1a1a1e, { p: [0, 0.66, -0.15], s: [0.4, 0.08, 0.3] }),
+      part(PRIM.box, 0xf4f0e8, { p: [0, 0.68, 0.18], s: [0.22, 0.12, 0.18] }),
+      part(PRIM.box, 0xd82a2a, { p: [0.111, 0.68, 0.18], s: [0.005, 0.05, 0.1] }),
+      part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, -0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
+      part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, 0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
+    ]);
+    cart.position.set(0, 0, 0.6); // yanında (vagon boyunca)
+    holder.add(cart);
+    holder.position.set(1.0, F, len / 2 - 1.3);
+    holder.rotation.y = Math.PI; // koridora dönük
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
+    bubble.scale.set(0.45, 0.45, 1);
+    bubble.position.y = 1.95;
+    holder.add(bubble);
+    view.group.add(holder);
+    const blocker = { u0: len - 2.3, u1: len - 0.85, v0: 0.62, v1: 1.4 }; // satıcı ve tezgâhın içinden geçilmesin
+    view.car.blockers.push(blocker);
+    const v = { name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, blocker, seat: { z: len / 2 - 1.3, side: 1 }, voicePitch: 0.85 };
+    holder.userData.interact = { kind: 'vendor', v };
+    this.vendor = v;
+    this.popup('Seyyar satıcı kazan dairesine geldi 🛒', 'hint');
+  }
+
+  _removeVendor() {
+    const v = this.vendor;
+    if (!v) return;
+    v.view.group.remove(v.holder);
+    v.view.car.blockers = v.view.car.blockers.filter((b) => b !== v.blocker);
+    if (this.dialog?.npc === v) this.closeDialog();
+    this.vendor = null;
+  }
+
+  _talkToVendor(v) {
+    const g = this.game;
+    const have = g.run.prisms || 0;
+    const buy = (cost, fn, line, player) => () => {
+      if ((g.run.prisms || 0) < cost) {
+        this.openDialog(v, `Prizman yetmiyor kaptan, ${cost} ◆ lazım. Yolculara yardım edersen inerken bahşiş bırakırlar!`, [], { player });
+        g.sfx.invalid();
+        return;
+      }
+      g.run.prisms -= cost;
+      fn();
+      g.sfx.ui({ kind: 'click' });
+      this.openDialog(v, line, [], { player });
+      this.journalNote('🛒', player.replace(/\.$/, ''), false);
+    };
+    this.openDialog(v, `Hoş geldiniz kaptan! Taze kömür, ilk yardım malzemesi… (Prizman: ${have} ◆)`, [
+      {
+        text: `Kömür çuvalı — kazan tam dolar (${VENDOR.coal} ◆)`,
+        fn: buy(VENDOR.coal, () => {
+          this.pressure = BOILER.max;
+          g.sfx.coal({ throwIn: true });
+        }, 'Kazanı doldurdum, yolunuz açık olsun!', 'Bir çuval kömür alayım.'),
+      },
+      {
+        text: `İlk yardım malzemesi — hasta yolcuyu anında iyileştir (${VENDOR.medkit} ◆)`,
+        fn: buy(VENDOR.medkit, () => {
+          this.spareMedkit = (this.spareMedkit || 0) + 1;
+        }, 'Buyurun, cebinizde dursun. Hasta yolcu olursa çantaya koşmanıza gerek yok.', 'İlk yardım malzemesi alayım.'),
+      },
+    ]);
+  }
+
   stationArrive(station) {
     this.stopStation = station;
     this.stopTimer = 6;
@@ -882,16 +1061,25 @@ export class InteriorGame {
         const n = info.npc;
         if (n.ghost) return n.talked ? null : 'Hayaletle konuş';
         if (this.dialog?.npc === n) return null;
-        if (!n.request) return null;
+        if (!n.request || n.leaving) return null;
         if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) return 'Bavulu teslim et';
         if (n.request === 'lost' && h === 'lostItem' && this.held.data.owner === n) return `${this.held.data.name}: geri ver`;
-        if (n.request === 'sick' && h === 'medkit' && n.task?.data.accepted) return 'İlk yardım yap';
+        if (n.request === 'sick' && (h === 'medkit' || this.spareMedkit > 0) && n.task?.data.accepted) return 'İlk yardım yap';
         return `${n.name} ile konuş`;
       }
       case 'lostItem':
         return h ? 'Elin dolu (Q: bırak)' : `${info.item.name} (${info.item.owner?.name || 'yolcu'}) — al`;
       case 'medkit':
         return h ? 'Elin dolu (Q: bırak)' : 'İlk yardım çantasını al';
+      case 'stopSwitch': {
+        const st = this.game.stops.current();
+        if (!st) return 'Durak şalteri (yaklaşan durak yok)';
+        if (st.state === 'armed') return 'Durak şalterini geri al';
+        if (st.state === 'stopped') return null;
+        return `Durak şalterini çek: ${st.name} Durağı'nda dur`;
+      }
+      case 'vendor':
+        return this.dialog?.npc === info.v ? null : `${info.v.name} ile konuş`;
       case 'stowaway':
         return 'Kaçak yolcuyu yakala';
       case 'fire':
@@ -1040,6 +1228,12 @@ export class InteriorGame {
       case 'medkit':
         if (!h) this.setHeld('medkit');
         break;
+      case 'stopSwitch':
+        g.toggleStopSwitch();
+        break;
+      case 'vendor':
+        this._talkToVendor(info.v);
+        break;
       case 'stowaway': {
         const st = info.st;
         if (st.flees > 0) {
@@ -1060,6 +1254,7 @@ export class InteriorGame {
   }
 
   _resolveRequest(n, pts, text) {
+    n.helped = (n.helped || 0) + 1;
     const pointsMul = n.variant === 'vip' ? 2 : n.variant === 'rare' ? 3 : 1;
     this.completeTask(n.task, pts * pointsMul, { text });
     n.request = null;
@@ -1262,7 +1457,8 @@ export class InteriorGame {
       this.dialog.left -= dt;
       const n = this.dialog.npc;
       const far = n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
-      if (this.dialog.left <= 0 || far || !this.npcs.includes(n)) this.closeDialog();
+      const gone = n.vendor ? this.vendor !== n : !this.npcs.includes(n);
+      if (this.dialog.left <= 0 || far || gone) this.closeDialog();
     }
 
     // Kaçak yolcu: tempo izin verdikçe ara sıra belirir
@@ -1298,7 +1494,7 @@ export class InteriorGame {
       }
       n.figure.rotation.z = Math.sin(n.phase * 1.3) * 0.02;
       if (n.ghost) n.figure.position.y = -0.2 + Math.sin(n.phase * 2) * 0.08;
-      if (!n.request && !n.ghost && n.holder.visible) {
+      if (!n.request && !n.ghost && !n.leaving && n.holder.visible) {
         n.askIn -= dt;
         if (n.askIn <= 0) this._npcRequest(n);
       }
@@ -1337,6 +1533,7 @@ export class InteriorGame {
     }
 
     this._updateSpray(dt);
+    this._updateLeavers(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
     const fps = g.fps;

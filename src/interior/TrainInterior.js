@@ -211,6 +211,12 @@ export class TrainInterior {
     }
   }
 
+  /** Durak şalteri: çekili (true) / yukarıda (false) */
+  setStopLeverVisual(on) {
+    const cab = this.viewOf(this.layout.carOfType('cab'));
+    if (cab?.stopLever) cab.stopLever.userData.arm.rotation.x = on ? 1.0 : 0;
+  }
+
   setBrakeVisual(on) {
     const cab = this.viewOf(this.layout.carOfType('cab'));
     if (cab) cab.brake.userData.stick.rotation.x = on ? 0.7 : -0.2;

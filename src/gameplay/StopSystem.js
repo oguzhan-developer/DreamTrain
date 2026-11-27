@@ -1,0 +1,292 @@
+// RÜYA DURAKLARI — yol boyunca fiziksel peronlar.
+// Tren kendiliğinden durmaz: oyuncu kabindeki DURAK ŞALTERİNİ frenleme noktasından önce çekmelidir.
+// Şalter çekilmezse frenleme noktası geçilince durak kaçar. Durunca yolcular iner/biner, satıcı gelir.
+import * as THREE from 'three';
+import { kit } from '../biomes/kit.js';
+import { buildPassengerFigure } from './PassengerManager.js';
+
+const { part, PRIM } = kit;
+
+export const STOP = {
+  firstAt: 650, // ilk durak (m)
+  gapMin: 1100, // duraklar arası
+  gapMax: 1500,
+  announce: 520, // bu mesafede duyurulur (m)
+  decel: 0.9, // şalterle fren ivmesi (m/s²)
+  margin: 10, // frenleme noktasına ek pay (m)
+  dwell: 16, // durakta bekleme (sn)
+  zoneBefore: 90, // engelsiz bölge (durak noktasından önce / sonra)
+  zoneAfter: 70,
+  platformX: 6.6, // peron kenarı (ray ekseninden)
+  length: 64, // peron boyu
+};
+
+export const STOP_NAMES = ['Lale Bahçesi', 'Ay Işığı', 'Pamuk Tepe', 'Fener Koyu', 'Mavi Çarşı', 'Kristal Köprü', 'Yıldız Pazarı', 'Sisli Liman', 'Kuş Tüyü', 'Gül Kurusu', 'Bal Peteği', 'Gümüş Su'];
+
+/** v hızındaki trenin şalterle durması için gereken mesafe */
+export function brakeDistance(v) {
+  return (v * v) / (2 * STOP.decel) + STOP.margin;
+}
+
+/** Şalteri çekmek için kalan süre (sn). <0: frenleme noktası geçildi */
+export function secondsToBrakePoint(rem, v) {
+  const left = rem - brakeDistance(v);
+  return left / Math.max(1, v);
+}
+
+/** Şalter çekiliyken izin verilen en yüksek hız (durağa tam yanaşma eğrisi) */
+export function brakingSpeed(rem) {
+  return Math.sqrt(2 * STOP.decel * Math.max(0, rem - 0.4));
+}
+
+export class StopSystem {
+  /** opts.headless: model kurmadan yalnızca mantık (testler) */
+  constructor(scene, bus, opts = {}) {
+    this.headless = !!opts.headless;
+    this.scene = scene;
+    this.bus = bus;
+    this.stops = [];
+    this.nameIdx = Math.floor(Math.random() * STOP_NAMES.length);
+    this._shared = null;
+    this.reset();
+  }
+
+  reset() {
+    for (const s of this.stops) this._dispose(s);
+    this.stops = [];
+    this.nextD = STOP.firstAt;
+  }
+
+  /** Bu mesafe bir durağın engelsiz bölgesinde mi? */
+  blocks(d) {
+    if (d >= this.nextD - STOP.zoneBefore && d <= this.nextD + STOP.zoneAfter) return true;
+    return this.stops.some((s) => d >= s.d - STOP.zoneBefore && d <= s.d + STOP.zoneAfter);
+  }
+
+  /** Oyuncunun ilgilenmesi gereken durak: duyurulmuş, henüz geçilmemiş/kalkmamış */
+  current() {
+    return this.stops.find((s) => s.announced && (s.state === 'ahead' || s.state === 'armed' || s.state === 'stopped')) || null;
+  }
+
+  /** Planlama ve modelleri oluşturma. Yeni durak oluşturulursa döndürür. */
+  plan(trainD) {
+    let created = null;
+    while (this.nextD < trainD + 760) {
+      const name = STOP_NAMES[this.nameIdx++ % STOP_NAMES.length];
+      created = this._create(this.nextD, name);
+      this.nextD += STOP.gapMin + Math.random() * (STOP.gapMax - STOP.gapMin);
+    }
+    return created;
+  }
+
+  clearAfter(d) {
+    this.stops = this.stops.filter((s) => {
+      if (s.d > d && s.state === 'ahead') {
+        this._dispose(s);
+        return false;
+      }
+      return true;
+    });
+    if (this.nextD < d + 200) this.nextD = d + 400;
+  }
+
+  /**
+   * @returns {Array<{type:string, stop:object}>} olaylar: announce | missed | arrive | depart
+   */
+  update(dt, trainD, speed, events) {
+    for (let i = this.stops.length - 1; i >= 0; i--) {
+      const s = this.stops[i];
+      const rem = s.d - trainD;
+      if (!s.announced && rem < STOP.announce) {
+        s.announced = true;
+        events.push({ type: 'announce', stop: s });
+      }
+      if (s.state === 'ahead' && s.announced && secondsToBrakePoint(rem, speed) < 0 && rem < STOP.announce) {
+        s.state = 'missed';
+        events.push({ type: 'missed', stop: s });
+      }
+      if (s.state === 'armed' && rem < 0.8) {
+        s.state = 'stopped';
+        s.dwell = STOP.dwell;
+        events.push({ type: 'arrive', stop: s });
+      }
+      if (s.state === 'stopped') {
+        s.dwell -= dt;
+        if (s.dwell <= 0) {
+          s.state = 'gone';
+          events.push({ type: 'depart', stop: s });
+        }
+      }
+      this._animate(s, dt);
+      if (rem < -STOP.length - 40) {
+        this._dispose(s);
+        this.stops.splice(i, 1);
+      }
+    }
+    return events;
+  }
+
+  /** Şalter: duyurulmuş durak için fren isteği (toggle). Sonuç: 'armed' | 'cancelled' | 'none' | 'late' */
+  toggleSwitch(trainD, speed) {
+    const s = this.current();
+    if (!s || s.state === 'stopped') return { result: 'none', stop: s };
+    if (s.state === 'armed') {
+      // frenleme başladıktan sonra iptal edilirse tren yine hızlanır ama durak kaçar
+      if (secondsToBrakePoint(s.d - trainD, speed) < 0) {
+        s.state = 'missed';
+        return { result: 'cancelled-missed', stop: s };
+      }
+      s.state = 'ahead';
+      return { result: 'cancelled', stop: s };
+    }
+    s.state = 'armed';
+    return { result: 'armed', stop: s };
+  }
+
+  /** Şalter çekiliyse hız sınırı (yoksa Infinity) */
+  speedLimit(trainD) {
+    let v = Infinity;
+    for (const s of this.stops) {
+      if (s.state === 'armed') v = Math.min(v, Math.max(0.6, brakingSpeed(s.d - trainD)));
+      if (s.state === 'stopped') v = 0;
+    }
+    return v;
+  }
+
+  // ------------------------------------------------------------------ model
+  _sharedGeo() {
+    if (this._shared) return this._shared;
+    const L = STOP.length;
+    const px = STOP.platformX;
+    const W = 4.2; // peron genişliği
+    const parts = [];
+    for (const s of [-1, 1]) {
+      const cx = s * (px + W / 2);
+      // peron gövdesi ve sarı emniyet çizgisi
+      parts.push(part(PRIM.box, 0xd8cfc0, { p: [cx, 0.45, 0], s: [W, 0.9, L] }));
+      parts.push(part(PRIM.box, 0xf2c94c, { p: [s * (px + 0.25), 0.905, 0], s: [0.22, 0.01, L] }));
+      parts.push(part(PRIM.box, 0xb8ad9c, { p: [s * (px + 0.02), 0.85, 0], s: [0.06, 0.12, L] }));
+      // kanopi: direkler + çatı
+      for (let z = -L / 2 + 4; z <= L / 2 - 4; z += 8) {
+        parts.push(part(PRIM.cyl, 0x5a4a6a, { p: [s * (px + W - 0.7), 2.9, z], s: [0.22, 4, 0.22] }));
+        // bank
+        parts.push(part(PRIM.box, 0x8a5a3a, { p: [s * (px + W - 1.2), 1.35, z + 4], s: [0.5, 0.08, 1.8] }));
+        parts.push(part(PRIM.box, 0x8a5a3a, { p: [s * (px + W - 0.98), 1.65, z + 4], s: [0.06, 0.5, 1.8] }));
+        // fener direği
+        parts.push(part(PRIM.cyl, 0x2a2630, { p: [s * (px + 0.9), 2.2, z + 4], s: [0.08, 2.6, 0.08] }));
+      }
+      parts.push(part(PRIM.box, 0x7a4a8a, { p: [s * (px + W / 2 - 0.2), 4.95, 0], r: [0, 0, s * 0.12], s: [W + 0.9, 0.16, L] }));
+      parts.push(part(PRIM.box, 0xf0e2c4, { p: [s * (px - 0.25), 4.75, 0], s: [0.12, 0.35, L] }));
+      // arka duvar / korkuluk
+      parts.push(part(PRIM.box, 0xb08aa8, { p: [s * (px + W - 0.05), 1.45, 0], s: [0.1, 1.1, L] }));
+    }
+    const lampGeo = kit.merge([part(PRIM.sphere, 0xffffff, { s: 0.36 })]);
+    this._shared = { body: kit.merge(parts), lampGeo };
+    this._shared.body.userData.shared = true;
+    return this._shared;
+  }
+
+  _signTexture(name) {
+    return kit.textTexture(`${name} Durağı`, { w: 1024, h: 160, font: 'bold 84px Cinzel, serif', color: '#2a1c14', bg: '#f4e6c4' });
+  }
+
+  _create(d, name) {
+    if (this.headless) {
+      const stop = { d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [] };
+      this.stops.push(stop);
+      return stop;
+    }
+    const sh = this._sharedGeo();
+    const g = new THREE.Group();
+    // durak noktası = trenin önünün duracağı yer; vagonlar onun arkasında (+z) uzanır
+    g.position.set(0, 0, -d + STOP.length / 2 - 6);
+    g.add(new THREE.Mesh(sh.body, kit.std()));
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2) });
+    for (const s of [-1, 1]) {
+      for (let z = -STOP.length / 2 + 8; z <= STOP.length / 2 - 4; z += 8) {
+        const l = new THREE.Mesh(sh.lampGeo, lampMat);
+        l.position.set(s * (STOP.platformX + 0.9), 3.55, z);
+        g.add(l);
+      }
+      // istasyon tabelaları (iki yüzlü)
+      for (const z of [-14, 10]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.66), new THREE.MeshBasicMaterial({ map: this._signTexture(name), side: THREE.DoubleSide }));
+        sign.position.set(s * (STOP.platformX + 1.4), 3.9, z);
+        sign.rotation.y = Math.PI / 2;
+        g.add(sign);
+      }
+    }
+    this.scene.add(g);
+    const stop = { d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [] };
+    // bekleyen yolcular: iki perona dağılmış
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const fig = this._figure(Math.random() < 0.25 ? 'vip' : 'normal');
+      const lz = STOP.length / 2 - 6 - (4 + Math.random() * 30); // yerel z: vagon hizaları
+      fig.position.set(side * (STOP.platformX + 1.4 + Math.random() * 1.2), 0.9, lz);
+      fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // raya dönük
+      g.add(fig);
+      stop.waiting.push({ fig, side, phase: Math.random() * 6 });
+    }
+    this.stops.push(stop);
+    return stop;
+  }
+
+  _figure(variant) {
+    const { obj } = buildPassengerFigure(variant);
+    const holder = new THREE.Group();
+    obj.position.y = -0.38;
+    holder.add(obj);
+    return holder;
+  }
+
+  /** Durakta bekleyenler trene doğru yürür; boarding sayısını döndürür */
+  boardWaiting(stop) {
+    for (const w of stop.waiting) {
+      w.walk = { from: w.fig.position.x, to: w.side * (STOP.platformX + 0.35), t: 0 };
+    }
+    return stop.waiting.length;
+  }
+
+  /** İnen yolcu perona çıkar, uzaklaşırken el sallar. worldZ: yolcunun dünya z'si */
+  addLeaver(stop, side, worldZ, variant = 'normal') {
+    const fig = this._figure(variant);
+    const lz = worldZ - stop.group.position.z;
+    fig.position.set(side * (STOP.platformX + 0.5), 0.9, lz);
+    fig.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan uzağa
+    stop.group.add(fig);
+    stop.walkers.push({ fig, side, t: 0 });
+  }
+
+  _animate(s, dt) {
+    for (const w of s.waiting) {
+      w.phase += dt;
+      if (w.walk) {
+        w.walk.t += dt / 1.8;
+        const k = Math.min(1, w.walk.t);
+        w.fig.position.x = w.walk.from + (w.walk.to - w.walk.from) * k;
+        w.fig.position.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.05;
+        if (k >= 1) w.fig.visible = false;
+      } else {
+        w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
+        // kaçırılan durakta yolcular boynunu büker
+        if (s.state === 'missed' || s.state === 'gone') w.fig.children[0].rotation.x = 0.25;
+      }
+    }
+    for (const w of s.walkers) {
+      w.t += dt;
+      w.fig.position.x += w.side * dt * 0.9;
+      w.fig.position.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
+      w.fig.children[0].rotation.z = Math.sin(w.t * 6) * 0.15; // el sallar gibi
+      if (w.t > 3.2) w.fig.visible = false;
+    }
+  }
+
+  _dispose(s) {
+    this.scene.remove(s.group);
+    s.group.traverse((o) => {
+      if (o.isMesh && o.geometry && !o.geometry.userData.shared && o.geometry !== this._shared?.lampGeo) o.geometry.dispose();
+    });
+  }
+}

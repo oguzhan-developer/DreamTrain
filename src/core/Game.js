@@ -1,4 +1,5 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
+import { StopSystem, STOP } from '../gameplay/StopSystem.js';
 import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
 import { EventBus } from './EventBus.js';
@@ -85,6 +86,7 @@ export class Game {
     this.passengers = new PassengerManager(this.scene, this.bus, this.particles);
     this.collectibles = new CollectibleManager(this.scene, this.bus, this.particles);
     this.stations = new StationSystem(this.scene, this.bus);
+    this.stops = new StopSystem(this.scene, this.bus);
     this.risk = new RiskRewardSystem(this.scene, this.bus);
     this.portals = new SecretPortalManager(this.scene, this.bus);
     this.switches = new SwitchSystem(this._switchCallbacks());
@@ -222,6 +224,7 @@ export class Game {
         break;
       }
       case 'obstacle':
+        if (!this.attract && this.stops.blocks(s.d)) break; // durak peronunun önü engelsiz
         this.obstacles.add(s);
         break;
       case 'passenger':
@@ -393,6 +396,7 @@ export class Game {
     this.passengers.reset();
     this.collectibles.reset();
     this.stations.reset();
+    this.stops.reset();
     this.risk.reset();
     this.portals.reset();
     this.switches.reset();
@@ -546,6 +550,67 @@ export class Game {
     if (this._tutWalked > 4) this.tutorial.complete('walk');
   }
 
+  // ======================================================================== duraklar
+  _updateStops(dt, playing) {
+    const made = this.stops.plan(this.trainD);
+    if (made) this.obstacles.dissolveRange(made.d - STOP.zoneBefore, made.d + STOP.zoneAfter);
+    const evs = (this._stopEvs ||= []);
+    evs.length = 0;
+    this.stops.update(dt, this.trainD, this.speed, evs);
+    if (!playing) return;
+    for (const e of evs) {
+      const st = e.stop;
+      switch (e.type) {
+        case 'announce':
+          this.bus.emit('popup', { text: `Sıradaki durak: ${st.name}`, kind: 'hint' });
+          this.sfx.chime();
+          break;
+        case 'missed':
+          this.interior.setStopLeverVisual(false);
+          this.bus.emit('popup', { text: `${st.name} Durağı kaçtı!`, kind: 'warn' });
+          this.sfx.fail();
+          this.run.stopsMissed = (this.run.stopsMissed || 0) + 1;
+          this.inside.journalNote('🚉', `${st.name} Durağı'nı kaçırdın`, false);
+          break;
+        case 'arrive':
+          this.inside.stopArrive(st);
+          break;
+        case 'depart':
+          this.inside.stopDepart(st);
+          this.interior.setStopLeverVisual(false);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  /** Kabindeki durak şalteri */
+  toggleStopSwitch() {
+    const r = this.stops.toggleSwitch(this.trainD, this.speed);
+    const st = r.stop;
+    switch (r.result) {
+      case 'armed':
+        this.interior.setStopLeverVisual(true);
+        this.sfx.switch({ type: 'delayed' });
+        this.bus.emit('popup', { text: `Şalter çekildi — ${st.name} Durağı'nda duruluyor`, kind: 'gold' });
+        break;
+      case 'cancelled':
+        this.interior.setStopLeverVisual(false);
+        this.sfx.ui({ kind: 'back' });
+        this.bus.emit('popup', { text: 'Şalter geri alındı', kind: 'hint' });
+        break;
+      case 'cancelled-missed':
+        this.interior.setStopLeverVisual(false);
+        this.sfx.fail();
+        this.bus.emit('popup', { text: `Fren bırakıldı — ${st.name} Durağı kaçtı`, kind: 'warn' });
+        break;
+      default:
+        this.sfx.invalid();
+        this.bus.emit('popup', { text: st?.state === 'stopped' ? 'Zaten duraktayız' : 'Yaklaşan durak yok', kind: 'hint' });
+    }
+  }
+
   /** Düdük: kabindeki veya vagonlardaki ip çekilince */
   blowWhistle() {
     const r = this.whistle.blow({ trainD: this.trainD, passengers: this.passengers, obstacles: this.obstacles, portals: this.portals });
@@ -562,6 +627,8 @@ export class Game {
     if (this.attract) return 12;
     if (this.inside.shouldStop()) return 0;
     let v = this.difficulty.speed * this.inside.speedFactor();
+    // Durak şalteri çekiliyse durağa tam yanaşacak şekilde fren
+    v = Math.min(v, this.stops.speedLimit(this.trainD));
     // Rüya Durağı: tren yavaşlayıp durur, yolcular biner
     for (const st of this.stations.stations) {
       if (st.stopped) continue;
@@ -710,6 +777,7 @@ export class Game {
     this.collectibles.update(gdt, o, got);
     if (playing) for (const c of got) this._onCollectible(c);
     got.length = 0;
+    if (!this.attract) this._updateStops(gdt, playing);
     this.stations.update(gdt, this.trainD, this.path, got);
     if (playing) for (const s of got) this._onStation(s);
     this.risk.update(gdt, this.trainD, this.path);
@@ -986,6 +1054,7 @@ export class Game {
     this.passengers.clearAfter(cut);
     this.collectibles.clearAfter(cut);
     this.stations.clearAfter(cut);
+    this.stops.clearAfter(cut);
     this.risk.clearAfter(cut);
     this.portals.clearAfter(cut + 1);
     this.switches.clearAfter(cut);

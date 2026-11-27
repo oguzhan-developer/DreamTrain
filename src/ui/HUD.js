@@ -4,6 +4,7 @@ import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
 import { BOILER } from '../config/gameConfig.js';
+import { secondsToBrakePoint } from '../gameplay/StopSystem.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,7 +18,7 @@ export class HUD {
       focusWrap: document.querySelector('.focus-wrap'), whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'), focusKey: $('hud-focus-key'),
       pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
-      tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
+      tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), stop: $('stop-panel'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
     this.cache = {};
     this.stationRewards = null;
@@ -60,6 +61,33 @@ export class HUD {
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => card.classList.add('out'), 4200);
     setTimeout(() => card.remove(), 4800);
+  }
+
+  /** Sağ üst: sıradaki durak, şalter için kalan süre, fren ve kalkış geri sayımı */
+  _updateStopPanel() {
+    const g = this.game;
+    const st = g.stops?.current();
+    let html = '';
+    let cls = '';
+    if (st) {
+      const rem = Math.max(0, st.d - g.trainD);
+      if (st.state === 'ahead') {
+        const s = secondsToBrakePoint(rem, g.speed);
+        cls = s < 6 ? 'urgent' : '';
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-dist">${Math.round(rem)} m</div><div class="sp-act">Durmak için kabindeki <b>DURAK şalterini</b> çek</div><div class="sp-time">${Math.max(0, Math.ceil(s))} sn</div>`;
+      } else if (st.state === 'armed') {
+        cls = 'armed';
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>`;
+      } else if (st.state === 'stopped') {
+        cls = 'stopped';
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor · satıcı kazan dairesinde</div><div class="sp-time">Kalkışa ${Math.ceil(st.dwell)} sn</div>`;
+      }
+    }
+    const key = `${cls}|${html}`;
+    if (this.cache.stopPanel === key) return;
+    this.cache.stopPanel = key;
+    this.el.stop.innerHTML = html;
+    this.el.stop.className = `stop-panel ${cls} ${html ? '' : 'hidden'}`;
   }
 
   show(v) {
@@ -145,6 +173,7 @@ export class HUD {
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
     const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause;
     if (this.cache.lockHint !== lockHint) this.el.lock.classList.toggle('hidden', !(this.cache.lockHint = lockHint));
+    this._updateStopPanel();
     // İlk oyun ipucu
     const tv = g.tutorial?.view();
     const tkey = tv ? `${tv.done}|${tv.html}` : '';

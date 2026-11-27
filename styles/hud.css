@@ -142,10 +142,10 @@
 #hud-score, #hud-combo, #hud-bonus, .whistle-wrap, #hud-music, .hud-music { display: none !important; }
 .gauge-col { display: inline-flex; flex-direction: column; align-items: center; }
 
-.tutorial { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: rgba(14, 10, 30, 0.82); border: 1px solid rgba(255, 211, 107, 0.55); border-radius: 12px; padding: 8px 16px; font-size: 15px; font-weight: 700; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); animation: tutIn 0.35s ease-out; pointer-events: none; }
+.tutorial { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: min(460px, calc(100vw - 32px)); background: rgba(14, 10, 30, 0.82); border: 1px solid rgba(255, 211, 107, 0.55); border-radius: 12px; padding: 8px 16px; font-size: 15px; font-weight: 700; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); animation: tutIn 0.35s ease-out; pointer-events: none; }
 .tutorial small { display: block; font-size: 11px; color: #ffd36b; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
 .tutorial.done { border-color: #7ee08a; color: #c8f5cf; }
-@keyframes tutIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes tutIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* Yolculuk Defteri kartları */
 .journal { position: absolute; right: 20px; bottom: 24px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
@@ -155,3 +155,16 @@
 .jcard .jt { font-size: 14px; font-weight: 800; }
 .jcard .jh { font-size: 12px; color: #7a5a2a; font-weight: 700; }
 @keyframes jIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+
+/* Durak paneli (sağ üst) */
+.stop-panel { position: absolute; right: 22px; top: 16px; width: 230px; background: rgba(14, 10, 30, 0.82); border: 1px solid rgba(255, 211, 107, 0.5); border-radius: 12px; padding: 8px 12px; pointer-events: none; }
+.stop-panel .sp-name { font-weight: 800; font-size: 15px; color: #ffd36b; }
+.stop-panel .sp-dist { position: absolute; right: 12px; top: 9px; font-size: 13px; opacity: 0.8; }
+.stop-panel .sp-act { font-size: 13px; margin-top: 3px; line-height: 1.3; }
+.stop-panel .sp-time { font-size: 26px; font-weight: 900; margin-top: 2px; }
+.stop-panel.urgent { border-color: var(--danger, #ff5a5a); animation: pulse 0.7s infinite; }
+.stop-panel.urgent .sp-time { color: var(--danger, #ff5a5a); }
+.stop-panel.armed { border-color: #7ee08a; }
+.stop-panel.armed .sp-time { color: #7ee08a; }
+.stop-panel.stopped { border-color: #7ac8ff; }
+.stop-panel:not(.hidden) ~ .tasks { top: 150px; }
