@@ -90,6 +90,10 @@ export class UIController {
         this.show(null);
         g.startRun();
         break;
+      case 'continue':
+        this.show(null);
+        g.continueRun();
+        break;
       case 'resume':
         g.resume();
         break;

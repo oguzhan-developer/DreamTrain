@@ -413,6 +413,7 @@ export class Game {
     this.train.reset();
     this.path.reset(1, 0);
     this.trainD = 0;
+    this.distBase = 0; // devam edilen yolculukta önceden kat edilen mesafe
     this.runTime = 0;
     this._tutLast = null;
     this.gameTime = 0;
@@ -448,6 +449,7 @@ export class Game {
 
   startRun() {
     this.unlockAudio();
+    this.clearResume(); // yeni yolculuk eski kaydın yerini alır
     this.resetWorld({ attract: false });
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
@@ -483,7 +485,8 @@ export class Game {
     const r = this.run;
     r.score = this.scoring.score;
     r.maxCombo = this.scoring.maxCombo;
-    r.distance = this.trainD;
+    r.distance = this.distBase + this.trainD;
+    this.clearResume(); // yolculuk bitti: devam kaydı yok
     r.time = this.runTime;
     r.focusUses = this.focus.uses;
     r.longestNoHit = Math.max(r.longestNoHit, r.timeSinceHit);
@@ -577,11 +580,80 @@ export class Game {
           break;
         case 'arrive':
           this.inside.stopArrive(st);
+          this.saveResume(st);
           break;
         default:
           break;
       }
     }
+  }
+
+  // ======================================================================== durakta kayıt
+  /** Durağa varınca yolculuğu kaydet: sekme kapansa da "Yolculuğa devam et" ile buradan sürer */
+  saveResume(stop) {
+    const L = this.interior.layout;
+    const ig = this.inside;
+    const run = { ...this.run, distance: this.distBase + this.trainD };
+    this.save.data.resume = {
+      v: 1,
+      stopName: stop.name,
+      savedAt: Date.now(),
+      dist: this.distBase + this.trainD,
+      runTime: this.runTime,
+      biome: this.world.currentId,
+      lives: this.health.lives,
+      run,
+      sinceWagon: this.sinceWagon,
+      cars: { passenger: L.passengerCars.length, observation: L.has('observation'), collection: L.has('collection') },
+      npcs: ig.npcs
+        .filter((n) => !n.ghost && !n.leaving)
+        .map((n) => ({ variant: n.variant, ticketChecked: !!n.ticketChecked, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone, helped: n.helped || 0, happy: n.happy ?? 1 })),
+      pressure: ig.pressure,
+      spareMedkit: ig.spareMedkit || 0,
+      standCoal: !!ig.standCoal,
+    };
+    this.save.save();
+    this.bus.emit('popup', { text: 'Yolculuk kaydedildi', kind: 'hint' });
+  }
+
+  clearResume() {
+    if (!this.save.data.resume) return;
+    this.save.data.resume = null;
+    this.save.save();
+  }
+
+  /** Kayıtlı duraktan yolculuğa devam et */
+  continueRun() {
+    const d = this.save.data.resume;
+    if (!d) return this.startRun();
+    this.unlockAudio();
+    this.forcedBiome = d.biome;
+    this.resetWorld({ attract: false });
+    this.forcedBiome = null;
+    this.distBase = d.dist;
+    this.runTime = d.runTime;
+    this.run = Object.assign(this.run, d.run, { time: d.runTime });
+    this.health.lives = d.lives;
+    this.sinceWagon = d.sinceWagon || 0;
+    this.interior.rebuild(d.cars.passenger, { observation: d.cars.observation, collection: d.cars.collection });
+    const ig = this.inside;
+    ig.reset();
+    ig.pressure = d.pressure;
+    ig.spareMedkit = d.spareMedkit;
+    ig.standCoal = d.standCoal;
+    for (const s of d.npcs) {
+      const n = ig.addPassenger(s.variant, this.world.currentId);
+      if (!n) continue;
+      Object.assign(n, { ticketChecked: s.ticketChecked, bagAsked: s.bagAsked, extraDone: s.extraDone, helped: s.helped, happy: s.happy, asked: true });
+      n.askIn = 15 + Math.random() * 30;
+    }
+    ig._syncHomes();
+    this.stops.nextD = 900; // bir sonraki durak normal aralıkla gelsin (ilk durak gecikmesi yok)
+    this.input.enabled = true;
+    this.state.set(STATE.PLAYING);
+    this.fps.requestLock(this.renderer.domElement);
+    this.bus.emit('run:start', { resumed: true });
+    this.bus.emit('popup', { text: `${d.stopName} Durağı'ndan yolculuğa devam`, kind: 'big' });
   }
 
   /** Kabindeki durak şalteri */

@@ -17,6 +17,7 @@ export function defaultSave() {
     unlocked: { trains: ['brass'], whistles: ['classic'] },
     selected: { train: 'brass', whistle: 'classic' },
     tutorial: {}, // ilk oyun ipuçları: tamamlanan adımlar
+    resume: null, // son durakta alınan yolculuk kaydı (devam et)
     settings: {
       master: 0.8,
       music: 0.7,

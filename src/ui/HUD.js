@@ -138,7 +138,7 @@ export class HUD {
     this._set('bonus', this.el.bonus, Math.abs(bm - 1) > 0.01 ? `Skor ×${+bm.toFixed(2)}` : '');
     const kmh = Math.round(g.speed * 3.6);
     if (this._set('speed', this.el.speed, String(kmh))) this.el.arc.style.strokeDashoffset = String(157 * (1 - Math.min(1, g.speed / 17)));
-    this._set('dist', this.el.dist, String(Math.floor(g.trainD)));
+    this._set('dist', this.el.dist, String(Math.floor((g.distBase || 0) + g.trainD)));
     this._set('biome', this.el.biome, g.world.biomes.data(g.world.currentId)?.name || '');
     // Basınç
     const pr = g.inside.pressure / BOILER.max;
