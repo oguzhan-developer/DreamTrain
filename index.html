@@ -21,10 +21,13 @@
 
       <!-- HUD -->
       <div id="hud" class="hidden">
-        <div class="hud-tl">
+        <div class="hud-tl hud-panel orn">
+          <div class="panel-tag">Yolculuk</div>
           <div id="hud-lives" class="lives"></div>
-          <div class="hud-stat"><span id="hud-passengers">0</span><span class="sub">yolcu</span></div>
-          <div class="hud-stat small"><span class="icon">◆</span><span id="hud-prisms">0</span><span class="sub">prizma</span></div>
+          <div class="stats">
+            <div class="hud-stat"><b id="hud-passengers">0</b><span class="sub">yolcu</span></div>
+            <div class="hud-stat"><i class="gem">◆</i><b id="hud-prisms">0</b><span class="sub">prizma</span></div>
+          </div>
         </div>
         <div class="hud-tc">
           <div id="hud-switch" class="switch-indicator">
@@ -38,16 +41,19 @@
           <div id="hud-combo" class="combo"><span id="hud-combo-mult">×1</span><span id="hud-combo-count">0 combo</span></div>
           <div id="hud-bonus" class="bonus"></div>
         </div>
-        <div class="hud-bl">
+        <div class="hud-bl hud-panel orn">
+          <div class="panel-tag">Kazan &amp; Hız</div>
           <div class="gauge-col">
-          <div class="speedo">
-            <svg viewBox="0 0 120 70"><path d="M10 64 A50 50 0 0 1 110 64" class="speedo-bg" /><path id="hud-speed-arc" d="M10 64 A50 50 0 0 1 110 64" class="speedo-fg" /></svg>
-            <div class="speedo-val"><span id="hud-speed">0</span><small>km/s</small></div>
+            <div class="speedo">
+              <svg viewBox="0 0 120 70"><path d="M10 64 A50 50 0 0 1 110 64" class="speedo-bg" /><path id="hud-speed-arc" d="M10 64 A50 50 0 0 1 110 64" class="speedo-fg" /></svg>
+              <div class="speedo-val"><span id="hud-speed">0</span><small>km/s</small></div>
+            </div>
+            <div class="pressure"><span>Basınç</span><div class="pbar"><span id="hud-pressure-fill"></span></div><b id="hud-pressure-val">0%</b></div>
           </div>
-          <div class="pressure"><span>♨ Basınç</span><div class="pbar"><span id="hud-pressure-fill"></span></div><b id="hud-pressure-val">0%</b></div>
+          <div class="hud-foot">
+            <div class="hud-dist"><span id="hud-dist">0</span> m<span id="hud-biome-small" hidden></span><span id="hud-where" hidden></span></div>
+            <div class="hud-flags"><span id="hud-brake" class="flag hidden">FREN</span><span id="hud-stop" class="flag hidden">DURAK</span></div>
           </div>
-          <div class="hud-dist"><span id="hud-dist">0</span> m<span id="hud-biome-small" hidden></span><span id="hud-where" hidden></span></div>
-          <div class="hud-flags"><span id="hud-brake" class="flag hidden">FREN</span><span id="hud-stop" class="flag hidden">DURAK</span></div>
         </div>
         <div id="stop-panel" class="stop-panel hidden"></div>
         <div id="hud-tasks" class="tasks"></div>
