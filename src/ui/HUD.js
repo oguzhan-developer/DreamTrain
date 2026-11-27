@@ -41,7 +41,25 @@ export class HUD {
       this.mapOpen = !this.mapOpen;
       this.el.map.classList.toggle('hidden', !this.mapOpen);
     });
+    // Yolculuk Defteri kartları (sağ alt): görev bitince kısa bir not
+    this.el.journal = $('journal');
+    game.bus.on('journal', (e) => this._journalCard(e));
+    game.bus.on('run:start', () => this.el.journal && (this.el.journal.innerHTML = ''));
     this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
+  }
+
+  _journalCard(e) {
+    const box = this.el.journal;
+    if (!box) return;
+    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    const happy = this.game.run.happyPassengers || 0;
+    const card = document.createElement('div');
+    card.className = 'jcard';
+    card.innerHTML = `<span class="ji">${e.icon}</span><div><div class="jt">${esc(e.text)}</div>${e.happy ? `<div class="jh">☺ Mutlu yolcu ${happy}</div>` : ''}</div>`;
+    box.appendChild(card);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => card.classList.add('out'), 4200);
+    setTimeout(() => card.remove(), 4800);
   }
 
   show(v) {

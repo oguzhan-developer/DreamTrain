@@ -31,6 +31,8 @@ export function createRunStats() {
     legendary: 0,
     stations: 0,
     switches: 0,
+    happyPassengers: 0, // yardım edilip memnun kalan yolcu
+    journal: [], // Yolculuk Defteri: { icon, text, t }
   };
 }
 

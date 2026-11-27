@@ -182,7 +182,14 @@ export class InteriorGame {
     g.focus.gain(6);
     g.director.record('passenger');
     g.sfx.passenger({ variant: 'vip', combo: g.scoring.combo });
-    this.popup(`${text || TASK_INFO[t.type]?.name || 'Görev'} +${gained}`, 'gold');
+    void gained;
+    // Yolculuk Defteri: puan yerine sakin bir not
+    const npcTask = !!t.data.npc && !t.data.npc.ghost;
+    if (npcTask) g.run.happyPassengers = (g.run.happyPassengers || 0) + 1;
+    const entry = { icon: TASK_INFO[t.type]?.icon || '✓', text: text || TASK_INFO[t.type]?.name || 'Görev', happy: npcTask, t: g.runTime || 0 };
+    g.run.journal = g.run.journal || [];
+    g.run.journal.push(entry);
+    g.bus.emit('journal', entry);
   }
 
   failTask(t, text) {

@@ -146,3 +146,12 @@
 .tutorial small { display: block; font-size: 11px; color: #ffd36b; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
 .tutorial.done { border-color: #7ee08a; color: #c8f5cf; }
 @keyframes tutIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* Yolculuk Defteri kartları */
+.journal { position: absolute; right: 20px; bottom: 24px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+.jcard { display: flex; gap: 10px; align-items: center; background: rgba(250, 240, 220, 0.94); color: #3a2618; border-radius: 10px; padding: 7px 14px 7px 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); border-left: 4px solid #d9a441; animation: jIn 0.35s ease-out; transition: opacity 0.5s, transform 0.5s; max-width: 320px; }
+.jcard.out { opacity: 0; transform: translateX(20px); }
+.jcard .ji { font-size: 22px; }
+.jcard .jt { font-size: 14px; font-weight: 800; }
+.jcard .jh { font-size: 12px; color: #7a5a2a; font-weight: 700; }
+@keyframes jIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
