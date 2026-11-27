@@ -441,8 +441,8 @@ function buildCab(car, skin, tex) {
   cord.position.x = 1.05;
   // Pano ve göstergeler
   const board = signalBoard(group, tex, -len / 2 + 1.0, 1);
-  board.position.set(-0.85, F + 2.72, -len / 2 + 0.35); // ön camın üstünde: koltuktan görüşü kapatmaz
-  board.rotation.set(-0.2, 0.25, 0);
+  board.position.set(-0.6, F + 2.72, -len / 2 + 0.38); // ön camın üstünde, duvardan içeride (yarı genişlik ≈0.53)
+  board.rotation.set(-0.2, 0.18, 0);
   board.scale.setScalar(0.85);
   const gauge = createGauge();
   // basınç göstergesi: konsolun üstünde kısa bir direğe oturtulmuş, oyuncuya dönük
