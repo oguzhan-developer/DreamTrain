@@ -230,13 +230,27 @@ export default class CloudsBiome extends BiomeVisual {
       build: (k) => {
         const g = new THREE.Group();
         g.add(k.mesh([
-          ...k.personParts({ body: 0xc87a4a, legs: 0x5a3a2a }),
-          k.part(k.PRIM.cone, 0x7a4a8a, { p: [0, 0.95, 0.05], s: [0.9, 1.4, 0.7] }),
-          k.part(k.PRIM.box, 0x4a3a2a, { p: [0, 1.64, 0.02], s: [0.45, 0.05, 0.4] }), // gözlük kayışı
-          k.part(k.PRIM.cyl, 0x8a6a3a, { p: [-0.075, 1.62, 0.19], r: [Math.PI / 2, 0, 0], s: [0.11, 0.05, 0.11] }), // pilot gözlüğü
-          k.part(k.PRIM.cyl, 0x8a6a3a, { p: [0.075, 1.62, 0.19], r: [Math.PI / 2, 0, 0], s: [0.11, 0.05, 0.11] }),
-          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [-0.075, 1.62, 0.216], r: [Math.PI / 2, 0, 0], s: [0.08, 0.01, 0.08] }),
-          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [0.075, 1.62, 0.216], r: [Math.PI / 2, 0, 0], s: [0.08, 0.01, 0.08] }),
+          ...k.personParts({ body: 0x8a5a36, legs: 0x5a5440, skin: 0xf2c9a0 }), // deri pilot ceketi, haki pantolon
+          // ceket ayrıntıları: kürk yaka, fermuar, göğüs cepleri, kemer
+          k.part(k.PRIM.torus, 0xf2e6d0, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+          k.part(k.PRIM.box, 0x5a3a22, { p: [0, 1.0, 0.172], s: [0.02, 0.62, 0.012] }),
+          k.part(k.PRIM.box, 0x6a4428, { p: [-0.1, 1.12, 0.165], s: [0.1, 0.09, 0.02] }),
+          k.part(k.PRIM.box, 0x6a4428, { p: [0.1, 1.12, 0.165], s: [0.1, 0.09, 0.02] }),
+          k.part(k.PRIM.torus, 0x2a1a10, { p: [0, 0.74, 0], r: [Math.PI / 2, 0, 0], s: [0.48, 0.35, 0.2] }),
+          k.part(k.PRIM.box, 0xd9a441, { p: [0, 0.74, 0.18], s: [0.06, 0.045, 0.015] }),
+          // deri pilot başlığı ve kulaklıklar (alın açık)
+          k.part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), 0x6a4428, { p: [0, 1.555, -0.01], r: [-0.42, 0, 0], s: [0.45, 0.45, 0.45] }),
+          k.part(k.PRIM.box, 0x6a4428, { p: [-0.205, 1.5, -0.01], s: [0.04, 0.17, 0.12] }),
+          k.part(k.PRIM.box, 0x6a4428, { p: [0.205, 1.5, -0.01], s: [0.04, 0.17, 0.12] }),
+          // alına kaldırılmış pilot gözlüğü
+          k.part(k.PRIM.torus, 0x3a2a1a, { p: [0, 1.7, 0.0], r: [Math.PI / 2 + 0.25, 0, 0], s: [0.34, 0.34, 0.3] }),
+          k.part(k.PRIM.cyl, 0xb08a4a, { p: [-0.072, 1.7, 0.145], r: [Math.PI / 2 - 0.55, 0, 0], s: [0.1, 0.05, 0.1] }),
+          k.part(k.PRIM.cyl, 0xb08a4a, { p: [0.072, 1.7, 0.145], r: [Math.PI / 2 - 0.55, 0, 0], s: [0.1, 0.05, 0.1] }),
+          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [-0.072, 1.712, 0.167], r: [Math.PI / 2 - 0.55, 0, 0], s: [0.075, 0.01, 0.075] }),
+          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [0.072, 1.712, 0.167], r: [Math.PI / 2 - 0.55, 0, 0], s: [0.075, 0.01, 0.075] }),
+          // uçuşan beyaz atkı
+          k.part(k.PRIM.box, 0xffffff, { p: [0.08, 1.14, 0.168], r: [-0.12, 0, 0.1], s: [0.08, 0.28, 0.015] }),
+          k.part(k.PRIM.box, 0xffffff, { p: [-0.12, 1.24, -0.2], r: [-0.5, 0, 0.3], s: [0.09, 0.3, 0.025] }),
         ]));
         g.add(k.glowMesh([k.part(k.PRIM.cone, 0xfff4c0, { p: [-0.45, 1.2, -0.2], r: [0.3, 0, 1.2], s: [0.25, 0.9, 0.05] }), k.part(k.PRIM.cone, 0xfff4c0, { p: [0.45, 1.2, -0.2], r: [0.3, 0, -1.2], s: [0.25, 0.9, 0.05] })], 1.4));
         return g;
