@@ -48,16 +48,54 @@ function halo(color, size = 3, opacity = 0.8) {
  * Temel yolcu figürü parçaları (≈1.7 m). Aksesuarlar biyom modüllerinde eklenir.
  * @param {object} o { body, skin, legs, head, scale, pose }
  */
-function personParts({ body = 0x4a7ad8, skin = 0xf2c9a0, legs = 0x2a2a3a, head = null, scale = 1, wide = 1 } = {}) {
+function personParts({ body = 0x4a7ad8, skin = 0xf2c9a0, legs = 0x2a2a3a, head = null, scale = 1, wide = 1, pose = 'stand', face = head == null, shoes = 0x2a2020 } = {}) {
   const s = scale;
-  return [
-    part(PRIM.capsule, legs, { p: [-0.13 * s, 0.42 * s, 0], s: [0.2 * s, 0.32 * s, 0.2 * s] }),
-    part(PRIM.capsule, legs, { p: [0.13 * s, 0.42 * s, 0], s: [0.2 * s, 0.32 * s, 0.2 * s] }),
+  // ilk iki öğe her zaman bacaklardır (ayakkabılarla birlikte tek parça): bazı modeller slice(2) ile bacakları atar
+  const leg = (x) => {
+    if (pose === 'sit') {
+      // oturuş: uyluk öne yatay, baldır dik, ayak yerde
+      return merge([
+        part(PRIM.capsule, legs, { p: [x * s, 0.62 * s, 0.17 * s], r: [Math.PI / 2, 0, 0], s: [0.21 * s, 0.26 * s, 0.21 * s] }),
+        part(PRIM.capsule, legs, { p: [x * s, 0.29 * s, 0.36 * s], s: [0.19 * s, 0.44 * s, 0.19 * s] }),
+        part(PRIM.sphere, shoes, { p: [x * s, 0.0, 0.42 * s], s: [0.15 * s, 0.1 * s, 0.26 * s] }),
+      ]);
+    }
+    return merge([
+      part(PRIM.capsule, legs, { p: [x * s, 0.42 * s, 0], s: [0.2 * s, 0.32 * s, 0.2 * s] }),
+      part(PRIM.sphere, shoes, { p: [x * s, 0.06 * s, 0.05 * s], s: [0.16 * s, 0.11 * s, 0.27 * s] }),
+    ]);
+  };
+  const out = [
+    leg(-0.13),
+    leg(0.13),
     part(PRIM.capsule, body, { p: [0, 1.0 * s, 0], s: [0.48 * s * wide, 0.42 * s, 0.34 * s] }),
-    part(PRIM.capsule, body, { p: [-0.33 * s * wide, 1.02 * s, 0], r: [0, 0, 0.25], s: [0.13 * s, 0.38 * s, 0.13 * s] }),
-    part(PRIM.capsule, body, { p: [0.33 * s * wide, 1.02 * s, 0], r: [0, 0, -0.25], s: [0.13 * s, 0.38 * s, 0.13 * s] }),
+    ...[-1, 1].map((x) =>
+      pose === 'sit'
+        ? part(PRIM.capsule, body, { p: [x * 0.31 * s * wide, 1.01 * s, 0.11 * s], r: [-0.48, 0, x * 0.08], s: [0.13 * s, 0.38 * s, 0.13 * s] }) // kollar öne, eller dizlerde
+        : part(PRIM.capsule, body, { p: [x * 0.33 * s * wide, 1.02 * s, 0], r: [0, 0, x * -0.25], s: [0.13 * s, 0.38 * s, 0.13 * s] }),
+    ),
     part(PRIM.sphere, head ?? skin, { p: [0, 1.55 * s, 0], s: 0.42 * s }),
   ];
+  // eller
+  for (const x of [-1, 1]) {
+    const hp = pose === 'sit' ? [x * (0.31 * wide - 0.02) * s, 0.79 * s, 0.25 * s] : [x * (0.33 * wide - 0.06) * s, 0.76 * s, 0.02 * s];
+    out.push(part(PRIM.sphere, skin, { p: hp, s: [0.12 * s, 0.13 * s, 0.12 * s] }));
+  }
+  // boyun
+  out.push(part(PRIM.cyl, skin, { p: [0, 1.36 * s, 0], s: [0.15 * s, 0.1 * s, 0.15 * s] }));
+  if (face) {
+    const sk = new THREE.Color(skin);
+    const deep = sk.clone().multiplyScalar(0.86).getHex();
+    for (const x of [-1, 1]) {
+      out.push(part(PRIM.sphere, 0x1e1814, { p: [x * 0.075 * s, 1.578 * s, 0.183 * s], s: [0.05 * s, 0.06 * s, 0.04 * s] })); // göz
+      out.push(part(PRIM.sphere, 0xffffff, { p: [(x * 0.075 + 0.012) * s, 1.592 * s, 0.2 * s], s: 0.016 * s })); // göz parıltısı
+      out.push(part(PRIM.box, 0x3a2a20, { p: [x * 0.078 * s, 1.64 * s, 0.176 * s], r: [-0.35, 0, x * -0.12], s: [0.07 * s, 0.014 * s, 0.02 * s] })); // kaş
+      out.push(part(PRIM.sphere, 0xf09a9a, { p: [x * 0.118 * s, 1.515 * s, 0.155 * s], s: [0.06 * s, 0.035 * s, 0.03 * s] })); // yanak
+    }
+    out.push(part(PRIM.sphere, deep, { p: [0, 1.538 * s, 0.2 * s], s: [0.05 * s, 0.05 * s, 0.045 * s] })); // burun
+    out.push(part(new THREE.TorusGeometry(0.03, 0.007, 5, 10, Math.PI), 0x7a2a2a, { p: [0, 1.497 * s, 0.188 * s], r: [-0.25, 0, Math.PI], s: [s, s, s] })); // gülümseme
+  }
+  return out;
 }
 
 /** Uyarı şeritli kutu parçaları (bariyerler için). */

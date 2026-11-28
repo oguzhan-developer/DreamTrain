@@ -19,7 +19,7 @@ export const PASSENGER_INFO = {
 const GENERIC_LOOKS = [
   { id: 'traveler', name: 'Rüya Yolcusu', build: (k) => k.mesh([...k.personParts({ body: 0x4a7ad8, legs: 0x2a2a3a }), part(PRIM.box, 0x8a5a3a, { p: [0.45, 0.55, 0], s: [0.25, 0.45, 0.6] }), part(PRIM.cyl, 0x2a2a3a, { p: [0, 1.88, 0], s: [0.5, 0.08, 0.5] }), part(PRIM.cyl, 0x2a2a3a, { p: [0, 2.0, 0], s: [0.32, 0.25, 0.32] })]) },
   { id: 'dreamer', name: 'Uykucu', build: (k) => k.mesh([...k.personParts({ body: 0xd88aff, legs: 0xd88aff }), part(PRIM.cone, 0x9a5ad8, { p: [0, 1.95, 0], r: [0, 0, -0.3], s: [0.4, 0.55, 0.4] }), part(PRIM.box, 0xffffff, { p: [0, 1.2, 0.3], s: [0.6, 0.4, 0.15] })]) },
-  { id: 'reader', name: 'Kitap Kurdu', build: (k) => k.mesh([...k.personParts({ body: 0x4aa86a, legs: 0x3a3a2a }), part(PRIM.box, 0xc84a3a, { p: [0, 1.15, 0.35], r: [0.4, 0, 0], s: [0.55, 0.4, 0.08] }), part(PRIM.torus, 0x1a1a1a, { p: [0, 1.6, 0.2], s: [0.35, 0.18, 0.2] })]) },
+  { id: 'reader', name: 'Kitap Kurdu', build: (k) => k.mesh([...k.personParts({ body: 0x4aa86a, legs: 0x3a3a2a }), part(PRIM.box, 0xc84a3a, { p: [0, 1.0, 0.33], r: [-0.9, 0, 0], s: [0.42, 0.3, 0.06] }), part(PRIM.box, 0xf4ecd8, { p: [0, 1.0, 0.31], r: [-0.9, 0, 0], s: [0.4, 0.28, 0.06] }), part(new THREE.TorusGeometry(0.048, 0.009, 6, 16), 0x2a1a14, { p: [-0.075, 1.58, 0.205] }), part(new THREE.TorusGeometry(0.048, 0.009, 6, 16), 0x2a1a14, { p: [0.075, 1.58, 0.205] }), part(PRIM.box, 0x2a1a14, { p: [0, 1.585, 0.21], s: [0.05, 0.012, 0.012] })]) },
   { id: 'wanderer', name: 'Gezgin', build: (k) => k.mesh([...k.personParts({ body: 0xe8a04a, legs: 0x4a3a2a }), part(PRIM.box, 0x6a4a2a, { p: [0, 1.15, -0.32], s: [0.6, 0.7, 0.3] }), part(PRIM.cone, 0xd8b070, { p: [0, 1.9, 0], s: [0.9, 0.3, 0.9] })]) },
   // --- yeni yolcular (figürün önü +z; baş y≈1.55)
   {
@@ -242,14 +242,193 @@ export function lookById(id, biome) {
   return null;
 }
 
-export function buildPassengerFigure(variant, biome, lookId = null) {
-  const look = lookById(lookId, biome) || passengerLook(variant, biome);
+export const FIG_SCALE = 0.92; // tren içi yolcu ölçeği
+const SEAT_TOP = 0.52; // koltuk minderinin zeminden yüksekliği
+const SEAT_BACK = -0.2; // arkalığın iç yüzü (figür yerel z, ölçeklenmeden)
+
+const _bb = (g) => {
+  if (!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox;
+};
+const _refresh = (g) => {
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+};
+
+/**
+ * Model kitini saran vekil: kişi parçalarını etiketler, şapkayı başa oturtur ve oturuşta
+ * koltuğa giren parçaları (yere sarkan etek/asa, sırttaki çanta, yandaki eşyalar) düzenler.
+ */
+function figureKit(pose) {
+  const ctx = { pose, head: null, hat: null, legTop: null, s: 1 };
+  const personParts = (o = {}) => {
+    const arr = kit.personParts({ ...o, pose });
+    arr.forEach((g, i) => (g.userData.fig = i < 2 ? 'leg' : i === 5 ? 'head' : 'body'));
+    ctx.s = o.scale ?? 1;
+    return arr;
+  };
+  const prep = (parts) => processParts(parts, ctx);
+  return { ctx, k: { ...kit, personParts, mesh: (p, o) => kit.mesh(prep(p), o), glowMesh: (p, i) => kit.glowMesh(prep(p), i), merge: (p) => kit.merge(prep(p)) } };
+}
+
+function processParts(parts, ctx) {
+  const head = parts.find((g) => g.userData.fig === 'head');
+  if (head) {
+    const b = _bb(head);
+    const r = (b.max.y - b.min.y) / 2;
+    ctx.head = { cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, cy: (b.min.y + b.max.y) / 2, r, top: b.max.y };
+  }
+  for (const g of parts) if (g.userData.fig === 'leg') ctx.legTop = Math.max(ctx.legTop ?? -Infinity, _bb(g).max.y);
+  // ---- şapka: başın üstünde havada duran geniş parçalar başa oturtulur, tepesi başı örter
+  const h = ctx.head;
+  if (h) {
+    const near = (b) => b.min.y >= h.top - 0.1 && b.min.y < h.top + 0.7 && Math.abs((b.min.x + b.max.x) / 2 - h.cx) < 0.42 && Math.abs((b.min.z + b.max.z) / 2 - h.cz) < 0.42;
+    if (ctx.hat === null) {
+      const cands = parts.filter((g) => !g.userData.fig && near(_bb(g)));
+      const wide = cands.some((g) => {
+        const b = _bb(g);
+        return b.max.x - b.min.x >= 0.28 && b.max.z - b.min.z >= 0.28;
+      });
+      if (wide) {
+        const minY = Math.min(...cands.map((g) => _bb(g).min.y));
+        const maxY = Math.max(...cands.map((g) => _bb(g).max.y));
+        ctx.hat = Math.max(0, Math.min(minY - (h.cy + h.r * 0.45), maxY - (h.top + 0.03)));
+      } else ctx.hat = 0;
+    }
+    if (ctx.hat > 0.004) {
+      for (const g of parts) {
+        if (g.userData.fig || !near(_bb(g))) continue;
+        g.translate(0, -ctx.hat, 0);
+        _refresh(g);
+        // tepe/kenar başın o yükseklikteki genişliğinden dar kalmasın (baş şapkadan taşmasın)
+        const b = g.boundingBox;
+        const dy = b.min.y - h.cy;
+        const need = Math.sqrt(Math.max(0, h.r * h.r - dy * dy)) + 0.012;
+        const half = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+        if (half > 0.05 && half < need && need / half < 1.6) {
+          const f = need / half;
+          g.translate(-h.cx, 0, -h.cz);
+          g.scale(f, 1, f);
+          g.translate(h.cx, 0, h.cz);
+          _refresh(g);
+        }
+      }
+    }
+  }
+  if (ctx.pose !== 'sit' || ctx.legTop == null) return parts;
+  // ---- oturuş: kalça altına sarkan, sırta taşan ve yana çıkan parçalar
+  const hip = ctx.legTop - 0.1 * ctx.s;
+  const out = [];
+  for (const g of parts) {
+    if (g.userData.fig) {
+      out.push(g);
+      continue;
+    }
+    let b = _bb(g);
+    const cx = (b.min.x + b.max.x) / 2;
+    if (b.max.y < hip + 0.03) continue; // tamamen kalça altında (ayakkabı, yer sisi, fener)
+    if (Math.abs(cx) > 0.4) continue; // yanda tutulan asa, valiz, fener (oturunca bırakılmış sayılır)
+    if (b.max.z < -0.15 && b.min.y < 1.3) continue; // sırttaki çanta: oturunca yanına konmuş sayılır
+    if (b.min.y < hip - 0.05) {
+      // uzun etek/cüppe/pelerin: alt ucu kucağa kadar kısalır
+      const top = b.max.y;
+      const k = (top - (hip - 0.05)) / (top - b.min.y);
+      g.translate(0, -top, 0);
+      g.scale(1, k, 1);
+      g.translate(0, top, 0);
+      _refresh(g);
+      b = g.boundingBox;
+    }
+    if (b.min.z < SEAT_BACK - 0.01 && b.min.y < 1.3) {
+      // arkalığa giren kısım öne sıkıştırılır
+      const zmax = b.max.z;
+      const k = (zmax - (SEAT_BACK - 0.01)) / (zmax - b.min.z);
+      g.translate(0, 0, -zmax);
+      g.scale(1, 1, k);
+      g.translate(0, 0, zmax);
+      _refresh(g);
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+/** Yalnızca katı meshlerin sınırları (hale/ışıltı ve saydam pano hariç) */
+function solidBox(obj) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  obj.traverse((o) => {
+    if (!o.isMesh || o.isSprite) return;
+    if (o.material?.blending === THREE.AdditiveBlending || o.material?.depthWrite === false) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    box.union(tmp);
+  });
+  return box;
+}
+
+function buildPose(look, pose) {
+  const { ctx, k } = figureKit(pose);
+  let obj;
   try {
-    return { look, obj: look.build(kit) };
+    obj = look.build(k);
   } catch (err) {
     console.error('[Passenger] figür oluşturulamadı:', look.id, err);
-    return { look: GENERIC_LOOKS[0], obj: GENERIC_LOOKS[0].build(kit) };
+    return null;
   }
+  return { obj, ctx };
+}
+
+/** Yolcu figürü (ayakta duruş). Dönüş: { look, obj } — obj'nin ayak tabanı y≈0 */
+export function buildPassengerFigure(variant, biome, lookId = null) {
+  let look = lookById(lookId, biome) || passengerLook(variant, biome);
+  let r = buildPose(look, 'stand');
+  if (!r) {
+    look = GENERIC_LOOKS[0];
+    r = buildPose(look, 'stand');
+  }
+  return { look, obj: r.obj };
+}
+
+/**
+ * Tren içi yolcu: oturuş ve ayakta duruş figürleri tek grupta. grup.userData.setPose('sit'|'stand').
+ * Oturuşta kalça minderin üstünde, bacaklar bükük; insan olmayanlar koltuğa sığacak kadar küçültülür.
+ */
+export function buildNpcFigure(variant, biome, lookId = null) {
+  let look = lookById(lookId, biome) || passengerLook(variant, biome);
+  let sit = buildPose(look, 'sit');
+  let stand = sit && buildPose(look, 'stand');
+  if (!sit || !stand) {
+    look = GENERIC_LOOKS[0];
+    sit = buildPose(look, 'sit');
+    stand = buildPose(look, 'stand');
+  }
+  const root = new THREE.Group();
+  stand.obj.scale.setScalar(FIG_SCALE);
+  sit.obj.scale.setScalar(FIG_SCALE);
+  if (sit.ctx.legTop != null) {
+    // uyluğun alt yüzü minderin üstünde
+    sit.obj.position.y = SEAT_TOP - (sit.ctx.legTop - 0.21 * sit.ctx.s) * FIG_SCALE;
+  } else {
+    // bacaksız/dört ayaklı figürler: koltuğa sığdır, arkalığa yasla
+    let b = solidBox(sit.obj);
+    const f = Math.min(1, 0.8 / Math.max(0.01, b.max.x - b.min.x), 0.72 / Math.max(0.01, b.max.z - b.min.z));
+    sit.obj.scale.multiplyScalar(f);
+    b = solidBox(sit.obj);
+    sit.obj.position.x -= (b.min.x + b.max.x) / 2;
+    sit.obj.position.z += SEAT_BACK * FIG_SCALE + 0.02 - b.min.z;
+    sit.obj.position.y += SEAT_TOP - b.min.y;
+  }
+  root.add(sit.obj, stand.obj);
+  stand.obj.visible = false;
+  root.userData.pose = 'sit';
+  root.userData.setPose = (p) => {
+    root.userData.pose = p;
+    sit.obj.visible = p === 'sit';
+    stand.obj.visible = p !== 'sit';
+  };
+  return { look, obj: root };
 }
 
 function padGeometry() {
@@ -303,13 +482,7 @@ export class PassengerManager {
     if (pool && pool.length) holder = pool.pop();
     else {
       holder = new THREE.Group();
-      let figure;
-      try {
-        figure = look.build(kit);
-      } catch (err) {
-        console.error('[PassengerManager] yolcu oluşturulamadı:', look.id, err);
-        figure = GENERIC_LOOKS[0].build(kit);
-      }
+      const figure = (buildPose(look, 'stand') || buildPose(GENERIC_LOOKS[0], 'stand')).obj;
       holder.add(figure);
       holder.userData.figure = figure;
       holder.userData.key = key;

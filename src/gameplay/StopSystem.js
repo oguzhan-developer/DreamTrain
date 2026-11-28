@@ -512,7 +512,7 @@ export class StopSystem {
   _figure(variant) {
     const { obj } = buildPassengerFigure(variant);
     const holder = new THREE.Group();
-    obj.position.y = -0.38;
+    obj.scale.setScalar(0.92);
     holder.add(obj);
     return holder;
   }

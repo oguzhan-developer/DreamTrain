@@ -73,6 +73,7 @@ export class PassengerLife {
       n.holder.position.set(n.seat.x, F, n.seat.z);
       n.holder.rotation.y = n.seat.facing;
       n.figure.rotation.set(0, 0, 0);
+      n.figure.userData.setPose?.('sit');
       n.act = null;
       n.sleeping = false;
       if (n.moodIcon === '💤' || n.moodIcon === '💬' || n.moodIcon === '👀') {
@@ -195,6 +196,7 @@ export class PassengerLife {
         }
         const blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
         L.dyn.push(blocker);
+        n.figure.userData.setPose?.('stand');
         n.act = { type, phase: 'stand', t: 0, u: car.uCenter + n.seat.z, v: n.seat.x, tu, tx, visit, pause: type === 'shop' ? 4 : 2 + Math.random() * 3, blocker, stepT: 0 };
         break;
       }

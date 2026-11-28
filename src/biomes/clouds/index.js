@@ -232,7 +232,11 @@ export default class CloudsBiome extends BiomeVisual {
         g.add(k.mesh([
           ...k.personParts({ body: 0xc87a4a, legs: 0x5a3a2a }),
           k.part(k.PRIM.cone, 0x7a4a8a, { p: [0, 0.95, 0.05], s: [0.9, 1.4, 0.7] }),
-          k.part(k.PRIM.torus, 0x4a3a2a, { p: [0, 1.62, 0.18], s: [0.32, 0.18, 0.2] }),
+          k.part(k.PRIM.box, 0x4a3a2a, { p: [0, 1.64, 0.02], s: [0.45, 0.05, 0.4] }), // gözlük kayışı
+          k.part(k.PRIM.cyl, 0x8a6a3a, { p: [-0.075, 1.62, 0.19], r: [Math.PI / 2, 0, 0], s: [0.11, 0.05, 0.11] }), // pilot gözlüğü
+          k.part(k.PRIM.cyl, 0x8a6a3a, { p: [0.075, 1.62, 0.19], r: [Math.PI / 2, 0, 0], s: [0.11, 0.05, 0.11] }),
+          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [-0.075, 1.62, 0.216], r: [Math.PI / 2, 0, 0], s: [0.08, 0.01, 0.08] }),
+          k.part(k.PRIM.cyl, 0x9ad8ff, { p: [0.075, 1.62, 0.216], r: [Math.PI / 2, 0, 0], s: [0.08, 0.01, 0.08] }),
         ]));
         g.add(k.glowMesh([k.part(k.PRIM.cone, 0xfff4c0, { p: [-0.45, 1.2, -0.2], r: [0.3, 0, 1.2], s: [0.25, 0.9, 0.05] }), k.part(k.PRIM.cone, 0xfff4c0, { p: [0.45, 1.2, -0.2], r: [0.3, 0, -1.2], s: [0.25, 0.9, 0.05] })], 1.4));
         return g;

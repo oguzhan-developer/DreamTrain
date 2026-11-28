@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
-import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
+import { buildPassengerFigure, buildNpcFigure, FIG_SCALE } from '../gameplay/PassengerManager.js';
 import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
@@ -387,11 +387,9 @@ export class InteriorGame {
       }
     if (!seats.length) return null;
     const { s, v } = seats[Math.floor(Math.random() * seats.length)];
-    const { look, obj } = buildPassengerFigure(variant, opts.lookBiome || biome, opts.lookId);
+    const { look, obj } = buildNpcFigure(variant, opts.lookBiome || biome, opts.lookId);
     const holder = new THREE.Group();
     holder.add(obj);
-    obj.position.y = -0.38;
-    obj.scale.setScalar(0.92);
     holder.position.set(s.x, F, s.z);
     holder.rotation.y = s.facing;
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🎫'), transparent: true, depthTest: true }));
@@ -1005,6 +1003,7 @@ export class InteriorGame {
     this.life?.recallAll?.(leavers);
     leavers.forEach((n, i) => {
       n.leaving = { t: -i * 0.8, from: n.holder.position.clone(), stop };
+      n.figure.userData.setPose?.('stand');
       n.bubble.visible = false;
       n.seat.npc = null; // koltuk boşalıyor: binen yolcu oturabilir
     });
@@ -1428,7 +1427,7 @@ export class InteriorGame {
     const hw = car.hw || CAR.halfWidth;
     const { obj } = buildPassengerFigure('vip');
     const holder = new THREE.Group();
-    obj.position.y = -0.38;
+    obj.scale.setScalar(FIG_SCALE);
     holder.add(obj);
     // seyyar tezgâh: sepetli küçük araba
     const cart = kit.mesh([
@@ -2167,7 +2166,7 @@ export class InteriorGame {
         n.holder.scale.setScalar(n.grow);
       }
       n.figure.rotation.z = Math.sin(n.phase * 1.3) * 0.02;
-      if (n.ghost) n.figure.position.y = -0.2 + Math.sin(n.phase * 2) * 0.08;
+      if (n.ghost) n.figure.position.y = 0.12 + Math.sin(n.phase * 2) * 0.08;
       if (!n.request && !n.ghost && !n.leaving && !n.act && n.holder.visible) {
         n.askIn -= dt;
         if (n.askIn <= 0) this._npcRequest(n);
