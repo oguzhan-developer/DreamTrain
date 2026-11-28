@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure, FIG_SCALE } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, buildCrowbarModel } from './CarBuilder.js';
+import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -429,6 +429,7 @@ export class InteriorGame {
     npc.view.group.remove(npc.holder);
     if (npc.seat.npc === npc) npc.seat.npc = null; // koltuk yeni binen yolcuya geçmiş olabilir
     if (npc.task?.data.item) this._removeLostItem(npc.task.data.item);
+    if (npc.task?.data.suit) this._removeSuitcase(npc.task.data.suit);
     if (npc.task) this.tasks = this.tasks.filter((t) => t !== npc.task);
     this.npcs = this.npcs.filter((n) => n !== npc);
   }
@@ -470,6 +471,7 @@ export class InteriorGame {
     if (type === 'lost' || type === 'sick' || type === 'windowReq') npc.extraDone = true;
     const data = { npc, accepted: false };
     if (type === 'windowReq') data.pane = this._windowFor(npc);
+    if (type === 'bag') data.suit = this._spawnSuitcase(this._freeRack(npc.view), npc); // bavul istekten önce rafta durur; sorulunca parlar
     // Yolcu önce seslenir; oyuncu gidip konuşunca görevi kabul eder ve asıl süre o zaman başlar
     npc.task = this.addTask(type, data, CALL_TIME);
     npc.request = type;
@@ -547,6 +549,7 @@ export class InteriorGame {
       return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
         { text: 'Bileti kes ✂', fn: () => {
           n.ticketChecked = true;
+          this._handOverTicket(n);
           this.game.sfx.ticketPunch?.();
           this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
           this._resolveRequest(n, 200, 'Bilet kesildi');
@@ -590,6 +593,7 @@ export class InteriorGame {
     const later = accept('Şimdi işim var, sonra bakarım', () => {
       this.openDialog(n, pick(['Peki… unutmayın ama.', 'Tamam, beklerim.']), [], { player: 'Şimdi işim var, sonra bakarım.' });
       this.tasks = this.tasks.filter((x) => x !== n.task);
+      if (n.task?.data.suit) this._removeSuitcase(n.task.data.suit);
       n.request = null;
       n.task = null;
       n.bubble.visible = false;
@@ -611,9 +615,9 @@ export class InteriorGame {
       case 'bag': {
         return this.openDialog(n, 'Bavulumu bindirirken başka bir rafa koymuşlar, getirebilir misiniz?', [
           accept('Hemen hallediyorum', () => {
-            const rack = this._freeRack(n.view);
-            const suit = this._spawnSuitcase(rack, n);
+            const suit = n.task?.data.suit || this._spawnSuitcase(this._freeRack(n.view), n);
             if (!suit) return this._resolveRequest(n, 0, 'Raflar dolu');
+            const rack = suit.rack;
             this._acceptTask(n, { suit }, 'bag');
             this._highlightSuit(suit);
             this.openDialog(n, `Sağ olun! ${where(rack.v.car)}, ${rack.r.x < 0 ? 'sol' : 'sağ'} rafta olmalı.`, [], { player: 'Hemen hallediyorum.' });
@@ -794,9 +798,8 @@ export class InteriorGame {
   _spawnSuitcase(rack, npc, fixed = null) {
     if (!rack) return null;
     rack.r.used = true;
-    const kind = fixed?.kind || pick(LUGGAGE_KINDS);
-    const palettes = { leather: [0x7a4a2a, 0x5a3420, 0x8a5a30], trunk: [0x2a4a7a, 0x3a6a3a, 0x6a2a3a], carpet: [0x8a2a4a, 0x2a5a6a, 0x6a4a8a], hatbox: [0xe8a0b8, 0xa0c8e8, 0xf0d890], case: [0x3a8a8a, 0xc85a3a, 0x4a4a6a] };
-    const color = fixed?.color ?? pick(palettes[kind]);
+    const kind = LUGGAGE_KINDS.includes(fixed?.kind) ? fixed.kind : pick(LUGGAGE_KINDS);
+    const color = fixed?.kind === kind && fixed?.color != null ? fixed.color : pick(LUGGAGE_COLORS[kind]);
     const obj = buildLuggageModel(kind, color);
     obj.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.3; // raf boyunca yatık
     obj.position.set(rack.r.x, rack.r.y, rack.r.z + (Math.random() - 0.5) * 0.6);
@@ -844,6 +847,7 @@ export class InteriorGame {
 
   _removeSuitcase(suit) {
     if (!suit) return;
+    if (this.held?.type === 'suitcase' && this.held.data === suit) this.setHeld(null);
     suit.rack.v.group.remove(suit.obj);
     suit.rack.r.used = false;
     this.suitcases = this.suitcases.filter((s) => s !== suit);
@@ -1300,7 +1304,39 @@ export class InteriorGame {
     this.tour = this.addTask('ticketTour', { npcs: list.slice(), done: 0, total: list.length, stopName: stop?.name }, dur);
   }
 
+  /** Yolcu elindeki bileti oyuncuya uzatır, kesilince bilet elinden gider */
+  _handOverTicket(n) {
+    const tk = n.figure.userData.ticket?.();
+    if (!tk || !tk.visible) return;
+    n.ticketAnim = { t: 0, mesh: tk, home: tk.position.clone(), scale: tk.scale.x };
+  }
+
+  _updateTicketAnim(n, dt) {
+    const a = n.ticketAnim;
+    a.t += dt;
+    const m = a.mesh;
+    // oyuncuya doğru uzanır (yarı yol), kısa bekler, sonra kesilip alınır (küçülerek kaybolur)
+    const cam = this.game.camera.getWorldPosition(_v);
+    const target = m.parent.worldToLocal(cam.clone());
+    const dir = target.clone().sub(a.home);
+    const reach = a.home.clone().addScaledVector(dir.normalize(), Math.min(0.5, target.distanceTo(a.home) * 0.45)); // kol boyu kadar uzatır
+    const k = Math.min(1, a.t / 0.45);
+    const e = k * k * (3 - 2 * k);
+    m.position.copy(a.home).lerp(reach, e);
+    m.lookAt(m.parent.localToWorld(target.clone()).setY(cam.y));
+    const fade = a.t > 0.9 ? Math.max(0, 1 - (a.t - 0.9) / 0.3) : 1;
+    m.scale.setScalar(a.scale * fade);
+    if (a.t >= 1.2) {
+      m.visible = false;
+      m.position.copy(a.home);
+      m.rotation.set(0, 0, 0);
+      m.scale.setScalar(a.scale);
+      n.ticketAnim = null;
+    }
+  }
+
   _punchTourTicket(n) {
+    this._handOverTicket(n);
     const t = this.tour;
     n.ticketPending = false;
     n.ticketChecked = true;
@@ -2166,6 +2202,9 @@ export class InteriorGame {
         n.holder.scale.setScalar(n.grow);
       }
       n.figure.rotation.z = Math.sin(n.phase * 1.3) * 0.02;
+      // elde bilet: yeni binen ve bileti kesilmemiş yolcu biletini tutar
+      if (n.ticketAnim) this._updateTicketAnim(n, dt);
+      else n.figure.userData.setTicket?.(!!(n.ticketPending || n.request === 'ticket'));
       if (n.ghost) n.figure.position.y = 0.12 + Math.sin(n.phase * 2) * 0.08;
       if (!n.request && !n.ghost && !n.leaving && !n.act && n.holder.visible) {
         n.askIn -= dt;

@@ -264,7 +264,10 @@ function figureKit(pose) {
   const personParts = (o = {}) => {
     const arr = kit.personParts({ ...o, pose });
     arr.forEach((g, i) => (g.userData.fig = i < 2 ? 'leg' : i === 5 ? 'head' : 'body'));
-    ctx.s = o.scale ?? 1;
+    const s = (ctx.s = o.scale ?? 1);
+    const w = o.wide ?? 1;
+    // sağ el (bilet burada tutulur) — kit.personParts ile aynı konumlar
+    ctx.hand ??= pose === 'sit' ? [(0.31 * w - 0.02) * s, 0.79 * s, 0.25 * s] : [(0.33 * w - 0.06) * s, 0.76 * s, 0.02 * s];
     return arr;
   };
   const prep = (parts) => processParts(parts, ctx);
@@ -353,6 +356,20 @@ function processParts(parts, ctx) {
   return out;
 }
 
+let ticketGeo = null;
+/** Yolcunun elindeki tren bileti: krem kart, kırmızı şerit, yazı çizgileri, delik çentikleri */
+function ticketModel() {
+  ticketGeo ??= kit.merge([
+    part(PRIM.box, 0xf4ecd4, { s: [0.1, 0.14, 0.004] }),
+    part(PRIM.box, 0xc8323a, { p: [0, 0.05, 0.003], s: [0.1, 0.03, 0.002] }),
+    part(PRIM.box, 0xc8323a, { p: [0, 0.05, -0.003], s: [0.1, 0.03, 0.002] }),
+    ...[0.0, -0.022, -0.044].map((y) => part(PRIM.box, 0x6a5a4a, { p: [-0.008, y, 0.003], s: [0.06 - (y === -0.022 ? 0.02 : 0), 0.007, 0.002] })),
+    part(PRIM.box, 0xd9a441, { p: [0.032, -0.042, 0.003], s: [0.02, 0.02, 0.002] }),
+  ]);
+  const m = new THREE.Mesh(ticketGeo, kit.std());
+  return m;
+}
+
 /** Yalnızca katı meshlerin sınırları (hale/ışıltı ve saydam pano hariç) */
 function solidBox(obj) {
   obj.updateMatrixWorld(true);
@@ -422,6 +439,21 @@ export function buildNpcFigure(variant, biome, lookId = null) {
   }
   root.add(sit.obj, stand.obj);
   stand.obj.visible = false;
+  // elde tutulan bilet (her duruşta elin üstünde)
+  const tickets = [sit, stand].map((r) => {
+    const t = ticketModel();
+    const h = r.ctx.hand;
+    if (h) t.position.set(h[0] + 0.01, h[1] + 0.085, h[2] + 0.03);
+    else t.position.set(0.18, 0.95, 0.35);
+    t.rotation.z = -0.15;
+    t.visible = false;
+    r.obj.add(t);
+    return t;
+  });
+  root.userData.setTicket = (on) => {
+    for (const t of tickets) t.visible = on && t.parent.visible;
+  };
+  root.userData.ticket = () => tickets.find((t) => t.parent.visible);
   root.userData.pose = 'sit';
   root.userData.setPose = (p) => {
     root.userData.pose = p;

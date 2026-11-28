@@ -208,69 +208,127 @@ function signalBoard(group, tex, z, faceDir = 1) {
  * @param {string} kind 'leather' | 'trunk' | 'carpet' | 'hatbox' | 'case'
  * @param {number} color ana renk
  */
-export const LUGGAGE_KINDS = ['leather', 'trunk', 'carpet', 'hatbox', 'case'];
+export const LUGGAGE_KINDS = ['leather', 'case', 'trolley', 'fabric', 'aluminium'];
+export const LUGGAGE_COLORS = {
+  leather: [0x7a4a2a, 0x5a3420, 0x8a5a30],
+  case: [0x3a8a8a, 0xc85a3a, 0x4a4a6a, 0xd8c8a0],
+  trolley: [0x2a4a7a, 0x8a2a3a, 0x2a6a5a, 0x3a3a44],
+  fabric: [0x4a5a3a, 0x5a4a6a, 0x6a4a3a, 0x3a4a6a],
+  aluminium: [0xc8ccd4],
+};
+
+/**
+ * Valiz modelleri (yan yatmamış, tutacağı üstte duran valiz; taban y=0, boy x ekseni boyunca).
+ * leather: kayışlı klasik deri · case: etiketli eski sert valiz · trolley: tekerlekli kabin valizi
+ * fabric: önü cepli kumaş valiz · aluminium: oluklu metal valiz
+ */
 export function buildLuggageModel(kind = 'leather', color = 0x7a4a2a) {
   const c = new THREE.Color(color);
   const dark = c.clone().multiplyScalar(0.6).getHex();
+  const light = c.clone().lerp(new THREE.Color(0xffffff), 0.25).getHex();
   const BR = BRASS;
   const parts = [];
   const metal = [];
+  const W = 0.5; // boy
+  const H = 0.34; // yükseklik
+  const D = 0.2; // kalınlık
+  // yuvarlatılmış kenarlı gövde: kutu + dört kenarda silindir
+  const roundBody = (col, w = W, h = H, d = D, r = 0.035, y0 = 0) => {
+    parts.push(part(PRIM.box, col, { p: [0, y0 + h / 2, 0], s: [w - 2 * r, h, d] }));
+    parts.push(part(PRIM.box, col, { p: [0, y0 + h / 2, 0], s: [w, h - 2 * r, d] }));
+    for (const x of [-1, 1]) for (const y of [-1, 1]) parts.push(part(PRIM.cyl, col, { p: [x * (w / 2 - r), y0 + h / 2 + y * (h / 2 - r), 0], r: [Math.PI / 2, 0, 0], s: [2 * r, d, 2 * r] }));
+  };
+  // üst tutacak: iki bağlantı ve kavisli sap
+  const topHandle = (col, y, mountCol = BR, list = metal) => {
+    for (const x of [-0.06, 0.06]) list.push(part(PRIM.box, mountCol, { p: [x, y + 0.008, 0], s: [0.03, 0.018, 0.045] }));
+    parts.push(part(new THREE.TorusGeometry(0.06, 0.013, 8, 16, Math.PI), col, { p: [0, y + 0.012, 0], s: [1, 0.75, 1] }));
+  };
   switch (kind) {
-    case 'trunk': {
-      // vapur sandığı: ahşap kuşaklar, pirinç köşeler, kubbeli kapak
-      parts.push(part(PRIM.box, color, { p: [0, 0.14, 0], s: [0.52, 0.28, 0.34] }));
-      parts.push(part(new THREE.CylinderGeometry(0.17, 0.17, 0.52, 18, 1, false, 0, Math.PI), color, { p: [0, 0.28, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 0.45] }));
-      for (const x of [-0.17, 0.17]) {
-        parts.push(part(PRIM.box, 0x8a5a2a, { p: [x, 0.14, 0], s: [0.05, 0.285, 0.345] }));
-        parts.push(part(new THREE.CylinderGeometry(0.175, 0.175, 0.05, 18, 1, false, 0, Math.PI), 0x8a5a2a, { p: [x, 0.28, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 0.46] }));
-      }
-      parts.push(part(PRIM.box, 0x6a4020, { p: [0, 0.28, 0], s: [0.53, 0.02, 0.35] })); // kapak çizgisi
-      for (const x of [-0.25, 0.25]) for (const z of [-0.16, 0.16]) metal.push(part(PRIM.box, BR, { p: [x, 0.03, z], s: [0.04, 0.06, 0.04] }));
-      metal.push(part(PRIM.box, BR, { p: [0, 0.25, 0.175], s: [0.07, 0.08, 0.015] })); // kilit
-      metal.push(part(PRIM.box, 0x2a2a2a, { p: [0, 0.24, 0.183], s: [0.015, 0.03, 0.004] }));
-      break;
-    }
-    case 'carpet': {
-      // halı çanta: yumuşak gövde, desen şeritleri, metal çerçeve, iki ahşap sap
-      parts.push(part(PRIM.sphere, color, { p: [0, 0.15, 0], s: [0.5, 0.32, 0.26] }));
-      parts.push(part(PRIM.box, color, { p: [0, 0.1, 0], s: [0.46, 0.2, 0.24] }));
-      for (const y of [0.07, 0.15, 0.23]) parts.push(part(PRIM.box, y === 0.15 ? 0xf0d080 : dark, { p: [0, y, 0], s: [0.47, 0.025, 0.255] }));
-      metal.push(part(PRIM.box, BR, { p: [0, 0.31, 0], s: [0.4, 0.025, 0.05] }));
-      for (const z of [-0.06, 0.06]) parts.push(part(new THREE.TorusGeometry(0.09, 0.012, 6, 14, Math.PI), 0x6a4020, { p: [0, 0.32, z] }));
-      break;
-    }
-    case 'hatbox': {
-      // şapka kutusu: silindir, kapak, kurdele ve fiyonk
-      parts.push(part(new THREE.CylinderGeometry(0.2, 0.2, 0.24, 24), color, { p: [0, 0.12, 0] }));
-      parts.push(part(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 24), dark, { p: [0, 0.26, 0] }));
-      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, 0.15, 0], s: [0.035, 0.3, 0.425] }));
-      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, 0.15, 0], s: [0.425, 0.3, 0.035] }));
-      parts.push(part(PRIM.sphere, 0xf4ecd8, { p: [-0.04, 0.31, 0], s: [0.08, 0.04, 0.05] }));
-      parts.push(part(PRIM.sphere, 0xf4ecd8, { p: [0.04, 0.31, 0], s: [0.08, 0.04, 0.05] }));
-      break;
-    }
     case 'case': {
-      // sert kabuklu küçük valiz: yuvarlatılmış kenarlar, kabartma çizgiler, seyahat etiketleri
-      parts.push(part(PRIM.box, color, { p: [0, 0.15, 0], s: [0.46, 0.3, 0.2] }));
-      for (const x of [-0.23, 0.23]) parts.push(part(PRIM.cyl, color, { p: [x, 0.15, 0], r: [Math.PI / 2, 0, 0], s: [0.1, 0.2, 0.3] }));
-      for (const y of [0.08, 0.15, 0.22]) parts.push(part(PRIM.box, dark, { p: [0, y, 0.101], s: [0.42, 0.012, 0.004] }));
-      const stickers = [0xffd36b, 0x7ac8ff, 0xff8aa8, 0x8ff0b4];
-      stickers.forEach((sc, i) => parts.push(part(PRIM.box, sc, { p: [-0.14 + i * 0.09, 0.15 + (i % 2 ? 0.05 : -0.04), -0.102], r: [0, 0, (i - 1.5) * 0.25], s: [0.07, 0.05, 0.003] })));
-      metal.push(part(PRIM.box, BR, { p: [0, 0.31, 0], s: [0.12, 0.025, 0.04] }));
-      for (const x of [-0.05, 0.05]) metal.push(part(PRIM.box, BR, { p: [x, 0.29, 0], s: [0.02, 0.03, 0.03] }));
+      // eski sert valiz: kabartma kuşak, metal köşe, seyahat etiketleri
+      roundBody(color);
+      parts.push(part(PRIM.box, dark, { p: [0, H / 2, 0], s: [W + 0.004, 0.018, D + 0.004] })); // kapak çizgisi
+      for (const y of [0.08, 0.26]) parts.push(part(PRIM.box, light, { p: [0, y, D / 2 + 0.002], s: [W - 0.08, 0.01, 0.004] }));
+      const stickers = [0xffd36b, 0x7ac8ff, 0xff8aa8, 0x8ff0b4, 0xf4ecd8];
+      stickers.forEach((sc, i) => parts.push(part(i === 4 ? PRIM.cyl : PRIM.box, sc, { p: [-0.17 + i * 0.085, 0.13 + (i % 2 ? 0.08 : 0), D / 2 + 0.004], r: i === 4 ? [Math.PI / 2, 0, 0] : [0, 0, (i - 2) * 0.22], s: i === 4 ? [0.07, 0.004, 0.07] : [0.075, 0.055, 0.004] })));
+      for (const x of [-1, 1]) for (const y of [0.02, H - 0.02]) metal.push(part(PRIM.box, 0xc8ccd4, { p: [x * (W / 2 - 0.02), y, 0], s: [0.05, 0.045, D + 0.012] }));
+      for (const x of [-0.13, 0.13]) metal.push(part(PRIM.box, 0xc8ccd4, { p: [x, H - 0.03, D / 2 + 0.006], s: [0.05, 0.04, 0.012] })); // kilitler
+      topHandle(0x2a2a2a, H, 0xc8ccd4);
+      break;
+    }
+    case 'trolley': {
+      // tekerlekli kabin valizi: dikey oluklar, gizli çekme kolu, dört tekerlek, yan tutacak
+      const h = H - 0.04;
+      roundBody(color, W, h, D, 0.05, 0.04);
+      for (let i = -3; i <= 3; i++) parts.push(part(PRIM.box, dark, { p: [i * 0.06, 0.04 + h / 2, D / 2 + 0.003], s: [0.012, h - 0.06, 0.006] }));
+      for (let i = -3; i <= 3; i++) parts.push(part(PRIM.box, dark, { p: [i * 0.06, 0.04 + h / 2, -D / 2 - 0.003], s: [0.012, h - 0.06, 0.006] }));
+      parts.push(part(PRIM.box, 0x1a1a1e, { p: [0, 0.04 + h / 2, 0], s: [W + 0.006, 0.014, D + 0.006] })); // fermuar şeridi
+      // tekerlekler ve ayak
+      for (const x of [-1, 1]) for (const z of [-1, 1]) {
+        parts.push(part(PRIM.box, 0x2a2a2e, { p: [x * (W / 2 - 0.05), 0.038, z * (D / 2 - 0.035)], s: [0.05, 0.02, 0.05] }));
+        parts.push(part(PRIM.cyl, 0x1a1a1a, { p: [x * (W / 2 - 0.05), 0.02, z * (D / 2 - 0.035)], r: [Math.PI / 2, 0, 0], s: [0.04, 0.022, 0.04] }));
+      }
+      // çekme kolu (içeri itilmiş): üstte iki boru ucu ve sap
+      for (const x of [-0.08, 0.08]) metal.push(part(PRIM.cyl, 0x9aa0aa, { p: [x, 0.04 + h + 0.012, -D / 2 + 0.04], s: [0.022, 0.025, 0.022] }));
+      parts.push(part(PRIM.box, 0x1a1a1e, { p: [0, 0.04 + h + 0.03, -D / 2 + 0.04], s: [0.2, 0.025, 0.035] }));
+      parts.push(part(PRIM.box, 0x1a1a1e, { p: [W / 2 + 0.008, 0.04 + h / 2, 0], s: [0.014, 0.025, 0.09] })); // yan tutacak
+      topHandle(0x1a1a1e, 0.04 + h, 0x1a1a1e, parts);
+      metal.push(part(PRIM.box, 0xc8ccd4, { p: [0.15, 0.04 + h - 0.04, D / 2 + 0.008], s: [0.05, 0.03, 0.01] })); // şifreli kilit
+      break;
+    }
+    case 'fabric': {
+      // kumaş valiz: hafif şişkin gövde, fermuarlı ön cep, kenar biyesi, isim etiketi
+      roundBody(color, W, H, D, 0.05);
+      parts.push(part(PRIM.sphere, color, { p: [0, H / 2, D / 2 - 0.02], s: [W - 0.06, H - 0.06, 0.07] })); // şişkin ön
+      parts.push(part(PRIM.box, dark, { p: [0, H / 2 - 0.02, D / 2 + 0.018], s: [W - 0.14, H - 0.13, 0.012] })); // ön cep
+      parts.push(part(PRIM.box, 0x1a1a1a, { p: [0, H - 0.075, D / 2 + 0.026], s: [W - 0.16, 0.008, 0.004] })); // cep fermuarı
+      for (const x of [-0.05, 0.05]) metal.push(part(PRIM.box, 0xc8ccd4, { p: [x, H - 0.09, D / 2 + 0.03], s: [0.014, 0.03, 0.006] }));
+      // kenar biyesi
+      for (const z of [-1, 1]) {
+        parts.push(part(PRIM.box, 0x1a1a1a, { p: [0, H, z * (D / 2)], s: [W - 0.08, 0.012, 0.012] }));
+        parts.push(part(PRIM.box, 0x1a1a1a, { p: [0, 0, z * (D / 2)], s: [W - 0.08, 0.012, 0.012] }));
+      }
+      parts.push(part(PRIM.box, 0x1a1a1a, { p: [0, H + 0.025, 0], s: [0.16, 0.02, 0.05] })); // kumaş sap
+      for (const x of [-0.08, 0.08]) parts.push(part(PRIM.box, 0x1a1a1a, { p: [x, H + 0.01, 0], s: [0.025, 0.03, 0.05] }));
+      // isim etiketi: sapa bağlı deri kart
+      parts.push(part(PRIM.cyl, 0xd8c8a0, { p: [0.1, H + 0.0, 0.045], r: [0.6, 0, 0], s: [0.004, 0.05, 0.004] }));
+      parts.push(part(PRIM.box, 0x8a5a30, { p: [0.1, H - 0.04, 0.065], r: [0.15, 0, 0.1], s: [0.06, 0.08, 0.006] }));
+      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0.1, H - 0.04, 0.069], r: [0.15, 0, 0.1], s: [0.045, 0.05, 0.002] }));
+      // ayaklar
+      for (const x of [-0.18, 0.18]) parts.push(part(PRIM.cyl, 0x1a1a1a, { p: [x, -0.005, 0], s: [0.035, 0.012, 0.035] }));
+      break;
+    }
+    case 'aluminium': {
+      // oluklu metal valiz: yatay kabartmalar, siyah köşe korumaları, iki kilit
+      const al = [];
+      const r = 0.035;
+      al.push(part(PRIM.box, color, { p: [0, H / 2, 0], s: [W - 2 * r, H, D] }));
+      al.push(part(PRIM.box, color, { p: [0, H / 2, 0], s: [W, H - 2 * r, D] }));
+      for (const x of [-1, 1]) for (const y of [-1, 1]) al.push(part(PRIM.cyl, color, { p: [x * (W / 2 - r), H / 2 + y * (H / 2 - r), 0], r: [Math.PI / 2, 0, 0], s: [2 * r, D, 2 * r] }));
+      for (const z of [-1, 1]) for (let i = 0; i < 6; i++) al.push(part(PRIM.cyl, 0xe0e4ea, { p: [0, 0.05 + i * 0.048, z * (D / 2 + 0.002)], r: [0, 0, Math.PI / 2], s: [0.016, W - 0.1, 0.008] }));
+      al.push(part(PRIM.box, 0x9aa0aa, { p: [0, H / 2, 0], s: [W + 0.006, 0.02, D + 0.006] })); // kapak çizgisi
+      metal.push(...al);
+      for (const x of [-1, 1]) for (const y of [0.025, H - 0.025]) parts.push(part(PRIM.box, 0x1a1a1e, { p: [x * (W / 2 - 0.022), y, 0], s: [0.05, 0.05, D + 0.014] }));
+      for (const x of [-0.14, 0.14]) {
+        parts.push(part(PRIM.box, 0x1a1a1e, { p: [x, H / 2 + 0.01, D / 2 + 0.008], s: [0.05, 0.06, 0.012] }));
+        metal.push(part(PRIM.box, 0xd9a441, { p: [x, H / 2 + 0.01, D / 2 + 0.015], s: [0.02, 0.025, 0.004] }));
+      }
+      topHandle(0x1a1a1e, H, 0x1a1a1e, parts);
       break;
     }
     default: {
-      // klasik deri bavul: iki kayış, pirinç köşeler, kulp ve kilitler
-      parts.push(part(PRIM.box, color, { p: [0, 0.15, 0], s: [0.5, 0.3, 0.26] }));
-      parts.push(part(PRIM.box, dark, { p: [0, 0.15, 0], s: [0.505, 0.02, 0.265] })); // dikiş çizgisi
+      // klasik deri valiz: kenar biyesi, iki kayış ve toka, pirinç köşeler, kilitler, dikiş
+      roundBody(color);
+      parts.push(part(PRIM.box, dark, { p: [0, H - 0.06, 0], s: [W + 0.004, 0.012, D + 0.004] })); // kapak dikişi
+      for (const z of [-1, 1]) for (const y of [0.004, H - 0.004]) parts.push(part(PRIM.box, dark, { p: [0, y, z * (D / 2)], s: [W - 0.06, 0.01, 0.01] })); // biye
       for (const x of [-0.13, 0.13]) {
-        parts.push(part(PRIM.box, 0x3a2414, { p: [x, 0.15, 0], s: [0.045, 0.305, 0.27] }));
-        metal.push(part(PRIM.box, BR, { p: [x, 0.2, 0.137], s: [0.05, 0.035, 0.01] }));
+        parts.push(part(PRIM.box, 0x3a2414, { p: [x, H / 2, 0], s: [0.045, H + 0.006, D + 0.008] })); // kayış
+        metal.push(part(PRIM.box, BR, { p: [x, H - 0.1, D / 2 + 0.008], s: [0.055, 0.04, 0.008] })); // toka
+        parts.push(part(PRIM.box, 0x2a1a0e, { p: [x, H - 0.1, D / 2 + 0.012], s: [0.015, 0.028, 0.004] }));
       }
-      for (const x of [-0.24, 0.24]) for (const y of [0.01, 0.29]) for (const z of [-0.12, 0.12]) metal.push(part(PRIM.box, BR, { p: [x, y, z], s: [0.035, 0.035, 0.035] }));
-      parts.push(part(new THREE.TorusGeometry(0.06, 0.013, 6, 14, Math.PI), 0x3a2414, { p: [0, 0.3, 0] }));
-      for (const x of [-0.06, 0.06]) metal.push(part(PRIM.box, BR, { p: [x, 0.305, 0], s: [0.025, 0.02, 0.04] }));
+      for (const x of [-1, 1]) for (const y of [0.015, H - 0.015]) for (const z of [-1, 1]) metal.push(part(PRIM.box, BR, { p: [x * (W / 2 - 0.015), y, z * (D / 2 - 0.012)], s: [0.04, 0.04, 0.035] }));
+      for (const x of [-0.05, 0.05]) metal.push(part(PRIM.box, BR, { p: [x, H - 0.045, D / 2 + 0.006], s: [0.035, 0.03, 0.008] })); // kilitler
+      topHandle(0x3a2414, H);
       break;
     }
   }
