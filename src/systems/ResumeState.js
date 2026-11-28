@@ -26,7 +26,6 @@ export function normalizeResume(d) {
     biome: d.biome,
     lives: d.lives ?? 3,
     shield: 0,
-    focus: 0,
     run: d.run || {},
     sinceWagon: d.sinceWagon || 0,
     cars,

@@ -18,7 +18,7 @@ export class DebugSystem {
     this.controls.innerHTML = `
       <div><select data-d="biome">${biomeOpts}</select><button data-d="warp">Biyoma git</button></div>
       <div><select data-d="event">${evOpts}</select><button data-d="force">Olayı tetikle</button></div>
-      <div><button data-d="god">Ölümsüz</button><button data-d="focus">Odak doldur</button><button data-d="life">+Can</button><button data-d="auto">Otopilot</button><button data-d="kill">Bitir</button></div>`;
+      <div><button data-d="god">Ölümsüz</button><button data-d="life">+Can</button><button data-d="auto">Otopilot</button><button data-d="kill">Bitir</button></div>`;
     this.controls.addEventListener('click', (e) => {
       const d = e.target.dataset.d;
       if (!d) return;
@@ -26,7 +26,6 @@ export class DebugSystem {
       if (d === 'warp') this.api.warp(sel('biome'));
       if (d === 'force') this.api.event(sel('event'));
       if (d === 'god') this.api.god(!game.health.godMode);
-      if (d === 'focus') game.focus.gain(100);
       if (d === 'life') game.health.heal(1);
       if (d === 'auto') game.autopilot = !game.autopilot;
       if (d === 'kill') this.api.kill();

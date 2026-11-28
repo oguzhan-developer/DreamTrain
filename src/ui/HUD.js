@@ -14,9 +14,9 @@ export class HUD {
     this.root = $('hud');
     this.el = {
       lives: $('hud-lives'), passengers: $('hud-passengers'), prisms: $('hud-prisms'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
-      bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), focusFill: $('hud-focus-fill'),
-      focusWrap: document.querySelector('.focus-wrap'), whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
-      arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'), focusKey: $('hud-focus-key'),
+      bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), 
+      whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
+      arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'),
       pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
       tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), stop: $('stop-panel'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
@@ -106,7 +106,6 @@ export class HUD {
 
   refreshKeys() {
     const b = this.game.input.bindings;
-    this.el.focusKey.textContent = `[${keyLabel(b.focus[0])}]`;
   }
 
   _set(key, el, value, prop = 'textContent') {
@@ -158,20 +157,6 @@ export class HUD {
     if (this.cache.brake !== g.inside.brake) this.el.brake.classList.toggle('hidden', !(this.cache.brake = g.inside.brake));
     const stopping = g.inside.stopTimer > 0;
     if (this.cache.stop !== stopping) this.el.stop.classList.toggle('hidden', !(this.cache.stop = stopping));
-    // Odak
-    const f = g.focus;
-    const fw = `${Math.round(f.progress * 100)}%`;
-    if (this.cache.fw !== fw) {
-      this.el.focusFill.style.width = fw;
-      this.cache.fw = fw;
-    }
-    const fstate = f.active ? 'active' : f.ready ? 'ready' : '';
-    if (this.cache.fstate !== fstate) {
-      this.el.focusWrap.className = `focus-wrap ${fstate}`;
-      this.cache.fstate = fstate;
-      const key = keyLabel(g.input.bindings.focus[0]);
-      this.el.focusKey.textContent = f.active ? '· ETKİN — zaman yavaş' : f.ready ? `· HAZIR — ${key}` : `[${key}]`;
-    }
     const wp = `${Math.round(g.whistle.progress * 100)}%`;
     if (this.cache.wp !== wp) {
       this.el.whistle.style.setProperty('--p', wp);

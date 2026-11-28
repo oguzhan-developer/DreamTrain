@@ -41,11 +41,7 @@ export const GAME = {
   maxLives: 5,
   invulnerableTime: 1.6,
 
-  // Odak / düdük
-  focusDuration: 8, // Rüya Odağı süresi (gerçek sn)
-  focusTimeScale: 0.6, // dünya, makas sayacı, görev süreleri ve yangınlar ~%40 yavaş akar
-  focusScoreBonus: 2,
-  focusMagnetRange: 28,
+  // Düdük
   whistleCooldown: 1.2,
   whistleRange: 70,
 
@@ -81,16 +77,6 @@ export const SCORE = {
 
 export const COMBO_TIERS = [0, 3, 6, 10, 15]; // ×1..×5 eşikleri
 
-// Rüya Odağı yalnızca tren içi başarılarla dolar
-export const FOCUS_GAIN = {
-  perfect: 14, // mükemmel makas
-  task: 15, // görev tamamlama
-  onTime: 20, // zamanında kalkış
-  passenger: 0,
-  nearMiss: 0,
-  crystal: 0,
-};
-
 export const QUALITY = {
   low: { pixelRatio: 0.75, bloom: false, particles: 0.35, shadows: false, post: false, maxPixelRatio: 1 },
   medium: { pixelRatio: 1, bloom: true, particles: 0.7, shadows: false, post: true, maxPixelRatio: 1.25 },
@@ -107,7 +93,6 @@ export const DEFAULT_KEYS = {
   interact: ['KeyE'],
   drop: ['KeyQ'],
   map: ['Tab'],
-  focus: ['Space'],
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
   debug: ['F3'],
@@ -123,7 +108,6 @@ export const ACTION_LABELS = {
   interact: 'Etkileşim',
   drop: 'Eşyayı bırak',
   map: 'Tren haritası',
-  focus: 'Rüya Odağı',
   pause: 'Duraklat',
   mute: 'Ses aç/kapat',
   debug: 'Debug paneli',

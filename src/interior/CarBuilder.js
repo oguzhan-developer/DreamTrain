@@ -280,6 +280,170 @@ export function buildLuggageModel(kind = 'leather', color = 0x7a4a2a) {
   return g;
 }
 
+/**
+ * Yolcuların kaybettiği eşyalar: her biri ayrıntılı küçük bir model. Taban y=0 (yerde durur).
+ * id: glasses | umbrella | teddy | hat | watch | notebook
+ */
+export function buildLostItemModel(id) {
+  const parts = [];
+  const metal = [];
+  const g = new THREE.Group();
+  switch (id) {
+    case 'glasses': {
+      // açık deri kılıfın yanında yuvarlak camlı tel çerçeve gözlük
+      const CASE = 0x5a2a2a;
+      parts.push(part(new THREE.CylinderGeometry(0.045, 0.045, 0.17, 16, 1, false, 0, Math.PI), CASE, { p: [-0.11, 0.0, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 1] }));
+      parts.push(part(PRIM.box, 0x8a3a3a, { p: [-0.11, 0.003, 0], s: [0.165, 0.004, 0.085] })); // iç astar
+      parts.push(part(new THREE.CylinderGeometry(0.045, 0.045, 0.17, 16, 1, false, 0, Math.PI), CASE, { p: [-0.11, 0.0, -0.05], r: [-1.25, 0, Math.PI / 2], s: [1, 1, 1] })); // açık kapak
+      metal.push(part(PRIM.box, BRASS, { p: [-0.11, 0.02, 0.046], s: [0.02, 0.012, 0.006] })); // klips
+      // gözlük: iki çerçeve, köprü, katlanmış saplar
+      for (const x of [0.03, 0.115]) {
+        metal.push(part(new THREE.TorusGeometry(0.034, 0.0035, 6, 22), 0xc8a050, { p: [x, 0.036, 0.02], r: [-0.25, 0, 0] }));
+      }
+      metal.push(part(new THREE.TorusGeometry(0.014, 0.003, 5, 10, Math.PI), 0xc8a050, { p: [0.0725, 0.05, 0.02], r: [-0.25, 0, 0] })); // köprü
+      for (const x of [0.0, 0.147]) metal.push(part(PRIM.box, 0xc8a050, { p: [x + (x ? -0.035 : 0.035), 0.012, -0.02], r: [0, x ? 0.35 : -0.35, 0], s: [0.09, 0.004, 0.004] }));
+      for (const x of [0.055, 0.09]) parts.push(part(PRIM.sphere, 0x3a2a2a, { p: [x, 0.006, 0.012], s: [0.012, 0.008, 0.016] })); // burun pedleri
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.032, 20), glass());
+      for (const x of [0.03, 0.115]) {
+        const l = lens.clone();
+        l.position.set(x, 0.036, 0.02);
+        l.rotation.x = -0.25;
+        g.add(l);
+      }
+      break;
+    }
+    case 'umbrella': {
+      // katlanmış şemsiye yerde yatıyor: kumaş kıvrımları, cırt kayışı, ahşap baston sap, metal uç
+      const C = 0x2a3a6a;
+      const len = 0.62;
+      const body = new THREE.Group();
+      parts.length = 0;
+      const pp = [];
+      const mm = [];
+      pp.push(part(new THREE.ConeGeometry(0.045, len * 0.78, 8), C, { p: [0, len * 0.39, 0], r: [Math.PI, 0, 0] })); // kumaş (ters koni)
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        pp.push(part(PRIM.box, 0x1e2a50, { p: [Math.cos(a) * 0.024, len * 0.4, Math.sin(a) * 0.024], r: [0, -a, 0.06], s: [0.004, len * 0.7, 0.012] })); // kıvrım
+      }
+      for (const y of [0.12, 0.2]) pp.push(part(PRIM.cyl, 0xc89a3a, { p: [0, len * 0.78 - y, 0], s: [0.07 - y * 0.12, 0.012, 0.07 - y * 0.12] })); // ekose şeritler
+      pp.push(part(PRIM.cyl, 0x1e2a50, { p: [0, len * 0.55, 0], s: [0.06, 0.03, 0.06] })); // kayış
+      mm.push(part(PRIM.cyl, 0xd0d4da, { p: [0, len * 0.55, 0.03], r: [Math.PI / 2, 0, 0], s: [0.016, 0.006, 0.016] })); // çıtçıt
+      mm.push(part(PRIM.cyl, 0xd0d4da, { p: [0, -0.04, 0], s: [0.008, 0.09, 0.008] })); // metal uç
+      mm.push(part(PRIM.sphere, 0xd0d4da, { p: [0, -0.085, 0], s: 0.014 }));
+      mm.push(part(PRIM.cyl, 0xd0d4da, { p: [0, len * 0.8, 0], s: [0.01, 0.08, 0.01] })); // gövde çubuğu
+      mm.push(part(PRIM.cyl, BRASS, { p: [0, len * 0.84, 0], s: [0.024, 0.02, 0.024] })); // pirinç bilezik
+      pp.push(part(PRIM.cyl, 0x6a3a1a, { p: [0, len * 0.9, 0], s: [0.022, 0.1, 0.022] })); // ahşap sap
+      pp.push(part(new THREE.TorusGeometry(0.04, 0.011, 8, 18, Math.PI), 0x6a3a1a, { p: [0.04, len * 0.95, 0], r: [0, 0, 0] })); // J kıvrımı
+      body.add(kit.mesh(pp));
+      body.add(kit.mesh(mm, { metal: true }));
+      body.rotation.z = Math.PI / 2;
+      body.position.set(len * 0.42, 0.05, 0);
+      g.add(body);
+      return g;
+    }
+    case 'teddy': {
+      // oturan oyuncak ayı: dikişli karın, patiler, kurdele papyon
+      const F = 0xa8743a;
+      const L = 0xe0b888;
+      parts.push(part(PRIM.sphere, F, { p: [0, 0.1, 0], s: [0.15, 0.17, 0.13] })); // gövde
+      parts.push(part(PRIM.sphere, L, { p: [0, 0.095, 0.05], s: [0.09, 0.11, 0.04] })); // karın
+      parts.push(part(PRIM.sphere, F, { p: [0, 0.24, 0.005], s: [0.13, 0.12, 0.12] })); // baş
+      parts.push(part(PRIM.sphere, L, { p: [0, 0.225, 0.055], s: [0.06, 0.045, 0.045] })); // ağız
+      parts.push(part(PRIM.sphere, 0x2a1a14, { p: [0, 0.24, 0.078], s: [0.022, 0.016, 0.014] })); // burun
+      for (const x of [-0.028, 0.028]) parts.push(part(PRIM.sphere, 0x141010, { p: [x, 0.262, 0.058], s: 0.014 })); // gözler
+      for (const x of [-0.05, 0.05]) {
+        parts.push(part(PRIM.sphere, F, { p: [x, 0.3, -0.005], s: [0.045, 0.045, 0.025] })); // kulak
+        parts.push(part(PRIM.sphere, L, { p: [x, 0.3, 0.006], s: [0.028, 0.028, 0.01] }));
+      }
+      for (const s of [-1, 1]) {
+        parts.push(part(PRIM.sphere, F, { p: [s * 0.075, 0.13, 0.03], r: [0.5, 0, s * 0.5], s: [0.045, 0.1, 0.045] })); // kol
+        parts.push(part(PRIM.sphere, F, { p: [s * 0.05, 0.03, 0.06], r: [Math.PI / 2 - 0.3, 0, 0], s: [0.055, 0.1, 0.055] })); // bacak
+        parts.push(part(PRIM.cyl, L, { p: [s * 0.05, 0.035, 0.105], r: [Math.PI / 2 - 0.3, 0, 0], s: [0.04, 0.008, 0.045] })); // pati tabanı
+      }
+      parts.push(part(PRIM.box, 0x8a5020, { p: [0, 0.095, 0.071], s: [0.004, 0.07, 0.003] })); // dikiş
+      // papyon
+      parts.push(part(PRIM.cone, 0xc83a4a, { p: [-0.025, 0.185, 0.055], r: [0, 0, Math.PI / 2], s: [0.03, 0.04, 0.018] }));
+      parts.push(part(PRIM.cone, 0xc83a4a, { p: [0.025, 0.185, 0.055], r: [0, 0, -Math.PI / 2], s: [0.03, 0.04, 0.018] }));
+      parts.push(part(PRIM.sphere, 0xa82a3a, { p: [0, 0.185, 0.06], s: 0.016 }));
+      break;
+    }
+    case 'hat': {
+      // fötr şapka: kenarı hafif kıvrık, tepesi çökük, kurdele bant ve küçük tüy
+      const C = 0x3a3440;
+      parts.push(part(new THREE.CylinderGeometry(0.17, 0.165, 0.012, 28), C, { p: [0, 0.008, 0] })); // kenar
+      parts.push(part(new THREE.TorusGeometry(0.165, 0.008, 6, 28), C, { p: [0, 0.016, 0], r: [Math.PI / 2, 0, 0] })); // kıvrık kenar
+      parts.push(part(new THREE.CylinderGeometry(0.085, 0.1, 0.11, 22), C, { p: [0, 0.07, 0] })); // tepe
+      parts.push(part(PRIM.sphere, C, { p: [0, 0.125, 0], s: [0.17, 0.04, 0.2] })); // tepe kubbesi
+      parts.push(part(PRIM.box, 0x2a2430, { p: [0, 0.135, 0], s: [0.02, 0.02, 0.12] })); // çökük çizgi
+      parts.push(part(new THREE.CylinderGeometry(0.1, 0.101, 0.03, 22, 1, true), 0x8a2a3a, { p: [0, 0.035, 0] })); // bant
+      parts.push(part(PRIM.box, 0x8a2a3a, { p: [0.095, 0.035, 0.03], r: [0, 0.3, 0], s: [0.01, 0.035, 0.03] })); // bant fiyongu
+      parts.push(part(PRIM.sphere, 0xe8c070, { p: [0.098, 0.08, 0.02], r: [0, 0, -0.5], s: [0.012, 0.11, 0.025] })); // tüy
+      parts.push(part(PRIM.box, 0xb08850, { p: [0.098, 0.08, 0.02], r: [0, 0, -0.5], s: [0.002, 0.11, 0.002] }));
+      break;
+    }
+    case 'watch': {
+      // altın cep saati: kapaklı kasa, mine kadran, rakam çizgileri, akrep-yelkovan ve zincir
+      const GOLD = 0xe0b040;
+      metal.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.018, 28), GOLD, { p: [0, 0.009, 0] }));
+      metal.push(part(new THREE.TorusGeometry(0.05, 0.005, 6, 28), GOLD, { p: [0, 0.018, 0], r: [Math.PI / 2, 0, 0] })); // çerçeve
+      parts.push(part(new THREE.CylinderGeometry(0.044, 0.044, 0.002, 28), 0xfaf4e4, { p: [0, 0.019, 0] })); // kadran
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        parts.push(part(PRIM.box, 0x1a1a1a, { p: [Math.sin(a) * 0.036, 0.0205, Math.cos(a) * 0.036], r: [0, a, 0], s: [0.002, 0.001, i % 3 ? 0.006 : 0.011] }));
+      }
+      parts.push(part(PRIM.box, 0x1a1a1a, { p: [0.008, 0.022, -0.008], r: [0, Math.PI / 4, 0], s: [0.003, 0.001, 0.024] })); // akrep
+      parts.push(part(PRIM.box, 0x1a1a1a, { p: [-0.012, 0.0225, 0.004], r: [0, -1.25, 0], s: [0.002, 0.001, 0.034] })); // yelkovan
+      parts.push(part(PRIM.cyl, 0xc83a3a, { p: [0, 0.023, 0], s: [0.006, 0.002, 0.006] }));
+      metal.push(part(PRIM.cyl, GOLD, { p: [0, 0.009, -0.058], r: [Math.PI / 2, 0, 0], s: [0.012, 0.014, 0.012] })); // kurma kolu
+      metal.push(part(new THREE.TorusGeometry(0.016, 0.003, 6, 16), GOLD, { p: [0, 0.006, -0.078], r: [Math.PI / 2, 0, 0] })); // halka
+      // açık kapak
+      metal.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.006, 28), GOLD, { p: [0, 0.03, 0.06], r: [-1.1, 0, 0] }));
+      // zincir: kıvrılan halkalar
+      for (let i = 0; i < 12; i++) {
+        const t = i / 11;
+        metal.push(part(new THREE.TorusGeometry(0.007, 0.0018, 4, 10), GOLD, { p: [Math.sin(t * 4) * 0.05 + t * 0.06, 0.003, -0.09 - t * 0.11], r: [Math.PI / 2, 0, (i % 2) * Math.PI / 2] }));
+      }
+      metal.push(part(PRIM.box, GOLD, { p: [0.08, 0.004, -0.205], s: [0.03, 0.006, 0.008] })); // T kilit
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.046, 20, 8, 0, Math.PI * 2, 0, 0.45), glass());
+      dome.position.y = 0.0;
+      g.add(dome);
+      break;
+    }
+    default: {
+      // deri kaplı defter: sayfa bloğu, lastik bant, kurdele ayraç ve yanında kurşun kalem
+      const C = 0x6a3a2a;
+      parts.push(part(PRIM.box, C, { p: [0, 0.004, 0], s: [0.15, 0.006, 0.21] })); // alt kapak
+      parts.push(part(PRIM.box, 0xf4ecd4, { p: [0.003, 0.016, 0], s: [0.142, 0.018, 0.2] })); // sayfalar
+      for (const y of [0.01, 0.015, 0.02]) parts.push(part(PRIM.box, 0xd8ccb0, { p: [0.0745, y, 0], s: [0.001, 0.001, 0.198] })); // sayfa çizgileri
+      parts.push(part(PRIM.box, C, { p: [0, 0.028, 0], s: [0.15, 0.006, 0.21] })); // üst kapak
+      parts.push(part(PRIM.cyl, C, { p: [-0.075, 0.016, 0], r: [Math.PI / 2, 0, 0], s: [0.016, 0.21, 0.03] })); // sırt
+      parts.push(part(PRIM.box, 0x1a1a1a, { p: [0.05, 0.016, 0], s: [0.008, 0.032, 0.212] })); // lastik bant
+      parts.push(part(PRIM.box, 0xc83a4a, { p: [0.02, 0.012, 0.115], r: [0.2, 0, 0], s: [0.008, 0.002, 0.05] })); // ayraç
+      parts.push(part(PRIM.box, 0xd9a441, { p: [-0.02, 0.0315, -0.06], s: [0.05, 0.001, 0.03] })); // monogram etiketi
+      // kalem
+      parts.push(part(PRIM.cyl, 0xf0c040, { p: [0.12, 0.006, 0.0], r: [Math.PI / 2, 0, 0.1], s: [0.012, 0.16, 0.012] }));
+      parts.push(part(PRIM.cone, 0xe8c8a0, { p: [0.112, 0.006, -0.09], r: [-Math.PI / 2, 0, 0], s: [0.012, 0.022, 0.012] }));
+      parts.push(part(PRIM.cone, 0x2a2a2a, { p: [0.111, 0.006, -0.099], r: [-Math.PI / 2, 0, 0], s: [0.004, 0.006, 0.004] }));
+      metal.push(part(PRIM.cyl, 0xc8ccd4, { p: [0.128, 0.006, 0.083], r: [Math.PI / 2, 0, 0.1], s: [0.013, 0.012, 0.013] }));
+      parts.push(part(PRIM.cyl, 0xe88a9a, { p: [0.129, 0.006, 0.094], r: [Math.PI / 2, 0, 0.1], s: [0.012, 0.012, 0.012] })); // silgi
+      break;
+    }
+  }
+  if (parts.length) g.add(kit.mesh(parts));
+  if (metal.length) g.add(kit.mesh(metal, { metal: true }));
+  if (id === 'glasses' || id === 'watch') g.scale.setScalar(1.3); // küçük eşyalar yerde seçilebilsin
+  return g;
+}
+
+let lostHitGeo = null;
+/** Küçük eşyalara bakmayı kolaylaştıran görünmez kutu */
+export function lostItemHitbox() {
+  lostHitGeo ??= new THREE.BoxGeometry(0.42, 0.34, 0.42);
+  const m = new THREE.Mesh(lostHitGeo, new THREE.MeshBasicMaterial({ visible: false }));
+  m.position.y = 0.15;
+  return m;
+}
+
 /** Levye: kırmızı boyalı çelik çubuk, bir ucu kıvrık çatallı (sıkışan kapılar için) */
 export function buildCrowbarModel() {
   const g = new THREE.Group();

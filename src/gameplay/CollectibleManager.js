@@ -6,7 +6,6 @@ import { crossoverX } from './TrackPath.js';
 import { glowTexture } from '../core/AssetManager.js';
 
 export const CRYSTAL_INFO = {
-  focus: { name: 'Odak Kristali', color: 0x5fd8ff, desc: 'Rüya Odağı enerjisi' },
   score: { name: 'Altın Kristal', color: 0xffd36b, desc: 'Özel puan' },
   life: { name: 'Kalp Kristali', color: 0xff4a7a, desc: 'Ekstra can' },
   prism: { name: 'Prizma Kristali', color: 0xffffff, desc: 'Kozmetik kilitleri açar' },
@@ -163,9 +162,8 @@ export class CollectibleManager {
           it.gt += dt;
         } else {
           const near = Math.abs(trainX - it.x) < 2.2 && rem <= 1.5 && rem > -2.5;
-          const magnet = o.magnet && rem < GAME.focusMagnetRange && rem > -2;
-          if (near || magnet) {
-            it.state = magnet && !near ? 'flying' : 'gone';
+          if (near) {
+            it.state = 'gone';
             it.ft = 0;
             it.gt = 0;
             out.push(it);

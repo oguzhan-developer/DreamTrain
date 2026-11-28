@@ -36,7 +36,7 @@ function genCrystalRain(gen, c) {
   const b = beat(gen, c, { obstacleChance: 0.35, rowOpts: { doubleChance: 0 } });
   for (const lane of LANES) {
     if (b.blocked && b.blocked.includes(lane)) continue;
-    gen.placeCrystals(lane, c + 4, 3, gen.rng.chance(0.65) ? 'score' : 'focus', 4.5);
+    gen.placeCrystals(lane, c + 4, 3, gen.rng.chance(0.75) ? 'score' : 'prism', 4.5);
   }
   return b.o + 5;
 }

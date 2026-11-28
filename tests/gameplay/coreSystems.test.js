@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ScoringSystem, comboMultiplier } from '../../src/gameplay/ScoringSystem.js';
 import { HealthSystem } from '../../src/gameplay/HealthSystem.js';
-import { DreamFocus } from '../../src/gameplay/DreamFocus.js';
 import { obstacleState, hitTest, laneShiftX } from '../../src/gameplay/ObstacleBehavior.js';
 import { EventBus } from '../../src/core/EventBus.js';
 import { GAME, laneX } from '../../src/config/gameConfig.js';
@@ -30,10 +29,10 @@ describe('Skor ve combo', () => {
 
   it('bonus çarpanları çarpılarak uygulanır ve kaldırılabilir', () => {
     const s = new ScoringSystem();
-    s.setBonus('focus', 2);
+    s.setBonus('station', 2);
     s.setBonus('tunnel', 2);
     expect(s.add(10, { useCombo: false })).toBe(40);
-    s.setBonus('focus', 1);
+    s.setBonus('station', 1);
     expect(s.add(10, { useCombo: false })).toBe(20);
   });
 
@@ -74,21 +73,6 @@ describe('Can sistemi', () => {
     const h = new HealthSystem();
     for (let i = 0; i < 10; i++) h.heal();
     expect(h.lives).toBe(GAME.maxLives);
-  });
-});
-
-describe('Rüya Odağı', () => {
-  it('enerji dolunca etkinleşir, süre sonunda biter, zaman yavaşlar', () => {
-    const f = new DreamFocus();
-    expect(f.activate()).toBe(false);
-    f.gain(100);
-    expect(f.ready).toBe(true);
-    expect(f.activate()).toBe(true);
-    f.update(GAME.focusDuration / 2);
-    expect(f.timeScale).toBeCloseTo(GAME.focusTimeScale);
-    f.update(GAME.focusDuration);
-    expect(f.active).toBe(false);
-    expect(f.energy).toBe(0);
   });
 });
 

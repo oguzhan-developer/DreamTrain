@@ -92,7 +92,7 @@ export class FirstPersonController {
    * @param {number} dt
    * @param {import('../interior/TrainLayout.js').TrainLayout} layout
    * @param {import('../interior/TrainInterior.js').TrainInterior} interior
-   * @param {object} o { canMove, focus, shake }
+   * @param {object} o { canMove, shake }
    */
   update(dt, layout, interior, o = {}) {
     // Bakış
@@ -126,7 +126,6 @@ export class FirstPersonController {
     if (wantRun) this.stamina = Math.max(0, this.stamina - dt);
     else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen);
     let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed : PLAYER.walkSpeed;
-    if (o.focus) speed *= 1.35; // Rüya Odağı: dünya yavaşlarken oyuncu görece hızlı
     const len = Math.hypot(f, s) || 1;
     // ileri = -z yerel = u azalır
     const sin = Math.sin(this.yaw);

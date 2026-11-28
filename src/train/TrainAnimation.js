@@ -1,5 +1,5 @@
 // Tren animasyon durumları: normal sürüş sallantısı, hızlanma, makas eğimi, çarpışma sarsıntısı ve kırmızı parlama,
-// Rüya Odağı aurası, biyom geçişi ışıltısı ve oyun sonu yavaşlaması.
+// biyom geçişi ışıltısı ve oyun sonu yavaşlaması.
 export class TrainAnimation {
   constructor() {
     this.reset();
@@ -7,7 +7,6 @@ export class TrainAnimation {
 
   reset() {
     this.hit = 0; // 1 → 0 çarpışma etkisi
-    this.focus = 0; // 0..1
     this.gate = 0; // 0..1 biyom geçişi parıltısı
     this.dying = 0; // oyun sonu
     this.accel = 0; // hızlanma eğimi
@@ -24,11 +23,10 @@ export class TrainAnimation {
     this.gate = 1;
   }
 
-  update(dt, { speed, slope, focusActive, dead }) {
+  update(dt, { speed, slope, dead }) {
     this.time += dt;
     this.hit = Math.max(0, this.hit - dt * 1.6);
     this.gate = Math.max(0, this.gate - dt * 0.5);
-    this.focus += ((focusActive ? 1 : 0) - this.focus) * Math.min(1, dt * 5);
     this.dying += ((dead ? 1 : 0) - this.dying) * Math.min(1, dt * 1.2);
     const a = (speed - this.lastSpeed) / Math.max(dt, 1e-3);
     this.lastSpeed = speed;

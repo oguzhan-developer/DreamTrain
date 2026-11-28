@@ -40,7 +40,6 @@ export const STOP_GIFTS = {
   shield: { name: 'Koruyucu Muska', icon: '⬢', desc: 'Bir çarpışmaya karşı kalkan' },
   prisms: { name: 'Prizma Kesesi', icon: '◆', desc: '3 prizma' },
   coal: { name: 'Kömür Sandığı', icon: '♨', desc: 'Kazan tam dolar' },
-  focus: { name: 'Rüya Tozu', icon: '✦', desc: 'Rüya Odağı dolar' },
 };
 const GIFT_CHANCE = 0.45;
 function pickGift() {
@@ -213,35 +212,251 @@ export class StopSystem {
     const L = STOP.length;
     const px = STOP.platformX;
     const W = 4.2; // peron genişliği
+    const H = 0.9; // peron üst yüzeyi
     const parts = [];
+    const P = (geo, col, t) => parts.push(part(geo, col, t));
+    const C = { stone: 0xd8cfc0, coping: 0xeee6d8, brick: 0x9a5444, mortar: 0xc9b7a2, iron: 0x2e3440, iron2: 0x46506a, wood: 0x8a5a3a, woodD: 0x5e3a22, roof: 0x6a4a7a, roofD: 0x4e3660, cream: 0xf0e2c4, gold: 0xd9a441, glass: 0x2a3a5a, green: 0x3f7a4a };
+    const bays = [];
+    for (let z = -L / 2 + 4; z <= L / 2 - 8; z += 8) bays.push(z);
     for (const s of [-1, 1]) {
-      const cx = s * (px + W / 2);
-      // peron gövdesi ve sarı emniyet çizgisi
-      parts.push(part(PRIM.box, 0xd8cfc0, { p: [cx, 0.45, 0], s: [W, 0.9, L] }));
-      parts.push(part(PRIM.box, 0xf2c94c, { p: [s * (px + 0.25), 0.905, 0], s: [0.22, 0.01, L] }));
-      parts.push(part(PRIM.box, 0xb8ad9c, { p: [s * (px + 0.02), 0.85, 0], s: [0.06, 0.12, L] }));
-      // kanopi: direkler + çatı
-      for (let z = -L / 2 + 4; z <= L / 2 - 8; z += 8) {
-        parts.push(part(PRIM.cyl, 0x5a4a6a, { p: [s * (px + W - 0.7), 2.9, z], s: [0.22, 4, 0.22] }));
-        // bank
-        parts.push(part(PRIM.box, 0x8a5a3a, { p: [s * (px + W - 1.2), 1.35, z + 4], s: [0.5, 0.08, 1.8] }));
-        parts.push(part(PRIM.box, 0x8a5a3a, { p: [s * (px + W - 0.98), 1.65, z + 4], s: [0.06, 0.5, 1.8] }));
-        // fener direği
-        parts.push(part(PRIM.cyl, 0x2a2630, { p: [s * (px + 0.9), 2.2, z + 4], s: [0.08, 2.6, 0.08] }));
+      const X = (x) => s * x; // perona göre (kenardan dışa) x
+      const cx = X(px + W / 2);
+      // ---- peron: tuğla gövde, taş üst, taş kenar, sarı emniyet çizgisi, döşeme derzleri
+      P(PRIM.box, C.brick, { p: [cx, (H - 0.12) / 2, 0], s: [W - 0.06, H - 0.12, L] });
+      for (let y = 0.1; y < H - 0.14; y += 0.15) P(PRIM.box, C.mortar, { p: [X(px + 0.025), y, 0], s: [0.012, 0.016, L] });
+      P(PRIM.box, C.stone, { p: [cx, H - 0.06, 0], s: [W, 0.12, L] });
+      P(PRIM.box, C.coping, { p: [X(px + 0.22), H - 0.03, 0], s: [0.5, 0.075, L] });
+      P(PRIM.box, 0xf2c94c, { p: [X(px + 0.62), H + 0.003, 0], s: [0.14, 0.012, L] });
+      for (let z = -L / 2 + 0.8; z < L / 2; z += 1.6) P(PRIM.box, 0xb8ad9c, { p: [X(px + 0.5 + (W - 0.5) / 2), H + 0.002, z], s: [W - 0.6, 0.006, 0.03] });
+      P(PRIM.box, 0xb8ad9c, { p: [X(px + 2.6), H + 0.002, 0], s: [0.03, 0.006, L] });
+      // uçlarda rampa ve korkuluk
+      for (const e of [-1, 1]) {
+        P(PRIM.box, C.stone, { p: [cx, H / 2 - 0.25, e * (L / 2 + 1.6)], r: [e * 0.27, 0, 0], s: [W, 0.12, 3.4] });
+        P(PRIM.box, C.brick, { p: [cx, (H - 0.5) / 2, e * (L / 2 + 1.0)], s: [W - 0.06, H - 0.5, 2] });
+        for (let x = px + 0.9; x < px + W; x += 0.5) P(PRIM.cylLow, C.iron, { p: [X(x), H + 0.5, e * (L / 2 - 0.1)], s: [0.04, 1, 0.04] });
+        P(PRIM.box, C.iron, { p: [X(px + 0.9 + (W - 0.9) / 2), H + 1.0, e * (L / 2 - 0.1)], s: [W - 0.9, 0.05, 0.05] });
+        P(PRIM.box, C.iron, { p: [X(px + 0.9 + (W - 0.9) / 2), H + 0.55, e * (L / 2 - 0.1)], s: [W - 0.9, 0.04, 0.04] });
       }
-      parts.push(part(PRIM.box, 0x7a4a8a, { p: [s * (px + W / 2 - 0.2), 4.95, 0], r: [0, 0, s * 0.12], s: [W + 0.9, 0.16, L] }));
-      parts.push(part(PRIM.box, 0xf0e2c4, { p: [s * (px - 0.25), 4.75, 0], s: [0.12, 0.35, L] }));
-      // arka duvar / korkuluk
-      parts.push(part(PRIM.box, 0xb08aa8, { p: [s * (px + W - 0.05), 1.45, 0], s: [0.1, 1.1, L] }));
+      // ---- arka sınır: alçak tuğla duvar, taş başlık, dökme demir parmaklık (bina önünde açık)
+      const gap = s < 0 ? [-10.2, 10.2] : [13.4, 22.6];
+      const backX = px + W - 0.1;
+      const runs = [[-L / 2, gap[0]], [gap[1], L / 2]];
+      for (const [z0, z1] of runs) {
+        const len = z1 - z0;
+        const zc = (z0 + z1) / 2;
+        P(PRIM.box, C.brick, { p: [X(backX), H + 0.3, zc], s: [0.22, 0.6, len] });
+        P(PRIM.box, C.coping, { p: [X(backX), H + 0.63, zc], s: [0.3, 0.06, len] });
+        P(PRIM.box, C.iron, { p: [X(backX), H + 1.5, zc], s: [0.05, 0.05, len] });
+        P(PRIM.box, C.iron, { p: [X(backX), H + 0.95, zc], s: [0.04, 0.04, len] });
+        for (let z = z0 + 0.25; z < z1; z += 0.25) {
+          P(PRIM.cylLow, C.iron, { p: [X(backX), H + 1.08, z], s: [0.025, 0.86, 0.025] });
+          P(PRIM.coneLow, C.iron, { p: [X(backX), H + 1.58, z], s: [0.05, 0.12, 0.05] }); // mızrak uç
+        }
+      }
+      // ---- kanopi: dökme demir sütunlar, konsollar, oluklu çatı, alt tavan, saçak dantelası
+      const colX = px + W - 0.7;
+      for (const z of bays) {
+        P(PRIM.box, C.iron2, { p: [X(colX), H + 0.15, z], s: [0.42, 0.3, 0.42] }); // kaide
+        P(PRIM.box, C.iron, { p: [X(colX), H + 0.32, z], s: [0.32, 0.06, 0.32] });
+        P(PRIM.cyl, C.iron, { p: [X(colX), 2.85, z], s: [0.2, 3.5, 0.2] }); // gövde
+        for (const y of [1.45, 4.35]) P(PRIM.torus, C.gold, { p: [X(colX), y, z], r: [Math.PI / 2, 0, 0], s: [0.24, 0.24, 0.4] });
+        P(PRIM.box, C.iron2, { p: [X(colX), 4.58, z], s: [0.36, 0.14, 0.36] }); // başlık
+        // trene doğru uzanan kavisli konsol ve geriye kısa konsol
+        P(PRIM.box, C.iron, { p: [X(colX - 1.0), 4.45, z], r: [0, 0, s * -0.42], s: [2.0, 0.07, 0.07] });
+        P(PRIM.box, C.iron, { p: [X(colX - 1.6), 4.68, z], s: [2.6, 0.08, 0.08] });
+        P(PRIM.torus, C.iron, { p: [X(colX - 0.55), 4.42, z], r: [0, 0, 0], s: [0.45, 0.45, 0.35] }); // süs halkası
+        P(PRIM.box, C.iron, { p: [X(colX + 0.35), 4.6, z], r: [0, 0, s * 0.5], s: [0.7, 0.07, 0.07] });
+      }
+      const roofCx = px + W / 2 - 0.2;
+      const roofW = W + 0.9;
+      P(PRIM.box, C.roof, { p: [X(roofCx), 4.95, 0], r: [0, 0, s * 0.12], s: [roofW, 0.12, L] });
+      P(PRIM.box, C.cream, { p: [X(roofCx), 4.86, 0], r: [0, 0, s * 0.12], s: [roofW - 0.2, 0.04, L - 0.2] }); // alt tavan
+      for (let i = 0; i < 9; i++) {
+        const ox = -roofW / 2 + 0.3 + i * ((roofW - 0.6) / 8);
+        P(PRIM.box, C.roofD, { p: [X(roofCx + ox), 5.02 + s * s * ox * 0.12 * 1, 0], r: [0, 0, s * 0.12], s: [0.05, 0.05, L] }); // oluk çizgileri
+      }
+      P(PRIM.box, C.cream, { p: [X(px - 0.25), 4.75, 0], s: [0.12, 0.35, L] }); // saçak tahtası
+      P(PRIM.box, C.gold, { p: [X(px - 0.32), 4.9, 0], s: [0.03, 0.04, L] });
+      for (let z = -L / 2 + 0.15; z < L / 2; z += 0.3) P(PRIM.box, C.cream, { p: [X(px - 0.25), 4.58, z], r: [Math.PI / 4, 0, 0], s: [0.05, 0.17, 0.17] }); // dantel uçlar
+      // tabelaların askıları
+      for (const z of [-L / 2 + 14, 0, L / 2 - 14]) for (const dz of [-1.7, 1.7]) P(PRIM.cylLow, C.iron, { p: [X(px + 1.4), 4.42, z + dz], s: [0.025, 0.7, 0.025] });
+      // ---- fener direkleri: kaide, flütlü gövde, fener kafesi (ampul ayrı malzemeyle eklenir)
+      for (const z of bays) {
+        const lz = z + 4;
+        const lx = X(px + 0.9);
+        P(PRIM.cyl, C.iron2, { p: [lx, H + 0.12, lz], s: [0.22, 0.24, 0.22] });
+        P(PRIM.cyl, C.iron, { p: [lx, H + 0.3, lz], s: [0.15, 0.14, 0.15] });
+        P(PRIM.cyl, C.iron, { p: [lx, 2.2, lz], s: [0.08, 2.6, 0.08] });
+        P(PRIM.torus, C.gold, { p: [lx, 2.0, lz], r: [Math.PI / 2, 0, 0], s: [0.12, 0.12, 0.3] });
+        P(PRIM.box, C.iron, { p: [lx, 3.3, lz], s: [0.3, 0.05, 0.3] }); // fener tabanı
+        for (const ax of [-0.13, 0.13]) for (const az of [-0.13, 0.13]) P(PRIM.box, C.iron, { p: [lx + ax, 3.56, lz + az], s: [0.025, 0.5, 0.025] });
+        P(PRIM.coneLow, C.iron, { p: [lx, 3.92, lz], r: [0, Math.PI / 4, 0], s: [0.42, 0.22, 0.42] }); // şapka
+        P(PRIM.sphere, C.gold, { p: [lx, 4.06, lz], s: 0.06 });
+      }
+      // ---- bölmeler: bank, saksı, çöp kovası, saat tablosu, bagaj arabası
+      bays.forEach((z, k) => {
+        const bz = z + 4;
+        const kind = k % 4;
+        if (kind === 0 || kind === 2) {
+          // dökme demir ayaklı ahşap bank
+          const bx = px + W - 1.2;
+          for (const e of [-0.82, 0.82]) {
+            P(PRIM.box, C.iron, { p: [X(bx), H + 0.22, bz + e], r: [0, 0, s * 0.15], s: [0.06, 0.45, 0.06] });
+            P(PRIM.box, C.iron, { p: [X(bx + 0.18), H + 0.5, bz + e], s: [0.06, 1.0, 0.06] });
+            P(PRIM.box, C.iron, { p: [X(bx - 0.05), H + 0.62, bz + e], s: [0.45, 0.05, 0.06] }); // kolçak
+          }
+          for (const dx of [-0.16, 0, 0.16]) P(PRIM.box, C.wood, { p: [X(bx + dx), H + 0.45, bz], s: [0.13, 0.04, 1.85] });
+          for (const y of [0.72, 0.9]) P(PRIM.box, C.wood, { p: [X(bx + 0.2), H + y, bz], r: [0, 0, s * -0.12], s: [0.04, 0.12, 1.85] });
+        } else if (kind === 1) {
+          // çiçek saksısı ve çöp kovası
+          P(PRIM.box, C.woodD, { p: [X(px + W - 0.55), H + 0.25, bz - 1.2], s: [0.5, 0.5, 1.4] });
+          P(PRIM.box, 0x4a3020, { p: [X(px + W - 0.55), H + 0.49, bz - 1.2], s: [0.44, 0.04, 1.34] });
+          const fl = [0xff8aa8, 0xffd36b, 0xc8a0ff, 0xff6a6a, 0xffffff];
+          for (let i = 0; i < 7; i++) {
+            P(PRIM.sphereLow, C.green, { p: [X(px + W - 0.55 + ((i % 2) - 0.5) * 0.2), H + 0.6, bz - 1.75 + i * 0.18], s: [0.18, 0.16, 0.18] });
+            P(PRIM.sphereLow, fl[i % fl.length], { p: [X(px + W - 0.55 + ((i % 2) - 0.5) * 0.2), H + 0.7, bz - 1.75 + i * 0.18], s: 0.08 });
+          }
+          P(PRIM.cyl, C.green, { p: [X(px + W - 0.5), H + 0.4, bz + 1.4], s: [0.36, 0.8, 0.36] });
+          P(PRIM.cyl, C.gold, { p: [X(px + W - 0.5), H + 0.8, bz + 1.4], s: [0.38, 0.05, 0.38] });
+          P(PRIM.sphere, C.iron, { p: [X(px + W - 0.5), H + 0.86, bz + 1.4], s: [0.34, 0.1, 0.34] });
+        } else {
+          // ahşap bagaj arabası ve üstünde bavullar, yanında sefer tablosu
+          const ax = px + W - 1.3;
+          P(PRIM.box, C.wood, { p: [X(ax), H + 0.42, bz], s: [0.9, 0.06, 1.6] });
+          for (const dz of [-0.6, 0.6]) {
+            P(PRIM.cyl, C.iron, { p: [X(ax), H + 0.2, bz + dz], r: [0, 0, Math.PI / 2], s: [0.4, 0.95, 0.4] });
+            P(PRIM.cyl, C.iron2, { p: [X(ax), H + 0.2, bz + dz], r: [0, 0, Math.PI / 2], s: [0.1, 1.0, 0.1] });
+          }
+          P(PRIM.box, C.iron, { p: [X(ax), H + 0.75, bz - 0.85], s: [0.9, 0.7, 0.05] });
+          P(PRIM.box, 0x7a4a2a, { p: [X(ax - 0.1), H + 0.6, bz - 0.2], s: [0.55, 0.32, 0.7] });
+          P(PRIM.box, 0x2a4a7a, { p: [X(ax + 0.05), H + 0.88, bz - 0.25], s: [0.45, 0.24, 0.5] });
+          P(PRIM.cyl, 0xe8a0b8, { p: [X(ax), H + 0.58, bz + 0.45], s: [0.4, 0.28, 0.4] });
+          // sefer tablosu
+          const tx = px + W - 0.35;
+          for (const dz of [-0.55, 0.55]) P(PRIM.box, C.iron, { p: [X(tx), H + 0.9, bz + 2.2 + dz], s: [0.06, 1.8, 0.06] });
+          P(PRIM.box, C.woodD, { p: [X(tx), H + 1.45, bz + 2.2], s: [0.08, 0.9, 1.2] });
+          P(PRIM.box, C.cream, { p: [X(tx - 0.045), H + 1.42, bz + 2.2], s: [0.01, 0.72, 1.04] });
+          for (let i = 0; i < 6; i++) P(PRIM.box, 0x5a4a3a, { p: [X(tx - 0.052), H + 1.68 - i * 0.1, bz + 2.2 - 0.12 + (i % 2) * 0.06], s: [0.004, 0.025, 0.72 - (i % 3) * 0.12] });
+          P(PRIM.box, C.gold, { p: [X(tx - 0.03), H + 1.93, bz + 2.2], s: [0.04, 0.08, 1.24] });
+        }
+      });
+      // ---- çift yüzlü asma saat
+      for (const z of [-28, 28]) {
+        const sx = X(px + 1.4);
+        P(PRIM.cylLow, C.iron, { p: [sx, 4.4, z], s: [0.03, 0.8, 0.03] });
+        P(PRIM.cyl, C.iron, { p: [sx, 3.75, z], r: [Math.PI / 2, 0, 0], s: [0.7, 0.18, 0.7] });
+        P(PRIM.torus, C.gold, { p: [sx, 3.75, z], s: [0.7, 0.7, 0.9] });
+        for (const f of [-1, 1]) {
+          P(PRIM.cyl, 0xfaf4e4, { p: [sx, 3.75, z + f * 0.092], r: [Math.PI / 2, 0, 0], s: [0.6, 0.01, 0.6] });
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            P(PRIM.box, 0x1a1a1a, { p: [sx + Math.sin(a) * 0.25, 3.75 + Math.cos(a) * 0.25, z + f * 0.1], r: [0, 0, -a], s: [0.015, i % 3 ? 0.04 : 0.07, 0.005] });
+          }
+          P(PRIM.box, 0x1a1a1a, { p: [sx + 0.05, 3.8, z + f * 0.104], r: [0, 0, -0.8], s: [0.025, 0.16, 0.005] });
+          P(PRIM.box, 0x1a1a1a, { p: [sx - 0.03, 3.85, z + f * 0.106], r: [0, 0, 0.3], s: [0.018, 0.22, 0.005] });
+        }
+      }
     }
-    const lampGeo = kit.merge([part(PRIM.sphere, 0xffffff, { s: 0.36 })]);
+    // ---- istasyon binası (sol peronun arkasında): tuğla, pencere çerçeveleri, kemerli kapı, kırma çatı, baca
+    {
+      const bx = -(px + W + 2.6);
+      const face = -(px + W); // perona bakan cephe
+      P(PRIM.box, C.brick, { p: [bx, (H - 0.12) / 2, 0], s: [5.6, H - 0.12, 20.6] }); // temel (peronla aynı)
+      P(PRIM.box, C.stone, { p: [bx, H - 0.06, 0], s: [5.6, 0.12, 20.6] });
+      P(PRIM.box, C.brick, { p: [bx, H + 1.6, 0], s: [5.2, 3.2, 20] });
+      P(PRIM.box, C.stone, { p: [bx, H + 0.2, 0], s: [5.3, 0.4, 20.1] }); // kaide
+      P(PRIM.box, C.cream, { p: [bx, H + 3.25, 0], s: [5.4, 0.22, 20.2] }); // korniş
+      for (let y = H + 0.5; y < H + 3.1; y += 0.18) P(PRIM.box, C.mortar, { p: [face - 0.01, y, 0], s: [0.012, 0.014, 20] });
+      for (const z of [-7.5, -3.8, 3.8, 7.5]) {
+        P(PRIM.box, C.cream, { p: [face + 0.02, H + 1.75, z], s: [0.08, 1.7, 1.3] });
+        P(PRIM.box, C.glass, { p: [face + 0.04, H + 1.75, z], s: [0.06, 1.5, 1.1] });
+        P(PRIM.box, C.cream, { p: [face + 0.06, H + 1.75, z], s: [0.03, 1.5, 0.05] });
+        P(PRIM.box, C.cream, { p: [face + 0.06, H + 1.95, z], s: [0.03, 0.05, 1.1] });
+        P(PRIM.box, C.cream, { p: [face + 0.1, H + 0.85, z], s: [0.18, 0.08, 1.45] }); // denizlik
+        P(PRIM.box, C.green, { p: [face + 0.02, H + 1.75, z - 0.8], s: [0.05, 1.6, 0.28] }); // panjur
+        P(PRIM.box, C.green, { p: [face + 0.02, H + 1.75, z + 0.8], s: [0.05, 1.6, 0.28] });
+      }
+      // kemerli çift kanat kapı ve üstünde 'BİLET' levhası
+      P(PRIM.box, C.cream, { p: [face + 0.03, H + 1.25, 0], s: [0.1, 2.5, 2.0] });
+      P(PRIM.box, C.woodD, { p: [face + 0.06, H + 1.15, 0], s: [0.06, 2.3, 1.7] });
+      P(new THREE.CylinderGeometry(0.85, 0.85, 0.07, 20, 1, false, 0, Math.PI), C.glass, { p: [face + 0.06, H + 2.3, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 1] });
+      P(PRIM.box, C.wood, { p: [face + 0.1, H + 1.15, 0], s: [0.02, 2.2, 0.04] });
+      for (const dz of [-0.2, 0.2]) P(PRIM.sphere, C.gold, { p: [face + 0.12, H + 1.15, dz], s: 0.06 });
+      P(PRIM.box, C.woodD, { p: [face + 0.12, H + 3.0, 0], s: [0.06, 0.32, 1.6] });
+      P(PRIM.box, C.gold, { p: [face + 0.155, H + 3.0, 0], s: [0.01, 0.24, 1.5] });
+      // çatı (dört yana eğimli), mahya, baca
+      const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1);
+      P(roofGeo, C.roofD, { p: [bx, H + 4.3, 0], r: [0, Math.PI / 4, 0], s: [4.1, 1.9, 14.5] });
+      P(PRIM.box, C.gold, { p: [bx, H + 5.25, 0], s: [0.08, 0.08, 6] });
+      P(PRIM.box, C.brick, { p: [bx - 1.0, H + 5.0, 5], s: [0.6, 1.6, 0.6] });
+      P(PRIM.box, C.stone, { p: [bx - 1.0, H + 5.85, 5], s: [0.75, 0.12, 0.75] });
+    }
+    // ---- gazete büfesi (sağ peronun arkasında): camlı ön, çizgili tente, gazete rafı
+    {
+      const kx = px + W + 1.3;
+      const face = px + W;
+      P(PRIM.box, C.brick, { p: [kx, (H - 0.12) / 2, 18], s: [2.8, H - 0.12, 9.4] }); // temel
+      P(PRIM.box, C.stone, { p: [kx, H - 0.06, 18], s: [2.8, 0.12, 9.4] });
+      P(PRIM.box, C.wood, { p: [kx, H + 1.35, 18], s: [2.6, 2.7, 9] });
+      P(PRIM.box, C.cream, { p: [kx, H + 2.8, 18], s: [2.8, 0.2, 9.2] });
+      P(PRIM.box, C.glass, { p: [face - 0.02, H + 1.6, 18], s: [0.06, 1.2, 7.6] });
+      for (let z = 14.4; z <= 21.6; z += 1.2) P(PRIM.box, C.cream, { p: [face - 0.06, H + 1.6, z], s: [0.04, 1.25, 0.06] });
+      P(PRIM.box, C.woodD, { p: [face - 0.2, H + 0.95, 18], s: [0.4, 0.08, 8] }); // tezgâh
+      for (let i = 0; i < 12; i++) P(PRIM.box, i % 2 ? 0xc83a4a : C.cream, { p: [face - 0.55, H + 2.45, 14.25 + i * 0.68], r: [0, 0, 0.45], s: [1.2, 0.04, 0.68] }); // tente
+      for (let i = 0; i < 12; i++) P(PRIM.cone, i % 2 ? 0xc83a4a : C.cream, { p: [face - 1.08, H + 2.12, 14.25 + i * 0.68], r: [Math.PI, 0, 0], s: [0.5, 0.18, 0.05] }); // tente saçağı
+      for (let i = 0; i < 5; i++) P(PRIM.box, [0xf4ecd8, 0xffe8a0, 0xd8e8ff, 0xf4ecd8, 0xffd0d8][i], { p: [face - 0.25, H + 1.03, 15.2 + i * 1.3], r: [0, 0, -0.5], s: [0.02, 0.3, 0.42] }); // gazeteler
+    }
+    const lampGeo = kit.merge([part(PRIM.sphere, 0xffffff, { s: 0.3 })]);
     this._shared = { body: kit.merge(parts), lampGeo };
     this._shared.body.userData.shared = true;
     return this._shared;
   }
 
+  _signFrameGeo() {
+    this._frameGeo ??= kit.merge([part(PRIM.box, 0xd9a441, { p: [0, 0.36, 0], s: [0.08, 0.07, 4.36] }), part(PRIM.box, 0xd9a441, { p: [0, -0.36, 0], s: [0.08, 0.07, 4.36] }), part(PRIM.box, 0xd9a441, { p: [0, 0, 2.14], s: [0.08, 0.79, 0.08] }), part(PRIM.box, 0xd9a441, { p: [0, 0, -2.14], s: [0.08, 0.79, 0.08] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.44, 2.14], s: 0.1 }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.44, -2.14], s: 0.1 })]);
+    this._frameGeo.userData.shared = true;
+    return this._frameGeo;
+  }
+
+  /** Durak tabelası: koyu bordo zemin, pirinç çift çerçeve, krem yazı ve süs elmasları */
   _signTexture(name) {
-    return kit.textTexture(`${name} Durağı`, { w: 1024, h: 160, font: 'bold 84px Cinzel, serif', color: '#2a1c14', bg: '#f4e6c4' });
+    const w = 1024;
+    const h = 160;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    const grd = x.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#5a1e2c');
+    grd.addColorStop(1, '#3a1220');
+    x.fillStyle = grd;
+    x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#d9a441';
+    x.lineWidth = 8;
+    x.strokeRect(8, 8, w - 16, h - 16);
+    x.lineWidth = 2;
+    x.strokeRect(22, 22, w - 44, h - 44);
+    x.fillStyle = '#d9a441';
+    for (const cx of [60, w - 60]) {
+      x.beginPath();
+      x.moveTo(cx, h / 2 - 18);
+      x.lineTo(cx + 14, h / 2);
+      x.lineTo(cx, h / 2 + 18);
+      x.lineTo(cx - 14, h / 2);
+      x.closePath();
+      x.fill();
+    }
+    x.font = 'bold 76px Cinzel, serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = '#f4e6c4';
+    x.shadowColor = 'rgba(0,0,0,0.5)';
+    x.shadowBlur = 6;
+    x.fillText(`${name} Durağı`, w / 2, h / 2 + 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
   }
 
   _create(d, name) {
@@ -260,7 +475,7 @@ export class StopSystem {
     for (const s of [-1, 1]) {
       for (let z = -STOP.length / 2 + 8; z <= STOP.length / 2 - 4; z += 8) {
         const l = new THREE.Mesh(sh.lampGeo, lampMat);
-        l.position.set(s * (STOP.platformX + 0.9), 3.55, z);
+        l.position.set(s * (STOP.platformX + 0.9), 3.56, z);
         g.add(l);
       }
       // istasyon tabelaları (iki yüzlü)
@@ -269,6 +484,9 @@ export class StopSystem {
         sign.position.set(s * (STOP.platformX + 1.4), 3.9, z);
         sign.rotation.y = Math.PI / 2;
         g.add(sign);
+        const frame = new THREE.Mesh(this._signFrameGeo(), kit.std());
+        frame.position.copy(sign.position);
+        g.add(frame);
       }
     }
     this.scene.add(g);

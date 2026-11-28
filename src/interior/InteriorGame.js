@@ -1,11 +1,11 @@
 // TREN İÇİ OYNANIŞ — etkileşimler, elde taşınan eşyalar, kabin kontrolleri, kazan, yolcu NPC'leri ve görevler.
 // Game bu sınıfı koşu sırasında her karede günceller; tren dışı sistemler (makas, engel, Director) olaylarla bağlanır.
 import * as THREE from 'three';
-import { GAME, BOILER, PLAYER, SCORE, laneX, FOCUS_GAIN } from '../config/gameConfig.js';
+import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, LUGGAGE_KINDS, buildCrowbarModel } from './CarBuilder.js';
+import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -52,12 +52,12 @@ export const VENDOR = { coal: 2, medkit: 2, tea: 1 };
 const STOP_WAIT_NOTE = 60; // kalkış saatinden sonra deftere not (sn)
 
 const LOST_ITEMS = [
-  { label: 'Gözlük', mine: 'Gözlüğümü', yours: 'Gözlüğünüzü' },
-  { label: 'Şemsiye', mine: 'Şemsiyemi', yours: 'Şemsiyenizi' },
-  { label: 'Oyuncak ayı', mine: 'Oyuncak ayımı', yours: 'Oyuncak ayınızı' },
-  { label: 'Şapka', mine: 'Şapkamı', yours: 'Şapkanızı' },
-  { label: 'Cep saati', mine: 'Cep saatimi', yours: 'Cep saatinizi' },
-  { label: 'Defter', mine: 'Defterimi', yours: 'Defterinizi' },
+  { id: 'glasses', label: 'Gözlük', mine: 'Gözlüğümü', yours: 'Gözlüğünüzü' },
+  { id: 'umbrella', label: 'Şemsiye', mine: 'Şemsiyemi', yours: 'Şemsiyenizi' },
+  { id: 'teddy', label: 'Oyuncak ayı', mine: 'Oyuncak ayımı', yours: 'Oyuncak ayınızı' },
+  { id: 'hat', label: 'Şapka', mine: 'Şapkamı', yours: 'Şapkanızı' },
+  { id: 'watch', label: 'Cep saati', mine: 'Cep saatimi', yours: 'Cep saatinizi' },
+  { id: 'notebook', label: 'Defter', mine: 'Defterimi', yours: 'Defterinizi' },
 ];
 const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz?', 'Pardon, yardımcı olur musunuz?', 'Hey kaptan, buraya bakar mısınız?'];
 // Yolcu seslendikten sonra gidip konuşmak için süre; kabul edildikten sonra görevi bitirmek için süre (sn)
@@ -205,7 +205,7 @@ export class InteriorGame {
         part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
         part(PRIM.box, 0xc8ccd4, { p: [0.05, -0.06, 0.02], r: [0, 0.4, 0], s: [0.07, 0.004, 0.01] }), // kaşık
       ]), 1.3),
-      lostItem: carry(kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, -0.05, 0], s: [0.18, 0.12, 0.12] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.03, 0], s: 0.06 })]), 0.9),
+      lostItem: new THREE.Group(), // alınan eşyanın modeli setHeld'de kurulur
     };
     for (const k of Object.keys(m)) {
       m[k].visible = false;
@@ -238,7 +238,6 @@ export class InteriorGame {
     if (combo) g.scoring.comboUp();
     const gained = g.scoring.add(points, { reason: 'task', useCombo: combo });
     g.run.tasksDone = (g.run.tasksDone || 0) + 1;
-    g.focus.gain(FOCUS_GAIN.task);
     g.director.record('passenger');
     g.sfx.taskDone();
     void gained;
@@ -273,6 +272,7 @@ export class InteriorGame {
     const prev = this.held?.type;
     this.held = type ? { type, data } : null;
     if (type === 'suitcase' && data?.kind) this._setHandLuggage(data);
+    if (type === 'lostItem' && data?.kind) this._setHandLost(data);
     if (type && this.itemModels[type]) this.itemModels[type].visible = true;
     // yeni eşya alınınca elden aşağıdan yukarı kalkma animasyonu (kürek dolup boşalınca değil)
     const family = (t) => (t === 'shovelCoal' ? 'shovel' : t);
@@ -289,6 +289,18 @@ export class InteriorGame {
     m.scale.setScalar(0.6);
     m.position.set(-0.04, -0.12, -0.06);
     m.rotation.set(0.12, -0.3, 0);
+    w.add(m);
+  }
+
+  /** Eldeki kayıp eşya modeli: yerden alınan eşyanın kendisi */
+  _setHandLost(item) {
+    const w = this.itemModels.lostItem;
+    while (w.children.length) w.remove(w.children[0]);
+    const m = buildLostItemModel(item.kind.id);
+    const sc = { umbrella: 0.55, hat: 0.7, teddy: 0.75 }[item.kind.id] || 1.1;
+    m.scale.setScalar(sc);
+    m.position.set(-0.04, -0.1, -0.06);
+    m.rotation.set(0.5, -0.3, 0);
     w.add(m);
   }
 
@@ -698,7 +710,8 @@ export class InteriorGame {
     const spots = (view.seats || []).filter((s) => s !== npc.seat).map((s) => ({ s, v: view }));
     const fixed = seatIdx != null && view.seats?.[seatIdx] && view.seats[seatIdx] !== npc.seat ? { s: view.seats[seatIdx], v: view } : null;
     const { s, v } = fixed || pick(spots);
-    const obj = kit.mesh([part(PRIM.box, 0x3a5a8a, { p: [0, 0.06, 0], s: [0.22, 0.12, 0.16] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.15, 0], s: 0.08 })]);
+    const obj = buildLostItemModel(kind.id);
+    obj.add(lostItemHitbox());
     // koltuğun koridora bakan kenarında, yerde
     const edge = Math.abs(s.x) - 0.48;
     obj.position.set(Math.sign(s.x) * edge, F, s.z);
@@ -958,8 +971,8 @@ export class InteriorGame {
     const panes = this.interior.allPanes().filter((p) => !p.boarded);
     for (let i = 0; i < n && panes.length; i++) {
       const pane = panes.splice(Math.floor(Math.random() * panes.length), 1)[0];
-      const variant = ['focus', 'score', 'prism', 'focus'][i % 4];
-      const col = { focus: 0x5fd8ff, score: 0xffd36b, prism: 0xffffff }[variant];
+      const variant = ['score', 'prism', 'score'][i % 3];
+      const col = { score: 0xffd36b, prism: 0xffffff }[variant];
       const obj = kit.glowMesh([part(PRIM.octa, col, { s: [0.35, 0.55, 0.35] })], 2.4);
       obj.position.set(pane.side * (CAR.outerHalf + 0.45), F + (CAR.winSill + CAR.winTop) / 2, pane.z);
       const view = this.interior.viewOf(pane.car);
@@ -1035,7 +1048,6 @@ export class InteriorGame {
     if (left !== null && left >= 0) {
       for (const n of this.npcs) if (!n.ghost) n.happy = Math.min(1.2, (n.happy ?? 1) + 0.1);
       this.journalNote('⏱', `${stop.name} Durağı'ndan tam vaktinde kalkış`, false);
-      g.focus.gain(FOCUS_GAIN.onTime);
     }
     this._wait = null;
     this.stopTimer = 0;
@@ -1380,9 +1392,6 @@ export class InteriorGame {
         break;
       case 'coal':
         this.pressure = BOILER.max;
-        break;
-      case 'focus':
-        g.focus.gain(100);
         break;
       default:
         break;
@@ -1930,8 +1939,7 @@ export class InteriorGame {
     c.view.group.remove(c.obj);
     this.crystals = this.crystals.filter((x) => x !== c);
     g.run.crystals++;
-    if (c.variant === 'focus') g.focus.gain(20); // pencereden yakalanan kristal (tren içi etkinlik)
-    else if (c.variant === 'prism') g.run.prisms++;
+    if (c.variant === 'prism') g.run.prisms++;
     g.scoring.add(c.variant === 'score' ? 600 : 300, { useCombo: false });
     g.sfx.crystal({ variant: c.variant });
     this.popup('Kristal yakalandı!', 'crystal');
@@ -2379,7 +2387,6 @@ export class InteriorGame {
     if (!view?.door) return;
     this._pry = { car, door: view.door, t: 0 };
     this.game.sfx.rumble();
-    this.popup('Levyeyle kapıyı zorluyorsun…', 'hint');
   }
 
   _updatePry(dt) {

@@ -1,4 +1,4 @@
-// Sahne ışıkları: gökyüzü yarımküre ışığı, güneş (yönlü, gölgeli), trenin far ışığı ve odak aurası.
+// Sahne ışıkları: gökyüzü yarımküre ışığı, güneş (yönlü, gölgeli) ve trenin far ışığı.
 import * as THREE from 'three';
 
 export class Lighting {
@@ -32,14 +32,9 @@ export class Lighting {
     scene.add(this.headlight);
     scene.add(this.headlight.target);
 
-    // Rüya Odağı / hasar için treni saran ışık
-    this.aura = new THREE.PointLight(0x9fd8ff, 0, 18, 2);
-    scene.add(this.aura);
 
     this.sunOffset = new THREE.Vector3(30, 60, 20);
     this.headlightBase = 0;
-    this.auraTarget = 0;
-    this.auraColor = new THREE.Color(0x9fd8ff);
   }
 
   setShadows(enabled) {
@@ -69,8 +64,5 @@ export class Lighting {
     this.headlight.position.set(trainPos.x, trainPos.y + 2.6, trainPos.z - 4.5);
     this.headlight.target.position.set(trainPos.x, 0, trainPos.z - 40);
     this.headlight.intensity = this.headlightBase * (1 + darkness * 2.5);
-    this.aura.position.set(trainPos.x, trainPos.y + 2, trainPos.z);
-    this.aura.color.copy(this.auraColor);
-    this.aura.intensity += (this.auraTarget - this.aura.intensity) * Math.min(1, dt * 6);
   }
 }

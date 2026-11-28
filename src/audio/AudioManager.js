@@ -1,5 +1,5 @@
 // Ses grafiği: ana kazanç → kompresör → çıkış; müzik / efekt / ambiyans ayrı kazanç zincirleri,
-// ortak reverb (üretilmiş impuls) ve odak filtresi. AudioContext ilk kullanıcı etkileşiminde başlar;
+// ortak reverb (üretilmiş impuls) ve müzik filtresi. AudioContext ilk kullanıcı etkileşiminde başlar;
 // başlatılamazsa oyun sessiz devam eder.
 export class AudioManager {
   constructor() {
@@ -126,14 +126,6 @@ export class AudioManager {
     this.musicBus.gain.setTargetAtTime(v.music * 0.32, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.05);
     this.ambientBus.gain.setTargetAtTime(v.ambient * 0.7, t, 0.05);
-  }
-
-  /** Rüya Odağı: müzik filtrelenir ve yankı artar. */
-  setFocus(on) {
-    if (!this.ready) return;
-    const t = this.ctx.currentTime;
-    this.musicFilter.frequency.setTargetAtTime(on ? 900 : 20000, t, on ? 0.12 : 0.4);
-    this.reverbOut.gain.setTargetAtTime(on ? 0.9 : 0.42, t, 0.3);
   }
 
   /** Biyom geçişinde kısa filtre süpürmesi. */

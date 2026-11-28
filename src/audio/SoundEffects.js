@@ -131,10 +131,10 @@ export class SoundEffects {
     }
   }
 
-  crystal({ variant = 'focus' } = {}) {
+  crystal({ variant = 'score' } = {}) {
     if (!this._ok('crystal', 0.04)) return;
     const t = this.ctx.currentTime;
-    const notes = { focus: [84, 91, 96], score: [88, 92, 95, 100], life: [76, 80, 83, 88], prism: [84, 88, 91, 96, 100, 103] }[variant] || [84, 91];
+    const notes = { score: [88, 92, 95, 100], life: [76, 80, 83, 88], prism: [84, 88, 91, 96, 100, 103] }[variant] || [84, 91];
     notes.forEach((n, i) => this._inst('glass', n, t + i * 0.045, 0.4, 0.7));
   }
 
@@ -195,27 +195,6 @@ export class SoundEffects {
   }
 
   // ---------------------------------------------------------------- yetenekler
-  focusStart() {
-    if (!this._ok('focusS', 0.2)) return;
-    const t = this.ctx.currentTime;
-    const n = this._noise(t, 1.0, 'bandpass', 400, 4, 0.35, null, 0.3);
-    n.f.frequency.exponentialRampToValueAtTime(4000, t + 0.9);
-    [60, 67, 72, 79].forEach((m, i) => this._inst('choir', m, t + i * 0.03, 1.4, 0.6));
-  }
-
-  focusEnd() {
-    if (!this._ok('focusE', 0.2)) return;
-    const t = this.ctx.currentTime;
-    const n = this._noise(t, 0.6, 'bandpass', 3000, 3, 0.2, null, 0.05);
-    n.f.frequency.exponentialRampToValueAtTime(300, t + 0.5);
-  }
-
-  focusReady() {
-    if (!this._ok('focusR', 0.5)) return;
-    const t = this.ctx.currentTime;
-    [84, 88, 91].forEach((n, i) => this._inst('bell', n, t + i * 0.08, 0.4, 0.5));
-  }
-
   whistle() {
     if (!this._ok('whistle', 0.3)) return;
     const ctx = this.ctx;

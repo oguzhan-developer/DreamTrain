@@ -18,7 +18,7 @@ export class ScoringSystem {
     this.combo = 0;
     this.maxCombo = 0;
     this.distanceAcc = 0;
-    this.bonusMultiplier = 1; // Rüya Odağı, hız tüneli, istasyon bonusu
+    this.bonusMultiplier = 1; // hız tüneli, istasyon bonusu
     this.bonusSources = new Map();
   }
 

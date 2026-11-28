@@ -9,7 +9,7 @@ import { OBSTACLE_KINDS, GENERIC_BY_BEHAVIOR, biomeKinds } from './ObstacleCatal
 const ALL_LANES = [0, 1, 2];
 
 export const PASSENGER_WEIGHTS = { normal: 62, biome: 20, vip: 11, rare: 4, mystery: 3 };
-export const CRYSTAL_WEIGHTS = { focus: 52, score: 32, life: 6, prism: 10 };
+export const CRYSTAL_WEIGHTS = { score: 72, life: 10, prism: 18 };
 
 export class PatternGenerator {
   /**
@@ -294,7 +294,7 @@ export class PatternGenerator {
     if (to < 0) return;
     for (let i = 1; i <= 4; i++) {
       const t = i / 5;
-      this.emit({ kind: 'crystal', lane: to, fromLane: lane, t, d: zone.d + t * GAME.crossoverLength, variant: variant || 'focus' });
+      this.emit({ kind: 'crystal', lane: to, fromLane: lane, t, d: zone.d + t * GAME.crossoverLength, variant: variant || 'score' });
     }
   }
 
@@ -367,7 +367,7 @@ export class PatternGenerator {
     if (rng.chance(0.55)) zone = this.placeSwitch(s, rng.chance(0.5) ? 'single' : 'double', { only: rng.chance(0.5) ? rng.pick(['L', 'R']) : null });
     const o = s + GAME.crossoverLength + 6;
     if (rng.chance(0.8)) this.placePassengers(rng.pick(ALL_LANES), o, rng.int(2, 3));
-    if (rng.chance(0.4)) this.placeCrystals(rng.pick(ALL_LANES), o + 14, 2, 'focus');
+    if (rng.chance(0.4)) this.placeCrystals(rng.pick(ALL_LANES), o + 14, 2, 'score');
     if (zone && rng.chance(0.35)) {
       const lanes = ALL_LANES.filter((l) => zone.dirs[l].length);
       const lane = rng.pick(lanes);

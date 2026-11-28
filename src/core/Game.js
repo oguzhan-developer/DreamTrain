@@ -10,7 +10,7 @@ import { EventBus } from './EventBus.js';
 import { GameLoop } from './GameLoop.js';
 import { GameState, STATE, createRunStats } from './GameState.js';
 import { Random } from './Random.js';
-import { GAME, SCORE, FOCUS_GAIN, laneX } from '../config/gameConfig.js';
+import { GAME, SCORE, laneX } from '../config/gameConfig.js';
 import { BIOMES, getBiomeData } from '../config/biomeConfig.js';
 import { Renderer } from '../rendering/Renderer.js';
 import { FollowCamera } from '../rendering/Camera.js';
@@ -31,7 +31,6 @@ import { SecretPortalManager } from '../gameplay/SecretPortalManager.js';
 import { WhistleSystem } from '../gameplay/WhistleSystem.js';
 import { ScoringSystem } from '../gameplay/ScoringSystem.js';
 import { HealthSystem } from '../gameplay/HealthSystem.js';
-import { DreamFocus } from '../gameplay/DreamFocus.js';
 import { DifficultyDirector } from '../director/DifficultyDirector.js';
 import { DreamDirector } from '../director/DreamDirector.js';
 import { EventDirector } from '../director/EventDirector.js';
@@ -84,7 +83,6 @@ export class Game {
     // Oynanış
     this.scoring = new ScoringSystem(this.bus);
     this.health = new HealthSystem(this.bus);
-    this.focus = new DreamFocus(this.bus);
     this.whistle = new WhistleSystem(this.bus);
     this.obstacles = new ObstacleManager(this.scene, this.bus, this.particles);
     this.passengers = new PassengerManager(this.scene, this.bus, this.particles);
@@ -173,7 +171,6 @@ export class Game {
     this.deadTimer = -1;
     this.sinceWagon = 0;
     this.biomeBonusPending = false;
-    this.focusShield = false;
     this.flash = 0;
     this.damagePulse = 0;
     this.gatePulse = 0;
@@ -202,7 +199,6 @@ export class Game {
           r.perfectStreak++;
           r.bestPerfectStreak = Math.max(r.bestPerfectStreak, r.perfectStreak);
           this.scoring.add(SCORE.perfectSwitch, { reason: 'perfect' });
-          this.focus.gain(FOCUS_GAIN.perfect);
           this.director.record('perfect');
           this.bus.emit('popup', { text: 'MÜKEMMEL', kind: 'perfect' });
         } else r.perfectStreak = 0;
@@ -275,24 +271,6 @@ export class Game {
     bus.on('sfx', ({ id }) => this.sfx.play(id));
     bus.on('biome:enter', (e) => this.onBiomeEnter(e));
     bus.on('gate:approach', () => this.sfx.gateApproach());
-    bus.on('focus:ready', () => {
-      this.sfx.focusReady();
-      if (!this.attract) this.bus.emit('popup', { text: 'RÜYA ODAĞI HAZIR — Boşluk', kind: 'focus' });
-    });
-    bus.on('focus:start', () => {
-      // Rüya Odağı (tren içi): zaman yavaşlar, oyuncu hızlanır — kalkan/ödül çekme yok
-      this.sfx.focusStart();
-      this.audio.setFocus(true);
-      this.tutorial?.complete('focus');
-      document.getElementById('hud')?.classList.add('focus-on');
-      this.bus.emit('popup', { text: 'Rüya Odağı: zaman yavaşladı!', kind: 'focus' });
-    });
-    bus.on('focus:end', () => {
-      this.sfx.focusEnd();
-      this.audio.setFocus(false);
-      document.getElementById('hud')?.classList.remove('focus-on');
-      this.lighting.auraTarget = 0;
-    });
     bus.on('combo:tier', ({ tier }) => {
       if (tier > 1) this.sfx.comboTier({ tier });
     });
@@ -420,7 +398,6 @@ export class Game {
     this.scoring.reset();
     this.health.reset();
     this.health.godMode = attract || this.godMode === true;
-    this.focus.reset();
     this.whistle.reset();
     this.train.reset();
     this.path.reset(1, 0);
@@ -433,7 +410,6 @@ export class Game {
     this.deadTimer = -1;
     this.sinceWagon = 0;
     this.biomeBonusPending = false;
-    this.focusShield = false;
     this.chain = { step: 0 };
     this.run = createRunStats();
     const calm = Object.values(BIOMES).filter((b) => b.calm).map((b) => b.id);
@@ -517,7 +493,6 @@ export class Game {
     r.distance = this.distBase + this.trainD;
     this.clearResume(); // yolculuk bitti: devam kaydı yok
     r.time = this.runTime;
-    r.focusUses = this.focus.uses;
     r.longestNoHit = Math.max(r.longestNoHit, r.timeSinceHit);
     const newAch = this.achievements.check(r);
     const record = this.save.recordRun(r);
@@ -564,9 +539,6 @@ export class Game {
       case 'map':
         this.bus.emit('map:toggle', {});
         break;
-      case 'focus':
-        if (!this.focus.activate() && !this.focus.active) this.bus.emit('popup', { text: 'Rüya Odağı dolmadı', kind: 'hint' });
-        break;
       default:
         break;
     }
@@ -577,7 +549,7 @@ export class Game {
     // durumla ilgili ipuçları: yaklaşan durak (duyurudan önce de) ve kalkışa hazır durak
     const next = this.stops.stops.find((x) => x.state === 'ahead' && x.d - this.trainD < 900);
     const here = this.stops.stops.find((x) => x.state === 'stopped');
-    this.tutorial.update(dt, { stopSoon: !!next, stopReady: !!here && this.stops.ready(here), focusReady: this.focus.ready });
+    this.tutorial.update(dt, { stopSoon: !!next, stopReady: !!here && this.stops.ready(here) });
     // birkaç metre yürüyünce ilk adım tamam
     const p = this.fps.pos;
     if (this._tutLast) this._tutWalked = (this._tutWalked || 0) + Math.hypot(p.u - this._tutLast.u, p.v - this._tutLast.v);
@@ -648,7 +620,6 @@ export class Game {
       biome: this.world.currentId,
       lives: this.health.lives,
       shield: this.health.shield || 0,
-      focus: this.focus.energy || 0,
       run,
       sinceWagon: this.sinceWagon,
       cars: L.cars.map((c) => c.type),
@@ -692,7 +663,6 @@ export class Game {
     this.run = Object.assign(this.run, d.run, { time: d.runTime });
     this.health.lives = d.lives;
     this.health.shield = d.shield || 0;
-    this.focus.energy = d.focus || 0;
     this.sinceWagon = d.sinceWagon || 0;
     this.interior.rebuildTypes(d.cars);
     const ig = this.inside;
@@ -823,8 +793,7 @@ export class Game {
     const st = this.state.state;
     const running = st === STATE.PLAYING || st === STATE.MENU || st === STATE.GAMEOVER;
     if (!running) return;
-    const ts = this.focus.timeScale;
-    const gdt = dt * ts;
+    const gdt = dt;
     this.gameTime += gdt;
     if (st === STATE.PLAYING && this.deadTimer < 0) {
       this.runTime += gdt;
@@ -844,7 +813,6 @@ export class Game {
     this.switches.cleanup(this.trainD);
     this.health.update(gdt);
     this.whistle.update(dt);
-    this.focus.update(dt);
     if (this.attract || this.autopilot) this._autopilot();
   }
 
@@ -884,7 +852,7 @@ export class Game {
       this.ui?.update(dt);
       return;
     }
-    const gdt = dt * this.focus.timeScale;
+    const gdt = dt;
     const playing = st === STATE.PLAYING;
 
     // İçerik üretimi: hız arttıkça ufuk uzar
@@ -908,7 +876,7 @@ export class Game {
         this._tutorialTick(dt);
       }
     }
-    this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, focusActive: this.focus.active, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });
+    this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });
 
     // Engeller ve çarpışmalar
     const evs = (this._evs ||= []);
@@ -919,7 +887,6 @@ export class Game {
     const o = (this._mo ||= {});
     o.trainD = this.trainD;
     o.path = this.path;
-    o.magnet = false; // Rüya Odağı artık ödülleri trene çekmez
     o.trainPos = this.train.front;
     o.wagonCount = this.train.wagons.count;
     o.pixelRatio = this.renderer.renderer.getPixelRatio();
@@ -959,12 +926,11 @@ export class Game {
     const gateRem = this.world.gate.active ? this.world.gate.d - this.trainD : 999;
     const approach = gateRem > 0 && gateRem < 120 ? 1 - gateRem / 120 : 0;
     this.cam.gate = Math.max(approach * 0.6, Math.sin(Math.min(1, this.gatePulse) * Math.PI) * 0.9);
-    this.cam.cinematic += ((this.focus.active ? 1 : 0) - this.cam.cinematic) * Math.min(1, dt * 3);
     this.cam.menuOrbit += ((this.attract ? 1 : 0) - this.cam.menuOrbit) * Math.min(1, dt * 1.5);
     if (this.attract) this.cam.update(dt, this.train.front, this.train.slope, this.speed);
     else if (st !== STATE.PAUSED) {
       this.cam.shakeAmp = Math.max(0, this.cam.shakeAmp - dt * 1.8);
-      this.fps.update(dt, this.interior.layout, this.interior, { canMove: playing && this.deadTimer < 0, focus: this.focus.active, shake: this.cam.shakeAmp * this.cam.shakeAmp });
+      this.fps.update(dt, this.interior.layout, this.interior, { canMove: playing && this.deadTimer < 0, shake: this.cam.shakeAmp * this.cam.shakeAmp });
       if (playing) this.inside.postCamera();
     }
 
@@ -976,11 +942,9 @@ export class Game {
     const u = this.post.u;
     u.uFlash.value = this.flash;
     u.uDamage.value = this.damagePulse;
-    u.uFocus.value += ((this.focus.active ? 0.3 : 0) - u.uFocus.value) * Math.min(1, dt * 4); // tren içinde hafif rüya tonu
     u.uSpeedBlur.value = Math.max(0, (this.speed - 24) / 40) + (this.difficulty.speedMultiplier > 1.05 ? 0.4 : 0);
     u.uDark.value = this.world.env.darkness;
     this.post.setBloomStrength(this.world.env.bloom);
-    this.post.bloomBoost = this.focus.active ? 0.06 : 0;
     this.renderer.renderer.toneMappingExposure = this.world.env.exposure;
 
     // Ses
@@ -990,7 +954,7 @@ export class Game {
     if (playing) {
       let danger = 0;
       for (const ob of this.obstacles.list) if (!ob.resolved && ob.d - this.trainD < 70) danger++;
-      this.music.setIntensity(Math.min(1, (this.scoring.multiplier - 1) / 4 + (this.focus.active ? 0.3 : 0)), Math.min(1, danger / 3 + (this.encounters.active ? 0.5 : 0)));
+      this.music.setIntensity(Math.min(1, (this.scoring.multiplier - 1) / 4), Math.min(1, danger / 3 + (this.encounters.active ? 0.5 : 0)));
     }
 
     // Periyodik başarım kontrolü
@@ -1002,7 +966,6 @@ export class Game {
         r.score = this.scoring.score;
         r.maxCombo = this.scoring.maxCombo;
         r.distance = this.trainD;
-        r.focusUses = this.focus.uses;
         this.achievements.check(r);
       }
     }
@@ -1022,7 +985,6 @@ export class Game {
     if (e.type === 'near') {
       this.run.nearMisses++;
       this.scoring.add(SCORE.nearMiss, { reason: 'near' });
-      this.focus.gain(FOCUS_GAIN.nearMiss);
       this.director.record('nearMiss');
       this.sfx.nearMiss();
       this.bus.emit('popup', { text: 'KIL PAYI!', kind: 'near' });
@@ -1034,7 +996,7 @@ export class Game {
       this.sfx.shieldBlock();
       this.cam.shake(0.4);
       this.particles.sparkle(this.train.front.x, 2, this.train.front.z - 2, 0x8fffd0, 40);
-      this.bus.emit('popup', { text: 'KALKAN!', kind: 'focus' });
+      this.bus.emit('popup', { text: 'KALKAN!', kind: 'crystal' });
       return;
     }
     this.sfx.crash();
@@ -1067,10 +1029,7 @@ export class Game {
     let text = `+${this.scoring.add(pts, { reason: 'passenger' })}`;
     if (p.variant === 'mystery') {
       const roll = Math.random();
-      if (roll < 0.3) {
-        this.focus.gain(50);
-        text = 'Gizemli: Odak enerjisi!';
-      } else if (roll < 0.5 && this.health.lives < this.health.maxLives) {
+      if (roll < 0.35 && this.health.lives < this.health.maxLives) {
         this.health.heal(1);
         text = 'Gizemli: +1 can!';
       } else if (roll < 0.7) {
@@ -1081,7 +1040,6 @@ export class Game {
       }
     }
     if (p.variant !== 'normal') text = `${PASSENGER_INFO[p.variant]?.name || ''} ${text}`;
-    this.focus.gain(FOCUS_GAIN.passenger);
     this.director.record('passenger');
     this.sfx.passenger({ variant: p.variant, combo: this.scoring.combo });
     this.particles.sparkle(p.x, 1.6, -p.d, PASSENGER_INFO[p.variant]?.color ?? 0xffffff, 18);
@@ -1130,9 +1088,6 @@ export class Game {
       this.director.record('crystal');
       this.sfx.crystal({ variant: c.variant });
       switch (c.variant) {
-        case 'focus':
-          this.focus.gain(FOCUS_GAIN.crystal);
-          break;
         case 'score':
           this.scoring.add(SCORE.crystalScore, { reason: 'crystal', useCombo: false });
           break;
@@ -1177,7 +1132,6 @@ export class Game {
         this.scoring.add(SCORE.stationScore, { useCombo: false });
         break;
       case 'crystals':
-        this.focus.gain(100);
         this.run.prisms += 2;
         this.run.crystals += 5;
         break;

@@ -416,9 +416,8 @@ export class PassengerManager {
           continue;
         }
         const inLane = Math.abs(trainX - p.x) < 2.3 && rem <= 1.5 && rem > -3;
-        const magnet = o.magnet && rem < GAME.focusMagnetRange && rem > -3;
         const called = p.called && rem < 28 && rem > -3;
-        if (inLane || magnet || called) {
+        if (inLane || called) {
           p.state = 'boarding';
           p.bt = 0;
           p.from = p.obj.position.clone();

@@ -68,7 +68,6 @@
 
 /* Cinzel başlık etiketi: ◆ ── BAŞLIK ── */
 .panel-tag,
-.focus-label,
 .switch-type,
 .tutorial small,
 .map-title,
@@ -143,16 +142,6 @@ kbd {
 .flag { font-family: var(--font-title); font-size: 9.5px; font-weight: 700; letter-spacing: 0.18em; padding: 2px 7px; border-radius: 5px; background: var(--bad); color: #fff; text-shadow: none; }
 #hud-stop { background: var(--ok); color: #0a2a1a; }
 
-/* alt orta: Rüya Odağı */
-.focus-wrap { width: min(360px, 46vw); text-align: center; }
-.focus-label { margin-bottom: 6px; }
-.focus-label span { color: var(--ink-dim); letter-spacing: 0.1em; }
-.focus-bar { position: relative; height: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(169, 220, 255, 0.3); overflow: visible; }
-.focus-bar::before, .focus-bar::after { content: '◆'; position: absolute; top: 50%; transform: translateY(-50%); font-size: 9px; color: var(--brass); }
-.focus-bar::before { left: -14px; } .focus-bar::after { right: -14px; }
-#hud-focus-fill { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #6fb8ff, #e6f6ff); box-shadow: 0 0 12px rgba(159, 216, 255, 0.85); transition: width 0.15s; }
-.focus-wrap.ready #hud-focus-fill { animation: pulse 0.9s infinite; }
-.focus-wrap.active #hud-focus-fill { background: linear-gradient(90deg, #fff, var(--sky)); }
 .whistle-wrap { display: none !important; }
 
 /* üst orta: makas göstergesi (pirinç levha) — makas yokken gizli, yaklaşınca süzülerek gelir */
@@ -276,7 +265,7 @@ kbd {
 .popup.perfect { font-family: var(--font-title); font-size: 28px; color: #fff; text-shadow: 0 0 16px var(--sky); }
 .popup.near { color: #ffab6b; font-size: 22px; }
 .popup.warn { color: var(--bad); }
-.popup.focus, .popup.crystal { color: var(--sky); }
+.popup.crystal { color: var(--sky); }
 .popup.big { font-family: var(--font-title); font-size: 26px; font-weight: 700; color: #fff; text-shadow: 0 0 18px rgba(226, 180, 92, 0.85), 0 2px 12px rgba(0, 0, 0, 0.7); }
 .popup.whistle { color: var(--ok); }
 
@@ -319,12 +308,6 @@ kbd {
 .stop-panel .sp-clock.soon { color: #ffb04a; }
 .stop-panel .sp-clock.late { color: var(--bad); }
 
-/* Rüya Odağı etkin: ekran kenarlarında mavi rüya parıltısı, çubuk nabız gibi atar */
-#hud::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s; background: radial-gradient(ellipse at center, transparent 55%, rgba(120, 190, 255, 0.28) 85%, rgba(160, 120, 255, 0.4) 100%); }
-#hud.focus-on::after { opacity: 1; animation: focusGlow 1.6s ease-in-out infinite; }
-@keyframes focusGlow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
-.focus-wrap.active .focus-bar { animation: pulse 0.6s infinite; box-shadow: inset 0 0 0 1px var(--sky), 0 0 14px rgba(169, 220, 255, 0.7); }
-.focus-wrap.ready .focus-label { color: var(--sky); }
 
 /* erişilebilirlik: yazı boyutu ve bakılan nesnenin adı */
 #hud { zoom: var(--ui-zoom, 1); }

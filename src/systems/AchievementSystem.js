@@ -15,7 +15,6 @@ export const ACHIEVEMENTS = [
   { id: 'station', name: 'İstasyon Şefi', desc: 'Bir durak hediye sandığını aç.', check: (r) => r.stations > 0 },
   { id: 'whaleFriend', name: 'Balinanın Dostu', desc: 'Dev Gökyüzü Balinası ile karşılaş.', check: (r) => r.encounters.includes('skyWhale') },
   { id: 'ghostSeer', name: 'Hayaletleri Gördüm', desc: 'Bir hayalet yolcu topla.', check: (r) => (r.ghosts || 0) > 0 },
-  { id: 'focusMaster', name: 'Rüya Ustası', desc: 'Bir koşuda 3 kez Rüya Odağı kullan.', check: (r) => (r.focusUses || 0) >= 3 },
   { id: 'nearMiss10', name: 'Kıl Payı', desc: 'Bir koşuda 10 kıl payı geçiş.', check: (r) => r.nearMisses >= 10 },
   { id: 'collector', name: 'Kristal Avcısı', desc: 'Toplam 100 kristal topla.', check: (r, s) => s.totals.crystals + r.crystals >= 100 },
   { id: 'conductor', name: 'Usta Kondüktör', desc: 'Bir koşuda 25 tren içi görev tamamla.', check: (r) => (r.tasksDone || 0) >= 25 },

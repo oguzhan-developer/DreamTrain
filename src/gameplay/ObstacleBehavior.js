@@ -1,5 +1,5 @@
 // Engel davranışlarının saf hesaplaması. Bütün oynanış hareketleri trenin KALAN MESAFESİNE (rem) bağlıdır,
-// böylece hız değişimleri (Rüya Odağı, hız tüneli) varıştaki durumu değiştirmez → adil ve deterministik.
+// böylece hız değişimleri (hız tüneli) varıştaki durumu değiştirmez → adil ve deterministik.
 import { laneX, GAME } from '../config/gameConfig.js';
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));

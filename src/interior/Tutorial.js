@@ -13,12 +13,6 @@ export const TUTORIAL_STEPS = [
     text: 'Bir <b>Rüya Durağı</b> yaklaşıyor! Sağ üstteki süre bitmeden kabindeki kırmızı <b>DURAK şalterini</b> çek. Çekmezsen durak kaçar, peronda bekleyenler binemez.',
   },
   {
-    id: 'focus',
-    when: 'focusReady',
-    priority: true,
-    text: '<b>Rüya Odağı dolu!</b> Boşluk: zaman yavaşlar, sen hızlanırsın — uzaktaki makasa ya da yangına yetiş.',
-  },
-  {
     id: 'stopDepart',
     when: 'stopReady',
     priority: true,

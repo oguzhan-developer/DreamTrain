@@ -1,5 +1,5 @@
 // Son işlem zinciri: Render → Bloom → Final (vinyet, film grain, kromatik sapma, radyal hız bulanıklığı,
-// odak/hasar renk tonu, flaş, karanlık geçit) → Output (ACES tone mapping + sRGB).
+// hasar renk tonu, flaş, karanlık geçit) → Output (ACES tone mapping + sRGB).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -15,7 +15,6 @@ const FinalShader = {
     uGrain: { value: 0.035 },
     uAberration: { value: 0.0012 },
     uSpeedBlur: { value: 0 },
-    uFocus: { value: 0 },
     uDamage: { value: 0 },
     uFlash: { value: 0 },
     uFlashColor: { value: new THREE.Color(1, 1, 1) },
@@ -27,7 +26,7 @@ const FinalShader = {
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
-    uniform float uAberration; uniform float uSpeedBlur; uniform float uFocus; uniform float uDamage;
+    uniform float uAberration; uniform float uSpeedBlur; uniform float uDamage;
     uniform float uFlash; uniform vec3 uFlashColor; uniform float uDark; uniform vec2 uResolution;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -36,7 +35,7 @@ const FinalShader = {
       vec2 c = uv - vec2(0.5, 0.46);
       float r = length(c);
       // Kromatik sapma (kenarlara doğru artar)
-      float ab = uAberration * (1.0 + uFocus * 2.0 + uDamage * 4.0) * r * 2.0;
+      float ab = uAberration * (1.0 + uDamage * 4.0) * r * 2.0;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + c * ab).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -51,15 +50,12 @@ const FinalShader = {
         }
         col = acc / 6.0;
       }
-      // Rüya Odağı: mavi-beyaz enerji
-      vec3 focusTint = vec3(0.75, 0.9, 1.25);
-      col = mix(col, col * focusTint + vec3(0.04, 0.07, 0.12) * smoothstep(0.25, 0.85, r), uFocus * 0.85);
       // Hasar: kırmızı kenar
       col = mix(col, col * vec3(1.4, 0.55, 0.5), uDamage * smoothstep(0.15, 0.8, r));
       // Karanlık geçit: merkez dışını kararta
       col *= mix(1.0, smoothstep(0.75, 0.12, r) * 0.9 + 0.08, uDark);
       // Vinyet
-      col *= 1.0 - smoothstep(0.42, 1.05, r) * (uVignette + uFocus * 0.3);
+      col *= 1.0 - smoothstep(0.42, 1.05, r) * uVignette;
       // Film grain
       float g = rand(uv * uResolution + fract(uTime * 7.13)) - 0.5;
       col += g * uGrain;

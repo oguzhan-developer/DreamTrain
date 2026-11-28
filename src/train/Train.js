@@ -78,7 +78,7 @@ export class Train {
 
   /**
    * @param {number} dt
-   * @param {object} s { trainD, path, speed, focusActive, shield, invulnerable, dead }
+   * @param {object} s { trainD, path, speed, shield, invulnerable, dead }
    */
   update(dt, s) {
     const path = s.path;
@@ -86,7 +86,7 @@ export class Train {
     const xf = path.xAt(d);
     const xr = path.sampleHistory(d - LOCO_SPAN);
     this.slope = path.slopeAt(d);
-    this.anim.update(dt, { speed: s.speed, slope: this.slope, focusActive: s.focusActive, dead: s.dead });
+    this.anim.update(dt, { speed: s.speed, slope: this.slope, dead: s.dead });
     const pose = this.anim.pose();
     const g = this.loco.group;
     const centerD = d - LOCO_FRONT;
@@ -103,19 +103,18 @@ export class Train {
 
     // Hasar parlaması: gövde malzemelerine kırmızı emissive
     const hit = this.anim.hit;
-    const focus = this.anim.focus;
     const em = this.loco.mats.body.emissive;
-    em.setRGB(hit * 0.9 + focus * 0.05, focus * 0.18, focus * 0.35);
-    this.loco.mats.trim.emissive.setRGB(hit * 0.5, focus * 0.2 + this.anim.gate * 0.4, focus * 0.4 + this.anim.gate * 0.3);
+    em.setRGB(hit * 0.9, 0, 0);
+    this.loco.mats.trim.emissive.setRGB(hit * 0.5, this.anim.gate * 0.4, this.anim.gate * 0.3);
 
-    // Kalkan / odak balonu
+    // Kalkan balonu
     this.shieldUniforms.uTime.value += dt;
-    const shieldTarget = Math.max(focus * 0.9, s.shield > 0 ? 0.45 : 0, s.invulnerable > 0 ? 0.25 * (Math.sin(this.anim.time * 30) > 0 ? 1 : 0) : 0);
+    const shieldTarget = Math.max(s.shield > 0 ? 0.45 : 0, s.invulnerable > 0 ? 0.25 * (Math.sin(this.anim.time * 30) > 0 ? 1 : 0) : 0);
     this.shieldUniforms.uStrength.value += (shieldTarget - this.shieldUniforms.uStrength.value) * Math.min(1, dt * 8);
     this.shield.visible = this.shieldUniforms.uStrength.value > 0.01 && this.visible;
     this.shield.position.set(xc, 2.4, -(d - 4.6));
     this.shield.rotation.y = this.heading;
-    this.shieldUniforms.uColor.value.set(focus > 0.2 ? 0xbfe8ff : s.shield > 0 ? 0x8fffd0 : 0xff8a8a);
+    this.shieldUniforms.uColor.value.set(s.shield > 0 ? 0x8fffd0 : 0xff8a8a);
 
     // Buhar: sürekli tüten ve tekerlek dönüşüne bağlı "çuf" atışları
     if (this.visible && !s.dead) this._emitSteam(dt, s.speed);
