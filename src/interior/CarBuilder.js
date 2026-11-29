@@ -931,6 +931,28 @@ function buildBoiler(car, skin, tex) {
   barStand.userData.empty = false;
   group.add(barStand);
   interactable(barStand, { kind: 'crowbarStand' });
+  // MASKE KOLİSİ: sağ duvara yaslı ahşap koli, içinde istiflenmiş açık mavi maskeler (Okyanus maske görevi)
+  const mCrate = new THREE.Group();
+  mCrate.add(kit.mesh([
+    part(PRIM.box, WOOD_D, { p: [0, 0.17, 0], s: [0.5, 0.34, 0.62] }),
+    part(PRIM.box, BRASS, { p: [0, 0.345, 0.31], s: [0.5, 0.03, 0.03] }),
+    part(PRIM.box, BRASS, { p: [0, 0.345, -0.31], s: [0.5, 0.03, 0.03] }),
+    part(PRIM.box, 0x2f9bb5, { p: [-0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }), // duvara bakan yüzde şerit (koridora dönük yüz: aşağıda)
+    part(PRIM.box, 0x2f9bb5, { p: [0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }),
+  ], { metal: true }));
+  const maskStack = kit.mesh([
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0xdff3ff, { p: [0, 0.36 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.4, 0.025, 0.5] })),
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0x2a6a8a, { p: [0, 0.372 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.44, 0.006, 0.08] })), // bantlar
+  ]);
+  const mCrateHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.74), new THREE.MeshBasicMaterial({ visible: false }));
+  mCrateHit.position.y = 0.3;
+  mCrate.add(maskStack, mCrateHit);
+  mCrate.position.set(HW - 0.34, F, -len / 2 + 3.7);
+  mCrate.userData.item = maskStack;
+  mCrate.userData.empty = false;
+  group.add(mCrate);
+  interactable(mCrate, { kind: 'maskCrate' });
+  car.blockers.push({ u0: 3.35, u1: 4.05, v0: HW - 0.66, v1: 1.4 }); // maske kolisi
   // KÜREK STANDI: kömürün karşısında, sağ arka köşede. Kürek standa yaslanır:
   // sapı duvardaki U kelepçeye oturur, kepçesi yerdeki kenarlı tepsinin içinde durur.
   // (stand yereli: -z duvara doğru, duvar yüzeyi z = -0.22; kürek x = 0 düzleminde)

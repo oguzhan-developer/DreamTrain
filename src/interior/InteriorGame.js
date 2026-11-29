@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
-import { buildPassengerFigure, buildNpcFigure, FIG_SCALE } from '../gameplay/PassengerManager.js';
+import { buildPassengerFigure, buildNpcFigure, buildMaskProp, FIG_SCALE } from '../gameplay/PassengerManager.js';
 import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
@@ -14,6 +14,7 @@ import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
+import { MaskSystem } from './MaskSystem.js';
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -39,6 +40,8 @@ export const TASK_INFO = {
   stowaway: { icon: '👤', name: 'Kaçak yolcuyu yakala' },
   jam: { icon: '🚪', name: 'Sıkışan kapıyı levyeyle aç' },
   ticketTour: { icon: '🎫', name: 'Bilet turu' },
+  masks: { icon: '🎭', name: 'Yolculara maske tak' },
+  maskTrouble: { icon: '🤧', name: 'Yolcu rahatsız: maskesiz' },
 };
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
@@ -72,7 +75,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', crowbar: 'Levye' };
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -117,6 +120,7 @@ export class InteriorGame {
     this.itemModels = this._buildItemModels();
     this.sprayT = 0;
     this.life = new PassengerLife(this);
+    this.masks = new MaskSystem(this);
     this.interior.onDoor = (open) => game.sfx.door({ open });
     this.interior.onLever = () => game.sfx.ui({ kind: 'click' }); // kol yuvasına oturunca mekanik "tak"
     this._stepPhase = 0;
@@ -156,7 +160,7 @@ export class InteriorGame {
     this.gift = null;
     this.spareMedkit = 0;
     this.spareTickets = 0; // adisyon kağıdı rulosundan kalan bilet
-    this.spareMasks = 0; // maske kolisinden gelen ek maske (Okyanus görevi)
+    this.masks?.reset(); // Okyanus maske görevi: koli, el ve görev durumu
     this.extFuel = EXT_MAX;
     this.lantern = false;
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
@@ -218,6 +222,12 @@ export class InteriorGame {
         part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
         part(PRIM.box, 0xc8ccd4, { p: [0.05, -0.06, 0.02], r: [0, 0.4, 0], s: [0.07, 0.004, 0.01] }), // kaşık
       ]), 1.3),
+      mask: (() => {
+        const m = buildMaskProp(0.085);
+        m.rotation.set(-0.3, Math.PI, 0); // yüzü oyuncuya dönük
+        m.position.set(0, 0.1, 0);
+        return carry(m, 1.2);
+      })(),
       blanket: carry(kit.mesh([
         part(PRIM.box, 0xc0392b, { p: [0, -0.06, 0], s: [0.34, 0.1, 0.24] }),
         part(PRIM.box, 0xf2d27a, { p: [0, -0.06, 0], s: [0.345, 0.025, 0.245] }),
@@ -296,6 +306,7 @@ export class InteriorGame {
     if (type && family(type) !== family(prev)) this._raise = 0;
     // duvardaki orijinal eşyayı gizle/göster
     this._syncHomes();
+    this.masks?.refreshHud();
   }
 
   /** Eldeki bavul modelini alınan bavulun tasarımıyla değiştir */
@@ -325,7 +336,7 @@ export class InteriorGame {
     for (const v of this.interior.allViews) {
       v.group.traverse((o) => {
         const it = o.userData.interact;
-        if (it?.kind === 'extinguisher' || it?.kind === 'medkit' || it?.kind === 'ticketPad' || it?.kind === 'crowbarStand') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
+        if (it?.kind === 'extinguisher' || it?.kind === 'medkit' || it?.kind === 'ticketPad' || it?.kind === 'crowbarStand' || it?.kind === 'maskCrate') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
         if (it?.kind === 'cameraPickup') o.userData.item.visible = this.held?.type !== 'camera'; // masa yerinde kalır
         if (it?.kind === 'shovelStand') {
           const sh = o.userData.shovel;
@@ -358,6 +369,10 @@ export class InteriorGame {
     }
     if (this.held.type === 'camera') {
       this.popup('Fotoğraf makinesini gözlem vagonundaki masasına koy', 'hint');
+      return;
+    }
+    if (this.held.type === 'mask') {
+      this.masks.putBack();
       return;
     }
     if (this.held.type === 'blanket') {
@@ -627,6 +642,7 @@ export class InteriorGame {
     if (!h && this.spareTickets > 0 && !n.ghost && !n.leaving && (n.ticketPending || n.request === 'ticket')) return true; // yedek rulo
     if (!h || n.ghost || n.leaving) return false;
     if (h === 'blanket') return true; // battaniye herkese verilebilir
+    if (h === 'mask') return !n.masked;
     const t = n.task;
     if (n.ticketPending || n.request === 'ticket') return h === 'ticketPad';
     if (n.request === 'bag') return h === 'suitcase' && this.held.data.owner === n;
@@ -1471,7 +1487,7 @@ export class InteriorGame {
     const packed = npcs.map((n) => ({
       variant: n.variant, lookId: n.lookId, lookBiome: n.lookBiome, ...seatRef(n),
       ticketChecked: !!n.ticketChecked, ticketPending: !!n.ticketPending, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone,
-      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked,
+      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked, masked: !!n.masked,
     }));
     const tasks = [];
     for (const t of this.tasks) {
@@ -1487,18 +1503,23 @@ export class InteriorGame {
       tasks.push(e);
     }
     const tour = this.tour ? { npcs: this.tour.data.npcs.map(idxOf).filter((i) => i >= 0), done: this.tour.data.done, total: this.tour.data.total, left: this.tour.left, stopName: this.tour.data.stopName } : null;
-    return { npcs: packed, tasks, tour };
+    return { npcs: packed, tasks, tour, masks: this.masks.pack() };
   }
 
   /** Kayıttan yolcuları ve görevlerini geri kur */
   unpackState(state, biome) {
     const L = this.interior.layout;
     const made = [];
+    this.masks.unpack(state.masks);
     for (const p of state.npcs || []) {
       const n = this.addPassenger(p.variant, biome, { lookId: p.lookId, lookBiome: p.lookBiome, carIdx: p.carIdx, seatIdx: p.seatIdx });
       made.push(n);
       if (!n) continue;
       Object.assign(n, { ticketChecked: p.ticketChecked, ticketPending: p.ticketPending, bagAsked: p.bagAsked, extraDone: p.extraDone, helped: p.helped, happy: p.happy, angry: p.angry, asked: p.asked ?? true });
+      if (p.masked) {
+        n.masked = true;
+        n.figure.userData.setMask?.(true);
+      }
       if (p.destNo != null) {
         n.destNo = p.destNo;
         n.destName = this.game.stops.nameFor(n.destNo);
@@ -2006,7 +2027,7 @@ export class InteriorGame {
         this.lantern = true;
         break;
       case 'maskCrate':
-        this.spareMasks = (this.spareMasks || 0) + 2;
+        this.masks.addCrate();
         break;
       default:
         break;
@@ -2153,6 +2174,8 @@ export class InteriorGame {
         if (empty) return h === 'crowbar' ? 'Levye Standı' : null;
         return 'Levye';
       }
+      case 'maskCrate':
+        return this.masks.crate <= 0 ? 'Maske Kolisi (Boş)' : 'Maske Kolisi';
       case 'fire':
         return 'Yangın';
       default:
@@ -2300,6 +2323,10 @@ export class InteriorGame {
         break;
       case 'npc': {
         const n = info.npc;
+        if (this.held?.type === 'mask' && !n.ghost && !n.leaving && !n.boarding) {
+          this.masks.apply(n); // maske yüze uzanır, yolcu başını eğer, baş çapasına maske geçer
+          break;
+        }
         if (!n.ghost && n.act) {
           if (this.life.scold(n)) break; // gezinen yolcu: ışınlanmadan koşar adım koltuğuna döner
           const slept = this.life.wake(n);
@@ -2363,6 +2390,9 @@ export class InteriorGame {
         break;
       case 'gift':
         this._openGift();
+        break;
+      case 'maskCrate':
+        this.masks.takeFromCrate();
         break;
       case 'crowbarStand': {
         const st = hv.obj;
@@ -2592,6 +2622,7 @@ export class InteriorGame {
         if (this.pressure >= BOILER.lowThreshold + 15) this.completeTask(t, 0, { combo: false, text: 'Basınç normal' });
         continue;
       }
+      if (t.type === 'masks' || t.type === 'maskTrouble') continue; // süreyi MaskSystem yönetir (biyoma kalan süre)
       t.left -= dt;
       if (t.left > 0) continue;
       switch (t.type) {
@@ -2791,6 +2822,7 @@ export class InteriorGame {
     this._updateLeavers(dt);
     this._updateStopWait(dt);
     this._updateVendorMove(dt);
+    this.masks.update(dt);
     this._walkEnd(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
@@ -3130,8 +3162,12 @@ export class InteriorGame {
 
   /** HUD ve tren haritası için görev listesi */
   taskList() {
+    const mk = this.masks.passengers();
+    const mkDone = mk.filter((n) => n.masked).length;
     return this.tasks.map((t) => {
       let where = '';
+      if (t.type === 'masks') where = 'Koli: kazan dairesi';
+      else if (t.type === 'maskTrouble') where = [...new Set(mk.filter((n) => !n.masked).map((n) => this._carLabel(n.view.car)))].join(', ');
       if (t.data.npc) where = this._carLabel(t.data.npc.view.car);
       else if (t.data.fire) where = this._carLabel(t.data.fire.view.car);
       else if (t.data.pane) where = this._carLabel(t.data.pane.car);
@@ -3140,7 +3176,7 @@ export class InteriorGame {
       else if (t.data.stowaway) where = this._carLabel(t.data.stowaway.view?.car);
       else if (t.data.jamCar) where = `${this._carLabel(t.data.jamCar)} arka kapısı`;
       else if (t.type === 'ticketTour') where = [...new Set(t.data.npcs.filter((n) => n.ticketPending).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Adisyon: kabin';
-      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
+      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'masks' ? `Yolculara maske tak ${mkDone}/${mk.length}` : t.type === 'maskTrouble' ? `Yolcu rahatsız: ${mk.length - mkDone} maskesiz` : t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' || t.type === 'maskTrouble' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
     });
   }
 

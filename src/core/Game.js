@@ -627,6 +627,7 @@ export class Game {
       npcs: st.npcs,
       tasks: st.tasks,
       tour: st.tour,
+      masks: st.masks,
       pressure: ig.pressure,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır

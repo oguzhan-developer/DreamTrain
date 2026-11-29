@@ -35,5 +35,6 @@ export function normalizeResume(d) {
     pressure: d.pressure ?? 80,
     spareMedkit: d.spareMedkit || 0,
     standCoal: !!d.standCoal,
+    masks: null,
   };
 }

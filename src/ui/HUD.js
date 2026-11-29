@@ -233,6 +233,12 @@ export class HUD {
       add(car, 'task', `<b title="${t.name}">${t.icon}</b>`);
     }
     for (const n of ig.npcs) if (n.request && !n.task?.data.accepted && !n.ghost) add(n.view.car, 'task', '<b class="call" title="Seslenen yolcu">❗</b>');
+    if (ig.masks?.active) {
+      // okyanus maske görevi: maskesiz yolcu bulunan vagonlar
+      const cnt = new Map();
+      for (const n of ig.masks.unmasked()) cnt.set(n.view.car, (cnt.get(n.view.car) || 0) + 1);
+      for (const [c, k] of cnt) add(c, 'task', `<b title="Maskesiz yolcu: ${k}">🎭</b>`);
+    }
     for (const c of new Set(ig.npcs.filter((n) => n.ticketPending).map((n) => n.view.car))) add(c, 'find', '<b title="Bileti kesilmemiş yeni yolcu">🎫</b>');
     for (const n of ig.npcs) {
       const vc = ig.life?.visitingCar(n);
@@ -249,6 +255,7 @@ export class HUD {
         if (k === 'extinguisher') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Söndürücü standı">🧯</b>`);
         else if (k === 'medkit') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="İlk yardım standı">✚</b>`);
         else if (k === 'crowbarStand') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Levye standı">🔧</b>`);
+        else if (k === 'maskCrate') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Maske kolisi">😷</b>`);
         else if (k === 'ticketPad') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Adisyon standı">🧾</b>`);
         else if (k === 'shovelStand') add(car, 'gear', `<b class="${held === 'shovel' || held === 'shovelCoal' ? 'off' : ''}" title="Kürek standı">⛏</b>`);
       });
@@ -261,8 +268,8 @@ export class HUD {
       html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${m.task.join('')}${m.find.join('')}</i><u>${m.gear.join('')}</u>${here ? '<em>▼ SEN</em>' : ''}</div>`;
     }
     html += '</div>';
-    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya' }[held];
-    html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🛒 satıcı · 🧯✚🧾⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
+    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya', blanket: 'Battaniye', mask: `Maske ×${ig.masks?.hand || 0}` }[held];
+    html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🛒 satıcı · 🎭 maskesiz yolcu · 🧯✚🧾😷⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
     const z = g.switches.activeZone();
     if (z && z.windowOpen) {
       const sec = (z.d - g.trainD) / Math.max(1, g.speed);

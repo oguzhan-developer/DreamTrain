@@ -634,6 +634,13 @@ function processParts(parts, ctx) {
   const h = ctx.head;
   if (h) {
     const near = (b) => b.min.y >= h.top - 0.1 && b.min.y < h.top + 0.7 && Math.abs((b.min.x + b.max.x) / 2 - h.cx) < 0.42 && Math.abs((b.min.z + b.max.z) / 2 - h.cz) < 0.42;
+    for (const g of parts) {
+      if (g.userData.fig) continue;
+      const b = _bb(g);
+      if (b.max.x - b.min.x >= h.r * 2.4 && b.min.y <= h.cy - h.r * 0.2 && b.max.y >= h.cy + h.r * 0.6 && Math.abs((b.min.x + b.max.x) / 2 - h.cx) < 0.12) {
+        ctx.helmetFront = Math.max(ctx.helmetFront ?? -Infinity, b.max.z); // kask/miğfer: maske önüne çıkmalı
+      }
+    }
     if (ctx.hat === null) {
       const cands = parts.filter((g) => !g.userData.fig && near(_bb(g)));
       const wide = cands.some((g) => {
@@ -733,6 +740,38 @@ function solidBox(obj) {
   return box;
 }
 
+/** Cerrahi/dalış tipi maske: yüzün alt yarısını örten açık mavi kabuk, filtre ve baş çevresinde bantlar. r: baş yarıçapı */
+function maskParts(r) {
+  return [
+    part(PRIM.sphere, 0xdff3ff, { p: [0, -0.32 * r, 0.72 * r], s: [1.7 * r, 1.0 * r, 0.9 * r] }),
+    part(PRIM.sphere, 0x2f9bb5, { p: [0, -0.1 * r, 0.7 * r], s: [1.74 * r, 0.16 * r, 0.94 * r] }),
+    part(PRIM.cyl, 0x2a6a8a, { p: [0, -0.42 * r, 1.14 * r], r: [Math.PI / 2, 0, 0], s: [0.4 * r, 0.22 * r, 0.4 * r] }),
+    part(new THREE.TorusGeometry(1, 0.07, 6, 24).rotateX(Math.PI / 2), 0x2a6a8a, { p: [0, -0.15 * r, -0.05 * r], s: 1.04 * r }),
+  ];
+}
+
+/** Elde/uçarken kullanılan maske (baş yarıçapı r) */
+export function buildMaskProp(r = 0.2) {
+  return kit.mesh(maskParts(r));
+}
+
+/** Figürün başına bağlı maske düğümü (başta gizli). Kask varsa biraz büyür ve öne çıkar; baş yoksa (hayvanlar) kutu sınırından tahmin edilir. */
+function makeMaskNode(ctx, obj) {
+  let h = ctx.head;
+  if (!h) {
+    const b = solidBox(obj);
+    const r = Math.max(0.08, (b.max.y - b.min.y) * 0.12);
+    h = { cx: (b.min.x + b.max.x) / 2, cz: b.max.z - r, cy: b.max.y - r * 1.4, r };
+  }
+  const m = buildMaskProp(h.r);
+  const extra = ctx.helmetFront != null ? Math.min(0.12, Math.max(0, ctx.helmetFront - (h.cz + h.r))) : 0;
+  m.position.set(h.cx, h.cy, h.cz + extra);
+  if (extra > 0) m.scale.setScalar(1.15);
+  m.visible = false;
+  obj.add(m);
+  return m;
+}
+
 function buildPose(look, pose) {
   const { ctx, k } = figureKit(pose);
   let obj;
@@ -769,6 +808,7 @@ export function buildNpcFigure(variant, biome, lookId = null) {
     sit = buildPose(look, 'sit');
     stand = buildPose(look, 'stand');
   }
+  const maskNodes = [sit, stand].map((r) => makeMaskNode(r.ctx, r.obj)); // ölçek verilmeden önce: kutu hesapları yerel
   const root = new THREE.Group();
   stand.obj.scale.setScalar(FIG_SCALE);
   sit.obj.scale.setScalar(FIG_SCALE);
@@ -802,6 +842,10 @@ export function buildNpcFigure(variant, biome, lookId = null) {
     for (const t of tickets) t.visible = on && t.parent.visible;
   };
   root.userData.ticket = () => tickets.find((t) => t.parent.visible);
+  root.userData.setMask = (on) => {
+    for (const m of maskNodes) m.visible = on;
+  };
+  root.userData.maskNode = () => maskNodes[root.userData.pose === 'sit' ? 0 : 1]; // şu anki duruşun maskesi
   root.userData.pose = 'sit';
   root.userData.setPose = (p) => {
     root.userData.pose = p;

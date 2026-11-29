@@ -12,7 +12,7 @@ export const VENDOR_ITEMS = [
   { id: 'extTube', icon: '🧯', name: 'Söndürücü dolum tüpü', base: 2, effect: 'Söndürücünün gazını tamamen doldurur.', thanks: 'Söndürücünüz dolu, yangına hazırsınız!' },
   { id: 'plank', icon: '🪵', name: 'Tahta', base: 1, effect: 'Kırık pencereyi kapatmak için.', thanks: 'Sağlam meşe. Kırık cama iyi gider.' },
   { id: 'lantern', icon: '🏮', name: 'Fener', base: 3, effect: 'Karanlık biyomlarda ve lambalar sönükken ışığı güçlendirir (yolculuk boyunca).', thanks: 'Karanlıkta yolunuzu gösterir, iyi yolculuklar!' },
-  { id: 'maskCrate', icon: '😷', name: 'Maske kolisi', base: 2, effect: 'Okyanus görevi için 2 ek maske.', thanks: 'İki maske, yedekte dursun. Su altında işe yarar.' },
+  { id: 'maskCrate', icon: '😷', name: 'Maske kolisi', base: 2, effect: 'Kazan dairesindeki maske kolisini 6 maskeyle doldurur (Okyanus görevi).', thanks: 'Koliyi doldurdum, altı maske daha. Su altında işe yarar.' },
 ];
 
 /** Güncel fiyat: taban × (1 + 0,5 × o ziyaretteki alış sayısı), yuvarlanmış (en az 1) */
