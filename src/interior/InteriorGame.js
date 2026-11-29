@@ -1332,12 +1332,13 @@ export class InteriorGame {
         b.phase = 1;
       }
     } else if (b.phase === 1) {
-      const dz = n.seat.z - p.z;
+      // koltuk çiftinin arasındaki diz boşluğuna yürür (koltuğun içinden geçmesin)
+      const dz = this._legroomZ(n.seat) - p.z;
       const step = 1.6 * dt;
       const off = turnToward(n.holder, dz > 0 ? 0 : Math.PI, dt);
       if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), step);
       if (Math.abs(dz) < 0.04) {
-        p.z = n.seat.z;
+        p.z = this._legroomZ(n.seat);
         b.phase = 2;
       }
     } else if (b.phase === 2) {
@@ -1346,18 +1347,33 @@ export class InteriorGame {
       const off = turnToward(n.holder, dx > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
       if (off < 0.25) p.x += Math.sign(dx) * Math.min(Math.abs(dx), step);
       if (Math.abs(dx) < 0.03) {
-        p.set(n.seat.x, F, n.seat.z);
+        p.x = n.seat.x;
         b.phase = 3;
       }
-    } else {
-      // koltuğa yerleştikten sonra koltuğun yönüne dön; dönüş bitince otur
+    } else if (b.phase === 3) {
+      // diz boşluğunda koltuğun yönüne (sırtı koltuğa) dön
       p.y = F;
       if (turnToward(n.holder, n.seat.facing, dt) < 0.06) {
         n.holder.rotation.y = n.seat.facing;
+        b.phase = 4;
+      }
+    } else {
+      // geri geri minderin ön kenarına adım at, sonra otur (bacaklar koltuğa girmez)
+      const edge = this._legroomZ(n.seat, 0.3);
+      const dz = edge - p.z;
+      p.z += Math.sign(dz) * Math.min(Math.abs(dz), 0.8 * dt);
+      p.y = F;
+      if (Math.abs(dz) < 0.02) {
+        p.set(n.seat.x, F, n.seat.z);
         n.figure.userData.setPose?.('sit');
         n.boarding = null;
       }
     }
+  }
+
+  /** Koltuğun önündeki diz boşluğu (karşılıklı koltuk çiftinin ortası); d: koltuk merkezinden uzaklık */
+  _legroomZ(seat, d = 0.5) {
+    return seat.z + Math.cos(seat.facing) * d;
   }
 
   /** İnen yolcunun çıkacağı körük kapısı: en yakın kapı (yoksa vagon sonuna yürür, eski davranış) */
@@ -1390,7 +1406,16 @@ export class InteriorGame {
       }
       const side = n.seat.side || 1;
       p.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
-      if (L.phase === 0) {
+      if (L.phase === -1 || L.phase === 0 && !L.stepped) {
+        // önce koltuktan öne, diz boşluğuna adım (koltuğun içinden yana geçmesin)
+        L.phase = -1;
+        const dz = this._legroomZ(n.seat) - p.z;
+        p.z += Math.sign(dz) * Math.min(Math.abs(dz), 0.9 * dt);
+        if (Math.abs(dz) < 0.02) {
+          L.stepped = true;
+          L.phase = 0;
+        }
+      } else if (L.phase === 0) {
         // koridora çık: önce koridora dön, dönmeden yürüme
         const off = turnToward(h, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
         if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), 1.4 * dt);
