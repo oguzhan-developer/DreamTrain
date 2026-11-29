@@ -598,7 +598,7 @@ export default class CosmicBiome extends BiomeVisual {
         const ctr = (geo) => (geo.computeBoundingBox(), geo.boundingBox.getCenter(new THREE.Vector3()));
         const sit = ctr(pp[0]).z > 0.13;
         // kol ekseni boyunca nokta ve yön (t<0 bileğe doğru), duruşa göre
-        const arm = (x, t) => (sit ? { p: [x * (0.31 * W - 0.08 * t), 1.01 + 0.884 * t, 0.11 - 0.46 * t], r: [-0.48, 0, x * 0.08] } : { p: [x * (0.33 * W + 0.247 * t), 1.02 + 0.969 * t, 0], r: [0, 0, -x * 0.25] });
+        const arm = (x, t) => (sit ? { p: [x * (0.255 * W - 0.045 * t), 1.045 + 0.878 * t, 0.135 - 0.479 * t], r: [-0.5, 0, x * 0.05] } : { p: [x * (0.255 * W - 0.055 * t), 1.06 + 0.998 * t, 0], r: [0, 0, x * 0.055] });
         const parts = [...pp];
         for (const x of [-1, 1]) {
           const cuff = arm(x, -0.2);
@@ -668,7 +668,7 @@ export default class CosmicBiome extends BiomeVisual {
         const pp = k.personParts({ body: jacket, legs: 0xf4f0ff, skin: 0xffffff, scale: S, wide: W, face: false, shoes: 0xffffff });
         const ctr = (geo) => (geo.computeBoundingBox(), geo.boundingBox.getCenter(new THREE.Vector3()));
         const sit = ctr(pp[0]).z > 0.13 * S;
-        const arm = (x, t) => (sit ? { p: u([x * (0.31 * W - 0.08 * t), 1.01 + 0.884 * t, 0.11 - 0.46 * t]), r: [-0.48, 0, x * 0.08] } : { p: u([x * (0.33 * W + 0.247 * t), 1.02 + 0.969 * t, 0]), r: [0, 0, -x * 0.25] });
+        const arm = (x, t) => (sit ? { p: u([x * (0.255 * W - 0.045 * t), 1.045 + 0.878 * t, 0.135 - 0.479 * t]), r: [-0.5, 0, x * 0.05] } : { p: u([x * (0.255 * W - 0.055 * t), 1.06 + 0.998 * t, 0]), r: [0, 0, x * 0.055] });
         const parts = [...pp];
         // tavşan yüzü: ağız pofuduklari, pembe burun, dişler, allık, bıyıklar, alında tüy
         for (const x of [-1, 1]) {

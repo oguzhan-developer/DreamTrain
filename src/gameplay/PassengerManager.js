@@ -615,7 +615,7 @@ function figureKit(pose) {
     const s = (ctx.s = o.scale ?? 1);
     const w = o.wide ?? 1;
     // sağ el (bilet burada tutulur) — kit.personParts ile aynı konumlar
-    ctx.hand ??= pose === 'sit' ? [(0.31 * w - 0.02) * s, 0.79 * s, 0.25 * s] : [(0.33 * w - 0.06) * s, 0.76 * s, 0.02 * s];
+    ctx.hand ??= pose === 'sit' ? [0.27 * w * s, 0.8 * s, 0.27 * s] : [0.27 * w * s, 0.76 * s, 0.02 * s];
     return arr;
   };
   const prep = (parts) => processParts(parts, ctx);

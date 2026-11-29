@@ -69,16 +69,20 @@ function personParts({ body = 0x4a7ad8, skin = 0xf2c9a0, legs = 0x2a2a3a, head =
     leg(-0.13),
     leg(0.13),
     part(PRIM.capsule, body, { p: [0, 1.0 * s, 0], s: [0.48 * s * wide, 0.42 * s, 0.34 * s] }),
+    // kollar omuzdan çıkar: omuzda küçük küre (aynı parçada), kol gövdeye paralel iner; oturuşta öne/aşağı uzanıp dizde biter
     ...[-1, 1].map((x) =>
-      pose === 'sit'
-        ? part(PRIM.capsule, body, { p: [x * 0.31 * s * wide, 1.01 * s, 0.11 * s], r: [-0.48, 0, x * 0.08], s: [0.13 * s, 0.38 * s, 0.13 * s] }) // kollar öne, eller dizlerde
-        : part(PRIM.capsule, body, { p: [x * 0.33 * s * wide, 1.02 * s, 0], r: [0, 0, x * -0.25], s: [0.13 * s, 0.38 * s, 0.13 * s] }),
+      merge([
+        pose === 'sit'
+          ? part(PRIM.capsule, body, { p: [x * 0.255 * s * wide, 1.045 * s, 0.135 * s], r: [-0.5, 0, x * 0.05], s: [0.13 * s, 0.28 * s, 0.13 * s] })
+          : part(PRIM.capsule, body, { p: [x * 0.255 * s * wide, 1.06 * s, 0], r: [0, 0, x * 0.055], s: [0.13 * s, 0.28 * s, 0.13 * s] }),
+        part(PRIM.sphere, body, { p: [x * 0.24 * s * wide, 1.28 * s, 0], s: 0.15 * s }),
+      ]),
     ),
     part(PRIM.sphere, head ?? skin, { p: [0, 1.55 * s, 0], s: 0.42 * s }),
   ];
   // eller
   for (const x of [-1, 1]) {
-    const hp = pose === 'sit' ? [x * (0.31 * wide - 0.02) * s, 0.79 * s, 0.25 * s] : [x * (0.33 * wide - 0.06) * s, 0.76 * s, 0.02 * s];
+    const hp = pose === 'sit' ? [x * 0.27 * wide * s, 0.8 * s, 0.27 * s] : [x * 0.27 * wide * s, 0.76 * s, 0.02 * s];
     out.push(part(PRIM.sphere, skin, { p: hp, s: [0.12 * s, 0.13 * s, 0.12 * s] }));
   }
   // boyun
