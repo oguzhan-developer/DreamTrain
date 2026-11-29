@@ -303,6 +303,8 @@ export class PassengerLife {
     const pu = g.fps.pos.u;
     const pv = g.fps.pos.v;
     const seatU = n.view.car.uCenter + n.seat.z;
+    const fwd = Math.cos(n.seat.facing); // koltuğun baktığı yön (tren-u)
+    const legU = seatU + fwd * 0.5; // karşılıklı koltuk çiftinin arasındaki diz boşluğu
     // oyuncu yakınsa dur ve kenara çekil (körükte yalnızca bekler)
     const inGap = !L.carAt(a.u);
     let blocked = false;
@@ -316,7 +318,13 @@ export class PassengerLife {
     const nearPl = Math.abs(pu - a.u) < NEAR_PLAYER + 0.6;
     const toAisle = (k) => { if (!nearPl) a.v += (0 - a.v) * Math.min(1, dt * k); };
     switch (a.phase) {
-      case 'stand': // koltuktan koridora
+      case 'stand': // koltuktan önce öne (diz boşluğuna), sonra koridora: koltuğun içinden yana geçmez
+        if (!a.outStep) {
+          const d = legU - a.u;
+          a.u += Math.sign(d) * Math.min(Math.abs(d), 0.9 * dt);
+          if (Math.abs(d) < 0.02) a.outStep = true;
+          break;
+        }
         toAisle(3);
         if (Math.abs(a.v) < 0.06) {
           a.phase = 'walk';
@@ -352,7 +360,7 @@ export class PassengerLife {
       }
       case 'back': {
         if (blocked) break;
-        const d = seatU - a.u;
+        const d = legU - a.u; // koltuk hizasına değil, diz boşluğuna döner
         a.u += Math.sign(d) * Math.min(Math.abs(d), step);
         a.dir = Math.sign(d) || 1;
         toAisle(2);
@@ -363,11 +371,16 @@ export class PassengerLife {
         break;
       }
       case 'sit':
+        // diz boşluğunda koltuğun önüne geç, koltuğun yönüne dön, minderin ön kenarına geri adım at, otur
         a.v += (n.seat.x - a.v) * Math.min(1, dt * 3);
-        // önce koltuğa doğru dön, sonra otur (dönüş bitmeden oturma duruşuna geçilmez)
         if (Math.abs(a.v - n.seat.x) < 0.05 && Math.abs(wrap(h.rotation.y - n.seat.facing)) < 0.08) {
-          this.endAct(n, true);
-          return;
+          const edge = seatU + fwd * 0.3;
+          const d = edge - a.u;
+          a.u += Math.sign(d) * Math.min(Math.abs(d), 0.8 * dt);
+          if (Math.abs(d) < 0.02) {
+            this.endAct(n, true);
+            return;
+          }
         }
         break;
       default:
