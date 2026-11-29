@@ -1697,13 +1697,27 @@ export class InteriorGame {
     this.raycaster.setFromCamera({ x: 0, y: 0 }, cam);
     this.raycaster.far = PLAYER.reach + (this.held?.type === 'extinguisher' ? 1.2 : 0);
     const hits = this.raycaster.intersectObjects(this._targets(), true);
+    const found = [];
     for (const h of hits) {
       let o = h.object;
       while (o && !o.userData.interact) o = o.parent;
       if (!o || !o.visible) continue;
-      return { obj: o, info: o.userData.interact, dist: h.distance };
+      found.push({ obj: o, info: o.userData.interact, dist: h.distance });
     }
-    return null;
+    if (!found.length) return null;
+    // Öncelik: kristal > (kristalı/isteği olan) pencere > diğerleri. Yolcunun gövdesi pencerenin önünü kapatmasın.
+    const crystal = found.find((f) => f.info.kind === 'windowCrystal' && f.info.c.pane.open);
+    if (crystal) return crystal; // pencere açıksa kristal her şeyden önce gelir (kapalıyken cam açılabilmeli)
+    if (found[0].info.kind === 'npc') {
+      const win = found.find((f) => {
+        if (f.info.kind !== 'window') return false;
+        const p = f.info.pane;
+        if (p.boarded || p.broken) return false;
+        return this.crystals.some((c) => c.pane === p) || this.npcs.some((n) => n.task?.type === 'windowReq' && n.task.data?.pane === p);
+      });
+      if (win) return win;
+    }
+    return found[0];
   }
 
   /** Etkileşim etiketi: yalnızca nesnenin adı (null = etkileşim yok). Ne yapılacağı nesneden anlaşılır. */
