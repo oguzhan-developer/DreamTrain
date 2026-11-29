@@ -1029,6 +1029,11 @@ function buildPassenger(car, skin, tex) {
         parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
         parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
         seats.push({ x: side * SXc, z: zc, facing: back > 0 ? Math.PI : 0, side, npc: null, car }); // arkalığa sırtını verir (figür +z'ye bakar)
+        // oyuncu boş koltuğa oturabilsin: minderin üstünde görünmez tıklama kutusu
+        const seatHit = new THREE.Mesh(new THREE.BoxGeometry(SW - 0.1, 0.4, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
+        seatHit.position.set(side * SXc, F + 0.7, zc);
+        group.add(seatHit);
+        interactable(seatHit, { kind: 'passengerSeat', seat: seats[seats.length - 1] });
       }
       parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] })); // pencere masası
       // bagaj rafı

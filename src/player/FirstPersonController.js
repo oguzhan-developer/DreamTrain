@@ -55,7 +55,7 @@ export class FirstPersonController {
   sit(seat) {
     this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v };
     this.velocity = { u: 0, v: 0 };
-    this.yaw = 0;
+    this.yaw = seat.yaw ?? 0;
     this.pitch = -0.06;
   }
 

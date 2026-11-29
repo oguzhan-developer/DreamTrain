@@ -143,6 +143,8 @@ export class InteriorGame {
     this.lever = null;
     this.hover = null;
     this.prompt = '';
+    if (this.playerSeat) this.playerSeat.player = false;
+    this.playerSeat = null;
     if (this.telescope) this._exitTelescope();
     this.telescope = null;
     this.stopTimer = 0;
@@ -413,7 +415,7 @@ export class InteriorGame {
     if (fixedSeat && !fixedSeat.npc) seats = [{ s: fixedSeat, v: fixedView }];
     else
       for (const v of this.interior.allViews) {
-        const free = (v.seats || []).filter((s) => !s.npc).map((s) => ({ s, v }));
+        const free = (v.seats || []).filter((s) => !s.npc && !s.player).map((s) => ({ s, v }));
         if (free.length) {
           seats = free;
           break;
@@ -1688,7 +1690,7 @@ export class InteriorGame {
   /** Trendeki boş koltuk sayısı */
   freeSeats() {
     let n = 0;
-    for (const v of this.interior.allViews) for (const s of v.seats || []) if (!s.npc) n++;
+    for (const v of this.interior.allViews) for (const s of v.seats || []) if (!s.npc && !s.player) n++;
     return n;
   }
 
@@ -2117,6 +2119,7 @@ export class InteriorGame {
       let o = h.object;
       while (o && !o.userData.interact) o = o.parent;
       if (!o || !o.visible) continue;
+      if (o.userData.interact.kind === 'passengerSeat' && (o.userData.interact.seat.npc || o.userData.interact.seat.player)) continue; // dolu koltuk: arkasındaki yolcu seçilsin
       found.push({ obj: o, info: o.userData.interact, dist: h.distance });
     }
     if (!found.length) return null;
@@ -2147,6 +2150,8 @@ export class InteriorGame {
         return 'Düdük İpi';
       case 'cabSeat':
         return this.game.fps.seated ? null : 'Makinist Koltuğu';
+      case 'passengerSeat':
+        return this.game.fps.seated || this.held ? null : 'Koltuk';
       case 'firebox':
         return 'Kömür Kazanı';
       case 'coal':
@@ -2280,6 +2285,17 @@ export class InteriorGame {
         g.blowWhistle();
         this._pullCord(hv.obj);
         break;
+      case 'passengerSeat': {
+        const s = info.seat;
+        if (!g.fps.seated && !h && !s.npc && !s.player) {
+          // koltuğun baktığı yöne oturur; kalkınca koltuk yine yolculara açılır
+          g.fps.sit({ u: s.car.uCenter + s.z, v: s.x, eye: 1.62, yaw: Math.cos(s.facing) > 0 ? Math.PI : 0 });
+          s.player = true;
+          this.playerSeat = s;
+          g.sfx.ui({ kind: 'click' });
+        }
+        break;
+      }
       case 'cabSeat':
         if (!g.fps.seated) {
           g.fps.sit({ u: info.u, v: info.v });
@@ -2666,6 +2682,10 @@ export class InteriorGame {
 
   update(dt) {
     const g = this.game;
+    if (this.playerSeat && !g.fps.seated) {
+      this.playerSeat.player = false; // oyuncu kalktı
+      this.playerSeat = null;
+    }
     this._walkBegin();
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
