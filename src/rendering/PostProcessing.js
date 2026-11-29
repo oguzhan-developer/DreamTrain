@@ -7,6 +7,23 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+// Bozuk pikselleri (NaN/sonsuz/aşırı parlak) temizler; yoksa bloom bunları siyah kareler hâlinde yayar
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // NaN kendine eşit değildir; sonsuz/aşırı değerler de sınırlanır
+      bool bad = !(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b) || !(c.a == c.a);
+      c = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 64.0);
+      gl_FragColor = c;
+    }`,
+};
+
 const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -77,9 +94,11 @@ export class PostProcessing {
     this.composer.renderTarget2.texture.type = THREE.HalfFloatType;
     this.renderPass = new RenderPass(scene, camera);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.55, 0.78);
+    this.sanitize = new ShaderPass(SanitizeShader);
     this.final = new ShaderPass(FinalShader);
     this.output = new OutputPass();
     this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.sanitize);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.final);
     this.composer.addPass(this.output);
