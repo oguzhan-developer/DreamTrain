@@ -53,7 +53,7 @@ export class FirstPersonController {
 
   /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
   sit(seat) {
-    // ışınlanmadan: ~0,75 sn'de koltuğa iner ve koltuğun yönüne döner
+    // ışınlanmadan: ~0,5 sn'de koltuğa iner ve koltuğun yönüne döner
     this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v, fromYaw: this.yaw, yaw: seat.yaw ?? 0, fromPitch: this.pitch };
     this.unseat = null;
     this.velocity = { u: 0, v: 0 };
@@ -120,7 +120,7 @@ export class FirstPersonController {
       f = 0;
       s = 0;
     }
-    this.seatT = Math.max(0, Math.min(1, (this.seatT || 0) + (this.seated ? dt / 0.75 : -dt / 0.5)));
+    this.seatT = Math.max(0, Math.min(1, (this.seatT || 0) + (this.seated ? dt / 0.5 : -dt / 0.4)));
     const kk = this.seatT;
     this.seatBlend = kk * kk * (3 - 2 * kk); // yumuşak başla/bitir
     if (this.seated && kk < 1) {

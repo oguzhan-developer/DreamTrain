@@ -2123,7 +2123,7 @@ export class InteriorGame {
         // yalnızca koltuğun yanındayken (yakından) seçilir; uzaktan etkileşim ve imleç değişimi yok
         const st = o.userData.interact.seat;
         const fp = this.game.fps.pos;
-        if (st.npc || st.player || h.distance > 2.0 || Math.abs(fp.u - (st.car.uCenter + st.z)) > 0.9) continue;
+        if (st.npc || st.player || h.distance > 1.5 || Math.abs(fp.u - (st.car.uCenter + st.z)) > 0.6) continue;
       } // dolu koltuk: arkasındaki yolcu seçilsin
       found.push({ obj: o, info: o.userData.interact, dist: h.distance });
     }
@@ -2294,7 +2294,7 @@ export class InteriorGame {
         const s = info.seat;
         if (!g.fps.seated && !h && !s.npc && !s.player) {
           // koltuğun baktığı yöne oturur; kalkınca koltuk yine yolculara açılır
-          g.fps.sit({ u: s.car.uCenter + s.z, v: s.x, eye: 1.62, yaw: Math.cos(s.facing) > 0 ? Math.PI : 0 });
+          g.fps.sit({ u: s.car.uCenter + s.z, v: s.x, eye: 1.5, yaw: Math.cos(s.facing) > 0 ? Math.PI : 0 });
           s.player = true;
           this.playerSeat = s;
           g.sfx.ui({ kind: 'click' });
