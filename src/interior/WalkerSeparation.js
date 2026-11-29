@@ -9,7 +9,7 @@ export const SEP = {
   hard: 0.46, // gövde teması: iki yolcu da durur
   side: 0.5, // kenar şeridi (|v|)
   rate: 6, // kenara çekilme / dönüş yumuşaklığı (1/sn)
-  deadlock: 4, // bu kadar sn bekleyen, öncelik alıp ilerler
+  deadlock: 2, // bu kadar sn bekleyen, öncelik alıp ilerler
   swapFor: 3.5, // rol değişiminin süresi
 };
 
@@ -38,12 +38,13 @@ export function separate(ws, dt) {
       const [Y, P] = rank(A) > rank(B) ? [A, B] : [B, A];
       Y.st.conflict = true;
       Y.st.want = (Y.side || 1) * SEP.side - Y.v;
+      const lim = Y.maxOff ?? SEP.side; // kapı/körük yakınında yana çekilme alanı dar
+      Y.st.want = Math.max(-lim, Math.min(lim, Y.st.want));
       const ve = (w) => w.v + w.st.off;
       const dist = Math.hypot(B.u - A.u, ve(B) - ve(A));
       const closing = (P.u - Y.u) * (Y.u - Y.pu) > 0 || (Y.u - P.u) * (P.u - P.pu) > 0;
       if (dist < SEP.hard) {
-        // gövde teması: ikisi de durur (yan kayma devam eder, çözülür)
-        if (Math.hypot(P.u - P.pu, P.v - P.pv) > 0) P.st.hold = true;
+        // gövde teması: yol veren durur, öncelikli geçer (ikisi birden durunca kapıda kilitleniyorlardı)
         Y.st.hold = true;
       } else if (dist < SEP.stall && Math.abs(ve(B) - ve(A)) < SEP.lane && closing) {
         Y.st.hold = true;
@@ -62,5 +63,7 @@ export function separate(ws, dt) {
     if (!s.hold) s.holdT = Math.max(0, s.holdT - dt);
     const target = s.conflict ? s.want : 0;
     s.off += (target - s.off) * Math.min(1, dt * SEP.rate);
+    const lim = w.maxOff ?? SEP.side;
+    s.off = Math.max(-lim, Math.min(lim, s.off));
   }
 }

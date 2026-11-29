@@ -2640,7 +2640,11 @@ export class InteriorGame {
       const p = this._walkerPos(n);
       if (!p) return;
       n._sep ??= {};
-      ws.push({ n, key: n, rank: i, u: p.u, v: p.v, pu: s.u, pv: s.v, hx: s.hx, hz: s.hz, side: n.seat?.side || 1, st: n._sep });
+      // yana çekilme payı: körükte/kapı eşiğinde yok, vagon ucuna yakın dar (duvara/kapı kasasına girmesin)
+      const car = this.interior.layout.carAt?.(p.u);
+      const edge = car ? Math.min(p.u - car.uStart, car.uEnd - p.u) : -1;
+      const maxOff = edge < 0 ? 0 : edge < 0.9 ? 0.18 : 0.5;
+      ws.push({ n, key: n, rank: i, u: p.u, v: p.v, pu: s.u, pv: s.v, hx: s.hx, hz: s.hz, side: n.seat?.side || 1, st: n._sep, maxOff });
     });
     if (!ws.length) return;
     separate(ws, dt);
