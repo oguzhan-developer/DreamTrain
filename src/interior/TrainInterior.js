@@ -265,6 +265,12 @@ export class TrainInterior {
    */
   _setPose(obj, target, apply, { instant = false, dur = 0.42 } = {}) {
     const u = obj.userData;
+    if (u._pose === undefined && !instant) {
+      // ilk çağrı: kol önce 'çekilmemiş' (0) konuma oturur, sonra hedefe animasyonla gider (ışınlanma yok)
+      u._pose = 0;
+      u._poseTo = 0;
+      apply(0);
+    }
     if (instant || u._pose === undefined) {
       u._pose = target;
       u._poseTo = target;

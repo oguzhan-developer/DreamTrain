@@ -722,6 +722,7 @@ function buildCab(car, skin, tex) {
   brake.add(bstick);
   brake.position.set(1.05, F + 1.0, -len / 2 + 1.0);
   brake.userData.stick = bstick;
+  bstick.rotation.x = -0.2; // dinlenme konumu (setBrakeVisual(false) ile aynı)
   group.add(brake);
   interactable(brake, { kind: 'brake' });
   // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında; turkuaz (peron) temalı, frenden ayrışır
