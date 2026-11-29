@@ -48,11 +48,19 @@ export class PassengerLife {
   }
 
   /** Yolcunun konuşmaya geldiğinde uyanması vb. — uyuyorsa true döner */
-  wake(n) {
+  wake(n, then = null) {
     if (!n.act) return false;
-    const wasSleeping = n.act.type === 'sleep';
-    this.endAct(n, true);
-    return wasSleeping;
+    if (n.act.type === 'wakeup') return true; // uyanıyor: tıklamalar yutulur
+    if (n.act.type !== 'sleep') {
+      this.endAct(n, true);
+      return false;
+    }
+    // uyuyan yolcu: sıçramadan, başı yumuşakça dikleşerek uyanır; `then` animasyon bitince çağrılır
+    const fig = n.figure;
+    n.act = { type: 'wakeup', t: 0, dur: 0.62, from: fig.rotation.x, fromZ: fig.rotation.z, then };
+    n.sleeping = false;
+    this.ig.moodBubble(n, '👀', 0.7);
+    return true;
   }
 
   /**
@@ -137,7 +145,7 @@ export class PassengerLife {
       n.lifeT = THINK;
       if (n.act) {
         // görev geldiyse davranışı kes (gezinen koltuğuna döner)
-        if (n.request && n.act.phase !== 'back' && n.act.phase !== 'sit') this.endAct(n);
+        if (n.request && n.act.type !== 'wakeup' && n.act.phase !== 'back' && n.act.phase !== 'sit') this.endAct(n);
         continue;
       }
       if (n.request || n.dialogOpen) continue;
@@ -239,6 +247,21 @@ export class PassengerLife {
         fig.rotation.y = lerp(fig.rotation.y, want * 0.7, dt * 3);
         fig.rotation.x = lerp(fig.rotation.x, 0.08, dt * 3);
         if (a.t > a.dur) this.endAct(n);
+        break;
+      }
+      case 'wakeup': {
+        // ease-out: baş eğimi sıfıra iner, omuzlar hafifçe sıçrar
+        const k = Math.min(1, a.t / a.dur);
+        const e = 1 - (1 - k) * (1 - k) * (1 - k);
+        fig.rotation.x = a.from * (1 - e);
+        fig.rotation.z = a.fromZ * (1 - e);
+        fig.position.y = Math.sin(k * Math.PI) * 0.045;
+        if (k >= 1) {
+          fig.position.y = 0;
+          const then = a.then;
+          this.endAct(n, true);
+          then?.();
+        }
         break;
       }
       case 'sleep':

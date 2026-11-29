@@ -652,6 +652,22 @@ export class InteriorGame {
     return h === 'tea' || h === 'blanket';
   }
 
+  /** Uyandırılan yolcunun kızgınlığı: memnuniyet düşer (üst üste uyandırınca daha çok), sinirli satır; isteği varsa normal akış sürer */
+  _wokenGrumpy(n) {
+    const now = this.game.runTime || 0;
+    n.wakeCount = now - (n.wakeAt ?? -999) < 90 ? (n.wakeCount || 0) + 1 : 1;
+    n.wakeAt = now;
+    n.happy = Math.max(0, (n.happy ?? 1) - 0.15 * n.wakeCount);
+    if (n.wakeCount >= 3) n.angry = true; // sık uyandırılan gerçekten kızar (inerken şikâyet eder)
+    this.moodBubble(n, '😠', 6);
+    this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 0.85, syllables: 4 });
+    if (n.request || this.held?.type === 'tea') {
+      this._talkTo(n); // görev kabul ve çay ikramı akışı bozulmaz
+      return;
+    }
+    this.openDialog(n, pick(['…Efendim?! Daha yeni uyumuştum!', 'Ne var kaptan, rüyamdaydım!', 'Tam güzel bir rüya görüyordum, neden uyandırdınız?', n.wakeCount >= 2 ? 'Yine mi?! Bir uyutmadınız!' : 'Hıh! Uyku da yasak mı bu trende?']));
+  }
+
   /** Yolcu ile konuşma: görev durumuna göre repliği seç */
   _talkTo(n) {
     const t = n.task;
@@ -2331,11 +2347,8 @@ export class InteriorGame {
         }
         if (!n.ghost && n.act) {
           if (this.life.scold(n)) break; // gezinen yolcu: ışınlanmadan koşar adım koltuğuna döner
-          const slept = this.life.wake(n);
-          if (slept && !n.request && this.held?.type !== 'tea') {
-            this.openDialog(n, pick(['Hı? Ah, kaptan… uyuyakalmışım.', 'Hmm? Varmış mıyız? Ah, pardon kaptan.']));
-            break;
-          }
+          // uyuyan yolcu önce yumuşakça doğrulur; kızgınlık ve konuşma animasyon bitince başlar
+          if (this.life.wake(n, () => this._wokenGrumpy(n))) break;
         }
         if (n.ghost && !n.talked) {
           n.talked = true;
