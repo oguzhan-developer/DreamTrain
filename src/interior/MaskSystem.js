@@ -33,6 +33,7 @@ export class MaskSystem {
     this.phase = 'idle';
     this.task = null;
     this.trouble = null;
+    this.collectTask = null;
     this.entry = null;
     this.announcedFor = null;
     this.coughT = MASK.coughEvery;
@@ -77,6 +78,7 @@ export class MaskSystem {
   takeFromCrate() {
     const ig = this.ig;
     const h = ig.held?.type;
+    if (this.phase === 'collect' && this.hand > 0 && h === 'mask') return this.deposit();
     if (h && h !== 'mask') return;
     if (this.crate <= 0) {
       ig.popup('Maske kolisi boş — satıcıdan yeni koli al', 'hint');
@@ -182,6 +184,11 @@ export class MaskSystem {
       this._bubbles();
       return;
     }
+    if (this.phase === 'collect') {
+      this._check();
+      this._bubbles();
+      return;
+    }
     if (this.phase === 'idle') {
       if (g.speed < 2 || !this.passengers().length) return;
       const nx = this._nextOcean(d, g.speed);
@@ -240,6 +247,16 @@ export class MaskSystem {
       // yeni yolcu bindi: görev yeniden açılır
       this.phase = 'announced';
       this._openTask(Math.max(1, (this.entry - this.ig.game.trainD) / Math.max(1, this.ig.game.speed)));
+    } else if (this.phase === 'collect') {
+      // biyom geride: takılı maskeler toplanıp koliye geri dolar
+      const worn = ps.filter((n) => n.masked).length;
+      if (!worn && !this.hand) {
+        ig.completeTask(this.collectTask, 300, { text: 'Maskeler koliye döndü' });
+        this.collectTask = null;
+        this.phase = 'idle';
+        ig.journalNote('🎭', 'Maskeler toplandı, koli doldu', true);
+        ig.popup('Tüm maskeler toplandı', 'hint');
+      }
     } else if (this.phase === 'biome') {
       if (un.length && !this.trouble) this.trouble = ig.addTask('maskTrouble', {}, 9999);
       else if (!un.length && this.trouble) {
@@ -257,7 +274,9 @@ export class MaskSystem {
       ig.failTask(this.task, 'Okyanus biyomuna maskesiz girildi');
       this.task = null;
     }
-    const announced = this.phase !== 'idle';
+    this._closeTask(this.collectTask);
+    this.collectTask = null;
+    const announced = this.phase === 'announced' || this.phase === 'ready';
     this.phase = 'biome';
     this.announcedFor = this.entry ?? this.announcedFor;
     if (un.length) {
@@ -272,22 +291,60 @@ export class MaskSystem {
     this._check();
   }
 
-  /** Biyomdan çıkınca maskeler çıkarılır, tekrar gerekmez */
+  /** Biyomdan çıkınca "Maskeleri topla" görevi: takılı maskeler yolculardan alınıp koliye doldurulur */
   _exit() {
     const ig = this.ig;
     this._closeTask(this.trouble);
     this.trouble = null;
+    const m = ig.npcs.some((n) => n.masked);
     for (const n of ig.npcs) {
-      if (n.masked) {
-        n.masked = false;
-        n.figure.userData.setMask?.(false);
-      }
-      const m = n.bubble.material.map;
-      if (!n.request && !n.ticketPending && !(n.moodT > 0) && n.bubble.visible && (m === ig._bubble('✅') || m === ig._bubble('🤧'))) n.bubble.visible = false;
+      const map = n.bubble.material.map;
+      if (!n.masked && !n.request && !n.ticketPending && !(n.moodT > 0) && n.bubble.visible && map === ig._bubble('🤧')) n.bubble.visible = false;
     }
-    this.phase = 'idle';
     this.entry = null;
-    ig.popup('Okyanus geride kaldı — maskeler çıkarıldı', 'hint');
+    if (m || this.hand) {
+      this.phase = 'collect';
+      this.collectTask = ig.addTask('maskCollect', {}, 9999);
+      ig.popup('Okyanus geride kaldı — maskeleri topla ve koliye doldur', 'big');
+      ig.journalNote('🎭', 'Okyanus geride kaldı: maskeler toplanacak', false);
+    } else {
+      this.phase = 'idle';
+      ig.popup('Okyanus geride kaldı', 'hint');
+    }
+  }
+
+  /** Maskeli yolcuya E: maskeyi al (elde en fazla 3); koliye E ile boşalt */
+  collect(n) {
+    const ig = this.ig;
+    const h = ig.held?.type;
+    if (!n.masked || (h && h !== 'mask')) return false;
+    if (this.hand >= MASK.handMax) {
+      ig.popup(`Elin dolu: önce maskeleri koliye bırak`, 'hint');
+      ig.game.sfx.invalid();
+      return true;
+    }
+    n.masked = false;
+    n.figure.userData.setMask?.(false);
+    if (n.bubble.material.map === ig._bubble('🎭') && !n.request && !n.ticketPending) n.bubble.visible = false;
+    this.hand++;
+    ig.setHeld('mask');
+    this.refreshHud();
+    ig.game.sfx.ui({ kind: 'click' });
+    ig.popup(`${n.name}: "Buyurun, maskeniz."`, 'hint');
+    this._check();
+    return true;
+  }
+
+  /** Koli başında E: elindeki maskeleri koliye boşalt */
+  deposit() {
+    const ig = this.ig;
+    this.crate += this.hand;
+    this.hand = 0;
+    ig.setHeld(null);
+    this.syncCrate();
+    this.refreshHud();
+    ig.game.sfx.ui({ kind: 'back' });
+    this._check();
   }
 
   /** Okyanusta maskesiz yolcular zaman zaman öksürür ve morali düşer */
@@ -308,7 +365,7 @@ export class MaskSystem {
     const ig = this.ig;
     for (const n of ig.npcs) {
       if (n.ghost || n.leaving || n.request || n.ticketPending || n.moodT > 0 || !n.holder.visible) continue;
-      const icon = n.masked ? '✅' : this.phase === 'biome' ? '🤧' : null;
+      const icon = n.masked ? (this.phase === 'collect' ? '🎭' : '✅') : this.phase === 'biome' ? '🤧' : null;
       if (!icon) continue;
       if (n.bubble.material.map !== ig._bubble(icon)) {
         n.bubble.material.map = ig._bubble(icon);
@@ -359,7 +416,8 @@ export class MaskSystem {
     this.hand = 0;
     this.announcedFor = s.announcedFor ?? null;
     this.entry = s.entry ?? null;
-    this.phase = ['announced', 'ready', 'biome'].includes(s.phase) ? s.phase : 'idle';
+    this.phase = ['announced', 'ready', 'biome', 'collect'].includes(s.phase) ? s.phase : 'idle';
+    if (this.phase === 'collect') this.collectTask = this.ig.addTask('maskCollect', {}, 9999);
     if (this.phase === 'announced' || this.phase === 'ready') {
       this.phase = 'announced'; // görev açılır; tüm yolcular maskeli ise _check 'ready'ye geçirir
       this._openTask(Math.max(1, (this.entry - this.ig.game.trainD) / Math.max(1, this.ig.game.speed || 1)));

@@ -236,8 +236,8 @@ export class HUD {
     if (ig.masks?.active) {
       // okyanus maske görevi: maskesiz yolcu bulunan vagonlar
       const cnt = new Map();
-      for (const n of ig.masks.unmasked()) cnt.set(n.view.car, (cnt.get(n.view.car) || 0) + 1);
-      for (const [c, k] of cnt) add(c, 'task', `<b title="Maskesiz yolcu: ${k}">🎭</b>`);
+      for (const n of ig.masks.phase === 'collect' ? ig.masks.passengers().filter((p) => p.masked) : ig.masks.unmasked()) cnt.set(n.view.car, (cnt.get(n.view.car) || 0) + 1);
+      for (const [c, k] of cnt) add(c, 'task', `<b title="${ig.masks.phase === 'collect' ? 'Maskesi toplanacak yolcu' : 'Maskesiz yolcu'}: ${k}">🎭</b>`);
     }
     for (const c of new Set(ig.npcs.filter((n) => n.ticketPending).map((n) => n.view.car))) add(c, 'find', '<b title="Bileti kesilmemiş yeni yolcu">🎫</b>');
     for (const n of ig.npcs) {

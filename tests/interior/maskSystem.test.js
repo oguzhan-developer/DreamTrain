@@ -61,8 +61,39 @@ describe('okyanus maske görevi', () => {
     expect(ig.tasks).toHaveLength(0);
     ig.game.trainD = 1700;
     M.update(0.1);
+    expect(M.phase).toBe('collect'); // maskeler hâlâ takılı: toplanacak
+    expect(ig.npcs.every((n) => n.masked)).toBe(true);
+    expect(ig.tasks.map((t) => t.type)).toEqual(['maskCollect']);
+  });
+
+  it('biyom sonrası maskeler toplanıp koliye boşaltılınca görev biter', () => {
+    const { ig, M } = fake({ npcCount: 4 });
+    M.crate = 0;
+    ig.game.trainD = 1000 - 25 * 20;
+    M.update(0.1);
+    ig.npcs.forEach((n) => (n.masked = true));
+    ig.game.trainD = 1005;
+    M.update(0.1);
+    ig.game.trainD = 1700;
+    M.update(0.1);
+    expect(M.phase).toBe('collect');
+    ig.held = null;
+    // elde en fazla 3 taşınır
+    for (const n of ig.npcs) {
+      ig.setHeld = (type) => (ig.held = type ? { type } : null);
+      M.collect(n);
+    }
+    expect(M.hand).toBe(MASK.handMax);
+    expect(ig.npcs.filter((n) => n.masked)).toHaveLength(1);
+    M.takeFromCrate(); // koliye E: boşalt
+    expect(M.crate).toBe(3);
+    expect(M.hand).toBe(0);
+    expect(M.phase).toBe('collect'); // bir yolcuda hâlâ maske var
+    M.collect(ig.npcs.find((n) => n.masked));
+    M.takeFromCrate();
+    expect(M.crate).toBe(4);
     expect(M.phase).toBe('idle');
-    expect(ig.npcs.every((n) => !n.masked)).toBe(true);
+    expect(ig.tasks).toHaveLength(0);
   });
 
   it('yolcu sayısı değişince görev güncel sayıyla çalışır', () => {

@@ -42,6 +42,7 @@ export const TASK_INFO = {
   ticketTour: { icon: '🎫', name: 'Bilet turu' },
   masks: { icon: '🎭', name: 'Yolculara maske tak' },
   maskTrouble: { icon: '🤧', name: 'Yolcu rahatsız: maskesiz' },
+  maskCollect: { icon: '🎭', name: 'Maskeleri topla' },
 };
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
@@ -2323,6 +2324,7 @@ export class InteriorGame {
         break;
       case 'npc': {
         const n = info.npc;
+        if (this.masks.phase === 'collect' && n.masked && !n.ghost && !n.leaving && !n.boarding && this.masks.collect(n)) break; // biyom sonrası: maskeyi geri al
         if (this.held?.type === 'mask' && !n.ghost && !n.leaving && !n.boarding) {
           this.masks.apply(n); // maske yüze uzanır, yolcu başını eğer, baş çapasına maske geçer
           break;
@@ -2622,7 +2624,7 @@ export class InteriorGame {
         if (this.pressure >= BOILER.lowThreshold + 15) this.completeTask(t, 0, { combo: false, text: 'Basınç normal' });
         continue;
       }
-      if (t.type === 'masks' || t.type === 'maskTrouble') continue; // süreyi MaskSystem yönetir (biyoma kalan süre)
+      if (t.type === 'masks' || t.type === 'maskTrouble' || t.type === 'maskCollect') continue; // süreyi MaskSystem yönetir (biyoma kalan süre)
       t.left -= dt;
       if (t.left > 0) continue;
       switch (t.type) {
@@ -3167,6 +3169,7 @@ export class InteriorGame {
     return this.tasks.map((t) => {
       let where = '';
       if (t.type === 'masks') where = 'Koli: kazan dairesi';
+      else if (t.type === 'maskCollect') where = [...new Set(mk.filter((n) => n.masked).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Koli: kazan dairesi';
       else if (t.type === 'maskTrouble') where = [...new Set(mk.filter((n) => !n.masked).map((n) => this._carLabel(n.view.car)))].join(', ');
       if (t.data.npc) where = this._carLabel(t.data.npc.view.car);
       else if (t.data.fire) where = this._carLabel(t.data.fire.view.car);
@@ -3176,7 +3179,7 @@ export class InteriorGame {
       else if (t.data.stowaway) where = this._carLabel(t.data.stowaway.view?.car);
       else if (t.data.jamCar) where = `${this._carLabel(t.data.jamCar)} arka kapısı`;
       else if (t.type === 'ticketTour') where = [...new Set(t.data.npcs.filter((n) => n.ticketPending).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Adisyon: kabin';
-      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'masks' ? `Yolculara maske tak ${mkDone}/${mk.length}` : t.type === 'maskTrouble' ? `Yolcu rahatsız: ${mk.length - mkDone} maskesiz` : t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' || t.type === 'maskTrouble' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
+      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'maskCollect' ? `Maskeleri topla: ${mkDone} yolcuda, elde ${this.masks.hand}` : t.type === 'masks' ? `Yolculara maske tak ${mkDone}/${mk.length}` : t.type === 'maskTrouble' ? `Yolcu rahatsız: ${mk.length - mkDone} maskesiz` : t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' || t.type === 'maskTrouble' || t.type === 'maskCollect' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
     });
   }
 
