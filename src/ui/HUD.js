@@ -44,6 +44,7 @@ export class HUD {
     });
     // Yolculuk Defteri kartları (sağ alt): görev bitince kısa bir not
     this.el.journal = $('journal');
+    this.el.held = $('held-hud');
     game.bus.on('journal', (e) => this._journalCard(e));
     game.bus.on('run:start', () => this.el.journal && (this.el.journal.innerHTML = ''));
     this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
@@ -179,6 +180,8 @@ export class HUD {
       this.el.tut.classList.toggle('hidden', !tv);
       this.el.tut.classList.toggle('done', !!tv?.done);
     }
+    const held = g.inside.heldLabel();
+    if (this._set('held', this.el.held, held, 'textContent')) this.el.held.classList.toggle('hidden', !held);
     this._updateTasks(dt);
     this._updateSwitch();
     if (this.mapOpen) this._updateMap(dt);

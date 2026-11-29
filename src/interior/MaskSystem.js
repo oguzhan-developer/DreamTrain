@@ -86,7 +86,6 @@ export class MaskSystem {
       return;
     }
     if (this.hand >= MASK.handMax) {
-      ig.popup(`Elin dolu: en fazla ${MASK.handMax} maske taşınır`, 'hint');
       ig.game.sfx.invalid();
       return;
     }
@@ -103,7 +102,6 @@ export class MaskSystem {
     this.crate += this.hand;
     this.hand = 0;
     this.ig.setHeld(null);
-    this.ig.popup('Maskeleri koliye geri koydun', 'hint');
     this.syncCrate();
     this.refreshHud();
   }
@@ -319,7 +317,6 @@ export class MaskSystem {
     const h = ig.held?.type;
     if (!n.masked || (h && h !== 'mask')) return false;
     if (this.hand >= MASK.handMax) {
-      ig.popup(`Elin dolu: önce maskeleri koliye bırak`, 'hint');
       ig.game.sfx.invalid();
       return true;
     }

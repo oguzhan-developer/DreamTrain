@@ -537,6 +537,9 @@ export class Game {
       case 'drop':
         this.inside.drop();
         break;
+      case 'putBack':
+        this.inside.putBack();
+        break;
       case 'map':
         this.bus.emit('map:toggle', {});
         break;

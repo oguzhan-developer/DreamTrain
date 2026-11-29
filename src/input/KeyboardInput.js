@@ -30,6 +30,11 @@ export class KeyboardInput {
     };
     this.mouseDown = false;
     this._onMouseDown = (e) => {
+      if (e.button === 2) {
+        // sağ tık: eldeki eşyayı yanındaki yerine (stand/koli) geri koy
+        if (this.enabled && document.pointerLockElement) this.bus.emit('input', { action: 'putBack', code: 'Mouse2' });
+        return;
+      }
       if (e.button !== 0) return;
       this.mouseDown = true;
       if (this.enabled && document.pointerLockElement) this.bus.emit('input', { action: 'use', code: 'Mouse0' });
@@ -38,6 +43,7 @@ export class KeyboardInput {
       if (e.button === 0) this.mouseDown = false;
     };
     window.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('contextmenu', (e) => document.pointerLockElement && e.preventDefault());
     window.addEventListener('mouseup', this._onMouseUp);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);

@@ -372,10 +372,7 @@ export class InteriorGame {
       this.popup('Fotoğraf makinesini gözlem vagonundaki masasına koy', 'hint');
       return;
     }
-    if (this.held.type === 'mask') {
-      this.masks.putBack();
-      return;
-    }
+    if (this.held.type === 'mask' || this.held.type === 'plank') return; // yalnızca yerinin yanında sağ tıkla geri konur
     if (this.held.type === 'blanket') {
       this.popup('Battaniyeyi bir yolcuya ver', 'hint');
       return;
@@ -2132,7 +2129,7 @@ export class InteriorGame {
       case 'shovelStand':
         return h === 'shovel' || h === 'shovelCoal' ? 'Kürek Standı' : 'Kürek';
       case 'planks':
-        return h === 'plank' ? null : 'Tahta';
+        return 'Tahta';
       case 'extinguisher': {
         const empty = this.hover?.obj?.userData.empty ?? info.empty;
         if (empty) return h === 'extinguisher' ? 'Söndürücü Standı' : null;
@@ -2198,6 +2195,33 @@ export class InteriorGame {
       default:
         return null;
     }
+  }
+
+  /** Sağ tık: eldeki eşya, bakılan kendi yerine (stand/koli/masa) yakındaysa geri konur; uzaktan konmaz */
+  putBack() {
+    const h = this.held?.type;
+    const hv = this.hover;
+    if (!h || !hv || this.dialog?.options.length || this.telescope) return;
+    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup' }[h];
+    if (!home || hv.info.kind !== home) return;
+    if (h === 'mask') return this.masks.deposit();
+    if (h === 'plank') {
+      this.setHeld(null);
+      this.game.sfx.ui({ kind: 'back' });
+      return;
+    }
+    if (['crowbar', 'extinguisher', 'medkit', 'ticketPad'].includes(h) && !hv.obj.userData.empty) return; // dolu standa asılmaz
+    this.interact(); // standın mevcut geri koyma davranışı
+  }
+
+  /** Eldeki eşyanın HUD adı: "Levye", "Maske", "2x Maske" */
+  heldLabel() {
+    const h = this.held?.type;
+    if (!h) return '';
+    if (h === 'mask') return this.masks.hand > 1 ? `${this.masks.hand}x Maske` : 'Maske';
+    if (h === 'shovelCoal') return 'Kürek';
+    if (h === 'lostItem') return this.held.data?.kind?.label || ITEM_NAMES.lostItem;
+    return ITEM_NAMES[h] || h;
   }
 
   /** E / sol tık */
