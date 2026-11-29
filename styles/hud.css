@@ -213,17 +213,40 @@ kbd {
 .jcard.out { opacity: 0; transform: translateX(20px); }
 @keyframes jIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
 
-/* yolcu konuşma kartı */
-.dialog { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(580px, calc(100vw - 32px)); padding: 0 0 12px; overflow: hidden; animation: dlgIn 0.25s ease-out; }
-.dialog .dlg-player { margin: 0; padding: 8px 18px; font-size: 13.5px; font-style: italic; color: var(--sky); background: rgba(169, 220, 255, 0.06); border-bottom: 1px solid var(--brass-faint); }
-.dialog .dlg-player::first-letter { font-style: normal; }
-.dialog .dlg-name { display: flex; align-items: center; gap: 10px; padding: 11px 18px 0; font-size: 11.5px; }
+/* yolcu konuşma kartı: portre rozeti + ad + yazı efektli replik + eylem düğmeleri; köşede memnuniyet yüzü */
+.dialog { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(600px, calc(100vw - 32px)); padding: 16px 20px 14px 16px; display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; overflow: hidden; animation: dlgIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); transition: opacity 0.18s ease-in, transform 0.18s ease-in; }
+.dialog.out { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+.dialog .dlg-portrait { position: relative; display: grid; place-items: center; width: 62px; height: 62px; margin-top: 2px; border-radius: 50%; font-family: var(--font-title); font-size: 27px; font-weight: 700; color: #2a1a08; background: radial-gradient(circle at 34% 28%, var(--brass-hi), var(--brass) 62%, #9a6a24); box-shadow: 0 0 0 2px rgba(20, 14, 6, 0.55), 0 0 0 3.5px var(--brass-dim), 0 4px 14px rgba(0, 0, 0, 0.4); text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45); }
+.dialog .dlg-portrait.vip { background: radial-gradient(circle at 34% 28%, #fff0c0, #e8b84a 60%, #a8741c); }
+.dialog .dlg-portrait.ghost { color: #dff4ff; background: radial-gradient(circle at 34% 28%, #cfeaff, #6fa8d8 62%, #3c6a96); font-size: 28px; }
+.dialog .dlg-portrait.vendor { font-size: 28px; background: radial-gradient(circle at 34% 28%, #d4f4f6, #3cb8c4 62%, #1c7c88); }
+.dialog .dlg-body { min-width: 0; }
+.dialog .dlg-name { display: flex; align-items: center; gap: 10px; padding: 2px 34px 0 0; font-size: 11.5px; }
 .dialog .dlg-name::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--brass-dim), transparent); }
-.dialog .dlg-line { padding: 6px 18px 0; font-size: 17px; line-height: 1.45; font-weight: 600; }
-.dialog .dlg-opts { display: flex; flex-direction: column; gap: 6px; margin: 12px 14px 0; }
+.dialog .dlg-line { padding: 6px 0 0; min-height: 2.9em; font-size: 17px; line-height: 1.45; font-weight: 600; }
+.dialog .dlg-line.typing::after { content: '▍'; margin-left: 1px; color: var(--brass); animation: dlgCaret 0.6s steps(2) infinite; }
+.dialog .dlg-mood { position: absolute; top: 9px; right: 14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 17px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--brass-dim); }
+.dialog .dlg-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.dialog .dlg-opts:empty { display: none; }
 .dialog .dlg-opt { display: flex; align-items: center; padding: 7px 12px 7px 8px; border-radius: 10px; font-size: 14.5px; font-weight: 800; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--brass-faint); }
 .dialog .dlg-opt:first-child { background: rgba(226, 180, 92, 0.1); box-shadow: inset 0 0 0 1px var(--brass-dim); }
-@keyframes dlgIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* satıcı tezgâhı: ürün satırları */
+.dialog.catalog .dlg-opts { gap: 3px; }
+.dialog.catalog .dlg-line { min-height: 0; font-size: 15px; }
+.dialog .dlg-opt.cat { gap: 8px; padding: 4px 10px 4px 6px; font-size: 13.5px; }
+.dialog .dlg-opt.cat:first-child { background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--brass-faint); }
+.dialog .dlg-opt.cat.sel { background: rgba(226, 180, 92, 0.16); box-shadow: inset 0 0 0 1px var(--brass); }
+.dialog .dlg-opt.cat .ci { width: 20px; text-align: center; }
+.dialog .dlg-opt.cat .ct { flex: 1; }
+.dialog .dlg-opt.cat .cp { font-variant-numeric: tabular-nums; color: var(--brass-hi); }
+.dialog .dlg-opt.cat.poor .cp { color: #ff8a7a; }
+.dialog .dlg-opt.cat.poor .ct { opacity: 0.6; }
+.dialog .dlg-detail { margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; color: var(--ink-dim); background: rgba(169, 220, 255, 0.05); box-shadow: inset 0 0 0 1px var(--brass-faint); }
+.dialog .dlg-detail b { color: var(--brass-hi); }
+.dialog .dlg-hint { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 11.5px; color: var(--ink-dim); }
+.dialog .dlg-hint .purse { font-weight: 900; color: var(--brass-hi); font-variant-numeric: tabular-nums; }
+@keyframes dlgIn { from { opacity: 0; transform: translate(-50%, 14px) scale(0.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes dlgCaret { 50% { opacity: 0; } }
 
 /* tren haritası */
 .train-map { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(880px, 92vw); padding: 12px 16px 12px; }

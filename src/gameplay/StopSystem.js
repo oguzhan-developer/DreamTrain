@@ -545,6 +545,30 @@ export class StopSystem {
     return n;
   }
 
+  /** Seyyar satıcı: peronda belirir, en yakın kapıya yürür, yan kapıdan girer (yolcu biniş animasyonuyla aynı). `u`: kapının tren boyunca konumu */
+  addVendorWalker(stop, { u, side }) {
+    const biome = this.biomeAt(stop.d);
+    const { holder: fig, look } = this._figure('vip', biome);
+    const doorZ = -this._lastTrainD + u - stop.group.position.z;
+    const off = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 2);
+    const lz = Math.max(-STOP.length / 2 + 3, Math.min(STOP.length / 2 - 3, doorZ + off));
+    fig.position.set(side * (STOP.platformX + 2.6), 0.9, lz);
+    fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    stop.group.add(fig);
+    const walk = { phase: 0, edgeX: side * (STOP.platformX + 0.35), doorZ, entryU: u, t: 0, delay: 0.4, entered: false, side, variant: 'vip', lookId: look.id, biome, assigned: true, vendor: true };
+    stop.waiting.push({ fig, side, phase: Math.random() * 6, variant: 'vip', lookId: look.id, biome, walk, vendor: true });
+    return walk;
+  }
+
+  /** Perondaki satıcı figürünü kaldır (binemeden kalkış ya da sıfırlama) */
+  removeWaiting(stop, walk) {
+    const w = stop.waiting.find((x) => x.walk === walk);
+    if (!w) return;
+    w.fig.visible = false;
+    stop.group.remove(w.fig);
+    stop.waiting = stop.waiting.filter((x) => x !== w);
+  }
+
   /** Henüz bir iç NPC ile eşleşmemiş, trene binmekte olan yolcular */
   claimBoarders(stop) {
     const out = [];
