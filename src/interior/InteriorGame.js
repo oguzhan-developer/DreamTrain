@@ -519,6 +519,18 @@ export class InteriorGame {
     return true;
   }
 
+  /** Elimdeki şey bu yolcunun isteğini şimdi karşılıyor mu? */
+  _canDeliver(n) {
+    const h = this.held?.type;
+    if (!h || n.ghost || n.leaving) return false;
+    const t = n.task;
+    if (n.ticketPending || n.request === 'ticket') return h === 'ticketPad';
+    if (n.request === 'bag') return h === 'suitcase' && this.held.data.owner === n;
+    if (n.request === 'lost') return h === 'lostItem' && this.held.data.owner === n;
+    if (n.request === 'sick') return !!t?.data.accepted && (h === 'medkit' || this.spareMedkit > 0);
+    return h === 'tea';
+  }
+
   /** Yolcu ile konuşma: görev durumuna göre repliği seç */
   _talkTo(n) {
     const t = n.task;
@@ -1765,7 +1777,8 @@ export class InteriorGame {
       case 'npc': {
         const n = info.npc;
         if (n.ghost) return n.talked ? null : 'Hayalet Yolcu';
-        if (this.dialog?.npc === n) return null;
+        // açık kısa diyalog (seçeneksiz) teslimi engellemesin: elde teslim edilecek şey varsa hedef seçilebilir kalır
+        if (this.dialog?.npc === n && !(this.dialog.options.length === 0 && this._canDeliver(n))) return null;
         if (n.leaving) return null;
         if (!n.request && h !== 'tea') return n.name; // görevsiz yolcuyla da sohbet edilebilir
         return n.name;
