@@ -15,6 +15,7 @@ export class TrainInterior {
     this.root.name = 'trainInterior';
     scene.add(this.root);
     this.layout = new TrainLayout(2);
+    this._tweens = new Set(); // süren kol animasyonları
     this.views = new Map(); // car.id → view
     this.skin = TRAIN_SKINS.brass;
     this.signal = createSignalTexture();
@@ -44,6 +45,7 @@ export class TrainInterior {
   rebuildTypes(types) {
     for (const v of this.views.values()) this._disposeView(v);
     this.views.clear();
+    this._tweens.clear();
     this.layout.buildTypes(types);
     for (const car of this.layout.cars) this._buildView(car);
     this._refreshBellows();
@@ -53,6 +55,7 @@ export class TrainInterior {
   rebuild(passengerCars = 2, opts = {}) {
     for (const v of this.views.values()) this._disposeView(v);
     this.views.clear();
+    this._tweens.clear();
     this.layout.build(passengerCars, opts);
     for (const car of this.layout.cars) this._buildView(car);
     this._refreshBellows();
@@ -223,9 +226,12 @@ export class TrainInterior {
     if (!cab) return;
     for (const [k, g] of Object.entries(cab.levers)) {
       const active = (dir === null && k === 'S') || dir === k;
-      g.userData.stick.rotation.x = active ? -0.55 : 0.25;
-      g.userData.knob.position.set(0, active ? 0.54 : 0.6, active ? -0.32 : 0.15);
-      g.userData.knob.scale.setScalar(active ? 1.35 : 1);
+      const { stick, knob } = g.userData;
+      this._setPose(stick, active ? 1 : 0, (a) => {
+        stick.rotation.x = 0.25 - a * 0.8;
+        knob.position.set(0, 0.6 - 0.06 * a, 0.15 - 0.47 * a);
+        knob.scale.setScalar(1 + 0.35 * a);
+      }, { dur: 0.36 });
     }
   }
 
@@ -251,15 +257,74 @@ export class TrainInterior {
     return true;
   }
 
-  /** Durak şalteri: çekili (true) / yukarıda (false) */
-  setStopLeverVisual(on) {
-    const cab = this.viewOf(this.layout.carOfType('cab'));
-    if (cab?.stopLever) cab.stopLever.userData.arm.rotation.x = on ? 1.0 : 0;
+  /**
+   * Kol animasyonu: `obj` için 0..1 "konum" değerini hedefe ease-in-out ile götürür, sonunda hafif geri tepme yapar
+   * ve kol yuvasına oturunca `onLever` (mekanik "tak" sesi) çağrılır. Animasyon sürerken ters yöne basılırsa
+   * mevcut konumdan devam eder; aynı hedef tekrar istenirse yok sayılır (çift tetiklenme/ses yok).
+   * `instant`: animasyonsuz (oyun başı, kayıttan devam).
+   */
+  _setPose(obj, target, apply, { instant = false, dur = 0.42 } = {}) {
+    const u = obj.userData;
+    if (instant || u._pose === undefined) {
+      u._pose = target;
+      u._poseTo = target;
+      u._tw = null;
+      this._tweens.delete(obj);
+      apply(target);
+      return;
+    }
+    if (u._poseTo === target) return;
+    u._poseTo = target;
+    u._tw = { from: u._pose, to: target, t: 0, dur, apply, clack: false };
+    this._tweens.add(obj);
   }
 
-  setBrakeVisual(on) {
+  /** Kol animasyonlarını ilerlet */
+  _updateTweens(dt) {
+    for (const obj of this._tweens) {
+      const tw = obj.userData._tw;
+      if (!tw) {
+        this._tweens.delete(obj);
+        continue;
+      }
+      tw.t += dt;
+      const u = Math.min(1, tw.t / tw.dur);
+      const HIT = 0.78; // bu orandan sonra kol yuvaya oturur ve hafif geri tepme yapar
+      let e;
+      if (u < HIT) {
+        const k = u / HIT;
+        e = (0.5 - 0.5 * Math.cos(k * Math.PI)) * 1.07; // ease-in-out, hedefi %7 aşar
+      } else {
+        const k = (u - HIT) / (1 - HIT);
+        e = 1.07 - 0.07 * (1 - Math.pow(1 - k, 3)); // geri tepme: 1.07 → 1
+      }
+      if (!tw.clack && u >= HIT) {
+        tw.clack = true;
+        this.onLever?.();
+      }
+      const v = tw.from + (tw.to - tw.from) * e;
+      obj.userData._pose = u >= 1 ? tw.to : v;
+      tw.apply(obj.userData._pose);
+      if (u >= 1) {
+        obj.userData._tw = null;
+        this._tweens.delete(obj);
+      }
+    }
+  }
+
+  /** Durak şalteri: çekili (true) / yukarıda (false) */
+  setStopLeverVisual(on, instant = false) {
     const cab = this.viewOf(this.layout.carOfType('cab'));
-    if (cab) cab.brake.userData.stick.rotation.x = on ? 0.7 : -0.2;
+    if (!cab?.stopLever) return;
+    const arm = cab.stopLever.userData.arm;
+    this._setPose(arm, on ? 1 : 0, (a) => (arm.rotation.x = a * 1.0), { instant, dur: 0.5 });
+  }
+
+  setBrakeVisual(on, instant = false) {
+    const cab = this.viewOf(this.layout.carOfType('cab'));
+    if (!cab) return;
+    const stick = cab.brake.userData.stick;
+    this._setPose(stick, on ? 1 : 0, (a) => (stick.rotation.x = -0.2 + a * 0.9), { instant, dur: 0.4 });
   }
 
   setPressure(p01) {
@@ -268,21 +333,43 @@ export class TrainInterior {
     if (b && b.firebox) b.firebox.scale.setScalar(0.4 + p01 * 0.6);
   }
 
-  update(dt, playerU = null, otherUs = []) {
+  update(dt, playerU = null, otherUs = [], activeSideDoorZs = []) {
     this.time += dt;
+    this._updateTweens(dt);
     // Kayar kapılar: oyuncu yaklaşınca açılır, uzaklaşınca yumuşakça kapanır
     for (const car of this.layout.cars) {
-      const d = this.views.get(car.id)?.door;
-      if (!d) continue;
-      const gu = car.uEnd + CAR.gap / 2;
-      let du = playerU == null ? Infinity : Math.abs(playerU - gu);
-      for (const u of otherUs) du = Math.min(du, Math.abs(u - gu) + 0.6);
-      const target = !d.locked && !d.jammed && du < 2.4 ? 1 : 0;
-      if (d.jamLights) for (const l of d.jamLights) l.visible = d.jammed && Math.sin(this.time * 8) > 0;
-      if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);
-      d.target = target;
-      const o = d.open + (target - d.open) * Math.min(1, dt * (target ? 7 : 4));
-      d.set(Math.abs(o - target) < 0.002 ? target : o);
+      const view = this.views.get(car.id);
+      const d = view?.door;
+      if (d) {
+        const gu = car.uEnd + CAR.gap / 2;
+        let du = playerU == null ? Infinity : Math.abs(playerU - gu);
+        for (const u of otherUs) du = Math.min(du, Math.abs(u - gu) + 0.6);
+        const target = !d.locked && !d.jammed && du < 2.4 ? 1 : 0;
+        if (d.jamLights) for (const l of d.jamLights) l.visible = d.jammed && Math.sin(this.time * 8) > 0;
+        if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);
+        d.target = target;
+        const o = d.open + (target - d.open) * Math.min(1, dt * (target ? 7 : 4));
+        d.set(Math.abs(o - target) < 0.002 ? target : o);
+      }
+      // Körük yan kapıları: varsayılan olarak kapalıdır, yalnızca durakta yolcu binerken/inerken açılır
+      const b = view?.bellows;
+      if (b?.userData?.setSideDoors) {
+        let open = false;
+        if (activeSideDoorZs.length) {
+          _v.set(0, CAR.floorY, car.len / 2 + CAR.gap / 2);
+          view.group.localToWorld(_v);
+          for (const dz of activeSideDoorZs) {
+            if (Math.abs(dz - _v.z) < 0.9) {
+              open = true;
+              break;
+            }
+          }
+        }
+        const target = open ? 1 : 0;
+        const cur = b.userData.open ?? 0;
+        const next = cur + (target - cur) * Math.min(1, dt * (target ? 6 : 4));
+        b.userData.setSideDoors(Math.abs(next - target) < 0.002 ? target : next);
+      }
     }
     // açık pencereler aşağı kayar
     for (const v of this.views.values()) {

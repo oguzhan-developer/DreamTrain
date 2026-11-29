@@ -11,6 +11,7 @@ import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
 import { STOP_GIFTS } from '../gameplay/StopSystem.js';
 import { PassengerLife } from './PassengerLife.js';
+import { turnToward } from './turn.js';
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -113,6 +114,7 @@ export class InteriorGame {
     this.sprayT = 0;
     this.life = new PassengerLife(this);
     this.interior.onDoor = (open) => game.sfx.door({ open });
+    this.interior.onLever = () => game.sfx.ui({ kind: 'click' }); // kol yuvasına oturunca mekanik "tak"
     this._stepPhase = 0;
     this.reset();
   }
@@ -547,13 +549,15 @@ export class InteriorGame {
     // --- teslimler
     if (n.request === 'ticket' && h === 'ticketPad') {
       return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
-        { text: 'Bileti kes ✂', fn: () => {
-          n.ticketChecked = true;
-          this._handOverTicket(n);
-          this.game.sfx.ticketPunch?.();
-          this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
-          this._resolveRequest(n, 200, 'Bilet kesildi');
-        } },
+        {
+          text: 'Bileti kes ✂', fn: () => {
+            n.ticketChecked = true;
+            this._handOverTicket(n);
+            this.game.sfx.ticketPunch?.();
+            this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), [], { player: 'Biletiniz kesildi, iyi yolculuklar.' });
+            this._resolveRequest(n, 200, 'Bilet kesildi');
+          }
+        },
       ]);
     }
     if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) {
@@ -1017,14 +1021,39 @@ export class InteriorGame {
     // yer yetmiyorsa ve vagon sınırı izin veriyorsa yeni yolcu vagonu açılır
     while (free < waiting && g.unlockCar('passenger')) free = this.freeSeats();
     const count = g.stops.boardWaiting(stop, free);
+    const walkers = g.stops.claimBoarders(stop);
+    const cars = this.interior.layout.cars;
     let boarded = 0;
     const newcomers = [];
     for (let i = 0; i < count; i++) {
-      // çeşitlilik: çoğu genel yolcu (nine, memur, ressam, denizci…), bir kısmı biyoma özgü, az sayıda VIP
+      // Perondaki yolcunun aynı kılık ve varyantını koru
+      const wk = walkers[i];
       const r = Math.random();
-      const npc = this.addPassenger(r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip', g.world.currentId);
+      const variant = wk?.variant || (r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip');
+      const biome = wk?.biome || g.world.currentId;
+      const npc = this.addPassenger(variant, biome, wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {});
       if (!npc) continue;
-      npc.boardT = 1.9 + i * 0.7;
+      if (wk) {
+        // Yolcuyu oturacağı vagonun en yakın körük kapısına yönlendir (içeri girince ışınlanmasın)
+        const car = npc.view.car;
+        const idx = cars.indexOf(car);
+        const doors = [];
+        if (idx > 0) doors.push({ u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 });
+        if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
+        let chosen = doors[0] || { u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 };
+        if (doors.length > 1) {
+          const curWorldZ = stop.group.position.z + wk.doorZ;
+          const d0 = Math.abs(-g.trainD + doors[0].u - curWorldZ);
+          const d1 = Math.abs(-g.trainD + doors[1].u - curWorldZ);
+          if (d1 < d0) chosen = doors[1];
+        }
+        wk.entryU = chosen.u;
+        wk.doorZ = -g.trainD + chosen.u - stop.group.position.z;
+        npc.boardWalk = { walk: wk, stop, entryZ: chosen.entryZ, entryU: chosen.u };
+        npc.boardT = 0;
+      } else {
+        npc.boardT = 1.9 + i * 0.7;
+      }
       npc.holder.visible = false;
       this.assignDestination(npc, stop.no);
       g.run.passengers++;
@@ -1123,6 +1152,50 @@ export class InteriorGame {
     }
   }
 
+  /** Kapıdan giren yolcuyu koridordan koltuğuna yürütüp oturtur */
+  _updateBoarder(n, dt) {
+    const b = n.boarding;
+    b.t += dt;
+    const p = n.holder.position;
+    p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
+    if (b.phase === 0) {
+      const step = 1.4 * dt;
+      // kapıdan koridora doğru dön, dönmeden yürüme başlamasın
+      const off = turnToward(n.holder, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
+      if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), step);
+      if (Math.abs(p.x) < 0.03) {
+        p.x = 0;
+        b.phase = 1;
+      }
+    } else if (b.phase === 1) {
+      const dz = n.seat.z - p.z;
+      const step = 1.6 * dt;
+      const off = turnToward(n.holder, dz > 0 ? 0 : Math.PI, dt);
+      if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), step);
+      if (Math.abs(dz) < 0.04) {
+        p.z = n.seat.z;
+        b.phase = 2;
+      }
+    } else if (b.phase === 2) {
+      const dx = n.seat.x - p.x;
+      const step = 1.4 * dt;
+      const off = turnToward(n.holder, dx > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
+      if (off < 0.25) p.x += Math.sign(dx) * Math.min(Math.abs(dx), step);
+      if (Math.abs(dx) < 0.03) {
+        p.set(n.seat.x, F, n.seat.z);
+        b.phase = 3;
+      }
+    } else {
+      // koltuğa yerleştikten sonra koltuğun yönüne dön; dönüş bitince otur
+      p.y = F;
+      if (turnToward(n.holder, n.seat.facing, dt) < 0.06) {
+        n.holder.rotation.y = n.seat.facing;
+        n.figure.userData.setPose?.('sit');
+        n.boarding = null;
+      }
+    }
+  }
+
   /** İnen yolcunun koridordan çıkışı ve perondaki vedası */
   _updateLeavers(dt) {
     for (const n of this.npcs.slice()) {
@@ -1131,10 +1204,10 @@ export class InteriorGame {
       L.t += dt;
       if (L.t < 0) continue;
       const k = Math.min(1, L.t / 1.6);
-      // önce koridora, sonra vagon kapısına doğru yürür ve kaybolur
+      // önce koridora, sonra vagon kapısına doğru yürür ve kaybolur (yön değişimleri yumuşak)
       n.holder.position.x = L.from.x * (1 - Math.min(1, k * 2));
       n.holder.position.z = L.from.z + (k > 0.5 ? (k - 0.5) * 2 * (n.view.car.len / 2 - L.from.z - 0.4) : 0);
-      n.holder.rotation.y = k > 0.5 ? 0 : n.holder.rotation.y;
+      turnToward(n.holder, k > 0.5 ? 0 : -Math.sign(L.from.x || 1) * (Math.PI / 2), dt);
       n.holder.position.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
       if (k >= 1) this._farewell(n);
     }
@@ -2189,6 +2262,21 @@ export class InteriorGame {
     // NPC istekleri ve animasyon
     for (const n of this.npcs) {
       n.phase += dt;
+      if (n.boardWalk) {
+        const bw = n.boardWalk;
+        if (bw.walk.entered || bw.stop.state !== 'stopped') {
+          const side = bw.walk.side || 1;
+          const startX = bw.walk.enteredX != null ? bw.walk.enteredX : side * 0.45;
+          n.holder.position.set(startX, F, bw.entryZ);
+          n.holder.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+          n.holder.scale.setScalar(1);
+          n.holder.visible = true;
+          n.figure.userData.setPose?.('stand');
+          n.boarding = { phase: 0, t: 0, entryU: bw.entryU };
+          n.boardWalk = null;
+        }
+      }
+      if (n.boarding) this._updateBoarder(n, dt);
       if (n.boardT > 0) {
         n.boardT -= dt;
         if (n.boardT <= 0) {
@@ -2328,7 +2416,19 @@ export class InteriorGame {
       if (this.stopTimer <= 0) this.popup('Kalkış!', 'hint');
     }
 
-    this.interior.update(dt, this.game.fps.pos.u, this.life.walkerUs());
+    const walkerUs = this.life.walkerUs();
+    const activeSideDoors = this.game.stops.activeDoorZs();
+    for (const n of this.npcs) {
+      if (n.boarding && n.view?.car) {
+        walkerUs.push(n.view.car.uCenter + n.holder.position.z);
+        if (n.boarding.phase === 0 && Math.abs(n.holder.position.x) > 0.15 && n.boarding.entryU != null) {
+          activeSideDoors.push(-this.game.trainD + n.boarding.entryU);
+        }
+      } else if (n.boardWalk?.walk.phase === 2 && n.boardWalk.entryU != null) {
+        walkerUs.push(n.boardWalk.entryU);
+      }
+    }
+    this.interior.update(dt, this.game.fps.pos.u, walkerUs, activeSideDoors);
   }
 
   /** Söndürücü spreyi: parçacıklar oyuncunun bulunduğu vagonun yerel uzayında yaşar,

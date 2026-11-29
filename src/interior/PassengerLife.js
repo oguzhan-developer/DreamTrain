@@ -3,6 +3,7 @@
 // Yolcu figürleri vagon grubunun yerel uzayında (x = yanal v, z = u - vagon merkezi) hareket eder.
 import * as THREE from 'three';
 import { CAR } from './TrainLayout.js';
+import { turnToward, faceAngle, wrapAngle as wrap } from './turn.js';
 
 const F = CAR.floorY;
 const WALK_SPEED = 0.9; // m/sn
@@ -26,10 +27,6 @@ export function canStand(npcs, car) {
   return inCar < 2 && standing.length < Math.max(1, Math.ceil(npcs.length * 0.2));
 }
 
-/** Figür y=0 iken +z'ye bakar (yüz aksesuarları +z'de); yerel (dx, dz) yönüne bakan y açısı */
-const faceAngle = (dx, dz) => Math.atan2(dx, dz);
-/** Açıyı [-π, π] aralığına sar */
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class PassengerLife {
   constructor(ig) {
@@ -108,7 +105,7 @@ export class PassengerLife {
   update(dt) {
     if (this.bigEventT > 0) this.bigEventT -= dt;
     for (const n of this.ig.npcs) {
-      if (n.ghost || n.leaving || !n.holder.visible || n.boardT > 0) continue;
+      if (n.ghost || n.leaving || n.boarding || !n.holder.visible || n.boardT > 0) continue;
       n.idleIn ??= 10 + Math.random() * 50;
       if (n.act) this._animate(n, dt);
       n.lifeT = (n.lifeT || 0) - dt;
@@ -320,7 +317,8 @@ export class PassengerLife {
       }
       case 'sit':
         a.v += (n.seat.x - a.v) * Math.min(1, dt * 3);
-        if (Math.abs(a.v - n.seat.x) < 0.05) {
+        // önce koltuğa doğru dön, sonra otur (dönüş bitmeden oturma duruşuna geçilmez)
+        if (Math.abs(a.v - n.seat.x) < 0.05 && Math.abs(wrap(h.rotation.y - n.seat.facing)) < 0.08) {
           this.endAct(n, true);
           return;
         }
@@ -334,9 +332,11 @@ export class PassengerLife {
     if (view && h.parent !== view.group) view.group.add(h);
     h.position.x = a.v;
     h.position.z = a.u - car.uCenter;
-    if (a.phase === 'walk' || a.phase === 'back') h.rotation.y = faceAngle(0, a.dir || 1);
-    else if (a.phase === 'pause') h.rotation.y = faceAngle(a.look || 1, 0);
-    else if (a.phase === 'sit') h.rotation.y = n.seat.facing;
+    // yön değişimleri yumuşak: en kısa yoldan, sınırlı hızla
+    if (a.phase === 'walk' || a.phase === 'back') turnToward(h, faceAngle(0, a.dir || 1), dt);
+    else if (a.phase === 'pause') turnToward(h, faceAngle(a.look || 1, 0), dt);
+    else if (a.phase === 'sit') turnToward(h, n.seat.facing, dt);
+    else if (a.phase === 'stand') turnToward(h, faceAngle(-Math.sign(a.v) || -1, 0), dt); // koltuktan koridora çıkarken koridora döner
     // yürürken gövde salınımı ve çok kısık ayak sesi
     const moving = (a.phase === 'walk' || a.phase === 'back') && !blocked;
     h.position.y = F + (moving ? Math.abs(Math.sin(a.t * 8)) * 0.035 : 0);

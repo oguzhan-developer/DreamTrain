@@ -1125,16 +1125,71 @@ function buildCollection(car, skin, tex, ctx) {
   return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats: [] };
 }
 
-/** Körük: vagonun arka ucundan sonrakinin önüne */
+/** Körük: vagonun arka ucundan sonrakinin önüne — yanlarda dışa açılan camlı peron kapıları bulunur */
 export function buildBellows(len) {
-  const parts = [];
   const g = CAR.gap;
   const z = len / 2 + g / 2;
-  for (const s of [-1, 1]) parts.push(part(PRIM.box, 0x2a2228, { p: [s * (CAR.doorHalf + 0.08), F + 1.1, z], s: [0.08, 2.2, g + 0.1] }));
-  parts.push(part(PRIM.box, 0x2a2228, { p: [0, F + 2.22, z], s: [CAR.doorHalf * 2 + 0.2, 0.08, g + 0.1] }));
-  parts.push(part(PRIM.box, 0x4a3a30, { p: [0, F - 0.06, z], s: [CAR.doorHalf * 2 + 0.2, 0.08, g + 0.1] }));
-  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) parts.push(part(PRIM.box, 0x1a1418, { p: [s * (CAR.doorHalf + 0.14), F + 1.1, len / 2 + 0.15 + i * (g / 5)], s: [0.06, 2.2, 0.08] }));
-  return kit.mesh(parts);
+  const group = new THREE.Group();
+  const dh = CAR.doorHalf;
+  const sideX = dh + 0.04; // vagon geçiş yan hizası
+
+  // Sabit çerçeve: tavan, zemin ve köşe dikmeleri (kapı kanatlarıyla çakışmayan konumlarda)
+  const frameParts = [
+    part(PRIM.box, 0x2a2228, { p: [0, F + 2.22, z], s: [dh * 2 + 0.16, 0.08, g + 0.1] }),
+    part(PRIM.box, 0x4a3a30, { p: [0, F - 0.06, z], s: [dh * 2 + 0.16, 0.08, g + 0.1] }),
+  ];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      frameParts.push(part(PRIM.box, 0x3a241c, { p: [sx * sideX, F + 1.1, z + sz * (g / 2 - 0.06)], s: [0.07, 2.2, 0.07] }));
+    }
+    frameParts.push(part(PRIM.box, BRASS, { p: [sx * sideX, F + 2.18, z], s: [0.08, 0.04, g - 0.04] }));
+    frameParts.push(part(PRIM.box, BRASS, { p: [sx * sideX, F + 0.02, z], s: [0.08, 0.04, g - 0.04] }));
+  }
+  group.add(kit.mesh(frameParts));
+
+  // Sağ ve sol yanlara dışa açılan çift kanatlı camlı kapılar (duvarlara çarpmaz, titreme yapmaz)
+  const leafW = g / 2 - 0.11; // tek kanat genişliği (~0.54 m)
+  const y0 = F + 0.05;
+  const y1 = F + 2.15;
+  const gy0 = F + 0.85;
+  const gy1 = F + 1.98;
+  const sideDoors = [];
+
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      // Menteşe pivotu: direğin hemen iç kenarı (kapalıyken merkeze doğru uzanır)
+      const hingeZ = z + sz * leafW;
+      const pivot = new THREE.Group();
+      pivot.position.set(sx * sideX, 0, hingeZ);
+
+      // Kanat menteşeden merkeze (-sz) yönünde uzanır
+      const dir = -sz;
+      const cz = dir * (leafW / 2);
+      const leaf = kit.mesh([
+        part(PRIM.box, 0x5a2420, { p: [0, (y0 + gy0) / 2, cz], s: [0.045, gy0 - y0, leafW] }),
+        part(PRIM.box, 0x5a2420, { p: [0, (gy1 + y1) / 2, cz], s: [0.045, y1 - gy1, leafW] }),
+        part(PRIM.box, 0x5a2420, { p: [0, (gy0 + gy1) / 2, dir * 0.04], s: [0.045, gy1 - gy0, 0.08] }),
+        part(PRIM.box, 0x5a2420, { p: [0, (gy0 + gy1) / 2, dir * (leafW - 0.04)], s: [0.045, gy1 - gy0, 0.08] }),
+        part(PRIM.box, BRASS, { p: [0, y0 + 0.04, cz], s: [0.06, 0.06, leafW] }),
+        part(PRIM.box, BRASS, { p: [0, gy0, cz], s: [0.06, 0.03, leafW] }),
+        part(PRIM.box, BRASS, { p: [0, F + 0.65, dir * (leafW - 0.06)], s: [0.09, 0.24, 0.03] }),
+      ]);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.16, gy1 - gy0), glass());
+      pane.rotation.y = Math.PI / 2;
+      pane.position.set(0, (gy0 + gy1) / 2, cz);
+      leaf.add(pane);
+      pivot.add(leaf);
+      group.add(pivot);
+      sideDoors.push({ pivot, sx, sz });
+    }
+  }
+
+  group.userData.open = 0;
+  group.userData.setSideDoors = (o) => {
+    group.userData.open = o;
+    for (const d of sideDoors) d.pivot.rotation.y = d.sx * d.sz * (-o * 1.45);
+  };
+  return group;
 }
 
 export { buildBoiler };

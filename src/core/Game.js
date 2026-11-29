@@ -92,6 +92,7 @@ export class Game {
     this.stops.trainLen = () => this.interior.layout.length;
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
     this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
+    this.stops.biomeAt = (d) => this.world.plan.segmentAt(d).id;
     this.risk = new RiskRewardSystem(this.scene, this.bus);
     this.portals = new SecretPortalManager(this.scene, this.bus);
     this.switches = new SwitchSystem(this._switchCallbacks());
@@ -458,7 +459,7 @@ export class Game {
     S.nextD = 1 + STOP.gapMin + Math.random() * (STOP.gapMax - STOP.gapMin); // sonraki durak normal aralıkla
     this.obstacles.dissolveRange(-10, STOP.zoneAfter + 40);
     this.speed = 0;
-    this.interior.setStopLeverVisual(true);
+    this.interior.setStopLeverVisual(true, true);
     this.inside.stopArrive(st, { first: true });
   }
 
@@ -686,7 +687,7 @@ export class Game {
     this.speed = 0;
     ig.stopTimer = Infinity;
     ig.stopStation = st;
-    this.interior.setStopLeverVisual(true);
+    this.interior.setStopLeverVisual(true, true);
     // yolcular eski kayıtta göreli varış durağı taşır
     if (d.legacy) for (const n of d.npcs) n.destNo = (S.made || 0) + (n.destIn || 1);
     ig.unpackState(d, this.world.currentId);
@@ -872,8 +873,11 @@ export class Game {
       if (playing) {
         this._checkStationStop();
         this._checkUnlocks(dt);
+        this._updateStops(gdt, playing);
         this.inside.update(gdt);
         this._tutorialTick(dt);
+      } else {
+        this._updateStops(gdt, playing);
       }
     }
     this.train.update(gdt, { trainD: this.trainD, path: this.path, speed: this.speed, shield: this.health.shield, invulnerable: this.health.invulnerable, dead: this.deadTimer >= 0 || st === STATE.GAMEOVER });
@@ -898,7 +902,6 @@ export class Game {
     this.collectibles.update(gdt, o, got);
     if (playing) for (const c of got) this._onCollectible(c);
     got.length = 0;
-    if (!this.attract) this._updateStops(gdt, playing);
     this.stations.update(gdt, this.trainD, this.path, got);
     if (playing) for (const s of got) this._onStation(s);
     this.risk.update(gdt, this.trainD, this.path);
