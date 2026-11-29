@@ -53,16 +53,17 @@ export class FirstPersonController {
 
   /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
   sit(seat) {
-    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v };
+    // ışınlanmadan: ~0,75 sn'de koltuğa iner ve koltuğun yönüne döner
+    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v, fromYaw: this.yaw, yaw: seat.yaw ?? 0, fromPitch: this.pitch };
+    this.unseat = null;
     this.velocity = { u: 0, v: 0 };
-    this.yaw = seat.yaw ?? 0;
-    this.pitch = -0.06;
   }
 
   stand() {
     if (!this.seated) return;
     this.pos.u = this.seated.standU;
     this.pos.v = this.seated.standV;
+    this.unseat = this.seated; // kalkarken de yumuşakça ayağa kalkar
     this.seated = null;
   }
 
@@ -119,7 +120,16 @@ export class FirstPersonController {
       f = 0;
       s = 0;
     }
-    this.seatBlend += ((this.seated ? 1 : 0) - this.seatBlend) * Math.min(1, dt * 7);
+    this.seatT = Math.max(0, Math.min(1, (this.seatT || 0) + (this.seated ? dt / 0.75 : -dt / 0.5)));
+    const kk = this.seatT;
+    this.seatBlend = kk * kk * (3 - 2 * kk); // yumuşak başla/bitir
+    if (this.seated && kk < 1) {
+      const sd = this.seated;
+      const d = Math.atan2(Math.sin(sd.yaw - sd.fromYaw), Math.cos(sd.yaw - sd.fromYaw)); // en kısa yoldan dön
+      this.yaw = sd.fromYaw + d * this.seatBlend;
+      this.pitch = sd.fromPitch + (-0.06 - sd.fromPitch) * this.seatBlend;
+    }
+    if (!this.seated && kk <= 0) this.unseat = null;
     const crouching = inp.isDown('crouch');
     this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
     const wantRun = inp.isDown('run') && f > 0 && !crouching && this.stamina > 0.1;
@@ -149,15 +159,16 @@ export class FirstPersonController {
     const bob = this.headBob === false ? 0 : this.speedNow > 0.2 ? Math.sin(this.bobT) * 0.035 * Math.min(1.5, this.speedNow / 3) : 0;
     this.stagger = Math.max(0, this.stagger - dt * 1.5);
     let eye = PLAYER.eyeHeight + (PLAYER.crouchEye - PLAYER.eyeHeight) * this.crouch - this.stagger * 0.5;
-    if (this.seated || this.seatBlend > 0.01) eye += ((this.seated?.eye ?? 1.72) - eye) * this.seatBlend;
+    const seatRef = this.seated || this.unseat;
+    if (seatRef && this.seatBlend > 0.001) eye += ((seatRef.eye ?? 1.72) - eye) * this.seatBlend;
 
     if (this.lockedView) {
       // teleskop: göz noktası teleskoba bağlı (tren hareket etse de birlikte gider), yalnızca bakış döner
       _p.copy(this.lockedView.offset);
       this.lockedView.object.localToWorld(_p);
     } else {
-      const pu = this.seated ? this.pos.u + (this.seated.u - this.pos.u) * this.seatBlend : this.pos.u;
-      const pv = this.seated ? this.pos.v + (this.seated.v - this.pos.v) * this.seatBlend : this.pos.v;
+      const pu = seatRef ? this.pos.u + (seatRef.u - this.pos.u) * this.seatBlend : this.pos.u;
+      const pv = seatRef ? this.pos.v + (seatRef.v - this.pos.v) * this.seatBlend : this.pos.v;
       interior.toWorld(pu, pv, CAR.floorY + eye + bob, _p);
     }
     const shake = o.shake || 0;

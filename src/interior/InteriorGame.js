@@ -2119,7 +2119,12 @@ export class InteriorGame {
       let o = h.object;
       while (o && !o.userData.interact) o = o.parent;
       if (!o || !o.visible) continue;
-      if (o.userData.interact.kind === 'passengerSeat' && (o.userData.interact.seat.npc || o.userData.interact.seat.player)) continue; // dolu koltuk: arkasındaki yolcu seçilsin
+      if (o.userData.interact.kind === 'passengerSeat') {
+        // yalnızca koltuğun yanındayken (yakından) seçilir; uzaktan etkileşim ve imleç değişimi yok
+        const st = o.userData.interact.seat;
+        const fp = this.game.fps.pos;
+        if (st.npc || st.player || h.distance > 2.0 || Math.abs(fp.u - (st.car.uCenter + st.z)) > 0.9) continue;
+      } // dolu koltuk: arkasındaki yolcu seçilsin
       found.push({ obj: o, info: o.userData.interact, dist: h.distance });
     }
     if (!found.length) return null;
