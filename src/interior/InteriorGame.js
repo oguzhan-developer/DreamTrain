@@ -1958,6 +1958,7 @@ export class InteriorGame {
       case 'npc': {
         const n = info.npc;
         if (!n.ghost && n.act) {
+          if (this.life.scold(n)) break; // gezinen yolcu: ışınlanmadan koşar adım koltuğuna döner
           const slept = this.life.wake(n);
           if (slept && !n.request && this.held?.type !== 'tea') {
             this.openDialog(n, pick(['Hı? Ah, kaptan… uyuyakalmışım.', 'Hmm? Varmış mıyız? Ah, pardon kaptan.']));

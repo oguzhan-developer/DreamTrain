@@ -55,6 +55,30 @@ export class PassengerLife {
     return wasSleeping;
   }
 
+  /**
+   * Gezinen yolcuya tıklanınca: ışınlanma yok, azarlanmış gibi hızlı adımlarla koltuğuna döner.
+   * İşlendiyse true döner (konuşma açılmaz; oturunca normal konuşulur).
+   */
+  scold(n) {
+    const a = n.act;
+    if (!a || (a.type !== 'wander' && a.type !== 'shop') || a.phase === 'sit' || a.scolded) return !!a?.scolded;
+    const ig = this.ig;
+    const now = this.game.runTime || 0;
+    n.scoldCount = now - (n.scoldAt ?? -999) < 60 ? (n.scoldCount || 0) + 1 : 1; // art arda azarlanma birikir
+    n.scoldAt = now;
+    a.scolded = true;
+    a.phase = 'back';
+    a.t = 0;
+    const heavy = n.scoldCount >= 3;
+    n.happy = Math.max(0, (n.happy ?? 1) - (heavy ? 0.12 : 0.05 * n.scoldCount)); // çok az düşer, tekrarlayınca biraz artar
+    ig.moodBubble(n, heavy ? '💢' : '😳', heavy ? 1.6 : 2.5); // sık azarlananın kızgınlığı kısa sürer
+    if (this._near(n, 8)) {
+      this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 1.1, syllables: 3 });
+      ig.popup(`${n.name}: "${heavy ? 'Oturuyorum, oturuyorum!' : ['Tamam tamam, oturuyorum!', 'Pardon kaptan, hemen oturuyorum!'][Math.floor(Math.random() * 2)]}"`, 'hint');
+    }
+    return true;
+  }
+
   /** İnecek yolcuları koltuklarına geri al (iniş animasyonu koltuktan başlar) */
   recallAll(list) {
     for (const n of list) this.endAct(n, true);
@@ -264,7 +288,7 @@ export class PassengerLife {
       blocked = a.phase === 'walk' || a.phase === 'back';
       if (blocked && !inGap) a.v += ((pv > 0 ? -0.45 : 0.45) - a.v) * Math.min(1, dt * 5);
     }
-    const step = WALK_SPEED * dt;
+    const step = WALK_SPEED * (a.scolded ? 2.1 : 1) * dt;
     // oyuncu yakınken koridor ortasına dönmez (kenarda kalarak geçer)
     const nearPl = Math.abs(pu - a.u) < NEAR_PLAYER + 0.6;
     const toAisle = (k) => { if (!nearPl) a.v += (0 - a.v) * Math.min(1, dt * k); };
@@ -339,8 +363,10 @@ export class PassengerLife {
     else if (a.phase === 'stand') turnToward(h, faceAngle(-Math.sign(a.v) || -1, 0), dt); // koltuktan koridora çıkarken koridora döner
     // yürürken gövde salınımı ve çok kısık ayak sesi
     const moving = (a.phase === 'walk' || a.phase === 'back') && !blocked;
-    h.position.y = F + (moving ? Math.abs(Math.sin(a.t * 8)) * 0.035 : 0);
-    n.figure.rotation.z = moving ? Math.sin(a.t * 8) * 0.05 : 0;
+    h.position.y = F + (moving ? Math.abs(Math.sin(a.t * (a.scolded ? 14 : 8))) * 0.035 : 0);
+    n.figure.rotation.z = moving ? Math.sin(a.t * (a.scolded ? 14 : 8)) * 0.05 : 0;
+    // azarlanan omuzlarını çöker: öne hafif eğilir
+    n.figure.rotation.x += ((a.scolded && a.phase !== 'sit' ? 0.16 : 0) - n.figure.rotation.x) * Math.min(1, dt * 6);
     if (moving && (a.stepT -= dt) <= 0) {
       a.stepT = 0.5;
       if (this._near(n, 6)) g.sfx.footstep({ soft: true, alt: Math.random() < 0.5 });
