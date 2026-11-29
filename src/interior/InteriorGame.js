@@ -12,6 +12,7 @@ import { TRACKS } from '../audio/MusicLibrary.js';
 import { STOP_GIFTS } from '../gameplay/StopSystem.js';
 import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
+import { separate } from './WalkerSeparation.js';
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -2165,8 +2166,62 @@ export class InteriorGame {
   }
 
   // ====================================================================== güncelleme
+  /** Yürüyen yolcunun kaymasız (u, v) konumu; yürümüyorsa null */
+  _walkerPos(n) {
+    if (n.ghost || !n.holder.visible) return null;
+    const a = n.act;
+    if (n.boarding || (n.leaving && n.leaving.t >= 0)) return { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x };
+    if (a && (a.type === 'wander' || a.type === 'shop') && (a.phase === 'walk' || a.phase === 'back' || a.phase === 'stand')) return { u: a.u, v: a.v };
+    return null;
+  }
+
+  /** Karenin başı: önceki karenin yan kaymasını geri al ve konumları kaydet */
+  _walkBegin() {
+    for (const n of this.npcs) {
+      if (n._sepOff) {
+        n.holder.position.x -= n._sepOff;
+        n._sepOff = 0;
+      }
+      const p = this._walkerPos(n);
+      if (!p && n._sep) n._sep.off = 0;
+      n._ws = p ? { ...p, hx: n.holder.position.x, hz: n.holder.position.z } : null;
+    }
+  }
+
+  /** Karenin sonu: yürüyenleri ayır (kenara çek / gerekirse beklet) */
+  _walkEnd(dt) {
+    const ws = [];
+    this.npcs.forEach((n, i) => {
+      const s = n._ws;
+      n._ws = null;
+      if (!s) return;
+      const p = this._walkerPos(n);
+      if (!p) return;
+      n._sep ??= {};
+      ws.push({ n, key: n, rank: i, u: p.u, v: p.v, pu: s.u, pv: s.v, hx: s.hx, hz: s.hz, side: n.seat?.side || 1, st: n._sep });
+    });
+    if (!ws.length) return;
+    separate(ws, dt);
+    for (const w of ws) {
+      const n = w.n;
+      if (w.st.hold) {
+        const a = n.act;
+        n.holder.position.x = w.hx;
+        n.holder.position.z = w.hz;
+        if (n.leaving && !n.boarding) n.leaving.t -= dt;
+        else if (!n.boarding && a) {
+          a.u = w.pu;
+          a.v = w.pv;
+        }
+      }
+      n._sepOff = w.st.off;
+      n.holder.position.x += n._sepOff;
+    }
+  }
+
   update(dt) {
     const g = this.game;
+    this._walkBegin();
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
     this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1));
@@ -2381,6 +2436,7 @@ export class InteriorGame {
     this._updateLeavers(dt);
     this._updateStopWait(dt);
     this._updateVendorExit(dt);
+    this._walkEnd(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
     const fps = g.fps;
