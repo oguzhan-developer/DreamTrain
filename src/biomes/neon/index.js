@@ -703,32 +703,66 @@ export default class NeonBiome extends BiomeVisual {
       id: 'robot',
       name: 'Robot',
       build: (k) => {
-        const g = new THREE.Group();
         const { part: pt, PRIM: P } = k;
-        g.add(
-          k.mesh(
-            [
-              ...k.personParts({ body: 0x8a94a8, skin: 0x5a6070, legs: 0x4a5060, head: 0x5a6070 }),
-              pt(P.box, 0xb8c0d0, { p: [0, 1.62, 0], s: [0.44, 0.38, 0.4] }), // kutu kafa
-              pt(P.box, 0xb8c0d0, { p: [0, 1.08, 0.12], s: [0.4, 0.4, 0.2] }), // göğüs plakası
-              pt(P.box, 0x9aa2b4, { p: [-0.33, 1.26, 0], s: [0.24, 0.12, 0.3] }), // omuz zırhları
-              pt(P.box, 0x9aa2b4, { p: [0.33, 1.26, 0], s: [0.24, 0.12, 0.3] }),
-              pt(P.cylLow, 0x3a3e4a, { p: [0, 1.38, 0], s: [0.16, 0.12, 0.16] }), // boyun
-              pt(P.cylLow, 0x3a3e4a, { p: [0.12, 1.92, 0], s: [0.03, 0.26, 0.03] }), // anten
-              pt(P.cylLow, 0x5a6070, { p: [-0.26, 1.62, 0], r: [0, 0, Math.PI / 2], s: [0.12, 0.08, 0.12] }), // kulak cıvataları
-              pt(P.cylLow, 0x5a6070, { p: [0.26, 1.62, 0], r: [0, 0, Math.PI / 2], s: [0.12, 0.08, 0.12] }),
-            ],
-            { metal: true },
-          ),
-        );
+        const PI = Math.PI;
+        const STEEL = 0xb8c0d0;
+        const STEEL_D = 0x9aa2b4;
+        const DARK = 0x3a3e4a;
+        const pp = k.personParts({ body: 0x8a94a8, skin: DARK, legs: 0x4a5060, head: 0x5a6070, shoes: 0x2a2e38 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const sit = ctr(pp[0]).z > 0.13;
+        // kol ekseni boyunca nokta ve yön (t<0 bileğe doğru), duruşa göre
+        const arm = (x, t) => (sit ? { p: [x * (0.31 - 0.08 * t), 1.01 + 0.884 * t, 0.11 - 0.46 * t], r: [-0.48, 0, x * 0.08] } : { p: [x * (0.33 + 0.247 * t), 1.02 + 0.969 * t, 0], r: [0, 0, -x * 0.25] });
+        const parts = [
+          ...pp,
+          // kutu kafa, tepe plakası, kulak cıvataları, boyun bileziği
+          pt(P.box, STEEL, { p: [0, 1.62, 0], s: [0.44, 0.38, 0.4] }),
+          pt(P.box, STEEL_D, { p: [0, 1.82, 0], s: [0.46, 0.04, 0.42] }),
+          pt(P.cylLow, DARK, { p: [0, 1.38, 0], s: [0.16, 0.12, 0.16] }),
+          pt(P.cylLow, 0x5a6070, { p: [0, 1.325, 0], s: [0.3, 0.05, 0.3] }),
+          // ağız ızgarası
+          pt(P.box, DARK, { p: [0, 1.52, 0.202], s: [0.2, 0.05, 0.01] }),
+          ...[-0.07, -0.023, 0.023, 0.07].map((x) => pt(P.box, STEEL_D, { p: [x, 1.52, 0.209], s: [0.012, 0.05, 0.008] })),
+          // anten
+          pt(P.cylLow, DARK, { p: [0.12, 1.93, 0], s: [0.03, 0.22, 0.03] }),
+          // göğüs plakası: çerçeve ve havalandırma
+          pt(P.box, STEEL, { p: [0, 1.08, 0.12], s: [0.4, 0.4, 0.2] }),
+          pt(P.cylLow, DARK, { p: [0, 1.14, 0.222], r: [PI / 2, 0, 0], s: [0.16, 0.02, 0.16] }),
+          pt(P.box, DARK, { p: [0, 0.93, 0.222], s: [0.26, 0.05, 0.01] }),
+          // kemer ve tokası
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), DARK, { p: [0, 0.74, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(P.box, STEEL_D, { p: [0, 0.74, 0.18], s: [0.08, 0.06, 0.02] }),
+          // enerji ünitesi (sırtta, gövdeden dar) ve egzoz boruları
+          pt(P.box, 0x6a7080, { p: [0, 1.1, -0.24], s: [0.34, 0.4, 0.14] }),
+          pt(P.cylLow, DARK, { p: [-0.1, 1.38, -0.24], s: [0.07, 0.14, 0.07] }),
+          pt(P.cylLow, DARK, { p: [0.1, 1.38, -0.24], s: [0.07, 0.14, 0.07] }),
+        ];
+        for (const x of [-1, 1]) {
+          const sh = arm(x, 0.3);
+          const el = arm(x, 0);
+          const wr = arm(x, -0.25);
+          parts.push(
+            pt(P.cylLow, 0x5a6070, { p: [x * 0.26, 1.62, 0], r: [0, 0, PI / 2], s: [0.12, 0.08, 0.12] }), // kulak cıvatası
+            pt(P.box, STEEL_D, { p: [x * 0.3, 1.37, 0], r: [0, 0, -x * 0.25], s: [0.22, 0.06, 0.26] }), // omuz zırhı
+            pt(P.sphere, DARK, { p: sh.p, s: 0.17 }), // omuz eklemi
+            pt(P.cylLow, STEEL_D, { p: el.p, r: el.r, s: [0.17, 0.05, 0.17] }), // dirsek bileziği
+            pt(P.cylLow, DARK, { p: wr.p, r: wr.r, s: [0.16, 0.07, 0.16] }), // bilek kelepçesi
+            pt(P.sphere, STEEL_D, { p: ctr(pp[x < 0 ? 6 : 7]).toArray(), s: [0.14, 0.15, 0.14] }), // pençe el
+            pt(P.cylLow, STEEL_D, { p: [x * 0.13, 0.44, 0], s: [0.23, 0.05, 0.23] }), // diz bileziği
+            pt(P.cylLow, DARK, { p: [x * 0.13, 0.2, 0], s: [0.22, 0.07, 0.22] }), // bilek
+          );
+        }
+        const g = new THREE.Group();
+        g.add(k.mesh(parts, { metal: true }));
         g.add(
           k.glowMesh(
             [
-              pt(P.box, 0x3ff0ff, { p: [0, 1.65, 0.205], s: [0.34, 0.08, 0.02] }), // vizör
-              pt(P.sphere, 0xff3a4a, { p: [0.12, 2.07, 0], s: 0.07 }),
-              pt(P.box, 0x8aff6a, { p: [-0.08, 1.12, 0.225], s: [0.06, 0.06, 0.02] }),
-              pt(P.box, 0xffb040, { p: [0.04, 1.12, 0.225], s: [0.06, 0.06, 0.02] }),
-              pt(P.box, 0x3ff0ff, { p: [0, 1.0, 0.225], s: [0.22, 0.03, 0.02] }),
+              pt(P.box, CYAN, { p: [0, 1.65, 0.208], s: [0.34, 0.08, 0.02] }), // vizör
+              pt(P.sphere, 0xff3a4a, { p: [0.12, 2.05, 0], s: 0.07 }), // anten ucu
+              pt(P.cylLow, CYAN, { p: [0, 1.14, 0.226], r: [PI / 2, 0, 0], s: [0.09, 0.02, 0.09] }), // enerji çekirdeği
+              pt(P.box, LIME, { p: [-0.09, 1.0, 0.226], s: [0.05, 0.05, 0.02] }),
+              pt(P.box, AMBER, { p: [0.09, 1.0, 0.226], s: [0.05, 0.05, 0.02] }),
+              pt(P.box, CYAN, { p: [0, 1.1, -0.315], s: [0.2, 0.03, 0.02] }), // sırt pil şeridi
             ],
             2.6,
           ),
@@ -740,26 +774,46 @@ export default class NeonBiome extends BiomeVisual {
       id: 'holoWorker',
       name: 'Hologram İşçi',
       build: (k) => {
-        const g = new THREE.Group();
         const { part: pt, PRIM: P } = k;
-        g.add(
-          new THREE.Mesh(
-            k.merge([
-              ...k.personParts({ body: 0x2fb8ff, skin: 0x6ad8ff, legs: 0x2a7ad8 }),
-              pt(P.sphere, 0xffd040, { p: [0, 1.66, 0], s: [0.48, 0.28, 0.48] }), // baret
-              pt(P.cylLow, 0xffd040, { p: [0, 1.62, 0.04], s: [0.56, 0.04, 0.6] }),
-              pt(P.box, 0xff9a2a, { p: [0, 1.05, 0.16], s: [0.5, 0.5, 0.04] }), // reflektif yelek
-            ]),
-            k.ghostMaterial(),
-          ),
-        );
+        const PI = Math.PI;
+        const ORANGE = 0xff9a2a;
+        const pp = k.personParts({ body: 0x2fb8ff, skin: 0x6ad8ff, legs: 0x2a7ad8, shoes: 0x1a4a98 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const hand = ctr(pp[7]); // hologram ekran sağ elin önünde belirir
+        const parts = [
+          ...pp,
+          // baret: kenar halkası üstünde yarım küre, tepe nervürü
+          pt(P.cylLow, 0xffd040, { p: [0, 1.66, 0.03], s: [0.54, 0.03, 0.58] }),
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.5), 0xffd040, { p: [0, 1.655, 0], s: 0.47 }),
+          pt(new THREE.TorusGeometry(0.235, 0.02, 6, 16, PI), 0xe8b020, { p: [0, 1.655, 0], r: [0, PI / 2, 0], s: [1.04, 1.04, 1.4] }),
+          // alet kemeri, yelek üzerindeki yansıtıcı şeritler
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), 0x5a3a1a, { p: [0, 0.74, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(RING, 0xe8f4ff, { p: [0, 1.13, 0], s: [0.47, 0.5, 0.35] }),
+          pt(RING, 0xe8f4ff, { p: [0, 0.92, 0], s: [0.47, 0.5, 0.35] }),
+          // kimlik kartı
+          pt(P.box, 0xe8f4ff, { p: [-0.12, 1.2, 0.155], r: [0, -0.3, 0], s: [0.07, 0.05, 0.012] }),
+        ];
+        // yansıtıcı turuncu yelek: iki ön, iki arka panel; alet kılıfları
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.box, ORANGE, { p: [x * 0.11, 1.03, 0.155], r: [0, x * 0.35, 0], s: [0.16, 0.5, 0.02] }),
+            pt(P.box, ORANGE, { p: [x * 0.11, 1.03, -0.155], r: [0, x * (PI - 0.35), 0], s: [0.16, 0.5, 0.02] }),
+            pt(P.box, 0x8a5a2a, { p: [x * 0.12, 0.69, 0.17], s: [0.09, 0.1, 0.07] }), // alet kılıfı
+          );
+        }
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(k.merge(parts), k.ghostMaterial()));
         g.add(
           k.glowMesh(
             [
-              pt(P.box, 0x3ff0ff, { p: [0.3, 1.0, 0.3], r: [-0.5, -0.3, 0], s: [0.3, 0.22, 0.02] }), // tablet
-              pt(RING, 0xff6ad8, { p: [0, 0.5, 0], s: [0.9, 1, 0.9] }), // tarama halkaları
-              pt(RING, 0xff6ad8, { p: [0, 1.2, 0], s: [0.8, 1, 0.8] }),
-              pt(P.cylLow, 0x3ff0ff, { p: [0, 0.02, 0], s: [0.9, 0.03, 0.9] }), // projektör tabanı
+              // elin önünde süzülen hologram ekran ve baret lambası
+              pt(P.box, CYAN, { p: [hand.x, hand.y + 0.12, hand.z + 0.16], r: [-0.5, 0, 0], s: [0.28, 0.2, 0.015] }),
+              pt(P.cylLow, CYAN, { p: [0, 1.82, 0.19], r: [PI / 4, 0, 0], s: [0.1, 0.05, 0.1] }),
+              // tarama halkası ve projektör tabanı, uçuşan veri parçacıkları
+              pt(RING, PINK, { p: [0, 1.2, 0], s: [1.25, 1, 1.25] }),
+              pt(P.cylLow, CYAN, { p: [0, 0.02, 0], s: [0.9, 0.03, 0.9] }),
+              pt(P.box, PINK, { p: [-0.34, 1.5, 0.12], r: [0.4, 0.5, 0.2], s: 0.05 }),
+              pt(P.box, CYAN, { p: [0.36, 1.62, 0.04], r: [0.2, 0.4, 0.6], s: 0.04 }),
             ],
             2.2,
           ),
@@ -771,44 +825,47 @@ export default class NeonBiome extends BiomeVisual {
       id: 'robotCat',
       name: 'Robot Kedi',
       build: (k) => {
-        const g = new THREE.Group();
         const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
         const M = 0x6a7080;
         const D = 0x3a3e4a;
-        const tail = [];
-        for (let i = 0; i < 6; i++) {
-          const a = i * 0.32;
-          tail.push(pt(P.sphere, i % 2 ? M : D, { p: [0.32 + Math.sin(a) * 0.35, 0.12 + i * 0.12, -0.3 - Math.cos(a) * 0.12], s: 0.13 }));
+        const L = 0x9aa2b4;
+        const parts = [
+          pt(P.sphere, M, { p: [0, 0.55, -0.05], s: [0.62, 0.85, 0.6] }), // oturan gövde
+          pt(P.sphere, L, { p: [0, 0.52, 0.18], s: [0.36, 0.55, 0.3] }), // göğüs plakası
+          pt(P.sphere, M, { p: [0, 1.12, 0.05], s: [0.56, 0.48, 0.5] }), // kafa
+          pt(P.sphere, L, { p: [0, 1.04, 0.25], s: [0.22, 0.14, 0.1] }), // burun-ağız bölgesi
+          pt(P.sphere, 0xff6ad8, { p: [0, 1.075, 0.298], s: [0.06, 0.04, 0.04] }), // burun
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.capsule, D, { p: [x * 0.14, 0.2, 0.26], s: [0.14, 0.2, 0.14] }), // ön patiler
+            pt(P.sphere, D, { p: [x * 0.14, 0.045, 0.3], s: [0.15, 0.08, 0.2] }), // pati tabanı
+            pt(P.sphere, M, { p: [x * 0.25, 0.14, 0.02], s: [0.28, 0.24, 0.42] }), // arka bacaklar
+            pt(P.cone, M, { p: [x * 0.17, 1.4, 0.02], r: [0, 0, x * -0.2], s: [0.18, 0.26, 0.12] }), // kulaklar
+            pt(P.cone, 0xff6ad8, { p: [x * 0.17, 1.39, 0.06], r: [0, 0, x * -0.2], s: [0.1, 0.16, 0.04] }),
+          );
         }
-        g.add(
-          k.mesh(
-            [
-              pt(P.sphere, M, { p: [0, 0.55, -0.05], s: [0.62, 0.85, 0.6] }), // oturan gövde
-              pt(P.sphere, 0x9aa2b4, { p: [0, 0.52, 0.18], s: [0.36, 0.55, 0.3] }), // göğüs plakası
-              pt(P.capsule, D, { p: [-0.14, 0.2, 0.26], s: [0.14, 0.2, 0.14] }), // ön patiler
-              pt(P.capsule, D, { p: [0.14, 0.2, 0.26], s: [0.14, 0.2, 0.14] }),
-              pt(P.sphere, M, { p: [-0.25, 0.14, 0.02], s: [0.28, 0.24, 0.42] }), // arka bacaklar
-              pt(P.sphere, M, { p: [0.25, 0.14, 0.02], s: [0.28, 0.24, 0.42] }),
-              pt(P.sphere, M, { p: [0, 1.12, 0.05], s: [0.56, 0.48, 0.5] }), // kafa
-              pt(P.sphere, 0x9aa2b4, { p: [0, 1.04, 0.26], s: [0.24, 0.16, 0.12] }), // ağız
-              pt(P.cone, M, { p: [-0.17, 1.4, 0.02], r: [0, 0, 0.2], s: [0.18, 0.26, 0.12] }), // kulaklar
-              pt(P.cone, M, { p: [0.17, 1.4, 0.02], r: [0, 0, -0.2], s: [0.18, 0.26, 0.12] }),
-              pt(P.cone, 0xff6ad8, { p: [-0.17, 1.39, 0.06], r: [0, 0, 0.2], s: [0.1, 0.16, 0.04] }),
-              pt(P.cone, 0xff6ad8, { p: [0.17, 1.39, 0.06], r: [0, 0, -0.2], s: [0.1, 0.16, 0.04] }),
-              ...tail,
-            ],
-            { metal: true },
-          ),
-        );
+        // sırt boyunca omur plakaları
+        for (const a of [0.3, 0.65, 1.0]) parts.push(pt(P.cone, D, { p: [0, 0.55 + 0.425 * Math.cos(a) + 0.02, -0.05 - 0.3 * Math.sin(a) - 0.02], r: [-a, 0, 0], s: [0.06, 0.1, 0.06] }));
+        // segmentli kuyruk: gövdeden yukarı kıvrılır
+        for (let i = 0; i < 10; i++) {
+          const u = i / 9;
+          parts.push(pt(P.sphere, i % 2 ? M : D, { p: [0.1 + 0.37 * Math.sin(1.35 * u), 0.26 + 0.76 * u, -0.26 - 0.15 * Math.sin(2.4 * u)], s: 0.15 - 0.03 * u }));
+        }
+        const g = new THREE.Group();
+        g.add(k.mesh(parts, { metal: true }));
         g.add(
           k.glowMesh(
             [
-              pt(P.sphere, 0x8aff6a, { p: [-0.11, 1.15, 0.27], s: [0.1, 0.12, 0.04] }), // gözler
-              pt(P.sphere, 0x8aff6a, { p: [0.11, 1.15, 0.27], s: [0.1, 0.12, 0.04] }),
-              pt(RING, 0xff3fbf, { p: [0, 0.9, 0.03], s: [0.48, 1, 0.44] }), // neon tasma
-              pt(P.box, 0x3ff0ff, { p: [-0.2, 1.03, 0.27], r: [0, 0, 0.1], s: [0.22, 0.015, 0.01] }), // bıyıklar
-              pt(P.box, 0x3ff0ff, { p: [0.2, 1.03, 0.27], r: [0, 0, -0.1], s: [0.22, 0.015, 0.01] }),
-              pt(P.sphere, 0x3ff0ff, { p: [0.62, 0.84, -0.42], s: 0.1 }), // kuyruk ucu
+              pt(P.sphere, LIME, { p: [-0.11, 1.15, 0.27], s: [0.1, 0.12, 0.04] }), // gözler
+              pt(P.sphere, LIME, { p: [0.11, 1.15, 0.27], s: [0.1, 0.12, 0.04] }),
+              pt(P.box, CYAN, { p: [0, 1.3, 0.215], r: [-0.86, 0, 0], s: [0.16, 0.016, 0.02] }), // alın ışık şeridi
+              pt(RING, MAGENTA, { p: [0, 0.92, 0], s: [0.4, 1, 0.36] }), // neon tasma
+              pt(P.sphere, CYAN, { p: [0, 0.86, 0.17], s: 0.06 }), // tasma künyesi
+              pt(P.box, CYAN, { p: [-0.19, 1.04, 0.25], r: [0, -0.45, 0.1], s: [0.2, 0.012, 0.01] }), // bıyıklar
+              pt(P.box, CYAN, { p: [0.19, 1.04, 0.25], r: [0, 0.45, -0.1], s: [0.2, 0.012, 0.01] }),
+              pt(P.sphere, CYAN, { p: [0.1 + 0.37 * Math.sin(1.35), 1.02, -0.26 - 0.15 * Math.sin(2.4)], s: 0.1 }), // kuyruk ucu
             ],
             2.6,
           ),

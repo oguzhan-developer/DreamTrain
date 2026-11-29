@@ -646,75 +646,201 @@ export default class TimeBiome extends BiomeVisual {
     };
   }
 
-  static passengers = [
-    {
-      id: 'clockmaker',
-      name: 'Saat Ustası',
-      build: (k) => {
-        const g = new THREE.Group();
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0x6a4a3a, legs: 0x3a2a22, skin: 0xf0c8a0 }),
-            k.part(k.PRIM.box, 0x8a5a2a, { p: [0, 0.92, 0.17], s: [0.44, 0.74, 0.04] }),
-            k.part(k.PRIM.box, 0x6a4020, { p: [0.1, 0.8, 0.2], s: [0.14, 0.12, 0.03] }),
-            k.part(k.PRIM.torus, 0xd8d8d8, { p: [0, 1.53, -0.02], r: [Math.PI / 2, 0, 0], s: [0.44, 0.44, 0.9] }),
-            k.part(k.PRIM.capsule, 0xd8d8d8, { p: [0, 1.47, 0.2], r: [0, 0, Math.PI / 2], s: [0.07, 0.12, 0.07] }),
-            k.part(k.PRIM.torus, 0x5a3a22, { p: [0, 1.66, 0], r: [Math.PI / 2, 0, 0], s: [0.43, 0.43, 0.4] }),
-            k.part(k.PRIM.cylLow, 0x2a1a10, { p: [-0.09, 1.66, 0.2], r: [Math.PI / 2, 0, 0], s: [0.1, 0.12, 0.1] }),
-            ...gearParts(0.17, 10, 0.05, 0xd8a840, [0.44, 0.84, 0.16], [0, 0, 0.2]),
-            ...gearParts(0.08, 7, 0.05, 0xb8b8c0, [-0.1, 1.14, 0.19]),
-          ]),
-        );
-        g.add(k.glowMesh([k.part(k.PRIM.torus, 0xffd070, { p: [0.09, 1.58, 0.205], s: [0.13, 0.13, 0.3] }), k.part(k.PRIM.cylLow, 0xbfefff, { p: [0.09, 1.58, 0.2], r: [Math.PI / 2, 0, 0], s: [0.1, 0.01, 0.1] })], 1.6));
-        return g;
+  static passengers = (() => {
+    // iki nokta arasına gerilen parça (uzunluk y ekseninde, w/d kesit ölçüsü)
+    const lim = (geo, c, a, b, w, d = w) => {
+      const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = v.length() || 1e-4;
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.multiplyScalar(1 / len)));
+      return part(geo, c, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z], s: [w, len, d] });
+    };
+    // başa oturan kubbe (saç / şapka)
+    const dome = (c, p, r, s) => part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), c, { p, r, s });
+    // yüzü dir yönüne bakan ince halka (R yarıçap, tube kalınlık çarpanı)
+    const ring = (c, at, dir, R, tube = 1) => {
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(dir[0], dir[1], dir[2]).normalize()));
+      return part(PRIM.torus, c, { p: at, r: [e.x, e.y, e.z], s: [2 * R, 2 * R, 2 * R * tube] });
+    };
+    // cep saati / zincir / düğme gibi küçük altın parçalar için ortak renkler
+    const GOLD = 0xd8a840;
+    return [
+      {
+        id: 'clockmaker',
+        name: 'Saat Ustası',
+        build: (k) => {
+          const g = new THREE.Group();
+          const B = k.PRIM;
+          const vest = 0x6a4a3a;
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: 0xe6dcc6, legs: 0x3a2a22, skin: 0xf0c8a0, shoes: 0x2a1a14 }),
+              // gömlek yakası ve koyu kırmızı papyon
+              k.part(B.torus, 0xf6efe0, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+              k.part(B.sphere, 0x8a2a2a, { p: [0, 1.3, 0.155], s: [0.04, 0.04, 0.035] }),
+              k.part(B.octa, 0x8a2a2a, { p: [-0.05, 1.3, 0.15], r: [0, 0.2, 0.25], s: [0.075, 0.05, 0.03] }),
+              k.part(B.octa, 0x8a2a2a, { p: [0.05, 1.3, 0.15], r: [0, -0.2, -0.25], s: [0.075, 0.05, 0.03] }),
+              // yelek: iki ön panel, altın düğmeler, zincir
+              k.part(B.box, vest, { p: [-0.11, 1.06, 0.156], r: [0, -0.48, 0], s: [0.15, 0.5, 0.012] }),
+              k.part(B.box, vest, { p: [0.11, 1.06, 0.156], r: [0, 0.48, 0], s: [0.15, 0.5, 0.012] }),
+              k.part(B.sphere, GOLD, { p: [0.058, 1.2, 0.17], s: 0.022 }),
+              k.part(B.sphere, GOLD, { p: [0.058, 1.1, 0.17], s: 0.022 }),
+              k.part(B.sphere, GOLD, { p: [0.058, 1.0, 0.17], s: 0.022 }),
+              k.part(B.sphere, GOLD, { p: [0.058, 0.9, 0.17], s: 0.022 }),
+              lim(B.cyl, GOLD, [0.06, 1.0, 0.175], [-0.02, 0.95, 0.176], 0.01),
+              lim(B.cyl, GOLD, [-0.02, 0.95, 0.176], [-0.12, 0.985, 0.162], 0.01),
+              k.part(B.cyl, GOLD, { p: [-0.125, 0.975, 0.16], r: [Math.PI / 2, 0, 0], s: [0.05, 0.014, 0.05] }),
+              // kemer ve toka
+              k.part(B.torus, 0x2a1a10, { p: [0, 0.74, 0], r: [Math.PI / 2, 0, 0], s: [0.48, 0.35, 0.2] }),
+              k.part(B.box, GOLD, { p: [0, 0.74, 0.18], s: [0.06, 0.045, 0.015] }),
+              // gri saç, bıyık, ince çerçeveli gözlük
+              dome(0xcfcfd6, [0, 1.555, -0.02], [-0.5, 0, 0], [0.45, 0.45, 0.45]),
+              k.part(B.capsule, 0xcfcfd6, { p: [-0.045, 1.516, 0.205], r: [0, 0, 1.3], s: [0.05, 0.1, 0.05] }),
+              k.part(B.capsule, 0xcfcfd6, { p: [0.045, 1.516, 0.205], r: [0, 0, -1.3], s: [0.05, 0.1, 0.05] }),
+              k.part(B.torus, 0x7a5a2a, { p: [-0.075, 1.578, 0.203], s: [0.1, 0.1, 0.25] }),
+              k.part(B.torus, 0x7a5a2a, { p: [0.075, 1.578, 0.203], s: [0.1, 0.1, 0.25] }),
+              k.part(B.box, 0x7a5a2a, { p: [0, 1.585, 0.206], s: [0.04, 0.012, 0.012] }),
+              k.part(B.box, 0x7a5a2a, { p: [-0.188, 1.58, 0.105], s: [0.01, 0.01, 0.17] }),
+              k.part(B.box, 0x7a5a2a, { p: [0.188, 1.58, 0.105], s: [0.01, 0.01, 0.17] }),
+              // sağ elde tutulan küçük dişli
+              ...gearParts(0.11, 8, 0.04, GOLD, [0.3, 0.87, 0.125], [0, 0, 0.2]),
+              // sol elde büyüteç
+              lim(B.cyl, 0x5a3a22, [-0.275, 0.76, 0.05], [-0.288, 0.935, 0.2], 0.026),
+              k.part(B.torus, 0xb08a4a, { p: [-0.29, 1.02, 0.2], s: [0.18, 0.18, 0.2] }),
+            ]),
+          );
+          g.add(k.glowMesh([k.part(B.cylLow, 0xbfefff, { p: [-0.29, 1.02, 0.2], r: [Math.PI / 2, 0, 0], s: [0.16, 0.01, 0.16] })], 1.4));
+          return g;
+        },
       },
-    },
-    {
-      id: 'timeTraveler',
-      name: 'Zaman Gezgini',
-      build: (k) => {
-        const g = new THREE.Group();
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0x2a4a5a, legs: 0x2a2a34, skin: 0xe8c0a0 }),
-            k.part(k.PRIM.cone, 0x23404e, { p: [0, 0.82, 0], s: [0.78, 1.3, 0.56] }),
-            k.part(k.PRIM.box, 0xc84a2a, { p: [0, 1.28, 0.14], r: [0.2, 0, 0], s: [0.36, 0.1, 0.1] }),
-            k.part(k.PRIM.box, 0xc84a2a, { p: [0.1, 1.05, 0.2], r: [0, 0, 0.15], s: [0.09, 0.35, 0.04] }),
-            k.part(k.PRIM.cylLow, 0x3a2a1e, { p: [0, 1.74, 0], s: [0.62, 0.04, 0.62] }),
-            k.part(k.PRIM.cylLow, 0x3a2a1e, { p: [0, 1.84, 0], s: [0.36, 0.2, 0.36] }),
-            k.part(k.PRIM.torus, 0xc89a3a, { p: [-0.08, 1.75, 0.17], s: [0.14, 0.14, 0.4] }),
-            k.part(k.PRIM.torus, 0xc89a3a, { p: [0.08, 1.75, 0.17], s: [0.14, 0.14, 0.4] }),
-            k.part(k.PRIM.cyl, 0xd8b850, { p: [0.3, 0.98, 0.16], r: [0, 0, 0.6], s: [0.015, 0.3, 0.015] }),
-          ]),
-        );
-        g.add(k.glowMesh([k.part(k.PRIM.cyl, 0x9ff0ff, { p: [0.46, 0.86, 0.16], r: [Math.PI / 2, 0, 0], s: [0.16, 0.05, 0.16] }), k.part(k.PRIM.torus, 0xffd070, { p: [0.46, 0.86, 0.19], s: [0.17, 0.17, 0.3] })], 2.2));
-        const h = k.halo(0x9ff0ff, 0.7, 0.7);
-        h.position.set(0.46, 0.86, 0.22);
-        g.add(h);
-        return g;
+      {
+        id: 'timeTraveler',
+        name: 'Zaman Gezgini',
+        build: (k) => {
+          const g = new THREE.Group();
+          const B = k.PRIM;
+          const coat = 0x2a4a5a;
+          const coatDk = 0x1f3a48;
+          const brass = 0xc89a3a;
+          const leather = 0x3a2a1e;
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: coat, legs: 0x2a2a34, skin: 0xe8c0a0, shoes: leather }),
+              // yüksek yaka, kırmızı fular, ceket yakaları
+              k.part(B.torus, coatDk, { p: [0, 1.33, 0], r: [Math.PI / 2, 0, 0], s: [0.36, 0.3, 0.6] }),
+              k.part(B.box, 0xc84a2a, { p: [0, 1.25, 0.166], r: [0.12, 0, 0], s: [0.07, 0.15, 0.012] }),
+              k.part(B.sphere, 0xc84a2a, { p: [0, 1.31, 0.14], s: [0.06, 0.05, 0.045] }),
+              lim(B.box, coatDk, [-0.04, 1.3, 0.14], [-0.12, 1.07, 0.15], 0.07, 0.014),
+              lim(B.box, coatDk, [0.04, 1.3, 0.14], [0.12, 1.07, 0.15], 0.07, 0.014),
+              // çift sıra altın düğme
+              k.part(B.sphere, brass, { p: [-0.1, 1.04, 0.158], s: 0.03 }),
+              k.part(B.sphere, brass, { p: [0.1, 1.04, 0.158], s: 0.03 }),
+              k.part(B.sphere, brass, { p: [-0.1, 0.9, 0.158], s: 0.03 }),
+              k.part(B.sphere, brass, { p: [0.1, 0.9, 0.158], s: 0.03 }),
+              // deri kemer, kese ve bot konçları
+              k.part(B.torus, leather, { p: [0, 0.76, 0], r: [Math.PI / 2, 0, 0], s: [0.49, 0.36, 0.18] }),
+              k.part(B.box, leather, { p: [-0.15, 0.7, 0.17], s: [0.1, 0.1, 0.05] }),
+              k.part(B.box, brass, { p: [-0.15, 0.7, 0.197], s: [0.03, 0.03, 0.01] }),
+              k.part(B.cyl, leather, { p: [-0.13, 0.2, 0], s: [0.22, 0.2, 0.22] }),
+              k.part(B.cyl, leather, { p: [0.13, 0.2, 0], s: [0.22, 0.2, 0.22] }),
+              // montun arkasında kalan ceket etekleri
+              k.part(B.box, coat, { p: [-0.11, 0.6, -0.165], r: [0.06, 0, -0.05], s: [0.2, 0.5, 0.02] }),
+              k.part(B.box, coat, { p: [0.11, 0.6, -0.165], r: [0.06, 0, 0.05], s: [0.2, 0.5, 0.02] }),
+              // zaman kronometresinin pirinç yuvası (göğüs ortası)
+              k.part(B.cylLow, brass, { p: [0, 0.98, 0.185], r: [Math.PI / 2, 0, 0], s: [0.16, 0.035, 0.16] }),
+              // sol elde kum saati: kapaklar ve camlar
+              k.part(B.cylLow, brass, { p: [-0.29, 0.78, 0.11], s: [0.075, 0.015, 0.075] }),
+              k.part(B.cylLow, brass, { p: [-0.29, 0.925, 0.11], s: [0.075, 0.015, 0.075] }),
+              k.part(B.cone, 0xbfefff, { p: [-0.29, 0.815, 0.11], s: [0.07, 0.07, 0.07] }),
+              k.part(B.cone, 0xbfefff, { p: [-0.29, 0.885, 0.11], r: [Math.PI, 0, 0], s: [0.07, 0.07, 0.07] }),
+              // deri silindir şapka: kenar, gövde, bant, gözlük kayışı
+              k.part(B.cylLow, leather, { p: [0, 1.665, 0], s: [0.6, 0.03, 0.6] }),
+              k.part(B.cylLow, leather, { p: [0, 1.8, 0], s: [0.38, 0.3, 0.38] }),
+              k.part(B.torus, 0xc84a2a, { p: [0, 1.7, 0], r: [Math.PI / 2, 0, 0], s: [0.39, 0.39, 0.4] }),
+              k.part(B.torus, 0x2a1a10, { p: [0, 1.77, 0], r: [Math.PI / 2, 0, 0], s: [0.39, 0.39, 0.3] }),
+              k.part(B.torus, brass, { p: [-0.075, 1.77, 0.182], s: [0.12, 0.12, 0.35] }),
+              k.part(B.torus, brass, { p: [0.075, 1.77, 0.182], s: [0.12, 0.12, 0.35] }),
+              k.part(B.cylLow, 0x9ad8ff, { p: [-0.075, 1.77, 0.178], r: [Math.PI / 2, 0, 0], s: [0.1, 0.012, 0.1] }),
+              k.part(B.cylLow, 0x9ad8ff, { p: [0.075, 1.77, 0.178], r: [Math.PI / 2, 0, 0], s: [0.1, 0.012, 0.1] }),
+            ]),
+          );
+          g.add(
+            k.glowMesh(
+              [
+                k.part(B.cylLow, 0x9ff0ff, { p: [0, 0.98, 0.207], r: [Math.PI / 2, 0, 0], s: [0.12, 0.01, 0.12] }),
+                k.part(B.torus, 0xffd070, { p: [0, 0.98, 0.2], s: [0.15, 0.15, 0.3] }),
+                k.part(B.sphere, 0xffd070, { p: [-0.29, 0.85, 0.11], s: [0.025, 0.03, 0.025] }),
+              ],
+              2.2,
+            ),
+          );
+          const h = k.halo(0x9ff0ff, 0.6, 0.6);
+          h.position.set(0, 0.98, 0.24);
+          g.add(h);
+          return g;
+        },
       },
-    },
-    {
-      id: 'oldEraTraveler',
-      name: 'Eski Dönem Yolcusu',
-      build: (k) =>
-        k.mesh([
-          ...k.personParts({ body: 0x5a1a22, legs: 0x2a2228, skin: 0xf2caa4 }),
-          k.part(k.PRIM.box, 0xf4ece0, { p: [0, 1.2, 0.15], s: [0.16, 0.3, 0.04] }),
-          k.part(k.PRIM.octa, 0x1a1a1a, { p: [0, 1.33, 0.18], s: [0.16, 0.08, 0.05] }),
-          k.part(k.PRIM.cylLow, 0x1a1a1a, { p: [0, 1.75, 0], s: [0.5, 0.03, 0.5] }),
-          k.part(k.PRIM.cylLow, 0x1a1a1a, { p: [0, 1.97, 0], s: [0.32, 0.44, 0.32] }),
-          k.part(k.PRIM.cylLow, 0x8a2a2a, { p: [0, 1.81, 0], s: [0.33, 0.06, 0.33] }),
-          k.part(k.PRIM.capsule, 0x4a3022, { p: [-0.06, 1.48, 0.2], r: [0, 0, 1.3], s: [0.05, 0.08, 0.05] }),
-          k.part(k.PRIM.capsule, 0x4a3022, { p: [0.06, 1.48, 0.2], r: [0, 0, -1.3], s: [0.05, 0.08, 0.05] }),
-          k.part(k.PRIM.box, 0x7a4a22, { p: [0.5, 0.42, 0.05], s: [0.16, 0.42, 0.56] }),
-          k.part(k.PRIM.box, 0x4a2a12, { p: [0.5, 0.42, 0.05], s: [0.17, 0.06, 0.57] }),
-          k.part(k.PRIM.torus, 0x3a2010, { p: [0.5, 0.68, 0.05], r: [0, Math.PI / 2, 0], s: [0.16, 0.16, 0.3] }),
-          k.part(k.PRIM.cyl, 0x2a1a10, { p: [-0.44, 0.45, 0.12], r: [0.08, 0, 0.05], s: [0.03, 0.9, 0.03] }),
-          k.part(k.PRIM.sphereLow, 0xd8b050, { p: [-0.42, 0.9, 0.13], s: 0.07 }),
-        ]),
-    },
-  ];
+      {
+        id: 'oldEraTraveler',
+        name: 'Eski Dönem Yolcusu',
+        build: (k) => {
+          const g = new THREE.Group();
+          const B = k.PRIM;
+          const coat = 0x5a1a22;
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: coat, legs: 0x2a2228, skin: 0xf2caa4, shoes: 0x1a1414 }),
+              // beyaz yaka, siyah papyon, ceket yakaları, krem yelek ve düğmeleri
+              k.part(B.torus, 0xf4ece0, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+              k.part(B.sphere, 0x1a1a1a, { p: [0, 1.3, 0.15], s: [0.04, 0.04, 0.035] }),
+              k.part(B.octa, 0x1a1a1a, { p: [-0.05, 1.3, 0.145], r: [0, 0.2, 0.25], s: [0.075, 0.05, 0.03] }),
+              k.part(B.octa, 0x1a1a1a, { p: [0.05, 1.3, 0.145], r: [0, -0.2, -0.25], s: [0.075, 0.05, 0.03] }),
+              k.part(B.box, 0xe8d8a8, { p: [0, 1.05, 0.171], s: [0.14, 0.42, 0.012] }),
+              lim(B.box, 0x3a0f16, [-0.03, 1.32, 0.12], [-0.095, 1.0, 0.155], 0.06, 0.014),
+              lim(B.box, 0x3a0f16, [0.03, 1.32, 0.12], [0.095, 1.0, 0.155], 0.06, 0.014),
+              k.part(B.sphere, 0xd8b050, { p: [0, 1.15, 0.178], s: 0.022 }),
+              k.part(B.sphere, 0xd8b050, { p: [0, 1.05, 0.178], s: 0.022 }),
+              k.part(B.sphere, 0xd8b050, { p: [0, 0.95, 0.178], s: 0.022 }),
+              // cep saati zinciri
+              lim(B.cyl, 0xd8b050, [0, 0.93, 0.18], [0.06, 0.945, 0.178], 0.009),
+              lim(B.cyl, 0xd8b050, [0.06, 0.945, 0.178], [0.11, 0.92, 0.165], 0.009),
+              k.part(B.cyl, 0xd8b050, { p: [0.115, 0.915, 0.162], r: [Math.PI / 2, 0, 0], s: [0.045, 0.014, 0.045] }),
+              // kemer, uzun ceket etekleri (öndeki iki panel, arkadaki iki panel)
+              k.part(B.torus, 0x1a1210, { p: [0, 0.74, 0], r: [Math.PI / 2, 0, 0], s: [0.48, 0.35, 0.18] }),
+              k.part(B.box, coat, { p: [-0.13, 0.62, 0.14], r: [0, -0.2, 0], s: [0.15, 0.3, 0.02] }),
+              k.part(B.box, coat, { p: [0.13, 0.62, 0.14], r: [0, 0.2, 0], s: [0.15, 0.3, 0.02] }),
+              k.part(B.box, coat, { p: [-0.1, 0.6, -0.14], r: [0.05, 0, 0], s: [0.17, 0.34, 0.02] }),
+              k.part(B.box, coat, { p: [0.1, 0.6, -0.14], r: [0.05, 0, 0], s: [0.17, 0.34, 0.02] }),
+              // saç, favori, kıvrık bıyık, tek camlı gözlük ve zinciri
+              dome(0x4a4a52, [0, 1.555, -0.02], [-0.5, 0, 0], [0.45, 0.45, 0.45]),
+              k.part(B.box, 0x4a4a52, { p: [-0.2, 1.53, 0.06], s: [0.03, 0.1, 0.05] }),
+              k.part(B.box, 0x4a4a52, { p: [0.2, 1.53, 0.06], s: [0.03, 0.1, 0.05] }),
+              k.part(B.capsule, 0x2a2018, { p: [-0.045, 1.516, 0.205], r: [0, 0, 1.3], s: [0.05, 0.1, 0.05] }),
+              k.part(B.capsule, 0x2a2018, { p: [0.045, 1.516, 0.205], r: [0, 0, -1.3], s: [0.05, 0.1, 0.05] }),
+              k.part(B.sphere, 0x2a2018, { p: [-0.098, 1.527, 0.188], s: 0.03 }),
+              k.part(B.sphere, 0x2a2018, { p: [0.098, 1.527, 0.188], s: 0.03 }),
+              k.part(B.torus, 0xd8b050, { p: [0.075, 1.578, 0.203], s: [0.1, 0.1, 0.25] }),
+              lim(B.cyl, 0xd8b050, [0.12, 1.56, 0.19], [0.15, 1.36, 0.06], 0.007),
+              // siyah ipek silindir şapka: kenar, gövde, kırmızı bant
+              k.part(B.cylLow, 0x1a1a1a, { p: [0, 1.665, 0], s: [0.5, 0.03, 0.5] }),
+              k.part(B.cylLow, 0x1a1a1a, { p: [0, 1.855, 0], s: [0.38, 0.4, 0.38] }),
+              k.part(B.torus, 0x8a2a2a, { p: [0, 1.71, 0], r: [Math.PI / 2, 0, 0], s: [0.39, 0.39, 0.5] }),
+              // sağ elde bavul (sap, kemerler, kilit)
+              k.part(B.box, 0x7a4a22, { p: [0.33, 0.46, 0.02], s: [0.14, 0.4, 0.5] }),
+              k.part(B.box, 0x4a2a12, { p: [0.33, 0.52, 0.02], s: [0.152, 0.03, 0.505] }),
+              k.part(B.box, 0x4a2a12, { p: [0.33, 0.4, 0.02], s: [0.152, 0.03, 0.505] }),
+              k.part(B.box, 0xd8b050, { p: [0.33, 0.6, 0.02], s: [0.152, 0.045, 0.06] }),
+              k.part(B.torus, 0x3a2010, { p: [0.33, 0.66, 0.02], r: [0, Math.PI / 2, 0], s: [0.17, 0.17, 0.3] }),
+              // sol elde baston
+              lim(B.cyl, 0x2a1a10, [-0.29, 0.02, 0.11], [-0.29, 0.88, 0.11], 0.03),
+              k.part(B.sphere, 0xd8b050, { p: [-0.29, 0.92, 0.11], s: 0.075 }),
+              k.part(B.cyl, 0xd8b050, { p: [-0.29, 0.84, 0.11], s: [0.04, 0.025, 0.04] }),
+            ]),
+          );
+          return g;
+        },
+      },
+    ];
+  })();
 
   static obstacles = {
     // Saat kapısı: ibre döndükçe kadran dilim dilim dolar; tam dolunca geçit kapanır

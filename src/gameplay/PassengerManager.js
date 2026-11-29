@@ -17,144 +17,492 @@ export const PASSENGER_INFO = {
 };
 
 const GENERIC_LOOKS = [
-  { id: 'traveler', name: 'Rüya Yolcusu', build: (k) => k.mesh([...k.personParts({ body: 0x4a7ad8, legs: 0x2a2a3a }), part(PRIM.box, 0x8a5a3a, { p: [0.45, 0.55, 0], s: [0.25, 0.45, 0.6] }), part(PRIM.cyl, 0x2a2a3a, { p: [0, 1.88, 0], s: [0.5, 0.08, 0.5] }), part(PRIM.cyl, 0x2a2a3a, { p: [0, 2.0, 0], s: [0.32, 0.25, 0.32] })]) },
-  { id: 'dreamer', name: 'Uykucu', build: (k) => k.mesh([...k.personParts({ body: 0xd88aff, legs: 0xd88aff }), part(PRIM.cone, 0x9a5ad8, { p: [0, 1.95, 0], r: [0, 0, -0.3], s: [0.4, 0.55, 0.4] }), part(PRIM.box, 0xffffff, { p: [0, 1.2, 0.3], s: [0.6, 0.4, 0.15] })]) },
-  { id: 'reader', name: 'Kitap Kurdu', build: (k) => k.mesh([...k.personParts({ body: 0x4aa86a, legs: 0x3a3a2a }), part(PRIM.box, 0xc84a3a, { p: [0, 1.0, 0.33], r: [-0.9, 0, 0], s: [0.42, 0.3, 0.06] }), part(PRIM.box, 0xf4ecd8, { p: [0, 1.0, 0.31], r: [-0.9, 0, 0], s: [0.4, 0.28, 0.06] }), part(new THREE.TorusGeometry(0.048, 0.009, 6, 16), 0x2a1a14, { p: [-0.075, 1.58, 0.205] }), part(new THREE.TorusGeometry(0.048, 0.009, 6, 16), 0x2a1a14, { p: [0.075, 1.58, 0.205] }), part(PRIM.box, 0x2a1a14, { p: [0, 1.585, 0.21], s: [0.05, 0.012, 0.012] })]) },
-  { id: 'wanderer', name: 'Gezgin', build: (k) => k.mesh([...k.personParts({ body: 0xe8a04a, legs: 0x4a3a2a }), part(PRIM.box, 0x6a4a2a, { p: [0, 1.15, -0.32], s: [0.6, 0.7, 0.3] }), part(PRIM.cone, 0xd8b070, { p: [0, 1.9, 0], s: [0.9, 0.3, 0.9] })]) },
-  // --- yeni yolcular (figürün önü +z; baş y≈1.55)
+  // --- Gövde yüzeyi: ön z ≈ 0.17 (y 0.8–1.2), x yönünde elips; ayrıntılar bu yüzeye yatık oturur.
+  // Şapka kuralı: geniş şapka parçalarının hepsi y ≥ 1.66'dan başlar (birlikte başa oturtulur); kep/saç yarım küreleri daha aşağıdan başlar.
+  {
+    id: 'traveler',
+    name: 'Rüya Yolcusu',
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
+        ...k.personParts({ body: 0x4a7ad8, legs: 0x2a2a3a, skin: 0xf2c9a0 }),
+        // mavi seyahat ceketi: yaka, fermuar, cepler, kemer
+        part(PRIM.torus, 0x2f55a8, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0x1f2a4a, { p: [0, 1.0, 0.168], s: [0.02, 0.55, 0.012] }),
+        ...[-1, 1].flatMap((x) => [
+          part(PRIM.box, 0x3a68c0, { p: [x * 0.07, 1.1, 0.171], s: [0.09, 0.08, 0.02] }), // göğüs cebi
+          part(PRIM.box, 0x2f55a8, { p: [x * 0.07, 1.148, 0.171], s: [0.095, 0.022, 0.024] }), // cep kapağı
+          part(PRIM.box, 0x5a3a24, { p: [x * 0.16, 1.08, 0.134], s: [0.04, 0.36, 0.014] }), // sırt çantası askısı
+        ]),
+        part(PRIM.torus, 0x2a1a10, { p: [0, 0.78, 0], r: [R, 0, 0], s: [0.49, 0.355, 0.2] }),
+        part(PRIM.box, 0xd9a441, { p: [0, 0.78, 0.18], s: [0.06, 0.045, 0.015] }),
+        // sırt çantası: gövde, kapak, uyku matı, yan cep
+        part(PRIM.box, 0x8a5a3a, { p: [0, 1.08, -0.26], s: [0.34, 0.46, 0.18] }),
+        part(PRIM.box, 0xa8703f, { p: [0, 1.3, -0.26], s: [0.35, 0.08, 0.2] }),
+        part(PRIM.cyl, 0x3a8a6a, { p: [0, 1.33, -0.25], r: [0, 0, R], s: [0.09, 0.38, 0.09] }),
+        part(PRIM.box, 0x7a4a2a, { p: [0, 0.95, -0.37], s: [0.22, 0.18, 0.06] }),
+        // gezgin şapkası: kenar, taç, kubbe, şerit (hepsi y ≥ 1.66)
+        part(PRIM.cyl, 0xc8b078, { p: [0, 1.675, 0], s: [0.58, 0.03, 0.58] }),
+        part(PRIM.cyl, 0xc8b078, { p: [0, 1.73, 0], s: [0.4, 0.14, 0.4] }),
+        part(new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xc8b078, { p: [0, 1.8, 0], s: [0.4, 0.2, 0.4] }),
+        part(PRIM.cyl, 0x8a4a2a, { p: [0, 1.68, 0], s: [0.42, 0.035, 0.42] }),
+      ]);
+    },
+  },
+  {
+    id: 'dreamer',
+    name: 'Uykucu',
+    build: (k) => {
+      const R = Math.PI / 2;
+      const skin = 0xf2c9a0;
+      return k.mesh([
+        ...k.personParts({ body: 0xd88aff, legs: 0xd88aff, skin }),
+        // pijama: yaka şeritleri, düğmeler, yıldızlar
+        part(PRIM.torus, 0xffffff, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.33, 0.28, 0.4] }),
+        part(PRIM.box, 0xffffff, { p: [0.05, 1.3, 0.152], r: [0, 0, 0.6], s: [0.11, 0.016, 0.012] }),
+        part(PRIM.box, 0xffffff, { p: [-0.05, 1.3, 0.152], r: [0, 0, -0.6], s: [0.11, 0.016, 0.012] }),
+        ...[1.12, 0.98, 0.84].map((y) => part(PRIM.sphere, 0xffffff, { p: [0, y, 0.174], s: 0.024 })),
+        part(PRIM.octa, 0xffe08a, { p: [-0.1, 1.15, 0.162], s: [0.05, 0.05, 0.015] }),
+        part(PRIM.octa, 0xffe08a, { p: [0.09, 1.0, 0.162], s: [0.045, 0.045, 0.015] }),
+        part(PRIM.octa, 0xffe08a, { p: [-0.08, 0.86, 0.165], s: [0.04, 0.04, 0.015] }),
+        // uykulu göz kapakları
+        part(PRIM.sphere, skin, { p: [-0.075, 1.598, 0.19], s: [0.072, 0.04, 0.05] }),
+        part(PRIM.sphere, skin, { p: [0.075, 1.598, 0.19], s: [0.072, 0.04, 0.05] }),
+        // sarılan yastık
+        part(PRIM.sphere, 0xfff4fa, { p: [0, 0.98, 0.225], s: [0.4, 0.24, 0.12] }),
+        part(PRIM.sphere, 0xb8a0ff, { p: [0, 0.98, 0.232], s: [0.3, 0.15, 0.115] }),
+        // uyku şapkası: başa oturan yarım küre + sarkan kuyruk ve ponpon
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), 0x5a3ab8, { p: [0, 1.555, -0.01], r: [-0.55, 0, 0], s: 0.46 }),
+        part(PRIM.sphere, 0x5a3ab8, { p: [0, 1.76, -0.11], s: 0.16 }),
+        part(PRIM.sphere, 0x5a3ab8, { p: [0, 1.75, -0.2], s: 0.14 }),
+        part(PRIM.sphere, 0x5a3ab8, { p: [0, 1.7, -0.27], s: 0.12 }),
+        part(PRIM.sphere, 0xfff0a0, { p: [0, 1.62, -0.3], s: 0.13 }),
+      ]);
+    },
+  },
+  {
+    id: 'reader',
+    name: 'Kitap Kurdu',
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
+        ...k.personParts({ body: 0x4aa86a, legs: 0x3a3a2a, skin: 0xf2c9a0 }),
+        // hırka: şal yaka, kenar şeritleri, gömlek, kravat, cepler
+        part(PRIM.torus, 0x2f7a4a, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0xf0ead8, { p: [0, 1.0, 0.172], s: [0.1, 0.55, 0.01] }),
+        part(PRIM.box, 0x3a8a58, { p: [-0.065, 1.0, 0.172], s: [0.03, 0.55, 0.014] }),
+        part(PRIM.box, 0x3a8a58, { p: [0.065, 1.0, 0.172], s: [0.03, 0.55, 0.014] }),
+        part(PRIM.box, 0x8a2a3a, { p: [0, 1.12, 0.18], s: [0.035, 0.26, 0.012] }),
+        part(PRIM.sphere, 0x8a2a3a, { p: [0, 1.255, 0.178], s: [0.05, 0.04, 0.03] }),
+        part(PRIM.box, 0x3a8a58, { p: [-0.115, 0.86, 0.15], s: [0.09, 0.09, 0.02] }),
+        part(PRIM.box, 0x3a8a58, { p: [0.115, 0.86, 0.15], s: [0.09, 0.09, 0.02] }),
+        // yuvarlak çerçeve gözlük
+        part(PRIM.torus, 0x6a3a1a, { p: [-0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.torus, 0x6a3a1a, { p: [0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.box, 0x6a3a1a, { p: [0, 1.59, 0.207], s: [0.05, 0.01, 0.01] }),
+        // düzgün kahverengi saç
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x4a3020, { p: [0, 1.555, -0.01], r: [-0.6, 0, 0], s: 0.45 }),
+        // elindeki kitap: kapak, sayfa kenarı, sırt, başlık
+        part(PRIM.box, 0xc84a3a, { p: [0, 0.98, 0.22], s: [0.29, 0.21, 0.05] }),
+        part(PRIM.box, 0xf4ecd8, { p: [0.005, 0.98, 0.22], s: [0.275, 0.225, 0.034] }),
+        part(PRIM.box, 0x8a2a22, { p: [-0.15, 0.98, 0.22], s: [0.022, 0.22, 0.054] }),
+        part(PRIM.box, 0xd9a441, { p: [0.0, 1.0, 0.2465], s: [0.1, 0.03, 0.004] }),
+      ]);
+    },
+  },
+  {
+    id: 'wanderer',
+    name: 'Gezgin',
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
+        ...k.personParts({ body: 0xe8a04a, legs: 0x4a3a2a, skin: 0xe0b088 }),
+        // atkı: iki sıra boyun halkası ve sarkan uç
+        part(PRIM.torus, 0xd8402a, { p: [0, 1.35, 0], r: [R, 0, 0], s: [0.36, 0.3, 0.6] }),
+        part(PRIM.torus, 0xb8301e, { p: [0, 1.29, 0], r: [R, 0, 0], s: [0.4, 0.31, 0.5] }),
+        part(PRIM.box, 0xd8402a, { p: [-0.1, 1.12, 0.163], r: [0, 0, 0.06], s: [0.09, 0.3, 0.016] }),
+        part(PRIM.box, 0xfff0d0, { p: [-0.1, 0.99, 0.163], r: [0, 0, 0.06], s: [0.09, 0.025, 0.018] }),
+        // kemer, kese, matara
+        part(PRIM.torus, 0x4a2a14, { p: [0, 0.78, 0], r: [R, 0, 0], s: [0.49, 0.355, 0.2] }),
+        part(PRIM.box, 0xd9a441, { p: [0, 0.78, 0.18], s: [0.06, 0.045, 0.015] }),
+        part(PRIM.box, 0x6a4a2a, { p: [-0.12, 0.72, 0.161], s: [0.11, 0.1, 0.05] }),
+        part(PRIM.box, 0x5a3a1a, { p: [-0.12, 0.775, 0.163], s: [0.115, 0.03, 0.054] }),
+        part(PRIM.cyl, 0x6a7a3a, { p: [0.14, 0.7, 0.157], r: [R, 0, 0], s: [0.1, 0.045, 0.1] }),
+        part(PRIM.cyl, 0x3a3a22, { p: [0.14, 0.7, 0.185], r: [R, 0, 0], s: [0.04, 0.02, 0.04] }),
+        // sırt çantası: çuval, askılar, yatak rulosu
+        part(PRIM.sphere, 0x6a4a2a, { p: [0, 1.0, -0.27], s: [0.34, 0.4, 0.22] }),
+        part(PRIM.box, 0x4a2a14, { p: [-0.12, 1.1, 0.153], s: [0.04, 0.34, 0.014] }),
+        part(PRIM.box, 0x4a2a14, { p: [0.12, 1.1, 0.153], s: [0.04, 0.34, 0.014] }),
+        part(PRIM.cyl, 0x8a6a4a, { p: [0, 1.25, -0.25], r: [0, 0, R], s: [0.14, 0.46, 0.14] }),
+        part(PRIM.torus, 0x3a2a1a, { p: [0.1, 1.25, -0.25], r: [0, R, 0], s: [0.3, 0.3, 0.1] }),
+        // konik hasır şapka (y ≥ 1.66): taç koni + tepe düğümü
+        part(PRIM.cone, 0xd8b070, { p: [0, 1.765, 0], s: [0.62, 0.2, 0.62] }),
+        part(PRIM.sphere, 0x8a5a2a, { p: [0, 1.875, 0], s: 0.05 }),
+      ]);
+    },
+  },
   {
     id: 'grandma',
     name: 'Örgücü Nine',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0x8a5aa8, legs: 0x6a4a88, skin: 0xf0d0b0 }),
-        part(PRIM.cone, 0x8a5aa8, { p: [0, 0.62, 0], s: [0.62, 0.7, 0.5] }), // etek
-        part(PRIM.sphere, 0xe8e8ee, { p: [0, 1.66, -0.05], s: [0.44, 0.3, 0.44] }), // gümüş saç
-        part(PRIM.sphere, 0xe8e8ee, { p: [0, 1.82, -0.1], s: 0.16 }), // topuz
-        part(new THREE.TorusGeometry(0.05, 0.008, 6, 14), 0x3a2a2a, { p: [-0.08, 1.57, 0.2] }), // gözlük
-        part(new THREE.TorusGeometry(0.05, 0.008, 6, 14), 0x3a2a2a, { p: [0.08, 1.57, 0.2] }),
-        part(PRIM.sphere, 0xff8ab0, { p: [0.18, 0.95, 0.22], s: 0.14 }), // yün yumağı
-        part(PRIM.cyl, 0xd8c8a0, { p: [0.12, 1.0, 0.25], r: [0, 0, 0.9], s: [0.015, 0.3, 0.015] }), // şiş
-      ]),
+        // etek: belden başlar, bacakların dışına açılır
+        part(new THREE.CylinderGeometry(0.245, 0.36, 0.4, 20), 0x7a4a98, { p: [0, 0.5, 0] }),
+        part(new THREE.CylinderGeometry(0.357, 0.37, 0.04, 20), 0xe8c8f0, { p: [0, 0.32, 0] }),
+        part(PRIM.torus, 0xe8c8f0, { p: [0, 0.72, 0], r: [R, 0, 0], s: [0.47, 0.34, 0.18] }),
+        // omuz şalı ve hırka düğmeleri
+        part(PRIM.torus, 0xd8a8e8, { p: [0, 1.33, 0], r: [R, 0, 0], s: [0.42, 0.36, 0.7] }),
+        ...[1.15, 1.03, 0.91].map((y) => part(PRIM.sphere, 0xe8c8f0, { p: [0, y, 0.173], s: 0.026 })),
+        // örgü işi: iki şiş, örülen parça, yün yumağı
+        part(PRIM.box, 0xff8ab0, { p: [0, 0.94, 0.19], s: [0.22, 0.14, 0.03] }),
+        part(PRIM.box, 0xffc8dc, { p: [0, 0.9, 0.2], s: [0.22, 0.02, 0.032] }),
+        part(PRIM.cyl, 0xd8c8a0, { p: [-0.02, 1.0, 0.222], r: [0, 0, 0.9], s: [0.014, 0.34, 0.014] }),
+        part(PRIM.cyl, 0xd8c8a0, { p: [0.02, 1.0, 0.226], r: [0, 0, -0.9], s: [0.014, 0.34, 0.014] }),
+        part(PRIM.sphere, 0xff6a96, { p: [0.06, 0.76, 0.215], s: 0.12 }),
+        // gümüş saç: başa oturan yarım küre, topuz, yan bukleler
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xe8e8ee, { p: [0, 1.555, -0.01], r: [-0.6, 0, 0], s: 0.45 }),
+        part(PRIM.sphere, 0xe8e8ee, { p: [0, 1.76, -0.14], s: 0.15 }),
+        part(PRIM.sphere, 0xe8e8ee, { p: [-0.2, 1.5, -0.02], s: 0.08 }),
+        part(PRIM.sphere, 0xe8e8ee, { p: [0.2, 1.5, -0.02], s: 0.08 }),
+        // yarım çerçeve altın gözlük
+        part(PRIM.torus, 0xd9a441, { p: [-0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.torus, 0xd9a441, { p: [0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.box, 0xd9a441, { p: [0, 1.59, 0.207], s: [0.05, 0.01, 0.01] }),
+      ]);
+    },
   },
   {
     id: 'businessman',
     name: 'Telaşlı Memur',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0x4a4e5a, legs: 0x3a3e48, skin: 0xe8b890 }),
-        part(PRIM.box, 0xf4f0e8, { p: [0, 1.2, 0.16], s: [0.14, 0.24, 0.02] }), // gömlek
-        part(PRIM.box, 0xc83a3a, { p: [0, 1.15, 0.175], s: [0.05, 0.22, 0.01] }), // kravat
-        part(PRIM.cyl, 0x2a2a30, { p: [0, 1.76, 0], s: [0.46, 0.04, 0.46] }), // melon şapka kenarı
-        part(PRIM.sphere, 0x2a2a30, { p: [0, 1.8, 0], s: [0.34, 0.24, 0.34] }),
-        part(PRIM.box, 0x5a3a24, { p: [0.42, 0.6, 0.05], s: [0.12, 0.3, 0.38] }), // evrak çantası
-        part(PRIM.box, 0xd9a441, { p: [0.42, 0.77, 0.05], s: [0.04, 0.03, 0.12] }),
-      ]),
+        // takım elbise: yaka, gömlek, kravat, düğmeler, cep mendili
+        part(PRIM.torus, 0x383c48, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0xf4f0e8, { p: [0, 1.06, 0.172], s: [0.1, 0.5, 0.01] }),
+        part(PRIM.box, 0x383c48, { p: [0.05, 1.28, 0.156], r: [0, 0, 0.6], s: [0.11, 0.02, 0.014] }),
+        part(PRIM.box, 0x383c48, { p: [-0.05, 1.28, 0.156], r: [0, 0, -0.6], s: [0.11, 0.02, 0.014] }),
+        part(PRIM.box, 0xc83a3a, { p: [0, 1.1, 0.18], s: [0.04, 0.3, 0.012] }),
+        part(PRIM.sphere, 0xc83a3a, { p: [0, 1.255, 0.176], s: [0.055, 0.04, 0.03] }),
+        part(PRIM.sphere, 0x2a2a30, { p: [0.0, 0.88, 0.174], s: 0.026 }),
+        part(PRIM.sphere, 0x2a2a30, { p: [0.0, 0.78, 0.172], s: 0.026 }),
+        part(PRIM.box, 0xf4f0e8, { p: [-0.11, 1.14, 0.163], s: [0.06, 0.03, 0.014] }),
+        part(PRIM.box, 0x383c48, { p: [0.12, 0.84, 0.15], s: [0.1, 0.022, 0.02] }),
+        // kısa kahverengi saç (şapkanın altından görünür) ve biraz tüy bıyık
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x3a2a1a, { p: [0, 1.555, -0.01], r: [-0.6, 0, 0], s: 0.45 }),
+        part(PRIM.sphere, 0x3a2a1a, { p: [-0.03, 1.517, 0.204], r: [0, 0, 0.2], s: [0.06, 0.025, 0.035] }),
+        part(PRIM.sphere, 0x3a2a1a, { p: [0.03, 1.517, 0.204], r: [0, 0, -0.2], s: [0.06, 0.025, 0.035] }),
+        // evrak çantası: sap kayışı, gövde, kilit
+        part(PRIM.cyl, 0x2a1a10, { p: [0.355, 0.68, 0.02], r: [0, 0, 0.6], s: [0.016, 0.17, 0.016] }),
+        part(PRIM.box, 0x5a3a24, { p: [0.41, 0.45, 0.02], s: [0.09, 0.32, 0.42] }),
+        part(PRIM.box, 0xd9a441, { p: [0.41, 0.58, 0.02], s: [0.1, 0.03, 0.08] }),
+        // melon şapka: kenar, taç, kubbe, şerit (y ≥ 1.66)
+        part(PRIM.cyl, 0x3a3a46, { p: [0, 1.6725, 0], s: [0.5, 0.025, 0.5] }),
+        part(new THREE.CylinderGeometry(0.19, 0.205, 0.06, 18), 0x3a3a46, { p: [0, 1.69, 0] }),
+        part(new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x3a3a46, { p: [0, 1.72, 0], s: [0.38, 0.26, 0.38] }),
+        part(PRIM.cyl, 0x1a1a22, { p: [0, 1.675, 0], s: [0.415, 0.03, 0.415] }),
+      ]);
+    },
   },
   {
     id: 'painter',
     name: 'Bereli Ressam',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0xf4f0e8, legs: 0x2a3a5a, skin: 0xc89070 }),
-        ...[0.85, 1.0, 1.15].map((y) => part(PRIM.cyl, 0x2a3a6a, { p: [0, y, 0], s: [0.49, 0.05, 0.35] })), // çizgili tişört
-        part(PRIM.sphere, 0xc8323a, { p: [0.04, 1.75, 0], r: [0, 0, -0.25], s: [0.46, 0.14, 0.44] }), // bere
-        part(PRIM.cyl, 0xc89a5a, { p: [-0.36, 1.0, 0.22], r: [Math.PI / 2, 0, 0], s: [0.34, 0.02, 0.26] }), // palet
-        ...[0xff4a4a, 0x4aa8ff, 0xffd34a, 0x4ad87a].map((c, i) => part(PRIM.sphere, c, { p: [-0.42 + (i % 2) * 0.1, 1.012, 0.16 + Math.floor(i / 2) * 0.1], s: 0.05 })),
-      ]),
+        // çizgili tişört: gövdeye sarılan ince halkalar
+        ...[0.86, 0.98, 1.1, 1.22].map((y) => part(PRIM.torus, 0x2a3a6a, { p: [0, y, 0], r: [R, 0, 0], s: [0.49, 0.35, 0.18] })),
+        // boyun fuları + düğüm
+        part(PRIM.torus, 0xc8323a, { p: [0, 1.35, 0], r: [R, 0, 0], s: [0.33, 0.27, 0.4] }),
+        part(PRIM.sphere, 0xc8323a, { p: [0.03, 1.29, 0.14], s: [0.06, 0.05, 0.04] }),
+        part(PRIM.box, 0xc8323a, { p: [0.05, 1.22, 0.16], r: [0, 0, 0.3], s: [0.04, 0.1, 0.012] }),
+        // boya lekeleri
+        part(PRIM.sphere, 0x4aa8ff, { p: [-0.08, 0.92, 0.163], s: [0.035, 0.03, 0.012] }),
+        part(PRIM.sphere, 0xffd34a, { p: [0.1, 1.05, 0.157], s: [0.03, 0.03, 0.012] }),
+        part(PRIM.sphere, 0xff4a4a, { p: [-0.02, 1.16, 0.168], s: [0.028, 0.032, 0.012] }),
+        // sivri sakal ve bıyık
+        part(PRIM.sphere, 0x3a2418, { p: [0, 1.43, 0.168], s: [0.06, 0.07, 0.04] }),
+        part(PRIM.sphere, 0x3a2418, { p: [-0.03, 1.517, 0.204], r: [0, 0, 0.2], s: [0.055, 0.022, 0.03] }),
+        part(PRIM.sphere, 0x3a2418, { p: [0.03, 1.517, 0.204], r: [0, 0, -0.2], s: [0.055, 0.022, 0.03] }),
+        // yana yatık bere (başa oturur, alın açık) + sap
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), 0xc8323a, { p: [0, 1.63, -0.01], r: [-0.35, 0, -0.2], s: [0.47, 0.3, 0.47] }),
+        part(PRIM.cyl, 0x8a1a22, { p: [0.028, 1.775, -0.05], s: [0.03, 0.05, 0.03] }),
+        // palet ve fırça
+        part(PRIM.cyl, 0xc89a5a, { p: [-0.38, 0.8, 0.14], s: [0.26, 0.016, 0.2] }),
+        ...[0xff4a4a, 0x4aa8ff, 0xffd34a, 0x4ad87a].map((c, i) => part(PRIM.sphere, c, { p: [-0.44 + (i % 2) * 0.08, 0.812, 0.1 + Math.floor(i / 2) * 0.08], s: 0.045 })),
+        part(PRIM.cyl, 0x6a4a2a, { p: [0.31, 0.86, 0.08], r: [0.6, 0, -0.4], s: [0.014, 0.22, 0.014] }),
+        part(PRIM.sphere, 0x2a2a2a, { p: [0.345, 0.95, 0.04], s: [0.03, 0.05, 0.03] }),
+      ]);
+    },
   },
   {
     id: 'sailor',
     name: 'Yaşlı Denizci',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0x2a3a6a, legs: 0x2a2a3a, skin: 0xd8a878 }),
-        part(PRIM.sphere, 0xf0f0f0, { p: [0, 1.44, 0.12], s: [0.34, 0.26, 0.24] }), // ak sakal
-        part(PRIM.cyl, 0xf4f4f4, { p: [0, 1.78, 0], s: [0.4, 0.1, 0.4] }), // kaptan şapkası
-        part(PRIM.cyl, 0x1a1a2a, { p: [0, 1.73, 0.12], r: [0.35, 0, 0], s: [0.3, 0.02, 0.18] }), // siperlik
-        part(PRIM.box, 0xd9a441, { p: [0, 1.79, 0.2], s: [0.08, 0.05, 0.01] }), // arma
-        part(PRIM.cyl, 0x6a3a1a, { p: [0.12, 1.45, 0.28], r: [Math.PI / 2, 0, 0], s: [0.04, 0.14, 0.04] }), // pipo
-        part(PRIM.cyl, 0x6a3a1a, { p: [0.12, 1.5, 0.35], s: [0.06, 0.07, 0.06] }),
-      ]),
+        // palto: yaka, V yaka şeritleri, çift sıra altın düğme, halat kemer, çıpa arması
+        part(PRIM.torus, 0x1f2d58, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0x3a4e8a, { p: [0.06, 1.28, 0.156], r: [0, 0, 0.6], s: [0.12, 0.022, 0.014] }),
+        part(PRIM.box, 0x3a4e8a, { p: [-0.06, 1.28, 0.156], r: [0, 0, -0.6], s: [0.12, 0.022, 0.014] }),
+        ...[-1, 1].flatMap((x) => [1.16, 1.02, 0.88].map((y) => part(PRIM.sphere, 0xd9a441, { p: [x * 0.07, y, 0.168], s: 0.03 }))),
+        part(PRIM.torus, 0xd8c090, { p: [0, 0.78, 0], r: [R, 0, 0], s: [0.49, 0.355, 0.2] }),
+        part(PRIM.box, 0xd9a441, { p: [-0.1, 1.12, 0.16], s: [0.012, 0.07, 0.01] }),
+        part(PRIM.box, 0xd9a441, { p: [-0.1, 1.145, 0.16], s: [0.05, 0.012, 0.01] }),
+        part(PRIM.torus, 0xd9a441, { p: [-0.1, 1.165, 0.16], s: 0.03 }),
+        // ak sakal: çenede, yanaklarda, bıyık
+        part(PRIM.sphere, 0xf0f0f0, { p: [0, 1.425, 0.08], s: [0.3, 0.16, 0.26] }),
+        part(PRIM.sphere, 0xf0f0f0, { p: [-0.145, 1.47, 0.06], s: [0.07, 0.12, 0.1] }),
+        part(PRIM.sphere, 0xf0f0f0, { p: [0.145, 1.47, 0.06], s: [0.07, 0.12, 0.1] }),
+        part(PRIM.sphere, 0xf0f0f0, { p: [-0.035, 1.517, 0.204], r: [0, 0, 0.2], s: [0.07, 0.03, 0.04] }),
+        part(PRIM.sphere, 0xf0f0f0, { p: [0.035, 1.517, 0.204], r: [0, 0, -0.2], s: [0.07, 0.03, 0.04] }),
+        // kulak üstü beyaz saçlar
+        part(PRIM.sphere, 0xf0f0f0, { p: [-0.19, 1.58, -0.03], s: [0.07, 0.1, 0.09] }),
+        part(PRIM.sphere, 0xf0f0f0, { p: [0.19, 1.58, -0.03], s: [0.07, 0.1, 0.09] }),
+        // pipo
+        part(PRIM.cyl, 0x6a3a1a, { p: [0.06, 1.488, 0.235], r: [R, 0, 0], s: [0.016, 0.09, 0.016] }),
+        part(PRIM.cyl, 0x6a3a1a, { p: [0.06, 1.51, 0.285], s: [0.05, 0.05, 0.05] }),
+        // kaptan kasketi (y ≥ 1.66): taç, üst disk, siyah şerit, siperlik, arma
+        part(PRIM.cyl, 0xf4f4f4, { p: [0, 1.71, 0], s: [0.4, 0.1, 0.4] }),
+        part(PRIM.cyl, 0xffffff, { p: [0, 1.765, 0], s: [0.43, 0.02, 0.43] }),
+        part(PRIM.cyl, 0x1a1a2a, { p: [0, 1.678, 0], s: [0.415, 0.035, 0.415] }),
+        part(PRIM.cyl, 0x1a1a2a, { p: [0, 1.665, 0.2], r: [0.2, 0, 0], s: [0.3, 0.015, 0.2] }),
+        part(PRIM.sphere, 0xd9a441, { p: [0, 1.715, 0.205], s: [0.06, 0.05, 0.02] }),
+      ]);
+    },
   },
   {
     id: 'chef',
     name: 'Gezgin Aşçı',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0xf8f8f8, legs: 0x3a3a3a, skin: 0xe8c0a0, wide: 1.15 }),
-        part(PRIM.cyl, 0xffffff, { p: [0, 1.88, 0], s: [0.36, 0.3, 0.36] }), // aşçı şapkası
-        part(PRIM.sphere, 0xffffff, { p: [0, 2.06, 0], s: [0.46, 0.22, 0.46] }),
-        part(PRIM.box, 0xc8323a, { p: [0, 1.3, 0.17], s: [0.3, 0.05, 0.02] }), // fular
-        part(PRIM.box, 0xe8e0d0, { p: [0, 0.85, 0.17], s: [0.42, 0.45, 0.02] }), // önlük
-        part(PRIM.box, 0x3a2a1a, { p: [0, 1.5, 0.21], s: [0.16, 0.03, 0.02] }), // bıyık
-      ]),
+        // aşçı ceketi: yaka, çift sıra siyah düğme, cep
+        part(PRIM.torus, 0xececec, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.36, 0.3, 0.5] }),
+        ...[-1, 1].flatMap((x) => [1.2, 1.08, 0.96].map((y) => part(PRIM.sphere, 0x2a2a2a, { p: [x * 0.07, y, 0.172], s: 0.028 }))),
+        part(PRIM.box, 0xe4e4e4, { p: [-0.14, 1.1, 0.156], s: [0.08, 0.08, 0.02] }),
+        // kırmızı boyun fuları
+        part(PRIM.torus, 0xc8323a, { p: [0, 1.33, 0], r: [R, 0, 0], s: [0.38, 0.3, 0.5] }),
+        part(PRIM.sphere, 0xc8323a, { p: [0, 1.29, 0.155], s: [0.07, 0.06, 0.05] }),
+        part(PRIM.box, 0xc8323a, { p: [0.03, 1.23, 0.162], r: [0, 0, 0.3], s: [0.04, 0.09, 0.012] }),
+        // önlük: askılar, göğüslük, bel bağı, etek
+        part(PRIM.box, 0xe8e0d0, { p: [-0.1, 1.28, 0.158], s: [0.02, 0.1, 0.01] }),
+        part(PRIM.box, 0xe8e0d0, { p: [0.1, 1.28, 0.158], s: [0.02, 0.1, 0.01] }),
+        part(PRIM.box, 0xe8e0d0, { p: [0, 0.98, 0.18], s: [0.32, 0.36, 0.02] }),
+        part(PRIM.torus, 0xb8a888, { p: [0, 0.775, 0], r: [R, 0, 0], s: [0.58, 0.37, 0.2] }),
+        part(PRIM.box, 0xe8e0d0, { p: [0, 0.585, 0.113], s: [0.42, 0.35, 0.02] }),
+        // gür bıyık
+        part(PRIM.sphere, 0x3a2a1a, { p: [-0.04, 1.517, 0.204], r: [0, 0, 0.25], s: [0.09, 0.04, 0.04] }),
+        part(PRIM.sphere, 0x3a2a1a, { p: [0.04, 1.517, 0.204], r: [0, 0, -0.25], s: [0.09, 0.04, 0.04] }),
+        // aşçı şapkası (y ≥ 1.66): bant, kabaran tepe ve kabarcıklar
+        part(PRIM.cyl, 0xffffff, { p: [0, 1.72, 0], s: [0.42, 0.12, 0.42] }),
+        part(PRIM.sphere, 0xffffff, { p: [0, 1.9, 0], s: [0.54, 0.34, 0.54] }),
+        part(PRIM.sphere, 0xf4f4f4, { p: [-0.15, 1.93, 0.1], s: 0.2 }),
+        part(PRIM.sphere, 0xf4f4f4, { p: [0.15, 1.93, 0.1], s: 0.2 }),
+        part(PRIM.sphere, 0xf4f4f4, { p: [0, 1.93, -0.15], s: 0.2 }),
+      ]);
+    },
   },
   {
     id: 'scientist',
     name: 'Dalgın Bilgin',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      // saçların dışarı fırlayan tutamları
+      const tuft = (phi, th, h) => part(PRIM.cone, 0xe8e8ee, { p: [Math.sin(phi) * 0.25, 1.58 + Math.cos(phi) * 0.25, th], r: [0, 0, -phi], s: [0.08, h, 0.08] });
+      return k.mesh([
         ...k.personParts({ body: 0xf0f4f4, legs: 0x5a4a3a, skin: 0xf0c8a0 }),
-        ...Array.from({ length: 6 }, (_, i) => part(PRIM.sphere, 0xe8e8e8, { p: [Math.cos(i) * 0.2, 1.72 + (i % 2) * 0.05, Math.sin(i) * 0.15 - 0.03], s: 0.16 })), // dağınık saç
-        part(PRIM.box, 0x2a2a2a, { p: [0, 1.6, 0.2], s: [0.3, 0.07, 0.03] }), // gözlük
-        ...[-0.08, 0.08].map((x) => part(PRIM.cyl, 0x7ac8ff, { p: [x, 1.6, 0.215], r: [Math.PI / 2, 0, 0], s: [0.07, 0.01, 0.07] })),
-        part(PRIM.cyl, 0x8ff0b4, { p: [0.36, 0.95, 0.18], s: [0.08, 0.2, 0.08] }), // tüp
-        part(PRIM.box, 0x4a8ad8, { p: [-0.1, 1.15, 0.17], s: [0.05, 0.12, 0.01] }), // kalem cebi
-      ]),
+        // laboratuvar önlüğü: yaka, yaka şeritleri, gömlek, papyon, cep ve kalemler
+        part(PRIM.torus, 0xd8e0e0, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0xf0e8b0, { p: [0, 0.98, 0.171], s: [0.1, 0.55, 0.01] }),
+        part(PRIM.box, 0xd0d8d8, { p: [-0.065, 0.98, 0.172], s: [0.03, 0.55, 0.014] }),
+        part(PRIM.box, 0xd0d8d8, { p: [0.065, 0.98, 0.172], s: [0.03, 0.55, 0.014] }),
+        part(PRIM.cone, 0xc8323a, { p: [-0.045, 1.31, 0.157], r: [0, 0, -R], s: [0.07, 0.07, 0.04] }),
+        part(PRIM.cone, 0xc8323a, { p: [0.045, 1.31, 0.157], r: [0, 0, R], s: [0.07, 0.07, 0.04] }),
+        part(PRIM.sphere, 0xa8222a, { p: [0, 1.31, 0.16], s: 0.03 }),
+        part(PRIM.box, 0xdfe6e6, { p: [-0.115, 1.1, 0.162], s: [0.09, 0.1, 0.02] }),
+        part(PRIM.box, 0x4a8ad8, { p: [-0.13, 1.17, 0.168], s: [0.012, 0.07, 0.012] }),
+        part(PRIM.box, 0xc83a3a, { p: [-0.105, 1.17, 0.168], s: [0.012, 0.075, 0.012] }),
+        part(PRIM.box, 0x2a2a2a, { p: [-0.08, 1.165, 0.168], s: [0.012, 0.065, 0.012] }),
+        // şaşırmış dağınık beyaz saç: başa oturan yarım küre + tutamlar
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xe8e8ee, { p: [0, 1.555, -0.01], r: [-0.6, 0, 0], s: 0.45 }),
+        tuft(1.15, -0.02, 0.15),
+        tuft(-1.15, -0.02, 0.15),
+        tuft(0.6, -0.08, 0.16),
+        tuft(-0.6, -0.08, 0.16),
+        tuft(0, -0.1, 0.17),
+        part(PRIM.cone, 0xe8e8ee, { p: [0, 1.6, -0.26], r: [-R, 0, 0], s: [0.09, 0.14, 0.09] }),
+        // alnındaki koruyucu gözlük
+        part(PRIM.cyl, 0x8a8a96, { p: [-0.072, 1.7, 0.145], r: [R - 0.55, 0, 0], s: [0.1, 0.05, 0.1] }),
+        part(PRIM.cyl, 0x8a8a96, { p: [0.072, 1.7, 0.145], r: [R - 0.55, 0, 0], s: [0.1, 0.05, 0.1] }),
+        part(PRIM.cyl, 0x9ad8ff, { p: [-0.072, 1.712, 0.167], r: [R - 0.55, 0, 0], s: [0.075, 0.01, 0.075] }),
+        part(PRIM.cyl, 0x9ad8ff, { p: [0.072, 1.712, 0.167], r: [R - 0.55, 0, 0], s: [0.075, 0.01, 0.075] }),
+        // gözde yuvarlak ince gözlük
+        part(PRIM.torus, 0x2a2a2a, { p: [-0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.torus, 0x2a2a2a, { p: [0.075, 1.578, 0.207], s: 0.1 }),
+        part(PRIM.box, 0x2a2a2a, { p: [0, 1.59, 0.207], s: [0.05, 0.01, 0.01] }),
+        // elindeki şişe (koni gövde + boyun + mantar)
+        part(PRIM.cone, 0x8ff0b4, { p: [0.3, 0.83, 0.14], s: [0.09, 0.12, 0.09] }),
+        part(PRIM.cyl, 0x8ff0b4, { p: [0.3, 0.925, 0.14], s: [0.03, 0.08, 0.03] }),
+        part(PRIM.cyl, 0x8a5a2a, { p: [0.3, 0.97, 0.14], s: [0.04, 0.025, 0.04] }),
+      ]);
+    },
   },
   {
     id: 'musician',
     name: 'Gezgin Müzisyen',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0x2a6a5a, legs: 0x3a2a1a, skin: 0x8a5a3a }),
-        part(PRIM.cyl, 0x6a4a2a, { p: [0, 1.78, 0], s: [0.5, 0.04, 0.5] }), // fötr kenarı
-        part(PRIM.cyl, 0x6a4a2a, { p: [0, 1.86, 0], s: [0.32, 0.16, 0.32] }),
-        part(PRIM.box, 0xd9a441, { p: [0, 1.83, 0], s: [0.33, 0.03, 0.33] }), // şerit
-        part(PRIM.sphere, 0x4a2a1a, { p: [0, 0.95, -0.28], s: [0.42, 0.55, 0.16] }), // sırtta gitar kılıfı
-        part(PRIM.box, 0x4a2a1a, { p: [0, 1.5, -0.28], s: [0.1, 0.55, 0.1] }),
-        part(PRIM.box, 0xc8a040, { p: [0.2, 1.05, 0.12], r: [0, 0, 0.8], s: [0.03, 0.5, 0.02] }), // kayış
-      ]),
+        // ceket: yaka, V yaka şeritleri, gömlek, düğmeler
+        part(PRIM.torus, 0x1f4a3e, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0xf4ecd8, { p: [0, 1.04, 0.172], s: [0.08, 0.5, 0.01] }),
+        part(PRIM.box, 0x1f4a3e, { p: [0.05, 1.28, 0.152], r: [0, 0, 0.6], s: [0.11, 0.02, 0.014] }),
+        part(PRIM.box, 0x1f4a3e, { p: [-0.05, 1.28, 0.152], r: [0, 0, -0.6], s: [0.11, 0.02, 0.014] }),
+        ...[0.98, 0.86].map((y) => part(PRIM.sphere, 0xd9a441, { p: [0.05, y, 0.17], s: 0.026 })),
+        // gitar askısı: göğse çapraz uzanan kayış parçaları
+        part(PRIM.box, 0xc8a040, { p: [-0.1, 1.2, 0.164], r: [0, 0, 0.52], s: [0.035, 0.2, 0.012] }),
+        part(PRIM.box, 0xc8a040, { p: [0.0, 1.04, 0.178], r: [0, 0, 0.52], s: [0.035, 0.2, 0.012] }),
+        part(PRIM.box, 0xc8a040, { p: [0.1, 0.88, 0.164], r: [0, 0, 0.52], s: [0.035, 0.2, 0.012] }),
+        // sırttaki akustik gitar: iki göğüs, sap
+        part(PRIM.sphere, 0xb87a3a, { p: [0, 0.88, -0.27], s: [0.4, 0.34, 0.12] }),
+        part(PRIM.sphere, 0xb87a3a, { p: [0, 1.12, -0.27], s: [0.32, 0.28, 0.12] }),
+        part(PRIM.box, 0x4a2a1a, { p: [0.07, 1.5, -0.27], r: [0, 0, -0.1], s: [0.045, 0.62, 0.035] }),
+        // küçük altın küpe ve çene altı sakalı
+        part(PRIM.torus, 0xd9a441, { p: [-0.212, 1.5, 0], r: [0, R, 0], s: 0.05 }),
+        part(PRIM.sphere, 0x1a1210, { p: [0, 1.455, 0.185], s: [0.04, 0.04, 0.03] }),
+        // fötr şapka (y ≥ 1.66): kenar, taç, üst, altın şerit, tüy
+        part(PRIM.cyl, 0x6a4a2a, { p: [0, 1.675, 0], s: [0.54, 0.03, 0.54] }),
+        part(new THREE.CylinderGeometry(0.17, 0.205, 0.14, 18), 0x6a4a2a, { p: [0, 1.73, 0] }),
+        part(PRIM.sphere, 0x6a4a2a, { p: [0, 1.8, 0], s: [0.35, 0.07, 0.35] }),
+        part(PRIM.cyl, 0xc8a040, { p: [0, 1.68, 0], s: [0.415, 0.035, 0.415] }),
+        part(PRIM.cone, 0xff5a4a, { p: [0.2, 1.74, 0.02], r: [0, 0, -0.6], s: [0.03, 0.14, 0.03] }),
+      ]);
+    },
   },
   {
     id: 'teddyKid',
     name: 'Ayıcıklı Çocuk',
-    build: (k) =>
-      k.mesh([
-        ...k.personParts({ body: 0xffd36b, legs: 0x4a7ad8, skin: 0xf2c9a0, scale: 0.7 }),
-        part(PRIM.sphere, 0x8a5a3a, { p: [0, 1.17, 0.02], s: [0.32, 0.18, 0.32] }), // saç
-        part(PRIM.sphere, 0xa8784a, { p: [0.12, 0.72, 0.2], s: [0.2, 0.24, 0.16] }), // oyuncak ayı gövde
-        part(PRIM.sphere, 0xa8784a, { p: [0.12, 0.9, 0.22], s: 0.15 }), // baş
-        ...[-0.05, 0.05].map((dx) => part(PRIM.sphere, 0xa8784a, { p: [0.12 + dx, 0.98, 0.22], s: 0.06 })), // kulaklar
-      ]),
+    build: (k) => {
+      const R = Math.PI / 2;
+      const sc = 0.7;
+      // çocuk ölçeği: tüm konumlar yetişkin koordinatlarında yazılır, 0.7 ile küçülür
+      const q = (g, c, o) => part(g, c, { ...o, p: o.p.map((v) => v * sc), s: Array.isArray(o.s) ? o.s.map((v) => v * sc) : o.s * sc });
+      return k.mesh([
+        ...k.personParts({ body: 0xffd36b, legs: 0x4a7ad8, skin: 0xf2c9a0, scale: sc }),
+        // kapüşonlu sweatshirt: kapüşon yakası, bağcıklar, kanguru cebi, yıldız
+        q(PRIM.torus, 0xe8b84a, { p: [0, 1.35, 0], r: [R, 0, 0], s: [0.36, 0.3, 0.7] }),
+        q(PRIM.cyl, 0xffffff, { p: [-0.05, 1.2, 0.15], s: [0.014, 0.2, 0.014] }),
+        q(PRIM.cyl, 0xffffff, { p: [0.05, 1.2, 0.15], s: [0.014, 0.2, 0.014] }),
+        q(PRIM.sphere, 0xffffff, { p: [-0.05, 1.09, 0.15], s: 0.03 }),
+        q(PRIM.sphere, 0xffffff, { p: [0.05, 1.09, 0.15], s: 0.03 }),
+        q(PRIM.box, 0xe8b84a, { p: [0, 0.82, 0.172], s: [0.3, 0.14, 0.02] }),
+        q(PRIM.octa, 0xff8a3a, { p: [0, 1.04, 0.175], s: [0.1, 0.1, 0.02] }),
+        // yün bere + ponpon (başa oturur)
+        q(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), 0xd8454a, { p: [0, 1.555, -0.01], r: [-0.45, 0, 0], s: 0.46 }),
+        q(PRIM.sphere, 0xffffff, { p: [0, 1.785, -0.115], s: 0.11 }),
+        // oyuncak ayı: gövde, baş, kulaklar, burun, kollar, ayaklar, fiyonk
+        q(PRIM.sphere, 0xa8784a, { p: [0.18, 0.7, 0.17], s: [0.2, 0.22, 0.16] }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.18, 0.87, 0.18], s: 0.15 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.12, 0.945, 0.18], s: 0.06 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.24, 0.945, 0.18], s: 0.06 }),
+        q(PRIM.sphere, 0xe8c89a, { p: [0.18, 0.855, 0.245], s: [0.07, 0.055, 0.04] }),
+        q(PRIM.sphere, 0x2a1a10, { p: [0.18, 0.865, 0.268], s: 0.022 }),
+        q(PRIM.sphere, 0x2a1a10, { p: [0.15, 0.89, 0.248], s: 0.018 }),
+        q(PRIM.sphere, 0x2a1a10, { p: [0.21, 0.89, 0.248], s: 0.018 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.08, 0.72, 0.19], s: 0.075 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.28, 0.72, 0.19], s: 0.075 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.13, 0.6, 0.2], s: 0.085 }),
+        q(PRIM.sphere, 0xa8784a, { p: [0.23, 0.6, 0.2], s: 0.085 }),
+        q(PRIM.sphere, 0xc8323a, { p: [0.18, 0.79, 0.235], s: [0.07, 0.035, 0.03] }),
+      ]);
+    },
   },
   {
     id: 'traveler2',
     name: 'Fotoğrafçı Turist',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      // çiçekli gömlek: sarı merkez + renkli taç
+      const flower = (x, y, c) => [part(PRIM.sphere, c, { p: [x, y, 0.163], s: [0.06, 0.06, 0.014] }), part(PRIM.sphere, 0xffe65a, { p: [x, y, 0.17], s: 0.022 })];
+      return k.mesh([
         ...k.personParts({ body: 0xff8a5a, legs: 0xe8d8b0, skin: 0xf4d0b0 }),
-        ...[0xffd34a, 0x4ad8a8, 0xff5a8a].map((c, i) => part(PRIM.sphere, c, { p: [-0.1 + i * 0.1, 1.05 - (i % 2) * 0.15, 0.17], s: 0.07 })), // çiçekli gömlek
-        part(PRIM.cyl, 0xf0e0a0, { p: [0, 1.76, 0], s: [0.58, 0.03, 0.58] }), // hasır şapka
-        part(PRIM.cyl, 0xf0e0a0, { p: [0, 1.83, 0], s: [0.3, 0.13, 0.3] }),
-        part(PRIM.box, 0x2a2a30, { p: [0, 1.1, 0.22], s: [0.18, 0.12, 0.08] }), // boyundaki fotoğraf makinesi
-        part(PRIM.cyl, 0x1a1a1a, { p: [0, 1.1, 0.28], r: [Math.PI / 2, 0, 0], s: [0.07, 0.06, 0.07] }),
-        part(PRIM.box, 0x1a1a1a, { p: [0, 1.4, 0.2], s: [0.3, 0.06, 0.03] }), // güneş gözlüğü
-      ]),
+        part(PRIM.torus, 0xe8703a, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0xe8703a, { p: [0.05, 1.28, 0.152], r: [0, 0, 0.6], s: [0.11, 0.02, 0.014] }),
+        part(PRIM.box, 0xe8703a, { p: [-0.05, 1.28, 0.152], r: [0, 0, -0.6], s: [0.11, 0.02, 0.014] }),
+        ...flower(-0.12, 0.92, 0xff5a8a),
+        ...flower(0.1, 0.84, 0xffffff),
+        ...flower(-0.06, 0.8, 0x4ad8a8),
+        ...flower(0.13, 1.15, 0xff5a8a),
+        ...flower(-0.12, 1.2, 0xffffff),
+        // boynundaki fotoğraf makinesi: askı, gövde, üst plaka, objektif, deklanşör
+        part(PRIM.torus, 0x1a1a1a, { p: [0, 1.33, 0], r: [R, 0, 0], s: [0.31, 0.27, 0.1] }),
+        part(PRIM.box, 0x1a1a1a, { p: [0.07, 1.225, 0.17], r: [0, 0, 0.2], s: [0.018, 0.19, 0.01] }),
+        part(PRIM.box, 0x1a1a1a, { p: [-0.07, 1.225, 0.17], r: [0, 0, -0.2], s: [0.018, 0.19, 0.01] }),
+        part(PRIM.box, 0x2a2a30, { p: [0, 1.04, 0.215], s: [0.2, 0.13, 0.09] }),
+        part(PRIM.box, 0xc8c8d0, { p: [0, 1.11, 0.215], s: [0.2, 0.02, 0.092] }),
+        part(PRIM.cyl, 0xc83a3a, { p: [0.07, 1.125, 0.215], s: [0.025, 0.015, 0.025] }),
+        part(PRIM.cyl, 0x1a1a1a, { p: [0, 1.04, 0.285], r: [R, 0, 0], s: [0.085, 0.07, 0.085] }),
+        part(PRIM.cyl, 0x4a6ac8, { p: [0, 1.04, 0.322], r: [R, 0, 0], s: [0.055, 0.01, 0.055] }),
+        // yakaya takılı güneş gözlüğü
+        part(PRIM.sphere, 0x1a1a1a, { p: [-0.065, 1.19, 0.162], s: [0.075, 0.045, 0.02] }),
+        part(PRIM.sphere, 0x1a1a1a, { p: [0.065, 1.19, 0.162], s: [0.075, 0.045, 0.02] }),
+        part(PRIM.box, 0x1a1a1a, { p: [0, 1.195, 0.164], s: [0.03, 0.01, 0.012] }),
+        // hasır şapka (y ≥ 1.66): geniş kenar, taç, kubbe, şerit, çiçek
+        part(PRIM.cyl, 0xf0e0a0, { p: [0, 1.675, 0], s: [0.62, 0.03, 0.62] }),
+        part(PRIM.cyl, 0xf0e0a0, { p: [0, 1.72, 0], s: [0.42, 0.12, 0.42] }),
+        part(new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xf0e0a0, { p: [0, 1.78, 0], s: [0.42, 0.18, 0.42] }),
+        part(PRIM.cyl, 0x2a8a8a, { p: [0, 1.68, 0], s: [0.44, 0.04, 0.44] }),
+        part(PRIM.sphere, 0xff5a8a, { p: [0.18, 1.69, 0.12], s: 0.06 }),
+        part(PRIM.sphere, 0xffe65a, { p: [0.18, 1.69, 0.15], s: 0.025 }),
+      ]);
+    },
   },
   {
     id: 'grandpa',
     name: 'Bastonlu Dede',
-    build: (k) =>
-      k.mesh([
+    build: (k) => {
+      const R = Math.PI / 2;
+      return k.mesh([
         ...k.personParts({ body: 0x6a5a4a, legs: 0x4a4038, skin: 0xe8c0a0 }),
-        part(PRIM.cyl, 0x5a4a3a, { p: [0, 1.76, 0.03], r: [0.15, 0, 0], s: [0.44, 0.08, 0.46] }), // kasket
-        part(PRIM.box, 0xe8e8e8, { p: [0, 1.48, 0.21], s: [0.2, 0.04, 0.03] }), // beyaz bıyık
-        part(PRIM.cyl, 0x4a2a1a, { p: [0.36, 0.5, 0.15], s: [0.035, 1.0, 0.035] }), // baston
-        part(PRIM.sphere, 0xd9a441, { p: [0.36, 1.0, 0.15], s: 0.07 }),
-        part(PRIM.box, 0x8a2a2a, { p: [0, 1.3, 0.16], s: [0.25, 0.08, 0.04] }), // papyon / fular
-      ]),
+        // tüvit ceket: yaka, yelek, gömlek, papyon, cep mendili, cep saati
+        part(PRIM.torus, 0x4a3e32, { p: [0, 1.34, 0], r: [R, 0, 0], s: [0.34, 0.28, 0.5] }),
+        part(PRIM.box, 0x7a3a3a, { p: [0, 1.0, 0.172], s: [0.12, 0.48, 0.01] }),
+        part(PRIM.box, 0xf4f0e8, { p: [0, 1.25, 0.173], s: [0.06, 0.1, 0.01] }),
+        part(PRIM.box, 0x4a3e32, { p: [0.055, 1.27, 0.152], r: [0, 0, 0.6], s: [0.12, 0.022, 0.014] }),
+        part(PRIM.box, 0x4a3e32, { p: [-0.055, 1.27, 0.152], r: [0, 0, -0.6], s: [0.12, 0.022, 0.014] }),
+        part(PRIM.cone, 0x8a2a2a, { p: [-0.045, 1.31, 0.152], r: [0, 0, -R], s: [0.07, 0.07, 0.04] }),
+        part(PRIM.cone, 0x8a2a2a, { p: [0.045, 1.31, 0.152], r: [0, 0, R], s: [0.07, 0.07, 0.04] }),
+        part(PRIM.sphere, 0x6a1a1a, { p: [0, 1.31, 0.156], s: 0.03 }),
+        ...[1.1, 0.98, 0.86].map((y) => part(PRIM.sphere, 0xd9a441, { p: [0, y, 0.178], s: 0.024 })),
+        part(PRIM.box, 0xf4f0e8, { p: [-0.12, 1.14, 0.162], s: [0.06, 0.028, 0.014] }),
+        part(PRIM.sphere, 0xd9a441, { p: [0.09, 0.9, 0.166], s: [0.045, 0.045, 0.014] }),
+        part(PRIM.box, 0xd9a441, { p: [0.05, 0.96, 0.172], r: [0, 0, -0.5], s: [0.008, 0.1, 0.006] }),
+        // beyaz saç yanlarda ve ensede, gür kaşlar, morsa bıyığı
+        part(PRIM.sphere, 0xe8e8e8, { p: [-0.195, 1.56, -0.03], s: [0.07, 0.12, 0.09] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [0.195, 1.56, -0.03], s: [0.07, 0.12, 0.09] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [0, 1.5, -0.16], s: [0.26, 0.12, 0.1] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [-0.078, 1.658, 0.168], s: [0.08, 0.03, 0.04] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [0.078, 1.658, 0.168], s: [0.08, 0.03, 0.04] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [-0.045, 1.512, 0.204], r: [0, 0, 0.15], s: [0.09, 0.04, 0.045] }),
+        part(PRIM.sphere, 0xe8e8e8, { p: [0.045, 1.512, 0.204], r: [0, 0, -0.15], s: [0.09, 0.04, 0.045] }),
+        // yassı kasket: başa oturan yarım küre + siperlik + düğme
+        part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x5a4a3a, { p: [0, 1.625, -0.01], r: [-0.3, 0, 0], s: [0.46, 0.3, 0.46] }),
+        part(PRIM.box, 0x4a3a2a, { p: [0, 1.685, 0.265], r: [0.25, 0, 0], s: [0.28, 0.016, 0.17] }),
+        part(PRIM.sphere, 0x4a3a2a, { p: [0, 1.775, -0.05], s: 0.04 }),
+        // baston: gövde, uç, kıvrık sap
+        part(PRIM.cyl, 0x4a2a1a, { p: [0.34, 0.44, 0.02], s: [0.032, 0.88, 0.032] }),
+        part(PRIM.cyl, 0xd9a441, { p: [0.34, 0.02, 0.02], s: [0.04, 0.04, 0.04] }),
+        part(new THREE.TorusGeometry(0.05, 0.016, 8, 12, Math.PI), 0x4a2a1a, { p: [0.39, 0.88, 0.02] }),
+      ]);
+    },
   },
 ];
 

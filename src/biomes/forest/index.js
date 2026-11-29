@@ -554,113 +554,217 @@ export default class ForestBiome extends BiomeVisual {
   }
 
   // --------------------------------------------------------------------------- yolcular
-  static passengers = [
-    {
-      id: 'forestSpirit',
-      name: 'Orman Ruhu',
-      build: (k) => {
-        const g = new THREE.Group();
-        const parts = [
-          ...k.personParts({ body: 0x7affc8, skin: 0xb8ffe0, legs: 0x5ae8b0 }).slice(2),
-          k.part(k.PRIM.cone, 0x6affc0, { p: [0, 0.5, 0], r: [Math.PI, 0, 0], s: [0.55, 1.0, 0.45] }), // bacak yerine süzülen kuyruk
-        ];
-        // Yapraklı taç
-        for (let i = 0; i < 7; i++) {
-          const a = (i / 7) * TAU;
-          parts.push(k.part(k.PRIM.sphereLow, i % 2 ? 0x9aff7a : 0x5aff9a, { p: [Math.cos(a) * 0.2, 1.85, Math.sin(a) * 0.2], r: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6], s: [0.12, 0.38, 0.06] }));
-        }
-        g.add(new THREE.Mesh(k.merge(parts), k.ghostMaterial()));
-        g.add(k.glowMesh([
-          k.part(k.PRIM.sphere, 0xffffff, { p: [-0.08, 1.58, 0.19], s: [0.07, 0.1, 0.04] }),
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0.08, 1.58, 0.19], s: [0.07, 0.1, 0.04] }),
-          k.part(k.PRIM.sphere, 0xd8ff6a, { p: [0, 1.1, 0.18], s: 0.09 }), // kalp ışığı
-        ], 3));
-        const h = k.halo(0x7affc8, 2.6, 0.45);
-        h.position.y = 1.2;
-        g.add(h);
-        return g;
+  static passengers = (() => {
+    // Yardımcılar: iki nokta arasına uzuv/silindir ve gövde yüzeyine yapışık şerit
+    const lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const limb = (a, b, r, color, geo = PRIM.capsule) => {
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = d.length();
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      return part(geo, color, { p: lp(a, b, 0.5), r: [e.x, e.y, e.z], s: [r * 2, geo === PRIM.capsule ? len / 2 : len, r * 2] });
+    };
+    // gövde (elipsoid) yüzeyinin z değeri
+    const torsoZ = (x, y) => {
+      let e = 1 - (x / 0.24) ** 2;
+      if (y > 1.21) e -= ((y - 1.21) / 0.21) ** 2;
+      if (y < 0.79) e -= ((0.79 - y) / 0.21) ** 2;
+      return 0.17 * Math.sqrt(Math.max(e, 0.02)) + 0.008;
+    };
+    const strap = (a, b, w, color, n = 4) => {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const p0 = lp(a, b, i / n);
+        const p1 = lp(a, b, (i + 1) / n);
+        const mx = (p0[0] + p1[0]) / 2;
+        const my = (p0[1] + p1[1]) / 2;
+        const dx = p1[0] - p0[0];
+        const dy = p1[1] - p0[1];
+        out.push(part(PRIM.box, color, { p: [mx, my, torsoZ(mx, my)], r: [0, 0, Math.atan2(-dx, dy)], s: [w, Math.hypot(dx, dy) * 1.15, 0.016] }));
+      }
+      return out;
+    };
+    // kafaya oturan, geriye yatık yarım küre (saç/başlık)
+    const DOME = new THREE.SphereGeometry(0.5, 18, 10, 0, TAU, 0, Math.PI * 0.56);
+
+    return [
+      {
+        id: 'forestSpirit',
+        name: 'Orman Ruhu',
+        build: (k) => {
+          const g = new THREE.Group();
+          // bacaklar atılır: gövde, kollar, kafa, eller, boyun kalır
+          const parts = [...k.personParts({ body: 0x7affc8, skin: 0xb8ffe0, legs: 0x5ae8b0, face: false }).slice(2)];
+          // bacak yerine süzülen, uca doğru incelen dumanlı kuyruk
+          [[0.45, [0.26, 0.28, 0.22], 0], [0.3, [0.2, 0.26, 0.17], -0.03], [0.17, [0.14, 0.22, 0.12], -0.07], [0.06, [0.08, 0.16, 0.07], -0.12]].forEach(([y, s, z], i) => {
+            parts.push(part(PRIM.sphere, i % 2 ? 0x5ae8b0 : 0x6affc0, { p: [0, y, z], s }));
+          });
+          // yaprak etek: belden dışa doğru sarkan sekiz yaprak
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * TAU;
+            parts.push(part(PRIM.sphereLow, i % 2 ? 0x5aff9a : 0x9aff7a, { p: [Math.cos(a) * 0.21, 0.66, Math.sin(a) * 0.21], r: [-Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45], s: [0.12, 0.3, 0.035] }));
+          }
+          // sarmaşık kemer, yaprak yaka ve çapraz sarmaşık
+          parts.push(part(PRIM.torus, 0x9aff7a, { p: [0, 0.8, 0], r: [Math.PI / 2, 0, 0], s: [0.5, 0.36, 0.2] }));
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * TAU + 0.3;
+            parts.push(part(PRIM.sphereLow, i % 2 ? 0x5aff9a : 0x9aff7a, { p: [Math.cos(a) * 0.15, 1.37, Math.sin(a) * 0.15], r: [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9], s: [0.09, 0.2, 0.03] }));
+          }
+          parts.push(...strap([0.17, 1.3], [-0.15, 0.86], 0.03, 0x3fd88a));
+          for (const [x, y, rz] of [[0.1, 1.2, 0.5], [-0.0, 1.07, -0.5], [-0.08, 0.94, 0.5]]) {
+            parts.push(part(PRIM.sphereLow, 0x9aff7a, { p: [x, y, torsoZ(x, y) + 0.01], r: [0, 0, rz], s: [0.1, 0.05, 0.02] }));
+          }
+          // saç: kafaya oturan kubbe ve arkaya sarkan iki sarmaşık lülesi
+          parts.push(part(DOME, 0x5aff9a, { p: [0, 1.555, -0.01], r: [-0.42, 0, 0], s: [0.45, 0.45, 0.45] }));
+          for (const sx of [-1, 1]) parts.push(limb([sx * 0.12, 1.5, -0.13], [sx * 0.15, 1.2, -0.2], 0.03, 0x3fd88a));
+          // yapraklı taç: tabanı kafaya değen, dışa yatık yapraklar
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * TAU;
+            parts.push(part(PRIM.sphereLow, i % 2 ? 0x9aff7a : 0x5aff9a, { p: [Math.cos(a) * 0.12, 1.86, -0.04 + Math.sin(a) * 0.12], r: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6], s: [0.11, i % 2 ? 0.3 : 0.38, 0.05] }));
+          }
+          g.add(new THREE.Mesh(k.merge(parts), k.ghostMaterial()));
+          g.add(k.glowMesh([
+            part(PRIM.sphere, 0xffffff, { p: [-0.08, 1.58, 0.19], s: [0.07, 0.1, 0.04] }),
+            part(PRIM.sphere, 0xffffff, { p: [0.08, 1.58, 0.19], s: [0.07, 0.1, 0.04] }),
+            part(PRIM.sphere, 0xd8ff6a, { p: [0, 1.5, 0.19], s: [0.06, 0.025, 0.02] }), // gülüş
+            part(PRIM.sphere, 0xd8ff6a, { p: [0, 1.1, 0.18], s: 0.09 }), // kalp ışığı
+            part(PRIM.sphere, 0xd8ff6a, { p: [0.36, 1.62, 0.1], s: 0.045 }), // ateşböcekleri
+            part(PRIM.sphere, 0xd8ff6a, { p: [-0.36, 1.3, 0.14], s: 0.04 }),
+            part(PRIM.sphere, 0xd8ff6a, { p: [0.34, 0.95, 0.2], s: 0.04 }),
+            part(PRIM.sphere, 0xd8ff6a, { p: [-0.3, 1.78, 0.05], s: 0.035 }),
+          ], 3));
+          const h = k.halo(0x7affc8, 2.6, 0.45);
+          h.position.y = 1.2;
+          g.add(h);
+          return g;
+        },
       },
-    },
-    {
-      id: 'fairy',
-      name: 'Peri',
-      build: (k) => {
-        const g = new THREE.Group();
-        const s = 0.62;
-        const lift = 0.55; // havada süzülür
-        const body = k.personParts({ body: 0xff9ad8, skin: 0xffd8c0, legs: 0xffd8c0, scale: s }).map((p) => {
-          p.translate(0, lift, 0);
-          return p;
-        });
-        g.add(k.mesh([
-          ...body,
-          k.part(k.PRIM.cone, 0xff7ac8, { p: [0, lift + 0.5, 0], s: [0.52, 0.5, 0.42] }), // çiçek etek
-          k.part(k.PRIM.cone, 0x9aff7a, { p: [0, lift + 0.36, 0], r: [Math.PI, 0, 0], s: [0.6, 0.12, 0.5] }),
-          k.part(k.PRIM.sphere, 0xffe08a, { p: [0, lift + 1.04, -0.04], s: [0.3, 0.26, 0.3] }), // saç
-          k.part(k.PRIM.cone, 0xff5aa8, { p: [0, lift + 1.22, 0], s: [0.3, 0.16, 0.3] }), // çiçek şapka
-          k.part(k.PRIM.cyl, 0xffffff, { p: [0.26, lift + 0.72, 0.12], r: [0.4, 0, -0.5], s: [0.02, 0.36, 0.02] }), // asa
-        ]));
-        // Saydam kanatlar
-        const wings = [];
-        for (const sx of [-1, 1]) {
-          wings.push(k.part(k.PRIM.sphere, 0xbfe8ff, { p: [sx * 0.28, lift + 0.86, -0.16], r: [0.2, sx * 0.4, sx * -0.5], s: [0.5, 0.62, 0.04] }));
-          wings.push(k.part(k.PRIM.sphere, 0xffc8f0, { p: [sx * 0.22, lift + 0.56, -0.14], r: [0.2, sx * 0.4, sx * 0.6], s: [0.32, 0.4, 0.04] }));
-        }
-        g.add(new THREE.Mesh(k.merge(wings), k.ghostMaterial()));
-        g.add(k.glowMesh([k.part(k.PRIM.octa, 0xfff6a0, { p: [0.36, lift + 0.9, 0.2], s: 0.12 })], 3.2));
-        const h = k.halo(0xffc8f0, 1.4, 0.5);
-        h.position.set(0, lift + 0.7, -0.1);
-        g.add(h);
-        return g;
+      {
+        id: 'fairy',
+        name: 'Peri',
+        build: (k) => {
+          const g = new THREE.Group();
+          const s = 0.62;
+          const lift = 0.55; // havada süzülür
+          const body = k.personParts({ body: 0xff9ad8, skin: 0xffd8c0, legs: 0xffd8c0, scale: s, shoes: 0xff7ac8 }).map((p) => {
+            p.translate(0, lift, 0);
+            return p;
+          });
+          const parts = [...body];
+          // çiçek etek: kuşağın altında dışa açılan taç yapraklar ve altında yeşil çanak yaprakları
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * TAU;
+            parts.push(part(PRIM.sphereLow, i % 2 ? 0xff7ac8 : 0xffa8e0, { p: [Math.cos(a) * 0.22, lift + 0.38, Math.sin(a) * 0.22], r: [-Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55], s: [0.13, 0.26, 0.035] }));
+            const b = a + Math.PI / 8;
+            parts.push(part(PRIM.sphereLow, 0x7ae860, { p: [Math.cos(b) * 0.24, lift + 0.32, Math.sin(b) * 0.24], r: [-Math.sin(b) * 0.8, 0, Math.cos(b) * 0.8], s: [0.08, 0.18, 0.03] }));
+          }
+          parts.push(
+            part(PRIM.torus, 0x9aff7a, { p: [0, lift + 0.52, 0], r: [Math.PI / 2, 0, 0], s: [0.3, 0.217, 0.125] }), // kuşak
+            part(PRIM.sphere, 0xff5aa8, { p: [0, lift + 0.52, 0.142], s: 0.04 }),
+            part(PRIM.torus, 0x9aff7a, { p: [0, lift + 0.85, 0], r: [Math.PI / 2, 0, 0], s: [0.21, 0.174, 0.34] }), // yaprak yaka
+            part(PRIM.sphere, 0xffe08a, { p: [0, lift + 0.72, 0.112], s: 0.035 }), // broş
+            // saç: kafaya oturan kubbe, at kuyruğu, bağı, kulak üstü çiçek
+            part(DOME, 0xffd86a, { p: [0, lift + 0.965, -0.006], r: [-0.42, 0, 0], s: [0.285, 0.285, 0.285] }),
+            limb([0, lift + 0.99, -0.13], [0, lift + 0.78, -0.19], 0.035, 0xffd86a),
+            part(PRIM.sphere, 0xffe9a0, { p: [0, lift + 0.76, -0.2], s: 0.05 }),
+            part(PRIM.sphere, 0xff5aa8, { p: [0, lift + 0.985, -0.14], s: 0.05 }),
+            part(PRIM.sphere, 0xffe08a, { p: [0.075, lift + 1.075, -0.05], s: 0.045 }),
+            // sivri kulaklar
+            part(PRIM.cone, 0xffd8c0, { p: [-0.135, lift + 0.95, 0], r: [0, 0, Math.PI / 2 - 0.4], s: [0.035, 0.09, 0.025] }),
+            part(PRIM.cone, 0xffd8c0, { p: [0.135, lift + 0.95, 0], r: [0, 0, -(Math.PI / 2 - 0.4)], s: [0.035, 0.09, 0.025] }),
+            // asa: sağ elin içinden geçer
+            limb([0.167 - 0.03, lift + 0.471 - 0.09, 0.012 - 0.03], [0.167 + 0.093, lift + 0.471 + 0.279, 0.012 + 0.093], 0.011, 0xffffff, PRIM.cyl),
+          );
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * TAU;
+            parts.push(part(PRIM.sphere, 0xff5aa8, { p: [0.075 + Math.cos(a) * 0.05, lift + 1.075, -0.05 + Math.sin(a) * 0.05], r: [0, -a, 0], s: [0.065, 0.03, 0.045] }));
+          }
+          g.add(k.mesh(parts));
+          // saydam kanatlar
+          const wings = [];
+          for (const sx of [-1, 1]) {
+            wings.push(part(PRIM.sphere, 0xbfe8ff, { p: [sx * 0.28, lift + 0.86, -0.16], r: [0.2, sx * 0.4, sx * -0.5], s: [0.5, 0.62, 0.04] }));
+            wings.push(part(PRIM.sphere, 0xffc8f0, { p: [sx * 0.22, lift + 0.56, -0.14], r: [0.2, sx * 0.4, sx * 0.6], s: [0.32, 0.4, 0.04] }));
+          }
+          g.add(new THREE.Mesh(k.merge(wings), k.ghostMaterial()));
+          g.add(k.glowMesh([
+            part(PRIM.octa, 0xfff6a0, { p: [0.167 + 0.093, lift + 0.471 + 0.279, 0.012 + 0.093], s: 0.11 }), // asa ucu
+            part(PRIM.sphere, 0xfff6a0, { p: [0.34, lift + 0.8, 0.12], s: 0.03 }),
+            part(PRIM.sphere, 0xfff6a0, { p: [0.2, lift + 0.9, 0.2], s: 0.025 }),
+            part(PRIM.sphere, 0xfff6a0, { p: [-0.32, lift + 0.7, 0.2], s: 0.03 }),
+            part(PRIM.sphere, 0xffffff, { p: [-0.42, lift + 0.95, -0.1], s: 0.025 }),
+          ], 3.2));
+          const h = k.halo(0xffc8f0, 1.4, 0.5);
+          h.position.set(0, lift + 0.7, -0.1);
+          g.add(h);
+          return g;
+        },
       },
-    },
-    {
-      id: 'lightDeer',
-      name: 'Işık Boynuzlu Geyik',
-      build: (k) => {
-        const root = new THREE.Group();
-        const g = new THREE.Group();
-        g.scale.setScalar(0.85); // boynuz ucu ≈ 2.2 m
-        root.add(g);
-        const fur = 0xb07a4a;
-        const parts = [
-          k.part(k.PRIM.capsule, fur, { p: [0, 1.0, 0], r: [Math.PI / 2, 0, 0], s: [0.5, 0.62, 0.5] }), // gövde
-          k.part(k.PRIM.sphere, 0xf0e0c8, { p: [0, 0.86, 0.05], s: [0.4, 0.3, 0.9] }), // açık karın
-          k.part(k.PRIM.capsule, fur, { p: [0, 1.38, 0.5], r: [0.55, 0, 0], s: [0.22, 0.42, 0.22] }), // boyun
-          k.part(k.PRIM.sphere, fur, { p: [0, 1.66, 0.7], s: [0.28, 0.28, 0.38] }), // baş
-          k.part(k.PRIM.sphere, 0x8a5a3a, { p: [0, 1.6, 0.9], s: [0.16, 0.15, 0.22] }), // burun
-          k.part(k.PRIM.sphere, 0x2a1a14, { p: [0, 1.62, 1.0], s: 0.06 }),
-          k.part(k.PRIM.sphere, fur, { p: [-0.18, 1.78, 0.62], r: [0, 0, 0.9], s: [0.08, 0.2, 0.05] }), // kulaklar
-          k.part(k.PRIM.sphere, fur, { p: [0.18, 1.78, 0.62], r: [0, 0, -0.9], s: [0.08, 0.2, 0.05] }),
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0, 1.12, -0.58], s: [0.14, 0.2, 0.1] }), // kuyruk
-        ];
-        for (const [x, z] of [[-0.18, 0.38], [0.18, 0.38], [-0.18, -0.38], [0.18, -0.38]]) {
-          parts.push(k.part(k.PRIM.capsule, fur, { p: [x, 0.5, z], s: [0.1, 0.62, 0.1] }));
-          parts.push(k.part(k.PRIM.cyl, 0x3a2a1a, { p: [x, 0.05, z], s: [0.09, 0.1, 0.09] }));
-        }
-        g.add(k.mesh(parts));
-        // Parlayan dallı boynuzlar ve sırt benekleri
-        const glow = [];
-        for (const sx of [-1, 1]) {
-          const b0 = [sx * 0.1, 1.84, 0.66];
-          const b1 = [sx * 0.24, 2.12, 0.6];
-          const b2 = [sx * 0.42, 2.38, 0.52];
-          const b3 = [sx * 0.5, 2.62, 0.44];
-          glow.push(...chain([b0, b1, b2, b3], 0.035, 0.022, 0x8affe8, false));
-          glow.push(...chain([b1, [sx * 0.2, 2.36, 0.78]], 0.025, 0.02, 0x8affe8, false));
-          glow.push(...chain([b2, [sx * 0.62, 2.48, 0.62]], 0.022, 0.018, 0x8affe8, false));
-          glow.push(...chain([b2, [sx * 0.32, 2.62, 0.4]], 0.02, 0.016, 0x8affe8, false));
-          glow.push(k.part(k.PRIM.sphere, 0x6affff, { p: [sx * 0.12, 1.7, 0.92], s: 0.05 })); // gözler
-        }
-        for (let i = 0; i < 7; i++) glow.push(k.part(k.PRIM.sphere, 0xfff6c0, { p: [(i % 2 ? 1 : -1) * (0.12 + (i % 3) * 0.06), 1.22, -0.3 + i * 0.1], s: 0.06 }));
-        g.add(k.glowMesh(glow, 2.8));
-        const h = k.halo(0x8affe8, 1.6, 0.55);
-        h.position.set(0, 2.35, 0.55);
-        g.add(h);
-        return root;
+      {
+        id: 'lightDeer',
+        name: 'Işık Boynuzlu Geyik',
+        build: (k) => {
+          const root = new THREE.Group();
+          const g = new THREE.Group();
+          g.scale.setScalar(0.85); // boynuz ucu ≈ 2.2 m
+          root.add(g);
+          const fur = 0xb07a4a;
+          const cream = 0xf0e0c8;
+          const neckA = [0, 1.12, 0.46];
+          const neckB = [0, 1.6, 0.72];
+          const parts = [
+            part(PRIM.capsule, fur, { p: [0, 1.0, 0], r: [Math.PI / 2, 0, 0], s: [0.5, 0.62, 0.5] }), // gövde
+            part(PRIM.sphere, cream, { p: [0, 0.88, 0.03], s: [0.36, 0.22, 0.8] }), // açık karın
+            part(PRIM.sphere, cream, { p: [0, 1.02, -0.57], s: [0.24, 0.26, 0.14] }), // kıç beneği
+            part(PRIM.sphere, 0xffffff, { p: [0, 1.1, -0.66], r: [-0.5, 0, 0], s: [0.12, 0.2, 0.1] }), // kuyruk
+            part(PRIM.sphere, cream, { p: [0, 1.08, 0.57], s: [0.22, 0.2, 0.2] }), // göğüs tüyü
+            limb(neckA, neckB, 0.115, fur), // boyun
+            part(PRIM.sphere, fur, { p: [0, 1.7, 0.78], s: [0.26, 0.25, 0.36] }), // baş
+            part(PRIM.sphere, cream, { p: [0, 1.65, 0.93], s: [0.16, 0.15, 0.2] }), // buruncuk bölgesi
+            part(PRIM.sphere, 0x2a1a14, { p: [0, 1.665, 1.025], s: [0.065, 0.055, 0.06] }), // burun
+            part(PRIM.torus, 0xffd86a, { p: lp(neckA, neckB, 0.58), r: [-1.077, 0, 0], s: [0.27, 0.27, 0.4] }), // boyun tasması
+          ];
+          for (const sx of [-1, 1]) {
+            parts.push(part(PRIM.sphere, fur, { p: [sx * 0.12, 1.79, 0.66], r: [0, 0, -sx * 0.9], s: [0.08, 0.2, 0.045] })); // kulaklar
+            parts.push(part(PRIM.sphere, 0xe8b8a0, { p: [sx * 0.125, 1.785, 0.675], r: [0, 0, -sx * 0.9], s: [0.04, 0.13, 0.02] }));
+          }
+          // bacaklar: ön ve arka (diz/bilek kırılmalı), tırnaklar
+          for (const x of [-0.14, 0.14]) {
+            for (const [top, mid, low] of [
+              [[x, 1.0, 0.4], [x, 0.55, 0.42], [x, 0.1, 0.42]],
+              [[x, 1.0, -0.38], [x, 0.58, -0.5], [x, 0.1, -0.4]],
+            ]) {
+              parts.push(limb(top, mid, 0.07, fur), limb(mid, low, 0.045, 0x8a5a38));
+              parts.push(part(PRIM.cyl, 0x3a2a1a, { p: [low[0], 0.05, low[2]], s: [0.075, 0.1, 0.075] }));
+            }
+          }
+          g.add(k.mesh(parts));
+          // Parlayan dallı boynuzlar, sırt benekleri ve boyun taşı
+          const glow = [];
+          for (const sx of [-1, 1]) {
+            const b0 = [sx * 0.07, 1.8, 0.7];
+            const b1 = [sx * 0.18, 2.1, 0.62];
+            const b2 = [sx * 0.36, 2.38, 0.54];
+            const b3 = [sx * 0.44, 2.64, 0.46];
+            glow.push(...chain([b0, b1, b2, b3], 0.035, 0.022, 0x8affe8, false));
+            glow.push(...chain([b1, [sx * 0.14, 2.38, 0.82]], 0.025, 0.02, 0x8affe8, false));
+            glow.push(...chain([b2, [sx * 0.58, 2.5, 0.64]], 0.022, 0.018, 0x8affe8, false));
+            glow.push(...chain([b2, [sx * 0.3, 2.64, 0.42]], 0.02, 0.016, 0x8affe8, false));
+            glow.push(part(PRIM.sphere, 0x6affff, { p: [sx * 0.115, 1.72, 0.84], s: 0.05 })); // gözler
+          }
+          for (let i = 0; i < 7; i++) {
+            const x = (i % 2 ? 1 : -1) * (0.08 + (i % 3) * 0.06);
+            glow.push(part(PRIM.sphere, 0xfff6c0, { p: [x, 1.0 + Math.sqrt(0.0625 - x * x) + 0.005, -0.3 + i * 0.1], s: 0.06 })); // beneklerin yüzeye oturması
+          }
+          glow.push(part(PRIM.sphere, 0x6affff, { p: [0, 1.34, 0.717], s: 0.07 }));
+          g.add(k.glowMesh(glow, 2.8));
+          const h = k.halo(0x8affe8, 1.6, 0.55);
+          h.position.set(0, 2.35, 0.55);
+          g.add(h);
+          return root;
+        },
       },
-    },
-  ];
+    ];
+  })();
 
   // --------------------------------------------------------------------------- engeller
   static obstacles = {

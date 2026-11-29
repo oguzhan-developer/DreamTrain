@@ -205,24 +205,144 @@ export default class CloudsBiome extends BiomeVisual {
       id: 'balloonKid',
       name: 'Balonlu Çocuk',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
         const g = new THREE.Group();
-        // balonun ipi kısa: elden biraz yukarıda süzülür (tren tavanına değmez)
-        g.add(k.mesh([...k.personParts({ body: 0xffb3c8, legs: 0x7a8ad8, scale: 0.72 }), k.part(k.PRIM.cyl, 0xffffff, { p: [0.3, 1.12, 0], s: [0.012, 0.7, 0.012] })]));
-        const b = k.glowMesh([k.part(k.PRIM.sphere, 0xff5a8a, { p: [0.3, 1.66, 0], s: [0.42, 0.5, 0.42] }), k.part(k.PRIM.cone, 0xff5a8a, { p: [0.3, 1.43, 0], r: [Math.PI, 0, 0], s: [0.06, 0.06, 0.06] })], 1.3);
-        g.add(b);
+        const S = 0.72;
+        const u = (a) => a.map((v) => v * S); // ölçeksiz figür koordinatı → çocuk ölçeği
+        const pp = k.personParts({ body: 0xff9ec0, legs: 0x5a7ad8, skin: 0xf6d2b0, scale: S, shoes: 0xffd23a });
+        const ctr = (geo) => (geo.computeBoundingBox(), geo.boundingBox.getCenter(new THREE.Vector3()));
+        const sit = ctr(pp[0]).z > 0.13 * S; // oturuşta bacaklar öne uzanır
+        const hand = ctr(pp[6]); // balon sol elde (sağ el bilet tutar)
+        const coat = 0xf07aa0;
+        const hair = 0x7a4a2a;
+        const parts = [
+          ...pp,
+          // pembe yağmurluk: beyaz yaka, düğme pervazı, düğmeler, cepler
+          pt(P.torus, 0xffffff, { p: u([0, 1.34, 0]), r: [Math.PI / 2, 0, 0], s: u([0.34, 0.28, 0.35]) }),
+          pt(P.box, coat, { p: u([0, 0.99, 0.171]), s: u([0.05, 0.44, 0.012]) }),
+          ...[1.14, 0.99, 0.84].map((y) => pt(P.sphere, 0xffffff, { p: u([0, y, 0.18]), s: u([0.05, 0.05, 0.02]) })),
+          ...[-1, 1].flatMap((x) => [
+            pt(P.box, coat, { p: u([x * 0.13, 0.86, 0.146]), r: [0, x * 0.43, 0], s: u([0.1, 0.09, 0.015]) }),
+            pt(P.box, 0xd85a88, { p: u([x * 0.13, 0.905, 0.152]), r: [0, x * 0.43, 0], s: u([0.11, 0.025, 0.02]) }),
+          ]),
+          // sırta düşmüş kapüşon
+          pt(P.sphere, coat, { p: u([0, 1.29, -0.19]), s: u([0.3, 0.17, 0.14]) }),
+          pt(P.sphere, 0xc0507a, { p: u([0, 1.335, -0.2]), s: u([0.2, 0.06, 0.1]) }),
+          // saç: başı saran kahküllü kep (yüz açık), yanlarda kurdeleli iki tutam
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hair, { p: u([0, 1.56, -0.01]), r: [-0.7, 0, 0], s: u([0.45, 0.45, 0.45]) }),
+          ...[-1, 1].flatMap((x) => [
+            pt(P.sphere, hair, { p: u([x * 0.06, 1.675, 0.168]), r: [-0.5, 0, x * 0.3], s: u([0.11, 0.06, 0.05]) }),
+            pt(P.sphere, hair, { p: u([x * 0.23, 1.49, -0.04]), s: u([0.13, 0.17, 0.13]) }),
+            pt(P.sphere, 0xff4a8a, { p: u([x * 0.205, 1.575, -0.03]), s: u([0.07, 0.06, 0.07]) }),
+            pt(P.cyl, 0xffd23a, { p: u([x * 0.13, 0.2, 0]), s: u([0.23, 0.2, 0.23]) }), // sarı yağmur çizmesi konçu
+          ]),
+        ];
+        // balon ipi: sol elin önünden yukarı (koldan geçmez)
+        const bx = hand.x - 0.04;
+        const bz = hand.z + 0.12;
+        const a = new THREE.Vector3(hand.x, hand.y + 0.02, hand.z + 0.04);
+        const b = new THREE.Vector3(bx, 1.41, bz);
+        const d = b.clone().sub(a);
+        const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+        parts.push(pt(P.cyl, 0xffffff, { p: a.clone().add(b).multiplyScalar(0.5).toArray(), r: [e.x, e.y, e.z], s: [0.008, d.length(), 0.008] }));
+        g.add(k.mesh(parts));
+        g.add(k.glowMesh([
+          pt(P.sphere, 0xff5a8a, { p: [bx, 1.64, bz], s: [0.36, 0.42, 0.36] }),
+          pt(P.cone, 0xff5a8a, { p: [bx, 1.42, bz], r: [Math.PI, 0, 0], s: 0.05 }),
+          pt(P.sphere, 0xffd0e0, { p: [bx - 0.07, 1.74, bz + 0.12], s: [0.06, 0.09, 0.04] }), // parıltı
+        ], 1.3));
         return g;
       },
     },
     {
       id: 'pajama',
       name: 'Pijamalı Yolcu',
-      build: (k) =>
-        k.mesh([
-          ...k.personParts({ body: 0x8ac8ff, legs: 0x8ac8ff }),
-          ...[0.8, 1.0, 1.2].map((y) => k.part(k.PRIM.cyl, 0xffffff, { p: [0, y, 0], s: [0.5, 0.05, 0.36] })),
-          k.part(k.PRIM.cone, 0x6a8aff, { p: [0.05, 1.95, 0], r: [0, 0, -0.35], s: [0.42, 0.6, 0.42] }),
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0.28, 2.18, 0], s: 0.14 }),
-        ]),
+      build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const g = new THREE.Group();
+        const skin = 0xf2c9a0;
+        const pj = 0x8ac8ff;
+        const pipe = 0x3a5ac8;
+        const pp = k.personParts({ body: pj, legs: pj, skin, face: false, shoes: 0xf4b8d0 });
+        const ctr = (geo) => (geo.computeBoundingBox(), geo.boundingBox.getCenter(new THREE.Vector3()));
+        const sit = ctr(pp[0]).z > 0.13;
+        // kol ekseni boyunca nokta ve yön (t<0 bileğe doğru), duruşa göre
+        const arm = (x, t) => (sit ? { p: [x * (0.31 - 0.08 * t), 1.01 + 0.884 * t, 0.11 - 0.46 * t], r: [-0.48, 0, x * 0.08] } : { p: [x * (0.33 + 0.247 * t), 1.02 + 0.969 * t, 0], r: [0, 0, -x * 0.25] });
+        const parts = [...pp];
+        // uykulu yüz: yarı kapalı göz kapakları, esneyen ağız
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.sphere, 0x1e1814, { p: [x * 0.075, 1.578, 0.183], s: [0.05, 0.05, 0.04] }),
+            pt(P.sphere, 0xe0b690, { p: [x * 0.075, 1.592, 0.186], s: [0.064, 0.036, 0.045] }),
+            pt(P.box, 0x5a3a28, { p: [x * 0.08, 1.64, 0.176], r: [-0.35, 0, x * -0.2], s: [0.07, 0.014, 0.02] }),
+            pt(P.sphere, 0xf09a9a, { p: [x * 0.118, 1.515, 0.155], s: [0.06, 0.035, 0.03] }),
+          );
+        }
+        parts.push(
+          pt(P.sphere, 0xd8ad8a, { p: [0, 1.538, 0.2], s: [0.05, 0.05, 0.045] }),
+          pt(P.sphere, 0x8a3a3a, { p: [0, 1.488, 0.192], s: [0.04, 0.045, 0.02] }),
+        );
+        // pijama üstü: biyeli yaka, pervaz, düğmeler, cep, ay-yıldız baskı, etek biyesi, kol ağızları
+        for (const x of [-1, 1]) {
+          const c = arm(x, -0.2);
+          parts.push(
+            pt(P.box, pipe, { p: [x * 0.065, 1.27, 0.155], r: [-0.4, 0, -x * 0.45], s: [0.08, 0.17, 0.014] }),
+            pt(P.cyl, pipe, { p: c.p, r: c.r, s: [0.15, 0.05, 0.15] }),
+            pt(P.cyl, pipe, { p: [x * 0.13, 0.2, 0], s: [0.215, 0.04, 0.215] }), // paça biyesi
+            pt(P.sphere, 0xffffff, { p: [x * 0.13, 0.12, 0.18], s: 0.08 }), // terlik ponponu
+          );
+        }
+        parts.push(
+          pt(P.box, pipe, { p: [0.025, 1.0, 0.17], s: [0.022, 0.4, 0.012] }),
+          ...[1.15, 1.02, 0.89].map((y) => pt(P.sphere, 0xffffff, { p: [-0.008, y, 0.176], s: [0.035, 0.035, 0.015] })),
+          pt(P.box, 0xa8d8ff, { p: [-0.12, 1.1, 0.15], r: [0, -0.39, 0], s: [0.1, 0.1, 0.012] }),
+          pt(P.box, pipe, { p: [-0.12, 1.15, 0.152], r: [0, -0.39, 0], s: [0.1, 0.015, 0.016] }),
+          ...[[0.13, 1.12], [0.16, 0.88], [-0.1, 0.86]].map(([x, y]) => pt(P.octa, 0xffe27a, { p: [x, y, 0.17 * Math.sqrt(1 - (x / 0.24) ** 2) + 0.004], s: [0.04, 0.04, 0.02] })),
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), pipe, { p: [0, 0.76, 0], r: [Math.PI / 2, 0, 0], s: [0.49, 0.355, 0.5] }),
+        );
+        // gece takkesi: başı saran yumuşak kep (alın açık), beyaz kürk kenar, yana sarkan uç ve ponpon
+        const capC = new THREE.Vector3(0, 1.56, -0.01);
+        const capPt = (th, ph) => new THREE.Vector3().setFromSphericalCoords(0.234, th, ph).applyEuler(new THREE.Euler(-0.7, 0, 0)).add(capC).toArray();
+        const seg = (a, b, r0, r1, col) => {
+          const A = new THREE.Vector3(...a);
+          const B = new THREE.Vector3(...b);
+          const d = B.clone().sub(A);
+          const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+          return pt(new THREE.CylinderGeometry(r1, r0, d.length(), 12), col, { p: A.add(B).multiplyScalar(0.5).toArray(), r: [e.x, e.y, e.z] });
+        };
+        const cap = 0x4a5ad8;
+        parts.push(
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), cap, { p: capC.toArray(), r: [-0.7, 0, 0], s: 0.46 }),
+          pt(new THREE.TorusGeometry(0.226, 0.028, 6, 28), 0xffffff, { p: [0, 1.527, 0.018], r: [Math.PI / 2 - 0.7, 0, 0] }),
+          seg([0, 1.7, -0.12], [0.12, 1.86, -0.22], 0.11, 0.075, cap),
+          pt(P.sphere, cap, { p: [0.12, 1.86, -0.22], s: 0.15 }),
+          seg([0.12, 1.86, -0.22], [0.3, 1.74, -0.27], 0.075, 0.035, cap),
+          pt(P.sphere, 0xffffff, { p: [0.32, 1.71, -0.28], s: 0.11 }),
+          ...[[0.75, 1.3], [1.2, -1.1], [1.0, 2.4], [1.45, 0.6]].map(([th, ph]) => pt(P.octa, 0xffe27a, { p: capPt(th, ph), s: 0.045 })),
+        );
+        // kolunun altında oyuncak ayı (oturuşta kucakta)
+        const h = ctr(pp[6]);
+        const c = sit ? [h.x + 0.08, 0.81, h.z + 0.03] : [h.x - 0.02, h.y - 0.12, h.z + 0.12];
+        const at = (x, y, z) => [c[0] + x, c[1] + y, c[2] + z];
+        const fur = 0xc08a5a;
+        const light = 0xf0d0a8;
+        parts.push(
+          pt(P.sphere, fur, { p: at(0, 0, 0), s: [0.13, 0.15, 0.11] }),
+          pt(P.sphere, light, { p: at(0, -0.01, 0.045), s: [0.08, 0.09, 0.03] }),
+          pt(P.sphere, fur, { p: at(0, 0.12, 0.005), s: 0.11 }),
+          pt(P.sphere, light, { p: at(0, 0.105, 0.05), s: [0.045, 0.035, 0.03] }),
+          pt(P.sphere, 0x2a1a14, { p: at(0, 0.115, 0.065), s: 0.018 }),
+          pt(P.box, 0xd83a4a, { p: at(0, 0.065, 0.05), s: [0.05, 0.02, 0.02] }),
+          ...[-1, 1].flatMap((x) => [
+            pt(P.sphere, fur, { p: at(x * 0.045, 0.17, 0), s: [0.045, 0.045, 0.03] }),
+            pt(P.sphere, 0x2a1a14, { p: at(x * 0.022, 0.135, 0.052), s: 0.014 }),
+            pt(P.sphere, fur, { p: at(x * 0.07, 0.02, 0.02), r: [0, 0, x * 0.4], s: [0.045, 0.08, 0.045] }),
+            pt(P.sphere, fur, { p: at(x * 0.04, -0.075, 0.04), s: [0.05, 0.05, 0.07] }),
+          ]),
+        );
+        g.add(k.mesh(parts));
+        return g;
+      },
     },
     {
       id: 'skyWanderer',

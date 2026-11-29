@@ -526,92 +526,203 @@ export default class OrigamiBiome extends BiomeVisual {
     };
   }
 
-  static passengers = [
-    {
-      id: 'paperArtist',
-      name: 'Kâğıt Sanatçısı',
-      build: (k) => {
-        const g = new THREE.Group();
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0xf0e8d8, legs: 0x3a4a6a, skin: 0xf2caa4 }),
-            k.part(k.PRIM.sphereLow, 0xc82a3a, { p: [0.05, 1.76, 0], r: [0, 0, -0.25], s: [0.5, 0.16, 0.48] }),
-            k.part(k.PRIM.cyl, 0xc82a3a, { p: [0.06, 1.86, 0], s: [0.04, 0.08, 0.04] }),
-            k.part(k.PRIM.box, 0x3a7ad8, { p: [0, 1.3, 0.12], r: [0.2, 0, 0], s: [0.34, 0.1, 0.12] }),
-            k.part(k.PRIM.box, 0x3a7ad8, { p: [0.12, 1.12, 0.18], r: [0, 0, 0.2], s: [0.09, 0.32, 0.04] }),
-            k.part(k.PRIM.box, 0xe85a4a, { p: [-0.1, 0.95, 0.18], s: [0.08, 0.08, 0.02] }),
-            k.part(k.PRIM.box, 0x5ab0f0, { p: [0.08, 0.85, 0.18], s: [0.08, 0.08, 0.02] }),
-            k.part(k.PRIM.cyl, 0xffffff, { p: [-0.42, 1.0, 0.05], r: [0.3, 0, 0.2], s: [0.12, 0.6, 0.12] }),
-            k.part(k.PRIM.cyl, 0x8a5a2a, { p: [0.2, 1.62, 0.12], r: [0, 0, 1.2], s: [0.02, 0.3, 0.02] }),
-          ]),
-        );
-        // elinde küçük bir turna
-        const crane = k.mesh([...craneBodyParts(0xff7a9a, 0.16)], { flat: true });
-        crane.position.set(0.46, 0.92, 0.2);
-        const wg = craneWingGeometry(0.34, 0xffb0c4, 0xff7a9a);
-        const wl = new THREE.Mesh(wg, kit.flatMat());
-        const wr = new THREE.Mesh(wg, kit.flatMat());
-        wr.rotation.y = Math.PI;
-        wl.rotation.z = 0.35;
-        wr.rotation.z = 0.35;
-        crane.add(wl, wr);
-        g.add(crane);
-        return g;
+  static passengers = (() => {
+    // iki nokta arasına gerilen parça (uzunluk y ekseninde, w/d kesit ölçüsü)
+    const lim = (geo, c, a, b, w, d = w) => {
+      const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = v.length() || 1e-4;
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.multiplyScalar(1 / len)));
+      return part(geo, c, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z], s: [w, len, d] });
+    };
+    // başa oturan kubbe (saç / şapka)
+    const dome = (c, p, r, s) => part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), c, { p, r, s });
+    // yüzü dir yönüne bakan ince halka (R yarıçap, tube kalınlık çarpanı)
+    const ring = (c, at, dir, R, tube = 1) => {
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(dir[0], dir[1], dir[2]).normalize()));
+      return part(PRIM.torus, c, { p: at, r: [e.x, e.y, e.z], s: [2 * R, 2 * R, 2 * R * tube] });
+    };
+    return [
+      {
+        id: 'paperArtist',
+        name: 'Kâğıt Sanatçısı',
+        build: (k) => {
+          const g = new THREE.Group();
+          const B = k.PRIM;
+          const apron = 0x3a6ab8;
+          const apronDk = 0x2a4a88;
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: 0xf0e8d8, legs: 0x3a4a6a, skin: 0xf2caa4 }),
+              // yaka ve mavi papyon
+              k.part(B.torus, 0xe2d6bc, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+              k.part(B.sphere, 0x3a7ad8, { p: [0, 1.31, 0.155], s: [0.045, 0.045, 0.04] }),
+              k.part(B.octa, 0x3a7ad8, { p: [-0.055, 1.31, 0.15], r: [0, 0.2, 0.25], s: [0.08, 0.055, 0.03] }),
+              k.part(B.octa, 0x3a7ad8, { p: [0.055, 1.31, 0.15], r: [0, -0.2, -0.25], s: [0.08, 0.055, 0.03] }),
+              // boya önlüğü: göğüs-etek paneli, yan kanatlar, askılar, bel bağı
+              k.part(B.box, apron, { p: [0, 0.975, 0.172], s: [0.2, 0.56, 0.012] }),
+              k.part(B.box, apron, { p: [-0.135, 0.86, 0.146], r: [0, -0.65, 0], s: [0.13, 0.32, 0.012] }),
+              k.part(B.box, apron, { p: [0.135, 0.86, 0.146], r: [0, 0.65, 0], s: [0.13, 0.32, 0.012] }),
+              lim(B.box, apronDk, [-0.1, 1.25, 0.158], [-0.09, 1.34, 0.12], 0.035, 0.012),
+              lim(B.box, apronDk, [0.1, 1.25, 0.158], [0.09, 1.34, 0.12], 0.035, 0.012),
+              k.part(B.torus, apronDk, { p: [0, 0.74, 0], r: [Math.PI / 2, 0, 0], s: [0.48, 0.35, 0.16] }),
+              // önlük cebi ve cepten çıkan renkli kâğıtlar
+              k.part(B.box, apronDk, { p: [0, 0.93, 0.18], s: [0.13, 0.09, 0.014] }),
+              k.part(B.box, 0xe85a4a, { p: [-0.035, 0.99, 0.177], r: [0, 0, 0.2], s: [0.05, 0.09, 0.01] }),
+              k.part(B.box, 0xffd040, { p: [0.0, 0.995, 0.178], r: [0, 0, -0.05], s: [0.05, 0.1, 0.01] }),
+              k.part(B.box, 0x5ab0f0, { p: [0.035, 0.99, 0.177], r: [0, 0, -0.2], s: [0.05, 0.09, 0.01] }),
+              // sol elde boya fırçası
+              lim(B.cyl, 0x8a5a2a, [-0.275, 0.74, 0.03], [-0.31, 1.0, 0.17], 0.024),
+              lim(B.cyl, 0xc8c8d0, [-0.305, 0.97, 0.155], [-0.312, 1.02, 0.18], 0.032),
+              k.part(B.sphere, 0xe83a4a, { p: [-0.316, 1.045, 0.19], s: [0.04, 0.06, 0.04] }),
+              // saç: yan perçem, topuz; kulağın arkasında kalem
+              k.part(B.sphere, 0x5a3a24, { p: [-0.2, 1.54, -0.04], s: [0.1, 0.15, 0.14] }),
+              k.part(B.sphere, 0x5a3a24, { p: [0, 1.52, -0.2], s: [0.13, 0.13, 0.13] }),
+              k.part(B.cyl, 0xffd23a, { p: [0.215, 1.575, 0.0], r: [Math.PI / 2, 0, 0], s: [0.02, 0.15, 0.02] }),
+              k.part(B.cone, 0x3a2a1a, { p: [0.215, 1.575, 0.09], r: [Math.PI / 2, 0, 0], s: [0.02, 0.035, 0.02] }),
+              k.part(B.sphere, 0xff9aaa, { p: [0.215, 1.575, -0.08], s: 0.024 }),
+              // kenarı yana yatmış kırmızı bere
+              dome(0xc82a3a, [0.025, 1.625, -0.03], [-0.38, 0, -0.16], [0.52, 0.3, 0.52]),
+              k.part(B.cyl, 0xc82a3a, { p: [0.05, 1.77, -0.087], r: [-0.38, 0, -0.16], s: [0.035, 0.05, 0.035] }),
+            ]),
+          );
+          // elinde küçük bir turna
+          const crane = k.mesh([...craneBodyParts(0xff7a9a, 0.12)], { flat: true });
+          crane.position.set(0.25, 0.86, 0.2);
+          const wg = craneWingGeometry(0.17, 0xffb0c4, 0xff7a9a);
+          const wl = new THREE.Mesh(wg, kit.flatMat());
+          const wr = new THREE.Mesh(wg, kit.flatMat());
+          wr.rotation.y = Math.PI;
+          wl.rotation.z = 0.35;
+          wr.rotation.z = 0.35;
+          crane.add(wl, wr);
+          g.add(crane);
+          return g;
+        },
       },
-    },
-    {
-      id: 'origamiFox',
-      name: 'Origami Tilki',
-      build: (k) =>
-        k.mesh(
-          [
-            k.part(PYR4, 0xd8641a, { p: [-0.14, 0.35, 0], r: [Math.PI, Math.PI / 4, 0], s: [0.22, 0.7, 0.22] }),
-            k.part(PYR4, 0xd8641a, { p: [0.14, 0.35, 0], r: [Math.PI, Math.PI / 4, 0], s: [0.22, 0.7, 0.22] }),
-            k.part(k.PRIM.octa, 0xf07a2a, { p: [0, 0.98, 0], s: [0.62, 0.9, 0.48] }),
-            k.part(k.PRIM.tetra, 0xfff4e8, { p: [0, 1.02, 0.17], r: [0.3, 0.8, 0.2], s: [0.36, 0.5, 0.3] }),
-            k.part(PYR4, 0xf07a2a, { p: [-0.3, 1.0, 0.08], r: [0.3, 0, 2.6], s: [0.12, 0.5, 0.12] }),
-            k.part(PYR4, 0xf07a2a, { p: [0.3, 1.0, 0.08], r: [0.3, 0, -2.6], s: [0.12, 0.5, 0.12] }),
-            k.part(k.PRIM.octa, 0xf07a2a, { p: [0, 1.5, 0.02], s: [0.48, 0.42, 0.44] }),
-            k.part(PYR4, 0xfff4e8, { p: [0, 1.45, 0.3], r: [Math.PI / 2, Math.PI / 4, 0], s: [0.24, 0.36, 0.2] }),
-            k.part(k.PRIM.sphereLow, 0x2a1a1a, { p: [0, 1.46, 0.48], s: 0.07 }),
-            k.part(PYR4, 0xf07a2a, { p: [-0.15, 1.78, -0.02], r: [0, Math.PI / 4, 0.15], s: [0.16, 0.3, 0.12] }),
-            k.part(PYR4, 0xf07a2a, { p: [0.15, 1.78, -0.02], r: [0, Math.PI / 4, -0.15], s: [0.16, 0.3, 0.12] }),
-            k.part(k.PRIM.sphereLow, 0x2a1a1a, { p: [-0.1, 1.56, 0.2], s: 0.06 }),
-            k.part(k.PRIM.sphereLow, 0x2a1a1a, { p: [0.1, 1.56, 0.2], s: 0.06 }),
-            k.part(PYR4, 0xf07a2a, { p: [0.15, 0.7, -0.4], r: [-1.1, 0, -0.4], s: [0.3, 0.9, 0.3] }),
-            k.part(PYR4, 0xfff4e8, { p: [0.33, 1.05, -0.62], r: [-0.4, 0, -0.5], s: [0.18, 0.3, 0.18] }),
-          ],
-          { flat: true },
-        ),
-    },
-    {
-      id: 'paperRobot',
-      name: 'Kâğıt Robot',
-      build: (k) => {
-        const g = new THREE.Group();
-        g.add(
-          k.mesh(
+      {
+        id: 'origamiFox',
+        name: 'Origami Tilki',
+        build: (k) => {
+          const O = 0xf07a2a;
+          const O2 = 0xd8641a;
+          const W = 0xfff4e8;
+          const D = 0x3a2418;
+          const R = 0xd8403a;
+          const hi = Math.PI;
+          return k.mesh(
             [
-              k.part(k.PRIM.box, 0x7ab0e0, { p: [-0.15, 0.32, 0], s: [0.2, 0.64, 0.24] }),
-              k.part(k.PRIM.box, 0x7ab0e0, { p: [0.15, 0.32, 0], s: [0.2, 0.64, 0.24] }),
-              k.part(k.PRIM.box, 0xf4ead8, { p: [0, 0.98, 0], s: [0.62, 0.7, 0.4] }),
-              k.part(PYR4, 0xe8dcc4, { p: [0, 0.72, 0], r: [Math.PI, Math.PI / 4, 0], s: [0.8, 0.24, 0.55] }),
-              k.part(k.PRIM.box, 0x7ab0e0, { p: [-0.42, 0.95, 0], r: [0, 0, 0.12], s: [0.16, 0.6, 0.16] }),
-              k.part(k.PRIM.box, 0x7ab0e0, { p: [0.42, 0.95, 0], r: [0, 0, -0.12], s: [0.16, 0.6, 0.16] }),
-              k.part(PYR4, 0xe85a4a, { p: [0, 1.05, 0.21], r: [Math.PI / 2, Math.PI / 4, 0], s: [0.18, 0.04, 0.18] }),
-              k.part(k.PRIM.box, 0xf4ead8, { p: [0, 1.52, 0], s: [0.46, 0.36, 0.36] }),
-              k.part(k.PRIM.cyl, 0x5a5a6a, { p: [0, 1.8, 0], s: [0.02, 0.2, 0.02] }),
-              k.part(k.PRIM.box, 0x2a3a5a, { p: [0, 1.48, 0.185], s: [0.36, 0.14, 0.01] }),
-              k.part(PRISM3, 0xe85a4a, { p: [0, 1.38, 0.19], r: [0, 0, Math.PI / 2], s: [0.08, 0.14, 0.04] }),
+              // bacaklar (ters piramit) ve koyu patiler
+              k.part(PYR4, O2, { p: [-0.14, 0.36, 0], r: [hi, hi / 4, 0], s: [0.22, 0.72, 0.22] }),
+              k.part(PYR4, O2, { p: [0.14, 0.36, 0], r: [hi, hi / 4, 0], s: [0.22, 0.72, 0.22] }),
+              k.part(k.PRIM.box, D, { p: [-0.14, 0.035, 0.05], s: [0.15, 0.07, 0.24] }),
+              k.part(k.PRIM.box, D, { p: [0.14, 0.035, 0.05], s: [0.15, 0.07, 0.24] }),
+              // gövde ve beyaz göğüs kırımı
+              k.part(k.PRIM.octa, O, { p: [0, 0.98, 0], s: [0.62, 0.9, 0.48] }),
+              k.part(k.PRIM.octa, W, { p: [0, 1.0, 0.215], s: [0.3, 0.5, 0.1] }),
+              // kollar (omuzdan öne-aşağı) ve beyaz pati uçları
+              lim(PYR4, O, [-0.17, 1.1, 0.03], [-0.38, 0.8, 0.14], 0.13, 0.13),
+              lim(PYR4, O, [0.17, 1.1, 0.03], [0.38, 0.8, 0.14], 0.13, 0.13),
+              k.part(k.PRIM.tetra, W, { p: [-0.385, 0.79, 0.15], s: 0.1 }),
+              k.part(k.PRIM.tetra, W, { p: [0.385, 0.79, 0.15], s: 0.1 }),
+              // baş: yüzeye oturan gözler, kırımlı kulaklar, yanak tüyleri
+              k.part(k.PRIM.sphereLow, O, { p: [0, 1.52, 0.02], s: [0.46, 0.4, 0.42] }),
+              k.part(PYR4, W, { p: [0, 1.47, 0.3], r: [Math.PI / 2, Math.PI / 4, 0], s: [0.24, 0.36, 0.2] }),
+              k.part(k.PRIM.sphereLow, D, { p: [0, 1.46, 0.47], s: 0.07 }),
+              k.part(k.PRIM.sphereLow, D, { p: [-0.09, 1.55, 0.2], s: 0.06 }),
+              k.part(k.PRIM.sphereLow, D, { p: [0.09, 1.55, 0.2], s: 0.06 }),
+              k.part(k.PRIM.tetra, W, { p: [-0.2, 1.46, 0.08], r: [0, 0, 1.2], s: [0.14, 0.18, 0.14] }),
+              k.part(k.PRIM.tetra, W, { p: [0.2, 1.46, 0.08], r: [0, 0, -1.2], s: [0.14, 0.18, 0.14] }),
+              k.part(PYR4, O, { p: [-0.15, 1.82, -0.02], r: [0, hi / 4, 0.18], s: [0.16, 0.36, 0.12] }),
+              k.part(PYR4, O, { p: [0.15, 1.82, -0.02], r: [0, hi / 4, -0.18], s: [0.16, 0.36, 0.12] }),
+              k.part(PYR4, 0xffd0b0, { p: [-0.152, 1.8, 0.035], r: [0, hi / 4, 0.18], s: [0.09, 0.24, 0.05] }),
+              k.part(PYR4, 0xffd0b0, { p: [0.152, 1.8, 0.035], r: [0, hi / 4, -0.18], s: [0.09, 0.24, 0.05] }),
+              // kırmızı kâğıt atkı ve ucu
+              k.part(k.PRIM.torus, R, { p: [0, 1.36, 0.02], r: [Math.PI / 2, 0, 0], s: [0.3, 0.27, 0.55] }),
+              lim(k.PRIM.box, R, [0.03, 1.335, 0.1], [0.06, 1.12, 0.13], 0.08, 0.015),
+              // kıvrılan kuyruk: üç parça ve beyaz uç
+              lim(k.PRIM.sphereLow, O, [0.02, 0.78, -0.1], [0.12, 0.9, -0.42], 0.3, 0.3),
+              lim(k.PRIM.sphereLow, O2, [0.12, 0.9, -0.42], [0.3, 1.2, -0.6], 0.32, 0.32),
+              lim(k.PRIM.sphereLow, W, [0.3, 1.2, -0.6], [0.42, 1.55, -0.58], 0.26, 0.26),
+              lim(PYR4, W, [0.42, 1.55, -0.58], [0.46, 1.82, -0.55], 0.2, 0.2),
             ],
             { flat: true },
-          ),
-        );
-        g.add(k.glowMesh([k.part(k.PRIM.sphere, 0x7affff, { p: [-0.09, 1.49, 0.19], s: 0.07 }), k.part(k.PRIM.sphere, 0x7affff, { p: [0.09, 1.49, 0.19], s: 0.07 }), k.part(k.PRIM.sphere, 0xffd070, { p: [0, 1.92, 0], s: 0.08 })], 2.4));
-        return g;
+          );
+        },
       },
-    },
-  ];
+      {
+        id: 'paperRobot',
+        name: 'Kâğıt Robot',
+        build: (k) => {
+          const g = new THREE.Group();
+          const B = k.PRIM;
+          const paper = 0xf4ead8;
+          const blue = 0x7ab0e0;
+          const dark = 0x2a3a5a;
+          g.add(
+            k.mesh(
+              [
+                // bacaklar, ayaklar ve kalça
+                k.part(B.box, blue, { p: [-0.15, 0.3, 0], s: [0.18, 0.5, 0.2] }),
+                k.part(B.box, blue, { p: [0.15, 0.3, 0], s: [0.18, 0.5, 0.2] }),
+                k.part(B.box, 0x5a8ac0, { p: [-0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] }),
+                k.part(B.box, 0x5a8ac0, { p: [0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] }),
+                k.part(B.box, 0xe8dcc4, { p: [0, 0.62, 0], s: [0.5, 0.14, 0.34] }),
+                // gövde, göğüs paneli ve kırmızı kâğıt kalp
+                k.part(B.box, paper, { p: [0, 1.0, 0], s: [0.58, 0.64, 0.38] }),
+                k.part(B.box, dark, { p: [0, 1.1, 0.196], s: [0.38, 0.3, 0.012] }),
+                k.part(B.box, 0xe85a4a, { p: [0, 1.02, 0.2], r: [0, 0, Math.PI / 4], s: [0.1, 0.1, 0.02] }),
+                // omuzlarda katlanmış kırmızı kapaklar
+                k.part(PYR4, 0xe85a4a, { p: [-0.33, 1.36, 0], r: [0, Math.PI / 4, 0], s: [0.22, 0.14, 0.22] }),
+                k.part(PYR4, 0xe85a4a, { p: [0.33, 1.36, 0], r: [0, Math.PI / 4, 0], s: [0.22, 0.14, 0.22] }),
+                // kollar: üst kol, dirsek, ön kol ve kıskaç
+                lim(B.box, blue, [-0.38, 1.24, 0], [-0.4, 0.98, 0.02], 0.13, 0.13),
+                lim(B.box, blue, [0.38, 1.24, 0], [0.4, 0.98, 0.02], 0.13, 0.13),
+                k.part(B.octa, dark, { p: [-0.4, 0.97, 0.02], s: 0.15 }),
+                k.part(B.octa, dark, { p: [0.4, 0.97, 0.02], s: 0.15 }),
+                lim(B.box, blue, [-0.4, 0.97, 0.02], [-0.4, 0.72, 0.08], 0.12, 0.12),
+                lim(B.box, blue, [0.4, 0.97, 0.02], [0.4, 0.72, 0.08], 0.12, 0.12),
+                k.part(B.box, dark, { p: [-0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
+                k.part(B.box, dark, { p: [-0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
+                k.part(B.box, dark, { p: [0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
+                k.part(B.box, dark, { p: [0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
+                // boyun, baş, vizör, ızgara ağız, kulaklar
+                k.part(B.cyl, dark, { p: [0, 1.335, 0], s: [0.14, 0.09, 0.14] }),
+                k.part(B.box, paper, { p: [0, 1.56, 0], s: [0.5, 0.4, 0.4] }),
+                k.part(B.box, dark, { p: [0, 1.57, 0.206], s: [0.4, 0.18, 0.012] }),
+                k.part(B.box, dark, { p: [-0.05, 1.43, 0.206], s: [0.025, 0.06, 0.012] }),
+                k.part(B.box, dark, { p: [0, 1.43, 0.206], s: [0.025, 0.06, 0.012] }),
+                k.part(B.box, dark, { p: [0.05, 1.43, 0.206], s: [0.025, 0.06, 0.012] }),
+                k.part(B.cyl, 0xe85a4a, { p: [-0.27, 1.56, 0], r: [0, 0, Math.PI / 2], s: [0.12, 0.04, 0.12] }),
+                k.part(B.cyl, 0xe85a4a, { p: [0.27, 1.56, 0], r: [0, 0, Math.PI / 2], s: [0.12, 0.04, 0.12] }),
+                // katlanmış çatı ve anten
+                k.part(PYR4, 0xe8dcc4, { p: [0, 1.82, 0], r: [0, Math.PI / 4, 0], s: [0.4, 0.12, 0.4] }),
+                k.part(B.cyl, 0x5a5a6a, { p: [0, 1.92, 0], s: [0.02, 0.16, 0.02] }),
+                // sırtta kurma anahtarı
+                k.part(B.cyl, 0xb8b8c0, { p: [0, 1.05, -0.225], r: [Math.PI / 2, 0, 0], s: [0.03, 0.07, 0.03] }),
+                k.part(B.box, 0xe8c040, { p: [0, 1.05, -0.275], s: [0.2, 0.07, 0.02] }),
+                k.part(B.box, 0xe8c040, { p: [0, 1.05, -0.275], s: [0.07, 0.2, 0.02] }),
+              ],
+              { flat: true },
+            ),
+          );
+          g.add(
+            k.glowMesh(
+              [
+                k.part(B.sphere, 0x7affff, { p: [-0.09, 1.57, 0.205], s: [0.08, 0.08, 0.03] }),
+                k.part(B.sphere, 0x7affff, { p: [0.09, 1.57, 0.205], s: [0.08, 0.08, 0.03] }),
+                k.part(B.sphere, 0x7affff, { p: [-0.1, 1.17, 0.2], s: [0.06, 0.06, 0.03] }),
+                k.part(B.sphere, 0xffd070, { p: [0, 1.17, 0.2], s: [0.06, 0.06, 0.03] }),
+                k.part(B.sphere, 0xff6a5a, { p: [0.1, 1.17, 0.2], s: [0.06, 0.06, 0.03] }),
+                k.part(B.sphere, 0xffd070, { p: [0, 2.03, 0], s: 0.08 }),
+              ],
+              2.4,
+            ),
+          );
+          return g;
+        },
+      },
+    ];
+  })();
 
   static obstacles = {
     // Sürgülü kâğıt kapı (shoji): paneller akordeon gibi açılıp ortada kapanır

@@ -580,24 +580,48 @@ export default class IceBiome extends BiomeVisual {
       id: 'iceExplorer',
       name: 'Buz Kâşifi',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
+        const W = 1.18;
+        const ORANGE = 0xe8743a;
+        const DARK_O = 0xc8602a;
+        const FUR = 0xf4ece0;
+        const pp = k.personParts({ body: ORANGE, legs: 0x3a3a4a, skin: 0xf2c9a0, wide: W, shoes: 0x2a2a34 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const parts = [
+          ...pp,
+          // kapüşon (geriye atılmış, yüz açık) ve kürk kenarı
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.56), 0xd8642a, { p: [0, 1.56, -0.02], r: [-0.7, 0, 0], s: 0.47 }),
+          pt(P.torus, FUR, { p: [0, 1.527, 0.008], r: [PI / 2 - 0.7, 0, 0], s: [0.46, 0.46, 0.5] }),
+          // parka yakası, fermuar, göğüs cepleri, bel bağı
+          pt(P.torus, DARK_O, { p: [0, 1.335, 0], r: [PI / 2, 0, 0], s: [0.44, 0.3, 0.6] }),
+          pt(P.box, 0x5a2a12, { p: [0, 1.0, 0.172], s: [0.02, 0.62, 0.012] }),
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), 0x5a2a12, { p: [0, 0.86, 0], r: [PI / 2, 0, 0], s: [0.47 * W, 0.34, 0.5] }),
+          // sırt çantası, kapak, uyku tulumu ve bağları
+          pt(P.box, 0x5a4a3a, { p: [0, 1.0, -0.25], s: [0.4, 0.5, 0.24] }),
+          pt(P.box, 0x4a3a2a, { p: [0, 1.27, -0.25], s: [0.42, 0.1, 0.26] }),
+          pt(P.cyl, 0xc83a2a, { p: [0, 1.38, -0.26], r: [0, 0, PI / 2], s: [0.15, 0.42, 0.15] }),
+          pt(P.torus, 0x3a2a1a, { p: [-0.12, 1.38, -0.26], r: [0, PI / 2, 0], s: [0.16, 0.16, 0.3] }),
+          pt(P.torus, 0x3a2a1a, { p: [0.12, 1.38, -0.26], r: [0, PI / 2, 0], s: [0.16, 0.16, 0.3] }),
+          // çantanın arkasına bağlı buz baltası
+          pt(P.cyl, 0x6a6a7a, { p: [0.17, 1.18, -0.395], s: [0.035, 0.78, 0.035] }),
+          pt(P.box, 0x8a8a9a, { p: [0.17, 1.57, -0.395], s: [0.26, 0.04, 0.035] }),
+          pt(P.cone, 0x8a8a9a, { p: [0.32, 1.57, -0.395], r: [0, 0, -PI / 2], s: [0.05, 0.1, 0.05] }),
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.box, DARK_O, { p: [x * 0.12, 1.1, 0.157], r: [0, x * 0.27, 0], s: [0.11, 0.1, 0.02] }), // göğüs cebi
+            pt(P.box, 0x3a2a1a, { p: [x * 0.115, 1.05, 0.158], s: [0.05, 0.55, 0.014] }), // çanta askısı
+            pt(P.cyl, 0xdce4f0, { p: [x * 0.13, 0.26, 0], s: [0.22, 0.18, 0.22] }), // kar tozluğu
+            pt(P.sphere, 0x2a2a34, { p: ctr(pp[x < 0 ? 6 : 7]).toArray(), s: [0.15, 0.16, 0.15] }), // eldiven
+          );
+        }
         const g = new THREE.Group();
-        g.add(k.mesh([
-          ...k.personParts({ body: 0xe8743a, legs: 0x3a3a4a, skin: 0xf2c9a0, wide: 1.18 }),
-          k.part(k.PRIM.sphere, 0xd8642a, { p: [0, 1.6, -0.06], s: [0.52, 0.56, 0.5] }), // kapüşon
-          k.part(k.PRIM.torus, 0xf4ece0, { p: [0, 1.56, 0.16], s: [0.6, 0.68, 0.9] }), // kürk yaka
-          k.part(k.PRIM.torus, 0xf4ece0, { p: [0, 0.68, 0], r: [Math.PI / 2, 0, 0], s: [1.15, 0.8, 1.6] }), // etek kürkü
-          k.part(k.PRIM.torus, 0xf4ece0, { p: [-0.42, 0.76, 0], r: [Math.PI / 2, 0, 0], s: [0.28, 0.28, 0.9] }),
-          k.part(k.PRIM.torus, 0xf4ece0, { p: [0.42, 0.76, 0], r: [Math.PI / 2, 0, 0], s: [0.28, 0.28, 0.9] }),
-          k.part(k.PRIM.box, 0x5a4a3a, { p: [0, 1.0, -0.3], s: [0.46, 0.56, 0.24] }), // sırt çantası
-          k.part(k.PRIM.cyl, 0xc83a2a, { p: [0, 1.32, -0.34], r: [0, 0, Math.PI / 2], s: [0.16, 0.5, 0.16] }), // uyku tulumu
-          k.part(k.PRIM.capsule, 0x2a2a34, { p: [-0.13, 0.12, 0.05], s: [0.25, 0.13, 0.34] }), // botlar
-          k.part(k.PRIM.capsule, 0x2a2a34, { p: [0.13, 0.12, 0.05], s: [0.25, 0.13, 0.34] }),
-          k.part(k.PRIM.cyl, 0x6a6a7a, { p: [0.46, 0.9, 0.12], r: [0.1, 0, -0.1], s: [0.035, 1.3, 0.035] }), // buz baltası
-          k.part(k.PRIM.box, 0x8a8a9a, { p: [0.53, 1.55, 0.14], r: [0, 0, -0.1], s: [0.32, 0.06, 0.05] }),
-        ]));
+        g.add(k.mesh(parts));
         g.add(k.glowMesh([
-          k.part(k.PRIM.sphere, 0x6ae8ff, { p: [-0.09, 1.66, 0.18], s: [0.13, 0.08, 0.05] }), // gözlükler
-          k.part(k.PRIM.sphere, 0x6ae8ff, { p: [0.09, 1.66, 0.18], s: [0.13, 0.08, 0.05] }),
+          pt(P.torus, 0x6ae8ff, { p: [-0.078, 1.578, 0.2], r: [0, -0.38, 0], s: [0.12, 0.12, 0.35] }),
+          pt(P.torus, 0x6ae8ff, { p: [0.078, 1.578, 0.2], r: [0, 0.38, 0], s: [0.12, 0.12, 0.35] }),
+          pt(P.box, 0x6ae8ff, { p: [0, 1.58, 0.21], s: [0.06, 0.012, 0.012] }),
         ], 2));
         return g;
       },
@@ -606,28 +630,56 @@ export default class IceBiome extends BiomeVisual {
       id: 'snowman',
       name: 'Kardan Adam',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
+        const COAL = 0x1a1a22;
+        const RED = 0xd8304a;
+        const TWIG = 0x6a4a2a;
+        // kafa küresi (r 0.24, y 1.42) ve orta küre (r 0.33, y 0.98) yüzeyinde ön z değerleri
+        const onHead = (x, y) => Math.sqrt(Math.max(0, 0.24 * 0.24 - x * x - (y - 1.42) ** 2));
+        const onMid = (y) => Math.sqrt(Math.max(0, 0.33 * 0.33 - (y - 0.98) ** 2));
+        const parts = [
+          pt(P.sphere, 0xffffff, { p: [0, 0.42, 0], s: [0.92, 0.84, 0.92] }),
+          pt(P.sphere, 0xffffff, { p: [0, 0.98, 0], s: 0.66 }),
+          pt(P.sphere, 0xffffff, { p: [0, 1.42, 0], s: 0.48 }),
+          // havuç burun, kömür gözler, yanaklar
+          pt(P.cone, 0xff8a2a, { p: [0, 1.405, 0.36], r: [PI / 2 + 0.1, 0, 0], s: [0.075, 0.28, 0.075] }),
+          // atkı (boyuna oturur) ve göğse sarkan iki ucu
+          pt(P.torus, RED, { p: [0, 1.2, 0], r: [PI / 2, 0, 0], s: [0.47, 0.47, 0.55] }),
+          pt(P.box, RED, { p: [0.14, 1.13, 0.271], r: [-0.45, 0, 0.08], s: [0.1, 0.2, 0.03] }),
+          pt(P.box, RED, { p: [0.14, 0.96, 0.31], r: [0.1, 0, 0.08], s: [0.1, 0.2, 0.03] }),
+          pt(P.box, 0xffffff, { p: [0.14, 0.93, 0.317], r: [0.1, 0, 0.08], s: [0.102, 0.025, 0.032] }),
+          // silindir şapka: kenar, gövde, kurdele
+          pt(P.cyl, COAL, { p: [0, 1.585, -0.01], s: [0.46, 0.03, 0.46] }),
+          pt(P.cyl, COAL, { p: [0, 1.74, -0.01], s: [0.3, 0.28, 0.3] }),
+          pt(P.cyl, RED, { p: [0, 1.62, -0.01], s: [0.31, 0.055, 0.31] }),
+        ];
+        // gülümseme (kömür taneleri), gözler, yanaklar, düğmeler
+        for (const x of [-0.1, -0.05, 0, 0.05, 0.1]) {
+          const y = 1.335 + x * x * 4.5;
+          parts.push(pt(P.sphere, COAL, { p: [x, y, onHead(x, y) + 0.004], s: 0.034 }));
+        }
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.sphere, COAL, { p: [x * 0.085, 1.47, onHead(0.085, 1.47)], s: 0.055 }),
+            pt(P.sphere, 0xff9aa8, { p: [x * 0.14, 1.4, onHead(0.14, 1.4) - 0.005], s: [0.06, 0.04, 0.02] }),
+          );
+          // dal kol: gövdeden çıkar, ucunda üç parmak dal
+          const a = 0.95;
+          const dx = Math.sin(a);
+          const dy = Math.cos(a);
+          parts.push(
+            pt(P.cyl, TWIG, { p: [x * (0.27 + dx * 0.275), 1.04 + dy * 0.275, 0], r: [0, 0, -x * a], s: [0.035, 0.55, 0.035] }),
+            pt(P.cyl, TWIG, { p: [x * (0.27 + dx * 0.33 + 0.014), 1.04 + dy * 0.33 + 0.068, 0], r: [0, 0, -x * 0.2], s: [0.025, 0.14, 0.025] }),
+          );
+          const ex = 0.27 + dx * 0.55;
+          const ey = 1.04 + dy * 0.55;
+          for (const f of [0.45, 0.95, 1.45]) parts.push(pt(P.cyl, TWIG, { p: [x * (ex + Math.sin(f) * 0.065), ey + Math.cos(f) * 0.065, 0], r: [0, 0, -x * f], s: [0.022, 0.13, 0.022] }));
+        }
+        for (const y of [1.08, 0.94, 0.8]) parts.push(pt(P.sphere, COAL, { p: [0, y, onMid(y) + 0.005], s: 0.065 }));
         const g = new THREE.Group();
-        g.add(k.mesh([
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0, 0.42, 0], s: [0.92, 0.84, 0.92] }),
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0, 0.98, 0], s: 0.66 }),
-          k.part(k.PRIM.sphere, 0xffffff, { p: [0, 1.42, 0], s: 0.48 }),
-          k.part(k.PRIM.cone, 0xff8a2a, { p: [0, 1.42, 0.34], r: [Math.PI / 2, 0, 0], s: [0.08, 0.3, 0.08] }), // havuç burun
-          k.part(k.PRIM.sphere, 0x1a1a22, { p: [-0.09, 1.5, 0.21], s: 0.06 }),
-          k.part(k.PRIM.sphere, 0x1a1a22, { p: [0.09, 1.5, 0.21], s: 0.06 }),
-          ...[-0.12, -0.04, 0.04, 0.12].map((x, i) => k.part(k.PRIM.sphere, 0x1a1a22, { p: [x, 1.31 - Math.abs(x) * 0.25 + (i % 3 ? -0.02 : 0), 0.22], s: 0.035 })), // gülümseme
-          ...[1.08, 0.94, 0.78].map((y) => k.part(k.PRIM.sphere, 0x1a1a22, { p: [0, y, 0.32 + (y > 1 ? -0.02 : 0)], s: 0.07 })), // düğmeler
-          k.part(k.PRIM.torus, 0xd8304a, { p: [0, 1.2, 0], r: [Math.PI / 2, 0, 0], s: [0.58, 0.58, 1.1] }), // atkı
-          k.part(k.PRIM.box, 0xd8304a, { p: [0.16, 1.02, 0.24], r: [0.1, 0, 0.2], s: [0.12, 0.34, 0.04] }),
-          k.part(k.PRIM.cyl, 0x1a1a22, { p: [0, 1.64, 0], s: [0.5, 0.04, 0.5] }), // silindir şapka
-          k.part(k.PRIM.cyl, 0x1a1a22, { p: [0, 1.8, 0], s: [0.32, 0.3, 0.32] }),
-          k.part(k.PRIM.cyl, 0xd8304a, { p: [0, 1.7, 0], s: [0.33, 0.06, 0.33] }),
-          // Dal kollar
-          k.part(k.PRIM.cyl, 0x6a4a2a, { p: [-0.5, 1.12, 0], r: [0, 0, 1.0], s: [0.035, 0.6, 0.035] }),
-          k.part(k.PRIM.cyl, 0x6a4a2a, { p: [0.5, 1.12, 0], r: [0, 0, -1.0], s: [0.035, 0.6, 0.035] }),
-          k.part(k.PRIM.cyl, 0x6a4a2a, { p: [-0.7, 1.3, 0], r: [0, 0, 0.2], s: [0.025, 0.2, 0.025] }),
-          k.part(k.PRIM.cyl, 0x6a4a2a, { p: [0.7, 1.3, 0], r: [0, 0, -0.2], s: [0.025, 0.2, 0.025] }),
-        ]));
-        g.add(k.glowMesh([k.part(k.PRIM.octa, 0x9ff4ff, { p: [0.12, 1.74, 0.17], s: 0.09 })], 2.8)); // şapkada buz kristali
+        g.add(k.mesh(parts));
+        g.add(k.glowMesh([k.part(P.octa, 0x9ff4ff, { p: [0.095, 1.62, 0.13], s: 0.075 })], 2.8)); // şapka bandında buz kristali
         return g;
       },
     },
@@ -635,32 +687,50 @@ export default class IceBiome extends BiomeVisual {
       id: 'arcticFox',
       name: 'Kutup Tilkisi',
       build: (k) => {
-        const g = new THREE.Group();
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
         const fur = 0xf6f8ff;
+        const shade = 0xd8e0f0;
+        const DARK = 0x1a1a22;
         const parts = [
-          k.part(k.PRIM.capsule, fur, { p: [0, 0.62, 0], r: [Math.PI / 2, 0, 0], s: [0.42, 0.5, 0.4] }), // gövde
-          k.part(k.PRIM.sphere, fur, { p: [0, 0.78, 0.36], s: [0.42, 0.46, 0.4] }), // göğüs
-          k.part(k.PRIM.sphere, fur, { p: [0, 1.02, 0.52], s: [0.36, 0.32, 0.34] }), // baş
-          k.part(k.PRIM.cone, fur, { p: [0, 0.98, 0.78], r: [Math.PI / 2, 0, 0], s: [0.18, 0.28, 0.16] }), // burun
-          k.part(k.PRIM.sphere, 0x1a1a22, { p: [0, 0.99, 0.92], s: 0.05 }),
-          k.part(k.PRIM.cone, fur, { p: [-0.12, 1.26, 0.48], r: [0, 0, 0.25], s: [0.13, 0.24, 0.08] }), // kulaklar
-          k.part(k.PRIM.cone, fur, { p: [0.12, 1.26, 0.48], r: [0, 0, -0.25], s: [0.13, 0.24, 0.08] }),
-          k.part(k.PRIM.cone, 0xd8e0f0, { p: [-0.12, 1.25, 0.5], r: [0, 0, 0.25], s: [0.07, 0.15, 0.04] }),
-          k.part(k.PRIM.cone, 0xd8e0f0, { p: [0.12, 1.25, 0.5], r: [0, 0, -0.25], s: [0.07, 0.15, 0.04] }),
-          k.part(k.PRIM.torus, 0x3a7ad8, { p: [0, 0.86, 0.42], r: [Math.PI / 2 - 0.35, 0, 0], s: [0.42, 0.42, 1.2] }), // atkı
-          k.part(k.PRIM.box, 0x3a7ad8, { p: [0.12, 0.7, 0.56], r: [0.2, 0, 0.3], s: [0.1, 0.24, 0.03] }),
+          pt(P.capsule, fur, { p: [0, 0.62, 0], r: [PI / 2, 0, 0], s: [0.42, 0.5, 0.4] }), // gövde
+          pt(P.sphere, fur, { p: [0, 0.78, 0.36], s: [0.42, 0.46, 0.4] }), // göğüs
+          pt(P.sphere, fur, { p: [0, 1.02, 0.52], s: [0.36, 0.32, 0.34] }), // baş
+          // sivri burun, siyah burun ucu
+          pt(P.cone, fur, { p: [0, 0.979, 0.769], r: [PI / 2 + 0.12, 0, 0], s: [0.16, 0.26, 0.14] }),
+          pt(P.sphere, DARK, { p: [0, 0.964, 0.895], s: [0.06, 0.05, 0.05] }),
+          // atkı boynu saran halka (boyun ekseninde) ve sarkan ucu
+          pt(P.torus, 0x3a7ad8, { p: [0, 0.9, 0.44], r: [-0.98, 0, 0], s: [0.4, 0.4, 0.7] }),
+          pt(P.box, 0x3a7ad8, { p: [0.1, 0.74, 0.545], r: [0.15, 0, 0.1], s: [0.1, 0.26, 0.03] }),
+          // kabarık kuyruk (kıvrılarak yükselir)
+          pt(P.sphere, fur, { p: [0, 0.64, -0.52], s: 0.24 }),
+          pt(P.sphere, fur, { p: [0, 0.68, -0.72], s: 0.32 }),
+          pt(P.sphere, fur, { p: [0, 0.82, -0.88], s: 0.38 }),
+          pt(P.sphere, fur, { p: [0, 1.02, -0.95], s: 0.38 }),
+          pt(P.sphere, fur, { p: [0, 1.22, -0.92], s: 0.32 }),
+          pt(P.sphere, fur, { p: [0, 1.38, -0.84], s: 0.22 }),
         ];
-        for (const [x, z] of [[-0.14, 0.32], [0.14, 0.32], [-0.14, -0.3], [0.14, -0.3]]) {
-          parts.push(k.part(k.PRIM.capsule, fur, { p: [x, 0.25, z], s: [0.12, 0.36, 0.12] }));
-          parts.push(k.part(k.PRIM.sphere, 0xe0e6f4, { p: [x, 0.05, z + 0.03], s: [0.12, 0.08, 0.16] }));
+        for (const x of [-1, 1]) {
+          parts.push(
+            // kulaklar ve iç kulak
+            pt(P.cone, fur, { p: [x * 0.1, 1.235, 0.47], r: [0, 0, -x * 0.2], s: [0.12, 0.22, 0.07] }),
+            pt(P.cone, 0xe8b8c8, { p: [x * 0.1, 1.225, 0.5], r: [0, 0, -x * 0.2], s: [0.07, 0.15, 0.03] }),
+            pt(P.sphere, fur, { p: [x * 0.13, 0.98, 0.5], s: [0.12, 0.14, 0.14] }), // yanak tüyü
+            // ön bacak ve pati
+            pt(P.capsule, fur, { p: [x * 0.14, 0.27, 0.32], s: [0.12, 0.27, 0.12] }),
+            pt(P.sphere, shade, { p: [x * 0.14, 0.045, 0.34], s: [0.12, 0.08, 0.17] }),
+            // arka bacak: but, alt bacak, pati
+            pt(P.sphere, fur, { p: [x * 0.17, 0.5, -0.28], s: [0.2, 0.3, 0.36] }),
+            pt(P.capsule, fur, { p: [x * 0.15, 0.25, -0.32], s: [0.1, 0.25, 0.1] }),
+            pt(P.sphere, shade, { p: [x * 0.15, 0.045, -0.3], s: [0.12, 0.08, 0.2] }),
+          );
         }
-        // Kabarık kuyruk
-        for (const [y, z, s] of [[0.62, -0.5, 0.26], [0.74, -0.74, 0.34], [0.95, -0.9, 0.34], [1.18, -0.92, 0.28], [1.34, -0.86, 0.18]]) parts.push(k.part(k.PRIM.sphere, fur, { p: [0, y, z], s }));
+        const g = new THREE.Group();
         g.add(k.mesh(parts));
         g.add(k.glowMesh([
-          k.part(k.PRIM.sphere, 0x6affff, { p: [-0.1, 1.06, 0.66], s: [0.07, 0.08, 0.04] }),
-          k.part(k.PRIM.sphere, 0x6affff, { p: [0.1, 1.06, 0.66], s: [0.07, 0.08, 0.04] }),
-          k.part(k.PRIM.sphere, 0xbff8ff, { p: [0, 1.4, -0.84], s: 0.1 }), // kuyruk ucunda kırağı ışığı
+          pt(P.sphere, 0x6affff, { p: [-0.075, 1.06, 0.665], s: [0.06, 0.07, 0.035] }),
+          pt(P.sphere, 0x6affff, { p: [0.075, 1.06, 0.665], s: [0.06, 0.07, 0.035] }),
+          pt(P.sphere, 0xbff8ff, { p: [0, 1.45, -0.8], s: 0.09 }), // kuyruk ucunda kırağı ışığı
         ], 2.6));
         return g;
       },

@@ -820,97 +820,223 @@ export default class DesertBiome extends BiomeVisual {
   }
 
   // ---------------------------------------------------------------- yolcular
-  static passengers = [
-    {
-      id: 'caravanMerchant',
-      name: 'Kervan Tüccarı',
-      build: (k) => {
-        const g = new THREE.Group();
-        const { part: pt, PRIM: P } = k;
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0x9a2a2a, skin: 0xc89060, legs: 0x5a2a1a, wide: 1.1 }),
-            pt(P.cone, 0x8a2424, { p: [0, 0.72, 0], s: [0.95, 1.3, 0.75] }), // uzun cüppe
-            pt(P.cylLow, GOLD, { p: [0, 0.98, 0], s: [0.56, 0.12, 0.4] }), // kuşak
-            pt(P.sphere, 0xf4ecd8, { p: [0, 1.74, -0.02], s: [0.5, 0.32, 0.5] }), // sarık
-            pt(P.torus, 0xe8dcc4, { p: [0, 1.66, 0], r: [Math.PI / 2, 0, 0], s: [0.44, 0.44, 0.55] }),
-            pt(P.sphere, 0xd02a3a, { p: [0, 1.78, 0.22], s: 0.08 }), // sarık taşı
-            pt(P.cone, 0x2a1a10, { p: [0, 1.38, 0.15], r: [Math.PI, 0, 0], s: [0.24, 0.3, 0.12] }), // sakal
-            pt(P.box, 0x6a4a2a, { p: [0.35, 0.78, 0.18], r: [0, 0, 0.1], s: [0.24, 0.3, 0.14] }), // kese
-            pt(P.box, 0x3a5a9a, { p: [-0.2, 1.0, -0.3], s: [0.6, 0.55, 0.28] }), // sırtta halı denginin üstü
-            pt(P.cylLow, 0xa83a2a, { p: [-0.2, 1.32, -0.32], r: [0, 0, Math.PI / 2], s: [0.22, 0.7, 0.22] }), // rulo halı
-          ]),
-        );
-        g.add(k.glowMesh([pt(P.sphere, 0xffb24a, { p: [0.42, 0.62, 0.22], s: [0.14, 0.18, 0.14] })], 2.2)); // fener
-        return g;
+  static passengers = (() => {
+    // Yardımcılar: iki nokta arasına uzuv/silindir ve gövde yüzeyine yapışık şerit
+    const lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const limb = (a, b, r, color, geo = PRIM.capsule) => {
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = d.length();
+      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      return part(geo, color, { p: lp(a, b, 0.5), r: [e.x, e.y, e.z], s: [r * 2, geo === PRIM.capsule ? len / 2 : len, r * 2] });
+    };
+    // gövde (elipsoid) yüzeyinin z değeri
+    const torsoZ = (x, y, wide = 1) => {
+      let e = 1 - (x / (0.24 * wide)) ** 2;
+      if (y > 1.21) e -= ((y - 1.21) / 0.21) ** 2;
+      if (y < 0.79) e -= ((0.79 - y) / 0.21) ** 2;
+      return 0.17 * Math.sqrt(Math.max(e, 0.02)) + 0.008;
+    };
+    // göğüs yüzeyine yatan kayış/şerit; a, b = [x, y]
+    const strap = (a, b, w, color, wide = 1, n = 4) => {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const p0 = lp(a, b, i / n);
+        const p1 = lp(a, b, (i + 1) / n);
+        const mx = (p0[0] + p1[0]) / 2;
+        const my = (p0[1] + p1[1]) / 2;
+        const dx = p1[0] - p0[0];
+        const dy = p1[1] - p0[1];
+        out.push(part(PRIM.box, color, { p: [mx, my, torsoZ(mx, my, wide)], r: [0, 0, Math.atan2(-dx, dy)], s: [w, Math.hypot(dx, dy) * 1.15, 0.016] }));
+      }
+      return out;
+    };
+    // sarık/başlık için kafaya oturan yarım küre (alın açık, geriye yatık)
+    const DOME = new THREE.SphereGeometry(0.5, 18, 10, 0, TAU, 0, Math.PI * 0.56);
+
+    return [
+      {
+        id: 'caravanMerchant',
+        name: 'Kervan Tüccarı',
+        build: (k) => {
+          const g = new THREE.Group();
+          const W = 1.1;
+          const RED = 0x8a2a2a;
+          const CREAM = 0xf4ecd8;
+          const BRASS = 0xd8b060;
+          // sarık: kubbe + eğik eksen boyunca sarım halkaları (eksen a = (0, .91, -.41), merkez c)
+          const c = [0, 1.58, -0.01];
+          const axis = (h) => [c[0], c[1] + 0.91 * h, c[2] - 0.41 * h];
+          const tilt = Math.PI / 2 - 0.42;
+          const roll = [-0.27, 1.3, -0.27];
+          const rollB = [0.27, 1.24, -0.27];
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: RED, skin: 0xc89060, legs: 0x6a2020, wide: W }),
+              // kaftan: önde ve arkada iki etek paneli, yanlar yırtmaçlı
+              part(PRIM.box, RED, { p: [0, 0.56, 0.145], r: [-0.12, 0, 0], s: [0.5, 0.5, 0.03] }),
+              part(PRIM.box, RED, { p: [0, 0.56, -0.145], r: [0.12, 0, 0], s: [0.5, 0.5, 0.03] }),
+              part(PRIM.box, GOLD, { p: [0, 0.325, 0.172], r: [-0.12, 0, 0], s: [0.51, 0.045, 0.032] }),
+              part(PRIM.box, GOLD, { p: [0, 0.325, -0.172], r: [0.12, 0, 0], s: [0.51, 0.045, 0.032] }),
+              // sırma ön şerit, düğmeler, yaka
+              part(PRIM.box, GOLD, { p: [0, 1.03, torsoZ(0, 1.03, W) + 0.004], s: [0.035, 0.46, 0.013] }),
+              ...[1.2, 1.1, 1.0, 0.9].map((y) => part(PRIM.sphere, 0xfff0c0, { p: [0, y, 0.184], s: 0.03 })),
+              part(PRIM.torus, BRASS, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.42, 0.3, 0.55] }),
+              // kuşak, tokası ve düğümü
+              part(PRIM.torus, 0xb83a2a, { p: [0, 0.84, 0], r: [Math.PI / 2, 0, 0], s: [0.55, 0.375, 0.2] }),
+              part(PRIM.box, GOLD, { p: [0, 0.84, 0.24], s: [0.08, 0.07, 0.02] }),
+              part(PRIM.sphere, 0xb83a2a, { p: [0.12, 0.84, 0.235], s: 0.07 }),
+              part(PRIM.box, 0xb83a2a, { p: [0.1, 0.72, 0.215], r: [-0.06, 0, 0.1], s: [0.06, 0.26, 0.014] }),
+              part(PRIM.box, 0xb83a2a, { p: [0.15, 0.73, 0.215], r: [-0.06, 0, -0.14], s: [0.06, 0.24, 0.014] }),
+              // omuz kayışları (sırttaki bohçayı taşır)
+              ...strap([0.15, 1.32], [0.15, 0.95], 0.045, 0x5a3a20, W, 3),
+              ...strap([-0.15, 1.32], [-0.15, 0.95], 0.045, 0x5a3a20, W, 3),
+              // sarık: kubbe, alın bandı, sarım halkaları, tepe düğümü, taşı ve arkadan sarkan uç
+              part(DOME, CREAM, { p: c, r: [-0.42, 0, 0], s: [0.47, 0.47, 0.47] }),
+              part(PRIM.torus, 0x9a2a2a, { p: [0, 1.543, 0.007], r: [tilt, 0, 0], s: [0.463, 0.463, 0.25] }),
+              part(PRIM.torus, 0xe8dcc4, { p: axis(0.12), r: [tilt, 0, 0], s: [0.42, 0.42, 0.35] }),
+              part(PRIM.torus, CREAM, { p: axis(0.17), r: [tilt, 0, 0], s: [0.34, 0.34, 0.35] }),
+              part(PRIM.sphere, CREAM, { p: [0, 1.79, -0.1], s: [0.14, 0.1, 0.14] }),
+              part(PRIM.sphere, GOLD, { p: [0, 1.64, 0.22], s: 0.08 }),
+              part(PRIM.sphere, 0xd02a3a, { p: [0, 1.645, 0.252], s: 0.05 }),
+              part(PRIM.box, CREAM, { p: [-0.08, 1.33, -0.215], r: [0, 0, 0.08], s: [0.1, 0.28, 0.025] }),
+              // sakal ve bıyık
+              part(PRIM.sphere, 0x2a1a10, { p: [0, 1.405, 0.13], s: [0.2, 0.18, 0.12] }),
+              part(PRIM.sphere, 0x2a1a10, { p: [-0.04, 1.522, 0.19], r: [0, 0, 0.3], s: [0.07, 0.03, 0.04] }),
+              part(PRIM.sphere, 0x2a1a10, { p: [0.04, 1.522, 0.19], r: [0, 0, -0.3], s: [0.07, 0.03, 0.04] }),
+              // sırt bohçası, üstünde rulo halı (iki ucunda desenli kesit, iki ip bağı)
+              part(PRIM.box, 0x3a5a9a, { p: [0, 1.0, -0.26], s: [0.46, 0.4, 0.14] }),
+              part(PRIM.box, CREAM, { p: [0, 1.0, -0.26], s: [0.465, 0.05, 0.145] }),
+              limb(roll, rollB, 0.09, 0xa83a2a, PRIM.cyl),
+              limb(lp(roll, rollB, -0.012), lp(roll, rollB, 0.03), 0.06, 0x3a5a9a, PRIM.cyl),
+              limb(lp(roll, rollB, 0.97), lp(roll, rollB, 1.012), 0.06, 0x3a5a9a, PRIM.cyl),
+              limb(lp(roll, rollB, 0.22), lp(roll, rollB, 0.28), 0.095, CREAM, PRIM.cyl),
+              limb(lp(roll, rollB, 0.72), lp(roll, rollB, 0.78), 0.095, CREAM, PRIM.cyl),
+              // fener: elden zincirle sarkar
+              limb([0.303, 0.74, 0.02], [0.303, 0.62, 0.02], 0.008, 0x3a2a1a, PRIM.cyl),
+              part(PRIM.cyl, BRASS, { p: [0.303, 0.615, 0.02], s: [0.09, 0.015, 0.09] }),
+              part(PRIM.cyl, BRASS, { p: [0.303, 0.485, 0.02], s: [0.09, 0.015, 0.09] }),
+            ]),
+          );
+          g.add(k.glowMesh([part(PRIM.sphere, 0xffb24a, { p: [0.303, 0.55, 0.02], s: [0.09, 0.12, 0.09] })], 2.2));
+          return g;
+        },
       },
-    },
-    {
-      id: 'desertWanderer',
-      name: 'Çöl Gezgini',
-      build: (k) => {
-        const g = new THREE.Group();
-        const { part: pt, PRIM: P } = k;
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0x2a3a7a, skin: 0x9a6a44, legs: 0x1e2a5a, head: 0x2a3a7a }),
-            pt(P.cone, 0x24346e, { p: [0, 0.85, -0.05], s: [0.9, 1.45, 0.7] }), // pelerin
-            pt(P.box, 0x9a6a44, { p: [0, 1.58, 0.19], s: [0.3, 0.09, 0.06] }), // peçe aralığı (gözler)
-            pt(P.box, 0x14141a, { p: [-0.07, 1.58, 0.21], s: [0.05, 0.04, 0.03] }),
-            pt(P.box, 0x14141a, { p: [0.07, 1.58, 0.21], s: [0.05, 0.04, 0.03] }),
-            pt(P.cylLow, 0x6a4a2a, { p: [0.45, 1.0, 0.1], r: [0, 0, -0.08], s: [0.06, 2.0, 0.06] }), // asa
-            pt(P.ico, 0xd8c08a, { p: [0.53, 2.0, 0.1], s: 0.14 }),
-            pt(P.sphere, 0x8a6a40, { p: [-0.34, 0.85, 0.12], s: [0.22, 0.3, 0.16] }), // su matarası
-            pt(P.box, 0x5a3a20, { p: [0, 1.15, 0], r: [0, 0, 0.75], s: [0.06, 0.8, 0.38] }), // çapraz kayış
-          ]),
-        );
-        return g;
+      {
+        id: 'desertWanderer',
+        name: 'Çöl Gezgini',
+        build: (k) => {
+          const g = new THREE.Group();
+          const INDIGO = 0x2a3a7a;
+          const INDIGO_L = 0x3a4a92;
+          const SKIN = 0x9a6a44;
+          const OCHRE = 0xc89a4a;
+          g.add(
+            k.mesh([
+              ...k.personParts({ body: INDIGO, skin: SKIN, legs: 0x1e2a5a, head: INDIGO }),
+              // tagelmust peçesi: göz aralığı, gözler, burun sırtı
+              part(PRIM.sphere, SKIN, { p: [0, 1.585, 0.13], s: [0.3, 0.075, 0.18] }),
+              part(PRIM.sphere, 0x14141a, { p: [-0.075, 1.585, 0.2], s: [0.055, 0.04, 0.03] }),
+              part(PRIM.sphere, 0x14141a, { p: [0.075, 1.585, 0.2], s: [0.055, 0.04, 0.03] }),
+              part(PRIM.sphere, SKIN, { p: [0, 1.56, 0.205], s: [0.045, 0.06, 0.04] }),
+              // baş sarımları (kafaya oturur) ve yüz altı bağı
+              part(PRIM.torus, INDIGO_L, { p: [0, 1.665, 0], r: [Math.PI / 2, 0, 0], s: [0.37, 0.37, 0.45] }),
+              part(PRIM.torus, INDIGO, { p: [0, 1.725, 0], r: [Math.PI / 2, 0, 0], s: [0.24, 0.24, 0.45] }),
+              part(PRIM.sphere, INDIGO_L, { p: [0, 1.755, 0], s: [0.2, 0.08, 0.2] }),
+              part(PRIM.sphere, INDIGO_L, { p: [0.12, 1.69, -0.12], s: 0.09 }),
+              part(PRIM.torus, INDIGO_L, { p: [0, 1.49, 0], r: [Math.PI / 2, 0, 0], s: [0.4, 0.4, 0.35] }),
+              part(PRIM.torus, INDIGO, { p: [0, 1.43, 0], r: [Math.PI / 2, 0, 0], s: [0.36, 0.36, 0.35] }),
+              // omzdan göğse inen peçe ucu
+              part(PRIM.box, INDIGO_L, { p: [-0.13, 1.12, 0.15], r: [-0.12, 0, 0.08], s: [0.13, 0.34, 0.03] }),
+              // yaka, sırtta pelerin ve ocra kenarı
+              part(PRIM.torus, OCHRE, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+              part(PRIM.box, 0x24346e, { p: [0, 0.98, -0.215], r: [0.1, 0, 0], s: [0.52, 0.85, 0.025] }),
+              part(PRIM.box, OCHRE, { p: [0, 0.57, -0.262], r: [0.1, 0, 0], s: [0.52, 0.04, 0.03] }),
+              // deri kuşak, tokası, çapraz kayış
+              part(PRIM.torus, 0x5a3a20, { p: [0, 0.84, 0], r: [Math.PI / 2, 0, 0], s: [0.48, 0.36, 0.2] }),
+              part(PRIM.box, GOLD, { p: [0, 0.84, 0.205], s: [0.06, 0.05, 0.02] }),
+              part(PRIM.box, OCHRE, { p: [0.1, 0.72, 0.19], r: [-0.05, 0, 0.1], s: [0.055, 0.22, 0.014] }),
+              ...strap([0.17, 1.32], [-0.2, 0.9], 0.05, 0x5a3a20),
+              // su matarası: kordonla kuşaktan sarkar
+              part(PRIM.cyl, 0x3a2a1a, { p: [-0.15, 0.775, 0.19], s: [0.012, 0.09, 0.012] }),
+              part(PRIM.sphere, 0x8a6a40, { p: [-0.15, 0.7, 0.2], s: [0.15, 0.2, 0.12] }),
+              part(PRIM.cyl, 0x6a4a2a, { p: [-0.15, 0.815, 0.2], s: [0.04, 0.05, 0.04] }),
+              part(PRIM.torus, 0xd8c08a, { p: [-0.15, 0.7, 0.2], s: [0.15, 0.2, 0.3] }),
+              // asa: sağ elin içinden geçer; bağlar, hilal ve taş
+              part(PRIM.cylLow, 0x6a4a2a, { p: [0.31, 0.95, 0.03], s: [0.045, 1.9, 0.045] }),
+              part(PRIM.cyl, OCHRE, { p: [0.31, 0.86, 0.03], s: [0.06, 0.035, 0.06] }),
+              part(PRIM.cyl, OCHRE, { p: [0.31, 1.62, 0.03], s: [0.06, 0.035, 0.06] }),
+              part(PRIM.torus, GOLD, { p: [0.31, 1.97, 0.03], s: [0.17, 0.17, 0.5] }),
+              part(PRIM.ico, 0xd8c08a, { p: [0.31, 1.97, 0.03], s: 0.09 }),
+            ]),
+          );
+          return g;
+        },
       },
-    },
-    {
-      id: 'djinn',
-      name: 'Cin Silüeti',
-      build: (k) => {
-        const g = new THREE.Group();
-        const { part: pt, PRIM: P } = k;
-        // dumandan kuyruk (eklemeli, yarı saydam)
-        const tail = [];
-        for (let i = 0; i < 7; i++) {
-          const f = i / 6;
-          tail.push(pt(P.sphere, i % 2 ? 0x6a3aff : 0x4a6aff, { p: [Math.sin(f * 5) * 0.18, 0.12 + f * 0.75, Math.cos(f * 5) * 0.1], s: [0.12 + f * 0.42, 0.28, 0.12 + f * 0.36] }));
-        }
-        g.add(new THREE.Mesh(k.merge(tail), k.ghostMaterial()));
-        // parlayan üst gövde
-        g.add(
-          k.glowMesh(
-            [
-              pt(P.capsule, 0x5a3ae0, { p: [0, 1.05, 0], s: [0.5, 0.42, 0.34] }),
-              pt(P.capsule, 0x5a3ae0, { p: [-0.36, 1.08, 0.08], r: [0.5, 0, 0.9], s: [0.13, 0.36, 0.13] }), // kollar kavuşturulmuş
-              pt(P.capsule, 0x5a3ae0, { p: [0.36, 1.08, 0.08], r: [0.5, 0, -0.9], s: [0.13, 0.36, 0.13] }),
-              pt(P.sphere, 0x6a4af0, { p: [0, 1.55, 0], s: 0.4 }),
-              pt(P.cone, 0x7a5aff, { p: [0, 1.86, -0.04], s: [0.12, 0.3, 0.12] }), // perçem
-            ],
-            1.5,
-          ),
-        );
-        g.add(
-          k.glowMesh(
-            [
-              pt(P.sphere, 0xffe25a, { p: [-0.08, 1.58, 0.18], s: [0.08, 0.05, 0.04] }),
-              pt(P.sphere, 0xffe25a, { p: [0.08, 1.58, 0.18], s: [0.08, 0.05, 0.04] }),
-              pt(P.torus, 0xffc24a, { p: [-0.3, 1.0, 0.12], r: [Math.PI / 2, 0, 0], s: [0.16, 0.16, 0.3] }), // altın bilezikler
-              pt(P.torus, 0xffc24a, { p: [0.3, 1.0, 0.12], r: [Math.PI / 2, 0, 0], s: [0.16, 0.16, 0.3] }),
-            ],
-            3,
-          ),
-        );
-        const h = k.halo(0x7a5aff, 2.2, 0.55);
-        h.position.set(0, 1.2, -0.1);
-        g.add(h);
-        return g;
+      {
+        id: 'djinn',
+        name: 'Cin Silüeti',
+        build: (k) => {
+          const g = new THREE.Group();
+          const SKIN = 0x6a4af0;
+          // dumandan kuyruk: bele doğru genişler, ucu kıvrılır (eklemeli, yarı saydam)
+          const tail = [];
+          for (let i = 0; i < 9; i++) {
+            const f = i / 8;
+            tail.push(part(PRIM.sphere, i % 2 ? 0x6a3aff : 0x4a6aff, { p: [Math.sin(f * 5.5) * 0.2 * (1 - f * 0.5), 0.1 + f * 0.78, Math.cos(f * 5.5) * 0.1 + (1 - f) * 0.05], s: [0.1 + f * 0.42, 0.26, 0.1 + f * 0.34] }));
+          }
+          g.add(new THREE.Mesh(k.merge(tail), k.ghostMaterial()));
+          // parlayan üst gövde: çıplak göğüs, indigo yelek, kavuşturulmuş kollar
+          const base = k.personParts({ body: 0x5a3ae0, skin: SKIN, face: false, wide: 1.12 });
+          const armL = [[-0.3, 1.3, 0], [-0.34, 1.02, 0.07], [0.08, 1.12, 0.19]];
+          const armR = [[0.3, 1.3, 0], [0.34, 1.02, 0.07], [-0.08, 1.04, 0.33]];
+          const upper = [base[2], base[5], base[8]];
+          for (const [S, E, H] of [armL, armR]) {
+            upper.push(limb(S, E, 0.062, SKIN), limb(E, H, 0.055, SKIN), part(PRIM.sphere, SKIN, { p: H, s: 0.1 }));
+          }
+          upper.push(
+            part(PRIM.sphere, SKIN, { p: [0, 1.54, 0.205], s: 0.05 }), // burun
+            part(PRIM.sphere, 0x6a4af0, { p: [0, 1.82, -0.02], s: [0.14, 0.14, 0.14] }), // tepe topuzu
+            part(PRIM.cone, 0x7a5aff, { p: [0, 1.99, -0.05], r: [-0.2, 0, 0], s: [0.07, 0.25, 0.05] }), // perçem
+            part(PRIM.cone, 0x7a5aff, { p: [-0.2, 1.57, -0.01], r: [0, 0, Math.PI / 2 - 0.35], s: [0.07, 0.16, 0.045] }), // sivri kulaklar
+            part(PRIM.cone, 0x7a5aff, { p: [0.2, 1.57, -0.01], r: [0, 0, -(Math.PI / 2 - 0.35)], s: [0.07, 0.16, 0.045] }),
+            part(PRIM.cone, 0x3a1ea8, { p: [0, 1.385, 0.14], r: [Math.PI, 0, 0], s: [0.07, 0.13, 0.05] }), // keçi sakalı
+            part(PRIM.box, 0x3a1ea8, { p: [-0.04, 1.518, 0.2], r: [0, 0, 0.25], s: [0.06, 0.015, 0.02] }), // bıyık
+            part(PRIM.box, 0x3a1ea8, { p: [0.04, 1.518, 0.2], r: [0, 0, -0.25], s: [0.06, 0.015, 0.02] }),
+            part(PRIM.box, 0x2a1a70, { p: [0, 1.5, 0.19], r: [0, 0, 0.15], s: [0.07, 0.012, 0.015] }), // sırıtış
+            part(PRIM.box, 0x2a1a90, { p: [-0.08, 1.635, 0.18], r: [-0.3, 0, -0.25], s: [0.08, 0.016, 0.02] }), // kaşlar
+            part(PRIM.box, 0x2a1a90, { p: [0.08, 1.635, 0.18], r: [-0.3, 0, 0.25], s: [0.08, 0.016, 0.02] }),
+            ...strap([0.12, 1.3], [0.14, 0.86], 0.1, 0x3a1ea8, 1.12),
+            ...strap([-0.12, 1.3], [-0.14, 0.86], 0.1, 0x3a1ea8, 1.12),
+          );
+          g.add(k.glowMesh(upper, 1.5));
+          // altın takılar ve parlayan gözler
+          const gold = [
+            part(PRIM.torus, 0xffc24a, { p: [0, 0.8, 0], r: [Math.PI / 2, 0, 0], s: [0.6, 0.38, 0.2] }), // kuşak
+            part(PRIM.sphere, 0xff4a8a, { p: [0, 0.8, 0.245], s: 0.07 }),
+            part(PRIM.torus, 0xffc24a, { p: [0, 1.34, 0], r: [Math.PI / 2, 0, 0], s: [0.46, 0.32, 0.55] }), // yaka
+            part(PRIM.torus, 0xffc24a, { p: [0, 1.685, 0], r: [Math.PI / 2 + 0.2, 0, 0], s: [0.34, 0.34, 0.3] }), // alın tacı
+            part(PRIM.sphere, 0xff4a8a, { p: [0, 1.7, 0.168], s: 0.045 }),
+            part(PRIM.torus, 0xffc24a, { p: [0, 1.775, -0.02], r: [Math.PI / 2, 0, 0], s: [0.12, 0.12, 0.5] }), // topuz bağı
+            part(PRIM.torus, 0xffc24a, { p: [-0.215, 1.5, 0], r: [0, Math.PI / 2, 0], s: [0.06, 0.06, 0.4] }), // küpeler
+            part(PRIM.torus, 0xffc24a, { p: [0.215, 1.5, 0], r: [0, Math.PI / 2, 0], s: [0.06, 0.06, 0.4] }),
+            ...strap([0.065, 1.3], [0.075, 0.86], 0.018, 0xffc24a, 1.12),
+            ...strap([-0.065, 1.3], [-0.075, 0.86], 0.018, 0xffc24a, 1.12),
+            part(PRIM.sphere, 0xffe25a, { p: [-0.08, 1.58, 0.185], s: [0.08, 0.05, 0.04] }),
+            part(PRIM.sphere, 0xffe25a, { p: [0.08, 1.58, 0.185], s: [0.08, 0.05, 0.04] }),
+          ];
+          // pazı ve bilek bilezikleri
+          for (const [S, E, H] of [armL, armR]) {
+            gold.push(limb(lp(S, E, 0.35), lp(S, E, 0.5), 0.072, 0xffc24a), limb(lp(E, H, 0.62), lp(E, H, 0.76), 0.066, 0xffc24a));
+          }
+          g.add(k.glowMesh(gold, 3));
+          const h = k.halo(0x7a5aff, 2.2, 0.55);
+          h.position.set(0, 1.2, -0.1);
+          g.add(h);
+          return g;
+        },
       },
-    },
-  ];
+    ];
+  })();
 
   // ---------------------------------------------------------------- engeller
   static obstacles = {

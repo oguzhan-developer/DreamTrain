@@ -855,29 +855,56 @@ export default class LibraryBiome extends BiomeVisual {
       id: 'wanderingLibrarian',
       name: 'Gezgin Kütüphaneci',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const CREAM = 0xf2e8d0;
+        const HAIR = 0xd8d4cc;
+        const CARDI = 0x4a2e6a;
+        const FRAME = 0x2a2a2a;
+        const pp = k.personParts({ body: 0x5a3a7a, legs: 0x3a2a4a, skin: 0xf0c8a0, shoes: 0x2a1a1a });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const hand = ctr(pp[7]); // sağ el: fener asası burada tutulur (elin önünde, kola değmeden)
+        const sx = hand.x;
+        const sz = hand.z + 0.085;
+        const parts = [
+          ...pp,
+          // gömlek yakası, papyon, gömlek önlüğü ve hırka yakaları
+          pt(P.torus, CREAM, { p: [0, 1.34, 0], r: [PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+          pt(P.sphere, 0xa83a3a, { p: [0, 1.285, 0.162], s: [0.04, 0.04, 0.03] }),
+          pt(P.box, 0xa83a3a, { p: [-0.05, 1.285, 0.158], r: [0, 0, 0.3], s: [0.06, 0.04, 0.015] }),
+          pt(P.box, 0xa83a3a, { p: [0.05, 1.285, 0.158], r: [0, 0, -0.3], s: [0.06, 0.04, 0.015] }),
+          pt(P.box, CREAM, { p: [0, 1.1, 0.172], s: [0.13, 0.3, 0.012] }),
+          pt(P.box, CARDI, { p: [-0.085, 1.1, 0.167], r: [0, 0, 0.12], s: [0.075, 0.34, 0.014] }),
+          pt(P.box, CARDI, { p: [0.085, 1.1, 0.167], r: [0, 0, -0.12], s: [0.075, 0.34, 0.014] }),
+          pt(P.box, 0x3a2455, { p: [0, 0.82, 0.172], s: [0.016, 0.28, 0.012] }),
+          // altın düğmeler, rozet
+          pt(P.sphere, GOLD, { p: [0, 0.9, 0.173], s: 0.03 }),
+          pt(P.sphere, GOLD, { p: [0, 0.82, 0.173], s: 0.03 }),
+          pt(P.sphere, GOLD, { p: [0, 0.74, 0.173], s: 0.03 }),
+          pt(P.box, GOLD, { p: [0.13, 1.18, 0.15], r: [0, 0.3, 0], s: [0.05, 0.03, 0.012] }),
+          // kır saç (başa oturan kubbe) ve topuz
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.56), HAIR, { p: [0, 1.56, -0.015], r: [-0.42, 0, 0], s: 0.46 }),
+          pt(P.sphere, HAIR, { p: [0, 1.66, -0.22], s: 0.15 }),
+          // yuvarlak gözlük: çerçeveler, köprü ve sapları
+          pt(P.box, FRAME, { p: [0, 1.58, 0.21], s: [0.05, 0.012, 0.012] }),
+          // asa: fener direği, çerçevesi ve camı
+          pt(P.cyl, WOOD, { p: [sx, 1.27, sz], s: [0.035, 1.14, 0.035] }),
+          pt(P.box, GOLD, { p: [sx, 1.84, sz], s: [0.15, 0.025, 0.15] }),
+          pt(P.box, GOLD, { p: [sx, 2.04, sz], s: [0.17, 0.025, 0.17] }),
+          pt(P.cone, GOLD, { p: [sx, 2.1, sz], s: [0.17, 0.09, 0.17] }),
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.torus, FRAME, { p: [x * 0.078, 1.578, 0.2], r: [0, x * 0.38, 0], s: [0.12, 0.12, 0.35] }),
+            pt(P.box, FRAME, { p: [x * 0.18, 1.58, 0.09], r: [0, -x * 0.31, 0], s: [0.012, 0.012, 0.195] }),
+            ...[-1, 1].map((z) => pt(P.box, GOLD, { p: [sx + x * 0.065, 1.94, sz + z * 0.065], s: [0.02, 0.2, 0.02] })),
+          );
+        }
+        // hırka cepleri; soldan kırmızı küçük bir kitap görünüyor
+        parts.push(pt(P.box, 0xa83a3a, { p: [-0.13, 0.88, 0.152], s: [0.07, 0.1, 0.025] }), pt(P.box, GOLD, { p: [-0.13, 0.9, 0.166], s: [0.07, 0.015, 0.004] }));
+        parts.push(pt(P.box, CARDI, { p: [-0.13, 0.8, 0.145], s: [0.11, 0.09, 0.018] }), pt(P.box, CARDI, { p: [0.13, 0.8, 0.145], s: [0.11, 0.09, 0.018] }));
         const g = new THREE.Group();
-        g.add(
-          k.mesh([
-            ...k.personParts({ body: 0x5a3a7a, legs: 0x3a2a4a, skin: 0xf0c8a0 }),
-            // cüppe ve yaka
-            k.part(k.PRIM.cone, 0x4a2e6a, { p: [0, 0.72, 0], s: [0.86, 1.3, 0.7] }),
-            k.part(k.PRIM.torus, GOLD, { p: [0, 1.3, 0], r: [PI / 2, 0, 0], s: [0.46, 0.46, 0.5] }),
-            k.part(k.PRIM.box, GOLD, { p: [0, 0.95, 0.19], s: [0.06, 0.55, 0.04] }),
-            // kır saç ve topuz
-            k.part(k.PRIM.sphere, 0xd8d4cc, { p: [0, 1.62, -0.05], s: [0.44, 0.34, 0.42] }),
-            k.part(k.PRIM.sphere, 0xd8d4cc, { p: [0, 1.7, -0.2], s: 0.16 }),
-            // yuvarlak gözlük
-            k.part(k.PRIM.torus, 0x2a2a2a, { p: [-0.085, 1.57, 0.2], s: [0.15, 0.15, 0.3] }),
-            k.part(k.PRIM.torus, 0x2a2a2a, { p: [0.085, 1.57, 0.2], s: [0.15, 0.15, 0.3] }),
-            k.part(k.PRIM.box, 0x2a2a2a, { p: [0, 1.58, 0.21], s: [0.05, 0.015, 0.015] }),
-            // koltuk altında kalın kitap
-            ...bookParts(k, { w: 0.42, h: 0.12, d: 0.32, color: 0x8a2424, at: [0.42, 0.86, 0.1], rotY: 0.3 }),
-            // asa ve fener
-            k.part(k.PRIM.cyl, WOOD, { p: [-0.42, 0.85, 0.1], s: [0.04, 1.7, 0.04] }),
-            k.part(k.PRIM.box, GOLD, { p: [-0.42, 1.72, 0.1], s: [0.16, 0.2, 0.16] }),
-          ]),
-        );
-        g.add(k.glowMesh([k.part(k.PRIM.sphere, FLAME, { p: [-0.42, 1.72, 0.1], s: [0.1, 0.14, 0.1] })], 3));
+        g.add(k.mesh(parts));
+        g.add(k.glowMesh([k.part(P.sphere, FLAME, { p: [sx, 1.94, sz], s: [0.1, 0.14, 0.1] })], 3));
         return g;
       },
     },
@@ -885,35 +912,46 @@ export default class LibraryBiome extends BiomeVisual {
       id: 'ghostWriter',
       name: 'Hayalet Yazar',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const COAT = 0x7aa8e8;
+        const PALE = 0xe8f4ff;
+        const pp = k.personParts({ body: 0x9ad0ff, legs: 0x7ab0e8, skin: 0xd8f0ff, shoes: 0x6a98d8 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const hr = ctr(pp[7]); // sağ el: tomar
+        const hl = ctr(pp[6]); // sol el: tüy kalem
+        const parts = [
+          ...pp,
+          // yaka, atkı ve atkı ucu, yelek önlüğü, düğmeler, ceket yakaları
+          pt(P.torus, 0xb8e0ff, { p: [0, 1.335, 0], r: [PI / 2, 0, 0], s: [0.4, 0.3, 0.7] }),
+          pt(P.box, 0xb8e0ff, { p: [0.1, 1.13, 0.168], r: [-0.1, 0, 0.1], s: [0.1, 0.38, 0.025] }),
+          pt(P.box, PALE, { p: [0, 1.05, 0.172], s: [0.14, 0.34, 0.012] }),
+          pt(P.box, COAT, { p: [-0.09, 1.1, 0.167], r: [0, 0, 0.12], s: [0.08, 0.36, 0.014] }),
+          pt(P.box, COAT, { p: [0.09, 1.1, 0.167], r: [0, 0, -0.12], s: [0.08, 0.36, 0.014] }),
+          // eski usul silindir şapka: kenar, gövde, bant
+          pt(P.cyl, 0x8ab8f0, { p: [0, 1.66, 0], s: [0.5, 0.03, 0.5] }),
+          pt(P.cyl, 0x8ab8f0, { p: [0, 1.81, 0], s: [0.34, 0.3, 0.34] }),
+          pt(P.cyl, 0x6a98d8, { p: [0, 1.7, 0], s: [0.35, 0.06, 0.35] }),
+          // tomar: elde dik tutulan parşömen ve bağı
+          pt(P.cyl, PALE, { p: [hr.x, hr.y + 0.05, hr.z + 0.085], s: [0.07, 0.3, 0.07] }),
+          pt(P.torus, 0x9ad0ff, { p: [hr.x, hr.y + 0.05, hr.z + 0.085], r: [PI / 2, 0, 0], s: [0.075, 0.075, 0.5] }),
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.sphere, COAT, { p: [x * 0.1, 0.6, -0.2], r: [0.12, 0, 0], s: [0.15, 0.4, 0.04] }), // ceket kuyruğu: belden arkaya sarkan ince panel
+            pt(P.sphere, GOLD, { p: [x * 0.07, 1.0, 0.176], s: 0.026 }), // yelek düğmeleri
+            pt(P.sphere, 0xb8e0ff, { p: [x * 0.2, 0.07, x > 0 ? 0.12 : 0.2], s: [0.2, 0.1, 0.2] }), // ayaklarda sis
+          );
+        }
         const g = new THREE.Group();
-        g.add(
-          k.mesh(
-            [
-              ...k.personParts({ body: 0x9ad0ff, legs: 0x7ab0e8, skin: 0xd8f0ff }),
-              // dalgalanan uzun palto ve sisli etek
-              k.part(k.PRIM.cone, 0x7aa8e8, { p: [0, 0.65, -0.02], s: [0.8, 1.3, 0.62] }),
-              k.part(k.PRIM.sphere, 0x6a98d8, { p: [0.1, 0.12, -0.1], s: [0.7, 0.25, 0.6] }),
-              // eski usul şapka
-              k.part(k.PRIM.cyl, 0x8ab8f0, { p: [0, 1.74, 0], s: [0.5, 0.04, 0.5] }),
-              k.part(k.PRIM.cyl, 0x8ab8f0, { p: [0, 1.9, 0], s: [0.3, 0.3, 0.3] }),
-              // atkı
-              k.part(k.PRIM.torus, 0xb8e0ff, { p: [0, 1.32, 0], r: [PI / 2, 0, 0], s: [0.42, 0.42, 0.8] }),
-              k.part(k.PRIM.box, 0xb8e0ff, { p: [0.12, 1.05, 0.18], r: [0, 0, 0.2], s: [0.1, 0.45, 0.04] }),
-              // tomar (açık parşömen)
-              k.part(k.PRIM.cyl, 0xe8f4ff, { p: [-0.42, 1.0, 0.22], r: [0, 0, PI / 2], s: [0.07, 0.4, 0.07] }),
-              k.part(k.PRIM.box, 0xe8f4ff, { p: [-0.42, 0.82, 0.24], s: [0.38, 0.34, 0.01] }),
-            ],
-            { material: k.ghostMaterial() },
-          ),
-        );
-        // ışıldayan tüy kalem ve mürekkep damlaları
+        g.add(k.mesh(parts, { material: k.ghostMaterial() }));
+        // ışıldayan tüy kalem (sol elde, öne uzanır) ve şapka bandında tüy
         g.add(
           k.glowMesh(
             [
-              k.part(k.PRIM.sphere, 0xe0d8ff, { p: [0.45, 1.25, 0.2], r: [0, 0, -0.5], s: [0.08, 0.42, 0.03] }),
-              k.part(k.PRIM.cone, 0x9a8aff, { p: [0.37, 1.03, 0.2], r: [0, 0, PI - 0.5], s: [0.03, 0.12, 0.03] }),
-              k.part(k.PRIM.sphere, 0x9a8aff, { p: [-0.32, 0.92, 0.26], s: 0.03 }),
-              k.part(k.PRIM.sphere, 0x9a8aff, { p: [-0.48, 0.78, 0.26], s: 0.025 }),
+              pt(P.sphere, 0xe0d8ff, { p: [hl.x, hl.y + 0.06, hl.z + 0.12], r: [1.1, 0, 0], s: [0.07, 0.32, 0.016] }),
+              pt(P.cone, 0x9a8aff, { p: [hl.x, hl.y + 0.157, hl.z + 0.287], r: [1.1, 0, 0], s: [0.02, 0.06, 0.02] }),
+              pt(P.sphere, 0xe0d8ff, { p: [0.15, 1.78, 0.1], r: [0.2, 0, -0.5], s: [0.04, 0.22, 0.012] }),
+              pt(P.sphere, 0x9a8aff, { p: [hl.x, hl.y + 0.03, hl.z + 0.3], s: 0.025 }),
             ],
             2.4,
           ),
@@ -925,28 +963,41 @@ export default class LibraryBiome extends BiomeVisual {
       id: 'bookCollector',
       name: 'Kitap Toplayıcı',
       build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const KNIT = 0xc8502a;
+        const YEL = 0xe8c040;
+        const pp = k.personParts({ body: 0x3a7a5a, legs: 0x5a4a3a, skin: 0xe8b890, shoes: 0x4a3418 });
+        const stripe = new THREE.TorusGeometry(0.5, 0.05, 6, 28);
         const parts = [
-          ...k.personParts({ body: 0x3a7a5a, legs: 0x5a4a3a, skin: 0xe8b890 }),
-          // bere ve atkı
-          k.part(k.PRIM.sphere, 0xc8502a, { p: [0.03, 1.73, -0.02], r: [0, 0, -0.2], s: [0.46, 0.18, 0.46] }),
-          k.part(k.PRIM.torus, 0xe8c040, { p: [0, 1.32, 0], r: [PI / 2, 0, 0], s: [0.4, 0.4, 0.8] }),
-          // sırt çantası
-          k.part(k.PRIM.box, 0x7a4a24, { p: [0, 1.0, -0.32], s: [0.56, 0.7, 0.34] }),
-          k.part(k.PRIM.box, 0x5a3418, { p: [0, 0.86, -0.5], s: [0.42, 0.3, 0.06] }),
-          k.part(k.PRIM.box, 0x5a3418, { p: [-0.18, 1.1, -0.02], s: [0.06, 0.7, 0.4] }),
-          k.part(k.PRIM.box, 0x5a3418, { p: [0.18, 1.1, -0.02], s: [0.06, 0.7, 0.4] }),
+          ...pp,
+          // bere: başa oturan kubbe, kıvrık kenar, ponpon
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.56), KNIT, { p: [0, 1.56, -0.01], r: [-0.62, 0, 0], s: 0.46 }),
+          pt(P.torus, 0xa8401e, { p: [0, 1.526, 0.014], r: [PI / 2 - 0.62, 0, 0], s: [0.44, 0.44, 0.46] }),
+          pt(P.sphere, 0xf4e8d0, { p: [0, 1.776, -0.163], s: 0.1 }),
+          // atkı ve sarkan ucu
+          pt(P.torus, YEL, { p: [0, 1.335, 0], r: [PI / 2, 0, 0], s: [0.4, 0.3, 0.7] }),
+          pt(P.box, YEL, { p: [0.09, 1.14, 0.168], r: [-0.1, 0, 0.1], s: [0.08, 0.3, 0.02] }),
+          // kazak şeritleri, etek bandı ve cep
+          pt(stripe, YEL, { p: [0, 1.17, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(stripe, YEL, { p: [0, 1.05, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(stripe, 0x2a5a3e, { p: [0, 0.76, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(P.box, 0x2f6a4c, { p: [0.12, 0.86, 0.15], r: [0, 0.3, 0], s: [0.11, 0.1, 0.02] }),
+          // sırt çantası (gövdeden geniş değil): gövde, kapak, arka cep, yan harita tüpü
+          pt(P.box, 0x7a4a24, { p: [0, 1.0, -0.25], s: [0.4, 0.5, 0.24] }),
+          pt(P.box, 0x5a3418, { p: [0, 1.27, -0.25], s: [0.42, 0.1, 0.26] }),
+          pt(P.box, 0x5a3418, { p: [0, 0.86, -0.385], s: [0.3, 0.2, 0.05] }),
+          pt(P.box, GOLD, { p: [0, 1.17, -0.385], s: [0.05, 0.12, 0.02] }),
+          pt(P.cyl, PAPER, { p: [0.23, 0.98, -0.25], s: [0.07, 0.5, 0.07] }),
           // çantadan taşan kitaplar
-          k.part(k.PRIM.box, 0x24447a, { p: [-0.17, 1.47, -0.32], r: [0, 0, 0.15], s: [0.12, 0.42, 0.28] }),
-          k.part(k.PRIM.box, 0xb8862e, { p: [-0.03, 1.5, -0.33], r: [0, 0, -0.05], s: [0.1, 0.48, 0.26] }),
-          k.part(k.PRIM.box, 0x8a2424, { p: [0.1, 1.45, -0.32], r: [0, 0, -0.2], s: [0.12, 0.38, 0.28] }),
-          k.part(k.PRIM.box, 0x24684a, { p: [0.21, 1.42, -0.3], r: [0, 0, -0.35], s: [0.1, 0.34, 0.26] }),
-          // tomar
-          k.part(k.PRIM.cyl, PAPER, { p: [0, 1.38, -0.5], r: [0, 0, PI / 2], s: [0.1, 0.7, 0.1] }),
-          // kollarda kitap yığını
-          k.part(k.PRIM.box, 0x5a2a6e, { p: [0, 0.86, 0.3], s: [0.42, 0.1, 0.3] }),
-          k.part(k.PRIM.box, 0xa8364a, { p: [0.02, 0.96, 0.3], r: [0, 0.2, 0], s: [0.38, 0.1, 0.28] }),
-          k.part(k.PRIM.box, 0x3e7272, { p: [-0.01, 1.05, 0.3], r: [0, -0.15, 0], s: [0.34, 0.08, 0.26] }),
+          pt(P.box, 0x24447a, { p: [-0.14, 1.42, -0.32], r: [0, 0, 0.15], s: [0.09, 0.36, 0.16] }),
+          pt(P.box, 0xb8862e, { p: [-0.03, 1.44, -0.32], r: [0, 0, -0.05], s: [0.08, 0.4, 0.15] }),
+          pt(P.box, 0x8a2424, { p: [0.07, 1.41, -0.32], r: [0, 0, -0.2], s: [0.09, 0.34, 0.16] }),
+          pt(P.box, 0x24684a, { p: [0.16, 1.38, -0.3], r: [0, 0, -0.35], s: [0.08, 0.3, 0.15] }),
+          // göğüs cebinden kitap
+          pt(P.box, 0x24447a, { p: [-0.12, 0.89, 0.154], s: [0.07, 0.1, 0.025] }),
+          pt(P.box, 0x2f6a4c, { p: [-0.12, 0.84, 0.15], r: [0, -0.3, 0], s: [0.11, 0.1, 0.02] }),
         ];
+        for (const x of [-1, 1]) parts.push(pt(P.box, 0x5a3418, { p: [x * 0.115, 1.05, 0.158], s: [0.05, 0.55, 0.014] })); // çanta askıları
         return k.mesh(parts);
       },
     },

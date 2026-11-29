@@ -136,9 +136,141 @@ export default class GardenBiome extends BiomeVisual {
   }
 
   static passengers = [
-    { id: 'gnome', name: 'Bahçe Cücesi', build: (k) => k.mesh([...k.personParts({ body: 0x3a6ad8, legs: 0x5a3a2a, scale: 0.75, wide: 1.2 }), k.part(k.PRIM.cone, 0xe83a3a, { p: [0, 1.7, 0], s: [0.5, 0.8, 0.5] }), k.part(k.PRIM.cone, 0xffffff, { p: [0, 0.95, 0.2], r: [Math.PI, 0, 0], s: [0.35, 0.5, 0.2] })]) },
-    { id: 'ladybug', name: 'Uğur Böceği', build: (k) => k.mesh([...k.personParts({ body: 0xe83a3a, legs: 0x1a1a1a, head: 0x1a1a1a }), ...[0.9, 1.1, 1.25].map((y, i) => k.part(k.PRIM.sphere, 0x1a1a1a, { p: [(i - 1) * 0.15, y, 0.28], s: 0.12 })), k.part(k.PRIM.cyl, 0x1a1a1a, { p: [-0.15, 2.0, 0], r: [0, 0, 0.3], s: [0.03, 0.5, 0.03] }), k.part(k.PRIM.cyl, 0x1a1a1a, { p: [0.15, 2.0, 0], r: [0, 0, -0.3], s: [0.03, 0.5, 0.03] })]) },
-    { id: 'petalGuard', name: 'Çiçek Koruyucusu', build: (k) => k.mesh([...k.personParts({ body: 0x6ab83a, legs: 0x3a6a2a }), ...Array.from({ length: 6 }, (_, i) => k.part(k.PRIM.sphereLow, 0xff9ad8, { p: [Math.cos(i) * 0.35, 1.9, Math.sin(i) * 0.35], s: [0.4, 0.15, 0.25] })), k.part(k.PRIM.cyl, 0x8a6a3a, { p: [0.45, 1.0, 0], s: [0.05, 2, 0.05] })]) },
+    {
+      id: 'gnome',
+      name: 'Bahçe Cücesi',
+      build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
+        const S = 0.75; // cüce boyu
+        const W = 1.2; // tıknaz gövde
+        const RED = 0xe83a3a;
+        const WHITE = 0xf4f4f8;
+        const pp = k.personParts({ body: 0x3a6ad8, legs: 0x6a4a2a, skin: 0xf2c9a0, scale: S, wide: W, shoes: 0x3a2418 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const dome = new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.56);
+        const beltGeo = new THREE.TorusGeometry(0.5, 0.05, 6, 28);
+        // kişi ölçeğine göre yerleştirilen parça: konum ve boyutlar S ile çarpılır
+        const q = (geo, col, p, s, r = [0, 0, 0]) => pt(geo, col, { p: p.map((v) => v * S), r, s: Array.isArray(s) ? s.map((v) => v * S) : s * S });
+        const parts = [
+          ...pp,
+          // kırmızı sivri külah: başa oturan kubbe ve geriye yatık koni
+          q(dome, RED, [0, 1.56, -0.01], 0.47, [-0.5, 0, 0]),
+          q(P.cone, RED, [0, 2.008, -0.254], [0.34, 0.72, 0.34], [-0.5, 0, 0]),
+          // sivri kulaklar, iri burun
+          ...[-1, 1].map((x) => q(P.cone, 0xf2c9a0, [x * 0.26, 1.5, 0], [0.07, 0.15, 0.05], [0, 0, -x * 1.2])),
+          q(P.sphere, 0xf09a8a, [0, 1.535, 0.21], 0.075),
+          // gür sakal: çene, göğse inen sivri uç ve favoriler
+          q(P.sphere, WHITE, [0, 1.42, 0.115], [0.3, 0.14, 0.2]),
+          q(P.cone, WHITE, [0, 1.2, 0.14], [0.3, 0.52, 0.12], [PI, 0, 0]),
+          ...[-1, 1].map((x) => q(P.sphere, WHITE, [x * 0.19, 1.5, 0.02], [0.07, 0.13, 0.1])),
+          // kemer ve tokası
+          q(beltGeo, 0x3a2418, [0, 0.74, 0], [0.47 * W, 0.34, 0.5], [PI / 2, 0, 0]),
+          q(P.box, 0xd9a441, [0, 0.74, 0.18], [0.075, 0.06, 0.02]),
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            // askılar ve kopçaları, yan cepler
+            q(P.box, RED, [x * 0.14, 0.99, 0.15], [0.05, 0.5, 0.014]),
+            q(P.box, 0xd9a441, [x * 0.14, 0.77, 0.157], [0.05, 0.04, 0.02]),
+            q(P.box, 0x2a54b8, [x * 0.215, 0.9, 0.12], [0.1, 0.09, 0.02], [0, x * 0.4, 0]),
+            // paçalar kıvrık, eldivenler
+            q(P.torus, 0x8a6a42, [x * 0.13, 0.27, 0], [0.21, 0.21, 0.6], [PI / 2, 0, 0]),
+            pt(P.sphere, 0x6a3a2a, { p: ctr(pp[x < 0 ? 6 : 7]).toArray(), s: [0.15 * S, 0.16 * S, 0.15 * S] }),
+          );
+        }
+        return k.mesh(parts);
+      },
+    },
+    {
+      id: 'ladybug',
+      name: 'Uğur Böceği',
+      build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
+        const RED = 0xe83a3a;
+        const SHELL = 0xc82a2a;
+        const BLK = 0x1a1a1a;
+        const parts = [
+          // siyah kafa, boyun ve eller; yüz elle çizilir
+          ...k.personParts({ body: RED, legs: BLK, skin: BLK, head: BLK, shoes: 0xc82a2a }),
+          // yakalık, kemer, fermuar, göğüs benekleri
+          pt(P.torus, BLK, { p: [0, 1.34, 0], r: [PI / 2, 0, 0], s: [0.34, 0.28, 0.55] }),
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), BLK, { p: [0, 0.74, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(P.box, 0xffd23a, { p: [0, 0.74, 0.18], s: [0.06, 0.045, 0.015] }),
+          pt(P.box, BLK, { p: [0, 1.0, 0.172], s: [0.018, 0.6, 0.012] }),
+          // sırtta iki kabuk kanat, orta dikiş ve benekler
+          pt(P.box, BLK, { p: [0, 1.03, -0.175], s: [0.014, 0.52, 0.024] }),
+          // gülümseme ve yanaklar
+          pt(new THREE.TorusGeometry(0.03, 0.007, 5, 10, PI), 0xffc0c0, { p: [0, 1.497, 0.188], r: [-0.25, 0, PI] }),
+        ];
+        for (const x of [-1, 1]) {
+          parts.push(
+            pt(P.sphere, 0xffffff, { p: [x * 0.08, 1.585, 0.178], s: [0.09, 0.1, 0.05] }), // iri beyaz gözler
+            pt(P.sphere, BLK, { p: [x * 0.082, 1.585, 0.2], s: [0.045, 0.055, 0.03] }),
+            pt(P.sphere, 0xffffff, { p: [x * 0.088, 1.6, 0.213], s: 0.014 }),
+            pt(P.sphere, 0xff7a8a, { p: [x * 0.118, 1.515, 0.155], s: [0.06, 0.035, 0.03] }),
+            pt(P.sphere, SHELL, { p: [x * 0.1, 1.03, -0.13], s: [0.2, 0.5, 0.12] }), // kabuk kanat
+            pt(P.sphere, BLK, { p: [x * 0.13, 0.92, 0.142], s: [0.1, 0.1, 0.03] }), // önde benekler
+            // anten: kafa tepesinden geriye ve dışa, ucunda top
+            pt(P.cyl, BLK, { p: [x * 0.12, 1.88, -0.05], r: [-0.2, 0, -x * 0.35], s: [0.025, 0.3, 0.025] }),
+            pt(P.sphere, RED, { p: [x * 0.172, 2.025, -0.082], s: 0.075 }),
+          );
+        }
+        // kabuk benekleri (arkada)
+        for (const [x, y] of [[-0.1, 1.15], [-0.1, 0.9], [0.1, 1.0], [0.1, 1.22]]) parts.push(pt(P.sphere, BLK, { p: [x, y, -0.185], s: [0.08, 0.08, 0.03] }));
+        return k.mesh(parts);
+      },
+    },
+    {
+      id: 'petalGuard',
+      name: 'Çiçek Koruyucusu',
+      build: (k) => {
+        const { part: pt, PRIM: P } = k;
+        const PI = Math.PI;
+        const LEAF = 0x8ad04a;
+        const pp = k.personParts({ body: 0x4f9a3a, legs: 0x3a6a2a, skin: 0xf2c9a0, shoes: 0x4a3a22 });
+        const ctr = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+        const hand = ctr(pp[7]); // sağ el: çiçek asası burada tutulur (elin önünde, kola değmeden)
+        const sx = hand.x;
+        const sz = hand.z + 0.085;
+        const parts = [
+          ...pp,
+          // yaprak göğüslük, yaka ve sarmaşık kemer
+          ...[-1, 1].map((x) => pt(P.sphere, LEAF, { p: [x * 0.09, 1.12, 0.152], r: [0, x * 0.25, x * 0.25], s: [0.17, 0.34, 0.05] })),
+          pt(P.box, 0x3a7a1a, { p: [0, 1.12, 0.172], s: [0.014, 0.4, 0.01] }),
+          pt(P.torus, LEAF, { p: [0, 1.335, 0], r: [PI / 2, 0, 0], s: [0.36, 0.3, 0.7] }),
+          pt(new THREE.TorusGeometry(0.5, 0.05, 6, 28), 0x6a4a2a, { p: [0, 0.74, 0], r: [PI / 2, 0, 0], s: [0.47, 0.34, 0.5] }),
+          pt(P.sphere, LEAF, { p: [0, 0.74, 0.19], r: [0, 0, 0.8], s: [0.1, 0.06, 0.03] }),
+          // sırtta yaprak pelerin: ince paneller
+          ...[-0.15, 0, 0.15].map((x, i) => pt(P.sphere, i === 1 ? 0x6ab83a : LEAF, { p: [x, 1.0, -0.19 + Math.abs(x) * 0.2], r: [0.12, 0, x * 1.5], s: [0.2, 0.62, 0.04] })),
+          // çiçek tacı: sarı merkez kubbe ve etrafında pembe taç yapraklar
+          pt(new THREE.SphereGeometry(0.5, 18, 10, 0, PI * 2, 0, PI * 0.56), 0xffd24a, { p: [0, 1.555, -0.01], r: [-0.5, 0, 0], s: 0.45 }),
+        ];
+        const up = new THREE.Vector3(0, 1, 0);
+        const d = new THREE.Vector3();
+        const qt = new THREE.Quaternion();
+        const e = new THREE.Euler();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * PI * 2;
+          d.set(Math.cos(a) * 0.84, 0.54, Math.sin(a) * 0.84);
+          e.setFromQuaternion(qt.setFromUnitVectors(up, d));
+          parts.push(pt(P.sphere, i % 2 ? 0xff9ad8 : 0xffc8ec, { p: [Math.cos(a) * 0.17 + d.x * 0.12, 1.7 + d.y * 0.12, Math.sin(a) * 0.17 + d.z * 0.12], r: [e.x, e.y, e.z], s: [0.14, 0.26, 0.045] }));
+        }
+        // çiçek asası: sap, iki yaprak, yüzü öne dönük çiçek
+        parts.push(
+          pt(P.cyl, 0x3a8a2a, { p: [sx, 1.28, sz], s: [0.035, 1.16, 0.035] }),
+          pt(P.sphere, LEAF, { p: [sx + 0.05, 1.45, sz], r: [0, 0, -0.9], s: [0.14, 0.04, 0.07] }),
+          pt(P.sphere, LEAF, { p: [sx - 0.05, 1.2, sz], r: [0, 0, 0.9], s: [0.14, 0.04, 0.07] }),
+          pt(P.sphere, 0xffd24a, { p: [sx, 1.92, sz], s: [0.08, 0.08, 0.05] }),
+        );
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * PI * 2;
+          parts.push(pt(P.sphere, i % 2 ? 0xff7ab8 : 0xff9ad8, { p: [sx + Math.cos(a) * 0.065, 1.92 + Math.sin(a) * 0.065, sz - 0.005], r: [0, 0, a - PI / 2], s: [0.06, 0.11, 0.03] }));
+        }
+        return k.mesh(parts);
+      },
+    },
   ];
 
   static obstacles = {
