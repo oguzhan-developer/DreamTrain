@@ -1024,7 +1024,6 @@ export class InteriorGame {
     this.life?.recallAll?.(leavers);
     leavers.forEach((n, i) => {
       n.leaving = { t: -i * 0.8, from: n.holder.position.clone(), stop };
-      n.figure.userData.setPose?.('stand');
       n.bubble.visible = false;
       n.seat.npc = null; // koltuk boşalıyor: binen yolcu oturabilir
     });
@@ -1209,30 +1208,75 @@ export class InteriorGame {
     }
   }
 
-  /** İnen yolcunun koridordan çıkışı ve perondaki vedası */
+  /** İnen yolcunun çıkacağı körük kapısı: en yakın kapı (yoksa vagon sonuna yürür, eski davranış) */
+  _leaverDoor(n) {
+    const car = n.view.car;
+    const cars = this.interior.layout.cars;
+    const idx = cars.indexOf(car);
+    const doors = [];
+    if (idx > 0) doors.push({ u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 });
+    if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
+    if (!doors.length) return { u: car.uEnd, entryZ: car.len / 2 - 0.4, fallback: true };
+    const z = n.holder.position.z;
+    return doors.sort((a, b) => Math.abs(a.entryZ - z) - Math.abs(b.entryZ - z))[0];
+  }
+
+  /** İnen yolcu: koltuktan kalkar, koridordan en yakın körük kapısına yürür, yan kapıdan perona adım atar (aynı figür) */
   _updateLeavers(dt) {
     for (const n of this.npcs.slice()) {
       const L = n.leaving;
       if (!L) continue;
       L.t += dt;
       if (L.t < 0) continue;
-      const k = Math.min(1, L.t / 1.6);
-      // önce koridora, sonra vagon kapısına doğru yürür ve kaybolur (yön değişimleri yumuşak)
-      n.holder.position.x = L.from.x * (1 - Math.min(1, k * 2));
-      n.holder.position.z = L.from.z + (k > 0.5 ? (k - 0.5) * 2 * (n.view.car.len / 2 - L.from.z - 0.4) : 0);
-      turnToward(n.holder, k > 0.5 ? 0 : -Math.sign(L.from.x || 1) * (Math.PI / 2), dt);
-      n.holder.position.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
-      if (k >= 1) this._farewell(n);
+      const h = n.holder;
+      const p = h.position;
+      if (!L.init) {
+        L.init = true;
+        L.phase = 0;
+        L.door = this._leaverDoor(n);
+        n.figure.userData.setPose?.('stand'); // koltuktan kalkar
+      }
+      const side = n.seat.side || 1;
+      p.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
+      if (L.phase === 0) {
+        // koridora çık: önce koridora dön, dönmeden yürüme
+        const off = turnToward(h, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
+        if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), 1.4 * dt);
+        if (Math.abs(p.x) < 0.03) {
+          p.x = 0;
+          L.phase = 1;
+        }
+      } else if (L.phase === 1) {
+        // koridor boyunca kapıya
+        const dz = L.door.entryZ - p.z;
+        const off = turnToward(h, dz > 0 ? 0 : Math.PI, dt);
+        if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), 1.6 * dt);
+        if (Math.abs(dz) < 0.04) {
+          p.z = L.door.entryZ;
+          L.phase = 2;
+          if (L.door.fallback) this._farewell(n);
+        }
+      } else if (L.phase === 2) {
+        // yan kapıdan perona: eşiği geçince figür peron sahnesine devredilir
+        const off = turnToward(h, side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
+        if (off < 0.25) p.x += side * 1.4 * dt;
+        if (Math.abs(p.x) >= 0.55) this._farewell(n);
+      }
     }
   }
 
   _farewell(n) {
     const g = this.game;
-    const stop = n.leaving.stop;
-    n.holder.getWorldPosition(_v);
+    const L = n.leaving;
+    const stop = L.stop;
+    const side = n.seat.side || 1;
     const helped = !n.angry && (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
+    const handover = !!(stop?.group && L.door && !L.door.fallback);
+    if (handover) stop.group.attach(n.holder); // dünya konumu korunur: aynı figür perona geçer
+    else n.holder.getWorldPosition(_v);
     this.removeNpc(n);
-    if (stop?.group) g.stops.addLeaver(stop, n.seat.side || 1, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
+    if (handover) g.stops.adoptLeaver(stop, n.holder, n.figure, side);
+    else if (stop?.group) g.stops.addLeaver(stop, side, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
     if (n.angry) {
       const line = pick(['Durağımı kaçırdınız kaptan, bir daha sizin treninize binmem!', 'Saatlerdir geri dönmeyi bekliyorum, rezalet!', 'Bir dahaki sefere durağı kaçırmayın kaptan!']);
       g.run.angryLeft = (g.run.angryLeft || 0) + 1;
@@ -2208,8 +2252,7 @@ export class InteriorGame {
         const a = n.act;
         n.holder.position.x = w.hx;
         n.holder.position.z = w.hz;
-        if (n.leaving && !n.boarding) n.leaving.t -= dt;
-        else if (!n.boarding && a) {
+        if (!n.leaving && !n.boarding && a) {
           a.u = w.pu;
           a.v = w.pv;
         }
@@ -2507,6 +2550,12 @@ export class InteriorGame {
         walkerUs.push(n.view.car.uCenter + n.holder.position.z);
         if (n.boarding.phase === 0 && Math.abs(n.holder.position.x) > 0.15 && n.boarding.entryU != null) {
           activeSideDoors.push(-this.game.trainD + n.boarding.entryU);
+        }
+      } else if (n.leaving?.init && n.view?.car) {
+        // inen yolcu: kapıya yaklaşırken vagon sonu ve yan kapı açılır
+        walkerUs.push(n.view.car.uCenter + n.holder.position.z);
+        if (n.leaving.phase >= 1 && n.leaving.door && !n.leaving.door.fallback && Math.abs(n.leaving.door.entryZ - n.holder.position.z) < 1.4) {
+          activeSideDoors.push(-this.game.trainD + n.leaving.door.u);
         }
       } else if (n.boardWalk?.walk.phase === 2 && n.boardWalk.entryU != null) {
         walkerUs.push(n.boardWalk.entryU);

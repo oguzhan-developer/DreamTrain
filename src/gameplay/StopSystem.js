@@ -575,7 +575,7 @@ export class StopSystem {
         }
       }
       for (const w of s.walkers) {
-        if (w.fig.visible && w.t < 0.8) out.push(sz + w.fig.position.z);
+        if (w.fig.visible && w.t < 0.8 && !w.adopt) out.push(sz + w.fig.position.z);
       }
     }
     return out;
@@ -598,6 +598,14 @@ export class StopSystem {
     fig.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan uzağa
     stop.group.add(fig);
     stop.walkers.push({ fig, side, t: 0 });
+  }
+
+  /**
+   * İnen yolcu aynı figürle perona geçer: yan kapıdan peron kenarına yürür, trene dönüp el sallar, uzaklaşıp kaybolur.
+   * `fig` dünya konumu korunarak `stop.group` içine alınmış olmalıdır.
+   */
+  adoptLeaver(stop, fig, body, side) {
+    stop.walkers.push({ fig, body, side, t: 0, adopt: { phase: 0, t: 0 } });
   }
 
   _animate(s, dt) {
@@ -640,11 +648,52 @@ export class StopSystem {
       }
     }
     for (const w of s.walkers) {
+      if (w.adopt) {
+        this._animateAdopted(w, dt);
+        continue;
+      }
       w.t += dt;
       w.fig.position.x += w.side * dt * 0.9;
       w.fig.position.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
       w.fig.children[0].rotation.z = Math.sin(w.t * 6) * 0.15; // el sallar gibi
       if (w.t > 3.2) w.fig.visible = false;
+    }
+  }
+
+  _animateAdopted(w, dt) {
+    const a = w.adopt;
+    const f = w.fig.position;
+    const body = w.body || w.fig.children[0];
+    const edge = STOP.platformX + 0.35;
+    w.t += dt;
+    a.t += dt;
+    if (a.phase === 0) {
+      // eşikten peron kenarına: basamaktan aşağı iner
+      const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
+      if (off < 0.25) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
+      const k = Math.min(1, Math.max(0, (Math.abs(f.x) - 0.5) / 0.6));
+      f.y += (0.9 + 0.15 * (1 - k) - f.y) * Math.min(1, dt * 8);
+      body.rotation.z = Math.sin(w.t * 9) * 0.05;
+      if (Math.abs(f.x) >= edge - 0.02) {
+        a.phase = 1;
+        a.t = 0;
+      }
+    } else if (a.phase === 1) {
+      // trene dönüp el sallar
+      f.y += (0.9 - f.y) * Math.min(1, dt * 8);
+      turnToward(w.fig, w.side > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
+      body.rotation.z = Math.sin(a.t * 11) * 0.15;
+      if (a.t > 1.3) {
+        a.phase = 2;
+        a.t = 0;
+      }
+    } else {
+      // peronda uzaklaşır
+      f.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
+      const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
+      if (off < 0.25) f.x += w.side * dt * 0.9;
+      body.rotation.z = Math.sin(w.t * 6) * 0.05;
+      if (a.t > 3) w.fig.visible = false;
     }
   }
 
