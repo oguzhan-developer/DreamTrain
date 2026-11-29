@@ -317,7 +317,15 @@ export class TrainInterior {
     const cab = this.viewOf(this.layout.carOfType('cab'));
     if (!cab?.stopLever) return;
     const arm = cab.stopLever.userData.arm;
-    this._setPose(arm, on ? 1 : 0, (a) => (arm.rotation.x = a * 1.0), { instant, dur: 0.5 });
+    const lamps = cab.stopLever.userData.lamps;
+    this._setPose(arm, on ? 1 : 0, (a) => {
+      arm.rotation.x = a * 1.0;
+      if (lamps) {
+        // yeşil = şalter çekili (duruyor/hazır), kırmızı = hareket
+        lamps.green.material.color.setHex(a > 0.5 ? 0x3dff7a : 0x1f6b3a);
+        lamps.red.material.color.setHex(a > 0.5 ? 0x5a1a16 : 0xff3b30);
+      }
+    }, { instant, dur: 0.5 });
   }
 
   setBrakeVisual(on, instant = false) {

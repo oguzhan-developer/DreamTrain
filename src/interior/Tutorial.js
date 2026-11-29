@@ -10,7 +10,7 @@ export const TUTORIAL_STEPS = [
     id: 'stopArm',
     when: 'stopSoon',
     priority: true,
-    text: 'Bir <b>Rüya Durağı</b> yaklaşıyor! Sağ üstteki süre bitmeden kabindeki kırmızı <b>DURAK şalterini</b> çek. Çekmezsen durak kaçar, peronda bekleyenler binemez.',
+    text: 'Bir <b>Rüya Durağı</b> yaklaşıyor! Sağ üstteki süre bitmeden kabindeki mavi <b>DURAK şalterini</b> çek. Çekmezsen durak kaçar, peronda bekleyenler binemez.',
   },
   {
     id: 'stopDepart',

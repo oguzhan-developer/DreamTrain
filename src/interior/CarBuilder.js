@@ -724,26 +724,48 @@ function buildCab(car, skin, tex) {
   brake.userData.stick = bstick;
   group.add(brake);
   interactable(brake, { kind: 'brake' });
-  // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında ayaklı büyük kırmızı kol
+  // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında; turkuaz (peron) temalı, frenden ayrışır
   const stopLever = new THREE.Group();
   const SLz = -len / 2 + 3.05; // koltuğun yanında-arkasında: oturunca önü kapatmaz
+  const TEAL = 0x18b8c8;
   const pedestal = kit.mesh([
     part(PRIM.box, DARK, { p: [0, 0.45, 0], s: [0.3, 0.9, 0.3] }),
-    ...[0, 1, 2, 3].map((i) => part(PRIM.box, i % 2 ? 0x1a1a1e : 0xf2c94c, { p: [0, 0.12 + i * 0.18, 0.152], r: [0, 0, 0.6], s: [0.3, 0.07, 0.005] })),
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, i % 2 ? 0x1a1a1e : 0xf2c94c, { p: [0, 0.07 + i * 0.1, 0.152], r: [0, 0, 0.6], s: [0.3, 0.05, 0.005] })),
     part(PRIM.box, BRASS, { p: [0, 0.92, 0], s: [0.34, 0.04, 0.34] }),
+    // pirinç çerçeveli turkuaz pano (ön yüz)
+    part(PRIM.box, BRASS, { p: [0, 0.6, 0.152], s: [0.27, 0.34, 0.012] }),
+    part(PRIM.box, 0x0e4a58, { p: [0, 0.6, 0.159], s: [0.24, 0.31, 0.01] }),
+    // dişli yuva: kolun iki konumu için iki çentik
+    part(PRIM.box, 0x1a1a1e, { p: [0, 0.945, 0.0], s: [0.05, 0.008, 0.26] }),
+    part(PRIM.box, BRASS, { p: [0, 0.948, 0.12], s: [0.09, 0.012, 0.03] }),
+    part(PRIM.box, BRASS, { p: [0, 0.948, -0.12], s: [0.09, 0.012, 0.03] }),
   ], { metal: true });
+  // peron simgesi: çatı, iki direk, peron döşemesi (ışıklı)
+  const slIcon = kit.glowMesh([
+    part(PRIM.box, TEAL, { p: [0, 0.7, 0.168], s: [0.19, 0.025, 0.006] }),
+    part(PRIM.box, TEAL, { p: [-0.07, 0.64, 0.168], s: [0.014, 0.1, 0.006] }),
+    part(PRIM.box, TEAL, { p: [0.07, 0.64, 0.168], s: [0.014, 0.1, 0.006] }),
+    part(PRIM.box, TEAL, { p: [0, 0.585, 0.168], s: [0.2, 0.02, 0.006] }),
+  ], 2.2);
+  // konum lambaları: yeşil = hazır/duruyor, kırmızı = hareket
+  const lampGeo = new THREE.SphereGeometry(0.022, 10, 8);
+  const slGreen = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0x1f6b3a }));
+  const slRed = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+  slGreen.position.set(-0.05, 0.47, 0.17);
+  slRed.position.set(0.05, 0.47, 0.17);
   const slArm = new THREE.Group();
   slArm.add(kit.mesh([
     part(PRIM.cyl, 0x9a9aa8, { p: [0, 0.25, 0], s: [0.05, 0.5, 0.05] }),
-    part(PRIM.box, 0xd82a2a, { p: [0, 0.52, 0], s: [0.26, 0.09, 0.09] }),
+    part(PRIM.cyl, BRASS, { p: [0, 0.06, 0], s: [0.08, 0.05, 0.08] }),
+    part(PRIM.sphere, TEAL, { p: [0, 0.54, 0], s: [0.12, 0.12, 0.12] }),
+    part(PRIM.sphere, 0xbff4fa, { p: [-0.03, 0.57, 0.03], s: [0.04, 0.04, 0.04] }),
   ], { metal: true }));
   slArm.position.y = 0.94;
-  const slLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.11), new THREE.MeshBasicMaterial({ map: kit.textTexture('DURAK', { w: 256, h: 80, font: 'bold 54px Nunito, sans-serif', color: '#fff8ee', bg: '#8a1a1a' }) }));
-  slLabel.position.set(0, 0.72, 0.153);
-  stopLever.add(pedestal, slArm, slLabel);
+  stopLever.add(pedestal, slIcon, slGreen, slRed, slArm);
   stopLever.position.set(-1.0, F, SLz);
   stopLever.rotation.y = Math.PI / 2; // oyuncuya (koridora) dönük
   stopLever.userData.arm = slArm;
+  stopLever.userData.lamps = { green: slGreen, red: slRed };
   group.add(stopLever);
   interactable(stopLever, { kind: 'stopSwitch' });
   car.blockers.push({ u0: SLz + len / 2 - 0.2, u1: SLz + len / 2 + 0.2, v0: -1.4, v1: -0.82 });
