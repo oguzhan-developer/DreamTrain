@@ -2156,7 +2156,7 @@ export class InteriorGame {
       case 'cabSeat':
         return this.game.fps.seated ? null : 'Makinist Koltuğu';
       case 'passengerSeat':
-        return this.game.fps.seated || this.held ? null : 'Koltuk';
+        return this.game.fps.seated ? null : 'Koltuk';
       case 'firebox':
         return 'Kömür Kazanı';
       case 'coal':
@@ -2292,7 +2292,7 @@ export class InteriorGame {
         break;
       case 'passengerSeat': {
         const s = info.seat;
-        if (!g.fps.seated && !h && !s.npc && !s.player) {
+        if (!g.fps.seated && !s.npc && !s.player) {
           // koltuğun baktığı yöne oturur; kalkınca koltuk yine yolculara açılır
           g.fps.sit({ u: s.car.uCenter + s.z, v: s.x, eye: 1.5, yaw: Math.cos(s.facing) > 0 ? Math.PI : 0 });
           s.player = true;
