@@ -1,652 +1,707 @@
 // Genel yolcu hikâyeleri (1): traveler, dreamer, reader, wanderer, grandma, businessman, painter. Biçim: ../DialogueEngine.js başlığı.
 export default [
-  // ------------------------------------------------------------------ Rüya Yolcusu
+  // ------------------------------------------------------------------ Rüya Yolcusu (Defne)
   {
-    id: 'traveler',
-    name: 'Rüya Yolcusu',
-    bio: 'Haritacı babasından boş bir defter ve bir pusula miras aldı; pusulanın iğnesi çocukluk rüyasındaki mavi kapılı evi gösteriyor. O evi arıyor.',
-    mood: 'happy',
-    greetings: ['Yol bizi yine buluşturdu, yoldaş.', 'Defterime seni de çizdim, fark ettin mi?', 'Pusula bu tarafı gösteriyor, doğru gidiyoruz.'],
-    refuse: ['Şimdi yola bakıyorum.', 'Biraz yalnız yürüyeyim.', '…'],
+    id: "traveler",
+    name: "Rüya Yolcusu",
+    bio: "Defne, İzmirli bir harita çizeri. Demiryolu haritacısı dedesinin 1962'de çizdiği haritanın sonunda başka hiçbir yerde olmayan bir durak var: Rüya İstasyonu. Onu arıyor.",
+    mood: "neutral",
+    greetings: ["Haritamda artık sizin de bir yeriniz var kaptan.", "Durak tabelalarına hâlâ bakıyorum, siz de bakın olur mu?", "Dedem bu trene binse bayılırdı."],
+    refuse: ["Şimdi haritaya çalışıyorum kaptan.", "Biraz sonra konuşalım mı?", "Pencereden gözümü ayırmak istemiyorum."],
     nodes: {
       start: {
-        say: 'Haritam boş ama yolum dolu. Sen nereye gidiyorsun, yoldaş?',
-        face: 'happy',
+        say: "Kaptan, bu hat hangi duraklardan geçiyor? Haritamda olmayan bir istasyonu arıyorum da.",
+        face: "neutral",
         options: [
-          { text: 'Boş harita mı? Nasıl yani?', to: 'map' },
-          { text: 'Sırt çantanda neler var?', to: 'pack' },
-          { text: 'Pencereye bak, kumlar uzanıyor!', to: 'desert', if: { biome: 'desert' } },
-          { text: 'İyi yolculuklar, yoldaş.' },
+          { text: "Hangi istasyonu arıyorsunuz?", to: "station" },
+          { text: "Elinizdeki harita epey eskiye benziyor.", to: "map" },
+          { text: "Şu bulutların arasında bir peron var gibi, görüyor musunuz?", to: "cloudsSeen", if: { biome: "clouds" } },
+          { text: "Haritada olmayan yer yoktur, boşuna aramayın.", to: "dismiss", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      station: {
+        say: "Rüya İstasyonu. Dedem 1962'de bu hattı çizmiş, en sona da bu adı yazmış. Başka hiçbir haritada yok.",
+        face: "neutral",
+        options: [
+          { text: "Dedeniz demiryolcu muydu?", to: "grandpa" },
+          { text: "Belki dedeniz o adı uydurmuştur.", to: "doubt", effect: { happy: -0.05 } },
+        ],
+      },
+      grandpa: {
+        say: "Devlet Demiryolları'nda haritacıydı. Emekli olunca bu haritayı bana verdi: \"Bir gün sen bulursun\" dedi.",
+        face: "sad",
+        options: [
+          { text: "Bulursanız ilk ona mı haber vereceksiniz?", to: "lost" },
+          { text: "Ben de gözümü açık tutarım, söz.", to: "promise", effect: { happy: 0.2, flag: "promised", note: "Rüya Yolcusu Defne, dedesinin haritasındaki Rüya İstasyonu'nu arıyor", icon: "🗺️", resume: "later" } },
+        ],
+      },
+      lost: {
+        say: "Keşke verebilsem. Geçen kış kaybettik onu. Bu yolculuk biraz da onun yerine.",
+        face: "sad",
+        options: [
+          { text: "Başınız sağ olsun. Bu trende yalnız değilsiniz.", to: "promise2", effect: { happy: 0.25, flag: "promised", note: "Rüya Yolcusu Defne, dedesinin haritasındaki Rüya İstasyonu'nu arıyor", icon: "🗺️", resume: "later" } },
+          { text: "Geçmişte kalanı bırakmak lazım bazen.", to: "hurt", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      promise: { say: "Sağ olun kaptan. Bir durakta tabela görürseniz bana seslenin, olur mu?", face: "happy", end: true },
+      promise2: { say: "Bunu duymak iyi geldi. Durak tabelalarına birlikte bakarız o zaman.", face: "happy", end: true },
+      hurt: { say: "Belki. Ama ben henüz hazır değilim. İzin verirseniz biraz pencereden bakayım.", face: "sad", end: true },
+      doubt: {
+        say: "Uydurmuş olabilir, evet. Ama dedem bir çizgiyi bile boşuna çekmezdi.",
+        face: "neutral",
+        options: [
+          { text: "Haritaya bir bakabilir miyim?", to: "map" },
+          { text: "Haklısınız, ona güvenmek lazım.", to: "promise", effect: { happy: 0.15, flag: "promised", note: "Rüya Yolcusu Defne, dedesinin haritasındaki Rüya İstasyonu'nu arıyor", icon: "🗺️", resume: "later" } },
         ],
       },
       map: {
-        say: 'Babam haritacıydı. Ölünce bana boş bir defter ve bir pusula bıraktı. İğnesi hep rüyamdaki evi gösteriyor.',
-        face: 'sad',
+        say: "Bakın, ray çizgisi son duraktan sonra da devam ediyor. Kenarına kurşun kalemle \"bulutların ardında\" yazmış.",
+        face: "surprised",
         options: [
-          { text: 'Başın sağ olsun.', to: 'condole', effect: { happy: 0.15 } },
-          { text: 'Rüyandaki ev nasıl bir yer?', to: 'house' },
+          { text: "Bulutların ardı… Bu hat bulutlardan da geçiyor.", to: "promise", effect: { happy: 0.2, flag: "promised", note: "Rüya Yolcusu Defne, dedesinin haritasındaki Rüya İstasyonu'nu arıyor", icon: "🗺️", resume: "later" } },
+          { text: "Kurşun kalem silinir, pek güvenmeyin.", to: "dismissMap", effect: { happy: -0.1 } },
         ],
       },
-      house: {
-        say: 'Mavi kapılı, bacasından yıldız tüten bir ev. Çocukken her gece oradan uyanırdım.',
-        face: 'happy',
+      dismissMap: { say: "Silinmesin diye on yıldır bu dosyada saklıyorum zaten.", face: "neutral", end: true },
+      dismiss: { say: "Haritacı torunuyum kaptan, haritada olmayan yerleri iyi bilirim. Neyse, iyi yolculuklar.", face: "angry", end: true },
+      cloudsSeen: {
+        say: "Nerede? … Evet! Yarısı sise gömülmüş bir tabela. Harfler tıpkı dedemin el yazısı!",
+        face: "surprised",
         options: [
-          { text: 'Belki gerçekten vardır.', to: 'hope', effect: { happy: 0.2, flag: 'believed', note: 'Rüya Yolcusu mavi kapılı rüya evini arıyor', icon: '🧭', resume: 'later' } },
-          { text: 'Rüyalar sadece rüyadır.', to: 'cold', effect: { happy: -0.15, cooldown: 75 } },
+          { text: "Hemen bir fotoğrafını çekin.", to: "photo", effect: { happy: 0.2, prisms: 2, flag: "foundSign", note: "Defne bulutların arasında Rüya İstasyonu tabelasını gördü", icon: "☁️", resume: "later" } },
+          { text: "Belki sadece bir gölgedir.", to: "shadow", effect: { happy: -0.05 } },
         ],
       },
-      hope: { say: 'Biri bunu söylesin diye yıllardır bekliyordum. Pusula bir an titredi, sen de gördün mü?', face: 'surprised', end: true },
-      cold: { say: 'Öyle mi… Peki. Ben yine de yürürüm.', face: 'sad', end: true },
-      condole: {
-        say: 'Sağ ol. Yolda insanın en çok iyi bir söze ihtiyacı olur.',
-        face: 'happy',
-        options: [
-          { text: 'Pusulayı bana da göster.', to: 'compass' },
-          { text: 'Defterini çizmeye başla artık.', to: 'draw', effect: { happy: 0.1 } },
-        ],
-      },
-      compass: { say: 'İşte, bak! İğne titriyor, şu pencereye doğru dönüyor. Ev bir yerlerde, hem de yakın.', face: 'surprised', end: true, effect: { flag: 'compassShown' } },
-      draw: { say: 'Haklısın. Boş sayfa korkutur ama ilk çizgiyi çekince yol kendiliğinden gelir.', face: 'happy', end: true },
-      pack: {
-        say: 'Uyku matı, bir kavanoz fıstık ezmesi, bir de babamın kurşun kalemi. Gerisi hafiflik.',
-        face: 'happy',
-        options: [
-          { text: 'Kurşun kalem mi?', to: 'pencil' },
-          { text: 'Hafif yolcu en uzağa gider.', to: 'light', effect: { happy: 0.1 } },
-        ],
-      },
-      pencil: {
-        say: 'Haritacının kalemi. Gittiğim her yeri defterime çizerim ki kaybolmayayım.',
-        face: 'neutral',
-        options: [
-          { text: 'Bana da bir yer çiz.', to: 'drawMe', effect: { happy: 0.2, flag: 'drawn', note: 'Rüya Yolcusu defterine bir köşe çizdi', icon: '✏️', resume: 'later' } },
-          { text: 'Çizmek yerine yürüsen daha iyi.', to: 'pencilNo', effect: { happy: -0.1 } },
-        ],
-      },
-      drawMe: { say: 'Şu pencerenin köşesini çizdim, gölgen de düştü sayfaya. Artık sen de haritadasın.', face: 'happy', end: true },
-      pencilNo: { say: 'Yürümek de çizmek de aynı şey, yoldaş. İkisi de iz bırakır.', face: 'neutral', end: true },
-      light: { say: 'Babam da öyle derdi. Ama bir de rüya taşıyorum, o hiç ağır gelmez.', face: 'happy', end: true },
-      desert: {
-        say: 'Çöl! Babam derdi ki: kum haritanın en dürüst yeridir, hiç yalan söylemez.',
-        face: 'surprised',
-        options: [
-          { text: 'Pencere açık, kum tepelerini çiz.', to: 'desertOpen', if: { windowOpen: true } },
-          { text: 'Pencere kapalı, sıcak içeri girmesin.', to: 'desertShut', if: { windowOpen: false } },
-        ],
-      },
-      desertOpen: { say: 'Tepeler dalga dalga! Çizdim. Al, defterimin kenarından bir yıldız tozu, şans getirir.', face: 'happy', end: true, effect: { happy: 0.15, prisms: 1, note: 'Rüya Yolcusu çöl tepelerini deftere çizdi', icon: '🏜️' } },
-      desertShut: { say: 'Cam arkasından da olur. Kum cama değmese de içimize değer.', face: 'neutral', end: true, effect: { happy: 0.05 } },
+      photo: { say: "Çektim! Bulanık ama orada. Şu iki prizma sizin kaptan; dedem olsa o da teşekkür ederdi.", face: "happy", end: true },
+      shadow: { say: "Gölge de olsa bir işaret. Bu kadarı bile bana yeter.", face: "neutral", end: true },
       later: {
-        say: 'Defterimde tek bir sayfa kaldı. Rüya evinin kapısını çizeceğim; hangi maviye boyayayım?',
-        face: 'neutral',
+        say: "Kaptan! Haritanın arkasında bir not daha varmış. Sizinle konuştuktan sonra fark ettim.",
+        face: "happy",
         options: [
-          { text: 'Gökyüzü mavisine.', to: 'laterSky', effect: { happy: 0.1 } },
-          { text: 'Yıldızlı gece mavisine.', to: 'laterNight', effect: { happy: 0.1 } },
+          { text: "Tabelayı gördük ya, sırada ne var?", to: "laterSign", if: { flag: "foundSign" } },
+          { text: "Notta ne yazıyor?", to: "laterNote", if: { notFlag: "foundSign" } },
+          { text: "Şimdi işim var, sonra konuşalım.", effect: { resume: "later" } },
         ],
       },
-      laterSky: { say: 'Gökyüzü mavisi… gündüz de gece de tanır beni. Kapı çizildi, ev de bir gün bulunur.', face: 'happy', end: true, done: true, effect: { note: 'Rüya Yolcusu rüya evinin kapısını gökyüzü mavisine boyadı', icon: '🚪' } },
-      laterNight: { say: 'Yıldızlı mavi! Öyle olsun. Gece gelince kapı kendiliğinden parlar, yolu kaçırmam.', face: 'happy', end: true, done: true, effect: { note: 'Rüya Yolcusu rüya evinin kapısını gece mavisine boyadı', icon: '🌌' } },
-    },
-  },
-
-  // ------------------------------------------------------------------ Uykucu
-  {
-    id: 'dreamer',
-    name: 'Uykucu',
-    bio: 'Annesinin söylediği ninninin sözlerini unuttu; rüyada ezgi hep nakaratta kopuyor. Bu yüzden uyuyarak yolculuk eder, ninniyi tamamlamayı umar.',
-    mood: 'sleepy',
-    greetings: ['Mmh… günaydın mı, iyi geceler mi?', 'Dün rüyamda sen de vardın, galiba.', 'Yastığım seni hatırlıyor…'],
-    refuse: ['Zzz…', 'Uykuyu bölme lütfen…', 'Mmh… sonra.'],
-    nodes: {
-      start: {
-        say: 'Hm? Ah… uyumuyordum. Sadece gözlerim dinleniyordu…',
-        face: 'sleepy',
-        options: [
-          { text: 'Yastığa neden sarılıyorsun?', to: 'pillow' },
-          { text: 'Rüya mı görüyordun?', to: 'dream' },
-          { text: 'Bulutlar yumuşacık görünüyor.', to: 'clouds', if: { biome: 'clouds' } },
-          { text: 'Uyan artık, yolcu uyumaz!', to: 'grumpy', effect: { happy: -0.15, cooldown: 60 } },
-        ],
-      },
-      grumpy: { say: 'Of… tam ezgiyi yakalamıştım, kaçtı gitti.', face: 'angry', end: true },
-      pillow: {
-        say: 'İçinde bir ninni var… annemin ninnisi. Sözlerini unuttum ama yastık hatırlıyor sanki.',
-        face: 'sad',
-        options: [
-          { text: 'Birlikte hatırlayalım mı?', to: 'hum' },
-          { text: 'Yastığın içi sadece tüy dolu.', to: 'dull', effect: { happy: -0.1 } },
-        ],
-      },
-      dull: { say: 'Tüy dolu mu… olabilir. Ama tüyler de bir zamanlar bir kuşun şarkısıydı.', face: 'sleepy', end: true },
-      dream: {
-        say: 'Hep aynı rüya: bir kuş, bir kapı, bir ezgi… sonra tam nakaratta yarım kalır.',
-        face: 'sad',
-        options: [
-          { text: 'Nakarat nasıldı?', to: 'hum' },
-          { text: 'Belki yarım kalması gerekiyordur.', to: 'half', effect: { happy: 0.05 } },
-          { text: 'Battaniyen sıcak mı?', to: 'blanketTalk', if: { flag: 'blanket' } },
-        ],
-      },
-      half: { say: 'Belki… ama yarım kalan ezgi gibi yarım kalan sarılma da kalır insanda.', face: 'sad', end: true },
-      blanketTalk: {
-        say: 'Battaniye… annem de böyle örterdi. Sıcaklık, sesi de çağırıyor sanki…',
-        face: 'happy',
-        options: [{ text: 'Şimdi nakaratı dene.', to: 'hum', effect: { happy: 0.2, note: 'Uykucu örtülünce annesinin ninnisini hatırlamaya yaklaştı', icon: '🛏️' } }],
-      },
-      hum: {
-        say: 'Lu… lu… la… la-la… işte burada kayboluyor. Sen devam etsen?',
-        face: 'sleepy',
-        options: [
-          { text: 'Lu lu, uyu yavrum, ay doğdu…', to: 'sing', effect: { happy: 0.25, flag: 'sang', note: 'Uykucu annesinin yarım kalan ninnisini hatırlamaya çalışıyor', icon: '🌙', resume: 'later' } },
-          { text: 'Ben ninni bilmem.', to: 'noSing', effect: { happy: -0.05 } },
-        ],
-      },
-      sing: { say: 'Ay doğdu! Evet… ay doğdu. Sağ ol, bu gece başım rahat yastığa değecek.', face: 'happy', end: true },
-      noSing: { say: 'Olsun… ben bulurum bir gün. Rüyada yol uzun ama bitmez.', face: 'sleepy', end: true },
-      clouds: {
-        say: 'Bulutlar! Şunun üstünde uyusam, ninni belki tamamlanır… Duyuyor musun bir şey?',
-        face: 'happy',
-        options: [
-          { text: 'Pencere açık, birlikte dinleyelim.', to: 'cloudOpen', if: { windowOpen: true } },
-          { text: 'Pencere kapalı ama sen mırıldan.', to: 'cloudShut', if: { windowOpen: false } },
-        ],
-      },
-      cloudOpen: { say: 'Rüzgâr da mırıldanıyor… Bu da yıldız tozu, bulutlardan kalma. Sana armağan.', face: 'happy', end: true, effect: { happy: 0.15, prisms: 1, note: 'Uykucu bulutların üstünde ninninin ilk dizesini duydu', icon: '☁️', resume: 'later' } },
-      cloudShut: { say: 'Mırıldanırım… Bulutlar cama değse de ezgi içeri sızar.', face: 'sleepy', end: true, effect: { happy: 0.05 } },
-      later: {
-        say: 'Uyanırken bir şey hatırladım: ninninin son dizesi “uyu da büyü, yol senin” idi… Bunu kime yazsam?',
-        face: 'surprised',
-        options: [
-          { text: 'Bana yaz, ben saklarım.', to: 'laterGive', effect: { happy: 0.1 } },
-          { text: 'Yastığının içine yaz.', to: 'laterPillow', effect: { happy: 0.15 } },
-        ],
-      },
-      laterGive: { say: 'Al, yarım uykumun en güzel parçası. Bir gün söyle bana da, hatırlarım.', face: 'happy', end: true, done: true, effect: { note: 'Uykucu ninninin son dizesini bana emanet etti', icon: '🎶' } },
-      laterPillow: { say: 'Yastığa mı? Doğru! Uyudukça annem söyler, ben de yastığa kulak veririm…', face: 'sleepy', end: true, done: true, effect: { note: 'Uykucu ninniyi yastığına yazdı', icon: '🌙' } },
-    },
-  },
-
-  // ------------------------------------------------------------------ Kitap Kurdu
-  {
-    id: 'reader',
-    name: 'Kitap Kurdu',
-    bio: 'Sel basan köy kütüphanesinin son kütüphanecisi; elindeki Kırmızı Defter’in son sayfasını kendi yırttı çünkü kahraman ölüyordu. Cebinde taşıyor.',
-    mood: 'neutral',
-    greetings: ['Bir cümlenin ortasındayım, ama seni dinlerim.', 'Sayfa kıvırma, ama selam her zaman kıvrılmaz.', 'Okumak yalnız gözlerle olmuyor, biliyor musun?'],
-    refuse: ['Şşş… okuyorum.', 'Sayfa bitmeden olmaz.', 'Sonra, bölüm sonunda.'],
-    nodes: {
-      start: {
-        say: 'Şşş… tam bir cümlenin ortasındaydım. Ama sorabilirsin, kitap beklemeyi bilir.',
-        face: 'neutral',
-        options: [
-          { text: 'Hangi kitabı okuyorsun?', to: 'book' },
-          { text: 'Gözlüğünü hiç çıkarmaz mısın?', to: 'glasses' },
-          { text: 'Raflar, kitaplar… burası kütüphane!', to: 'lib', if: { biome: 'library' } },
-          { text: 'Rahatsız ettim, kusura bakma.', to: 'polite', effect: { happy: 0.05 } },
-        ],
-      },
-      polite: { say: 'Hiç değil. Nezaket de güzel bir türdür, ona da raf ayırırım.', face: 'happy', end: true },
-      book: {
-        say: 'Kırmızı Defter. Yazarı belirsiz, son sayfası eksik. Yirmi yıldır bir sonu arıyorum.',
-        face: 'sad',
-        options: [
-          { text: 'Son sayfa nereye gitti?', to: 'page' },
-          { text: 'Sonunu sen uydursan?', to: 'invent' },
-        ],
-      },
-      invent: { say: 'Sonu uydurmak mı? Edebiyatta bu hırsızlık sayılmaz belki, ama yama kokar.', face: 'surprised', end: true },
-      page: {
-        say: 'Sana bir sır vereyim: onu ben yırttım. Son sayfada kahraman ölüyordu, dayanamadım.',
-        face: 'scared',
-        options: [
-          { text: 'Yırtmak, onu yaşattı belki.', to: 'understand', effect: { happy: 0.1 } },
-          { text: 'Yazara saygısızlık bu.', to: 'harsh', effect: { happy: -0.15, cooldown: 80 } },
-        ],
-      },
-      harsh: { say: 'Saygısızlık… Herkesin okuduğu kadar hakkı var, sandım. Haklı olabilirsin ama bu söyleniş değil.', face: 'angry', end: true },
-      understand: {
-        say: 'Bazen bir sonu geciktirmek, kahramanı yaşatmak gibi gelir. Ama yarım yaşam…',
-        face: 'sad',
-        options: [
-          { text: 'Sayfa şimdi nerede?', to: 'pocket', effect: { flag: 'pageHint' } },
-          { text: 'Birlikte okuyalım, ben yanındayım.', to: 'together', effect: { happy: 0.1 } },
-        ],
-      },
-      pocket: {
-        say: 'Cebimde. Dört kat katlı, korkuyla. Dönüşte okurum belki. Bir şahit olur musun?',
-        face: 'scared',
-        options: [
-          { text: 'Olurum, ikinci sohbette okuruz.', to: 'witness', effect: { happy: 0.2, flag: 'witness', note: 'Kitap Kurdu eksik sayfayı okumak için cesaret toplayacak', icon: '📖', resume: 'later' } },
-          { text: 'Sen bilirsin.', to: 'shrug' },
-        ],
-      },
-      witness: { say: 'Tamam. Bir şahit bin kitap eder. Yalnız yakında, ha? Cesaret de sayfa gibi yırtılır.', face: 'happy', end: true },
-      shrug: { say: 'Haklısın, bu benim hikâyem. Ama kıyısında biri dursaydı güzel olurdu.', face: 'sad', end: true },
-      together: { say: 'Bir kitabı iki kişi okuyunca cümleler daha kısa gelir, bilir misin? Sağ ol.', face: 'happy', end: true, effect: { flag: 'witness', resume: 'later' } },
-      glasses: {
-        say: 'Çıkarırsam harfler sudan çıkmış balık gibi kayar. Bu çerçeve dedemin; gözlük miras, okumak da.',
-        face: 'happy',
-        options: [
-          { text: 'Dedenin kitapları sende mi?', to: 'granddad' },
-          { text: 'Okumaya ne zaman başladın?', to: 'early' },
-        ],
-      },
-      granddad: {
-        say: 'Hepsi köyün kütüphanesindeydi. Sel geldi, raflar suya gitti. Yalnız bu kitap kurtuldu.',
-        face: 'sad',
-        options: [
-          { text: 'Çok üzgünüm.', to: 'floodSorry', effect: { happy: 0.15 } },
-          { text: 'Sular çekilir, kitaplar yazılır.', to: 'floodHope', effect: { happy: 0.15 } },
-        ],
-      },
-      floodSorry: { say: 'İçten bir cümle, tam yerinde. Okumak da dinlemek gibidir, sen iyi dinleyicisin.', face: 'happy', end: true },
-      floodHope: { say: 'Yazılır, doğru. Belki bir gün yeni rafları ben dizerim, kapıya da senin adını asarım.', face: 'happy', end: true },
-      early: { say: 'Beş yaşında, dedemin dizinde. İlk okuduğum kelime “su” idi; sonra çok suyla işim oldu.', face: 'neutral', end: true },
-      lib: {
-        say: 'Raflar! Mürekkep ve zaman kokusu… Belki Kırmızı Defter’in sonu burada bir yerdedir!',
-        face: 'surprised',
-        options: [
-          { text: 'Birlikte arayalım.', to: 'libSearch', effect: { flag: 'searched' } },
-          { text: 'Kütüphanede sessiz olmak gerek.', to: 'libQuiet', effect: { happy: 0.05 } },
-        ],
-      },
-      libQuiet: { say: 'Haklısın! Sessizlik de bir okuma biçimidir. Fısıltıyla devam ederiz.', face: 'happy', end: true },
-      libSearch: {
-        say: 'Bakalım… “K” rafı… ah, yalnızca bir bilmece kitabı. Ama bak, kenarına biri not düşmüş!',
-        face: 'surprised',
-        options: [{ text: 'Ne yazıyor?', to: 'libNote' }],
-      },
-      libNote: {
-        say: '“Son, başlangıçtır.” Hm… belki cebimdeki sayfayı okuma vaktidir. Al, bulduğumuz bu parıltı senin.',
-        face: 'happy',
+      laterSign: {
+        say: "Son durağı mürekkeple yazdım. Dedemin yarım bıraktığı haritayı ben tamamladım.",
+        face: "happy",
         end: true,
-        effect: { happy: 0.15, prisms: 1, note: 'Kitap Kurdu kütüphanede “Son, başlangıçtır” notunu buldu', icon: '📚', resume: 'later' },
+        done: true,
+        effect: { happy: 0.2, prisms: 1, note: "Defne dedesinin haritasını tamamladı", icon: "🗺️" },
       },
-      later: {
-        say: 'Sayfayı çıkardım… elim titriyor. Sen yüksek sesle okur musun? Ben gözlerimi kapatacağım.',
-        face: 'scared',
-        options: [
-          { text: 'Okurum.', to: 'laterRead', effect: { happy: 0.2 } },
-          { text: 'Sen oku, cesaretin var.', to: 'laterSelf', effect: { happy: 0.1 } },
-        ],
+      laterNote: {
+        say: "\"Yolcusu iyi kalpliyse istasyon kendini gösterir.\" Galiba siz de onlardansınız kaptan.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.15, note: "Defne dedesinin haritasındaki son notu okudu", icon: "📜" },
       },
-      laterRead: { say: 'Kahraman ölmüyor ki! Yalnızca eve dönüyor… Yirmi yıl boşuna korkmuşum.', face: 'happy', end: true, done: true, effect: { note: 'Kitap Kurdu Kırmızı Defter’in son sayfasını birlikte okudu', icon: '📕' } },
-      laterSelf: { say: '“Ve kahraman sabaha kadar yaşadı.” Sonu böyleymiş. Bir yere yazarım, kendi yüreğime.', face: 'happy', end: true, done: true, effect: { note: 'Kitap Kurdu son sayfayı kendi okudu', icon: '📕' } },
     },
   },
 
-  // ------------------------------------------------------------------ Gezgin
+  // ------------------------------------------------------------------ Uykucu (Selim)
   {
-    id: 'wanderer',
-    name: 'Gezgin',
-    bio: 'Köyünün çeşmesi kuruyunca dağıldı; yüz pınardan birer yudum toplayıp matarasını doldurmaya ve kuru çeşmeyi yeniden akıtmaya çıktı.',
-    mood: 'neutral',
-    greetings: ['Yol sana da uğur getirsin, dostum.', 'Matarada senin için bir yudum ayırdım.', 'Su bilir, yol yürekten çıkar.'],
-    refuse: ['Yol uzun, söz kısa.', 'Şimdi susmak vakti, dostum.', '…'],
+    id: "dreamer",
+    name: "Uykucu",
+    bio: "Selim, Bursa'da yirmi yıl gece fırıncılığı yaptı ve geceleri uyumayı unuttu. Yalnızca Rüya Treni'nin sallantısında uyuyabiliyor; bir kez gün doğumunu uyanık görmek istiyor.",
+    mood: "sleepy",
+    greetings: ["Günaydın kaptan, ya da iyi geceler, hangisiyse.", "Dün gece yine rüya gördüm, sayenizde.", "Simit borcum duruyor, unutmadım."],
+    refuse: ["Hımm… birazdan kaptan…", "Uyku bastırdı, sonra konuşalım.", "Zzz…"],
     nodes: {
       start: {
-        say: 'Her pınardan bir yudum alırım, her yoldan bir öğüt. Hangisi lazım sana, dostum?',
-        face: 'neutral',
+        say: "Hı? Kusura bakmayın kaptan, gözüm dalmış. Bu trenin sallantısı beşik gibi.",
+        face: "sleepy",
         options: [
-          { text: 'Matarada ne var?', to: 'canteen' },
-          { text: 'Şapkan çok hoş, nereden?', to: 'hat' },
-          { text: 'Orman başladı, hava serinledi!', to: 'forest', if: { biome: 'forest' } },
-          { text: 'Yolun açık olsun, gezgin.' },
+          { text: "Sorun değil, rahatınıza bakın. Yorgun musunuz?", to: "tired" },
+          { text: "Pijamayla mı yolculuk ediyorsunuz?", to: "pajama" },
+          { text: "Pencereye bakın, yıldızlar çok yakın.", to: "stars", if: { biome: "cosmic" } },
+          { text: "Uyanık durun, birazdan bilet kontrolü var.", to: "strict", effect: { happy: -0.1, cooldown: 45 } },
         ],
       },
-      canteen: {
-        say: 'Yüz pınardan birer yudum. En dipte köyümün çeşmesinden kalan son damla duruyor.',
-        face: 'sad',
+      tired: {
+        say: "Yirmi yıl gece fırınında çalıştım. Herkes uyurken hamur yoğurdum; şimdi gece gözüme uyku girmiyor.",
+        face: "sad",
         options: [
-          { text: 'Köyün çeşmesine ne oldu?', to: 'village' },
-          { text: 'Son damlayı içsene, susamışsındır.', to: 'drink', effect: { happy: -0.1 } },
+          { text: "Yirmi yıl mı! Hangi fırındaydınız?", to: "bakery" },
+          { text: "Buna bir doktor çare bulamadı mı?", to: "doctor" },
         ],
       },
-      drink: { say: 'Son damla içilmez, dostum; o, evin sözü. Boşa gitmesin diye taşıyorum.', face: 'angry', end: true },
-      village: {
-        say: 'Bir yaz kurudu. Çocuklar sustu, kuşlar gitti, herkes dağıldı. Ben dönmek için yürüyorum.',
-        face: 'sad',
+      bakery: {
+        say: "Bursa'da, Tophane'de. Sabah ezanından önce ilk simit benim elimden çıkardı. Kokusu hâlâ burnumda.",
+        face: "happy",
         options: [
-          { text: 'Bu yüzden mi yürüyorsun?', to: 'why' },
-          { text: 'Çeşmeyi yeniden akıtabiliriz.', to: 'revive' },
+          { text: "Sizin simitlerinizi tatmak isterdim.", to: "simit", effect: { happy: 0.2, flag: "simit", note: "Uykucu Selim yirmi yıl Bursa'da gece fırıncılığı yapmış", icon: "🥯", resume: "later" } },
+          { text: "Gece çalışmak sağlığa zararlı, iyi ki bırakmışsınız.", to: "retire" },
+        ],
+      },
+      simit: { say: "Ah, keşke cebimde olsaydı. Bir dahakine söz. Şimdi izin verirseniz biraz kestireyim.", face: "happy", end: true },
+      retire: { say: "Ben fırını bıraktım ama gece beni bırakmadı. Neyse, bu tren iyi geliyor. İyi geceler kaptan.", face: "sleepy", end: true },
+      doctor: {
+        say: "Gittim, ilaç verdiler. Uyuttu ama rüya göstermedi. Ben rüyalı uykuyu özledim.",
+        face: "sad",
+        options: [
+          { text: "Bu trende rüya bol, belki burada bulursunuz.", to: "hope", effect: { happy: 0.2, flag: "hope", note: "Selim Rüya Treni'nde rüyalı bir uyku arıyor", icon: "😴", resume: "later" } },
+          { text: "Rüya görmeseniz de uyuyorsunuz ya, dert etmeyin.", to: "cold", effect: { happy: -0.1, cooldown: 60 } },
+        ],
+      },
+      hope: { say: "Haklısınız. Dün gece burada üç yıl sonra ilk kez rüya gördüm: fırının önüne kar yağıyordu.", face: "happy", end: true },
+      cold: { say: "Siz de herkes gibi konuştunuz. Peki, ben gözlerimi kapatayım.", face: "sad", end: true },
+      pajama: {
+        say: "Rahat olsun diye. Nasılsa nereye otursam uyuyorum, takım elbise boşuna kırışıyor.",
+        face: "happy",
+        options: [
+          { text: "Mantıklı. Şapkanız da çok yakışmış.", to: "hat" },
+          { text: "Yine de trende biraz özen gösterseniz…", to: "strict2", effect: { happy: -0.1 } },
+        ],
+      },
+      hat: {
+        say: "Annem örmüştü. \"Başın sıcak olursa rüyan tatlı olur\" derdi. Kırk yıldır bu şapkayla uyuyorum.",
+        face: "happy",
+        options: [
+          { text: "Anneniz haklı. Peki neden bu kadar yorgunsunuz?", to: "tired" },
+          { text: "Size bir battaniye getireyim mi?", to: "blanketOffer", effect: { happy: 0.15 } },
+        ],
+      },
+      blanketOffer: { say: "Çok naziksiniz. Ama şu yastık bana yeter, siz başkalarına bakın.", face: "happy", end: true },
+      strict: { say: "Bilet cebimde kaptan, uyurken de alabilirsiniz. Lütfen bağırmayın…", face: "angry", end: true },
+      strict2: { say: "Pijama da bir kıyafettir. Neyse, sizi anlıyorum.", face: "neutral", end: true },
+      stars: {
+        say: "Hıı… Doğru. Fırından çıkınca gökyüzü böyle olurdu ama ben hep yorgunluktan bakamazdım.",
+        face: "surprised",
+        options: [
+          { text: "Şimdi bakın, acele yok.", to: "starsWatch", effect: { happy: 0.25, prisms: 1, flag: "stars", note: "Selim yıldızları ilk kez uyanıkken izledi", icon: "✨", resume: "later" } },
+          { text: "Yine de uyumayın, bilet kontrolü var.", to: "strict", effect: { happy: -0.1 } },
+        ],
+      },
+      starsWatch: { say: "Bir yıldız kaydı! Yıllar sonra ilk dileğimi tuttum. Size de bir prizma, paylaşalım.", face: "happy", end: true },
+      later: {
+        say: "Kaptan, dün gece bir şey oldu: uyudum, rüya gördüm ve güneş doğarken uyanıktım.",
+        face: "happy",
+        options: [
+          { text: "Ne güzel! Güneş nasıldı?", to: "sunrise" },
+          { text: "Demek bu tren gerçekten iyi geliyor.", to: "sunrise2" },
+        ],
+      },
+      sunrise: {
+        say: "Fırın ateşi gibi turuncuydu. Yirmi yıl sırtımı döndüğüm şeymiş meğer. Teşekkür ederim.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.2, prisms: 1, note: "Selim yıllar sonra gün doğumunu uyanık izledi", icon: "🌅" },
+      },
+      sunrise2: {
+        say: "Tren de iyi geliyor, siz de. Sağ olun kaptan. Şimdi gönül rahatlığıyla bir şekerleme yapabilirim.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.15, note: "Selim nihayet huzurla uyuyabiliyor", icon: "😴" },
+      },
+    },
+  },
+
+  // ------------------------------------------------------------------ Kitap Kurdu (Kemal Bey)
+  {
+    id: "reader",
+    name: "Kitap Kurdu",
+    bio: "Kemal Bey, Eskişehir'de otuz beş yıl edebiyat öğretmenliği yaptı. 1991'de öğrencisi Aylin'e ödünç verdiği roman son yaprağı yırtık geri döndü; sonunu hiç okumadı, Aylin'i de bir daha görmedi.",
+    mood: "neutral",
+    greetings: ["Son sayfayı yazmaya başladım kaptan.", "Okuma lambası artık yanıyor, sağ olun.", "İyi bir kitap gibi, iyi bir yolculuk da yavaş biter."],
+    refuse: ["Bir paragrafım kaldı, sonra konuşalım.", "Şu an kitabın içindeyim kaptan.", "Az sonra, lütfen."],
+    nodes: {
+      start: {
+        say: "Pardon kaptan, bu vagonda okuma lambası yanmıyor mu? Tam son bölüme geldim de.",
+        face: "neutral",
+        options: [
+          { text: "Lambayı hemen kontrol ederim. Ne okuyorsunuz?", to: "book" },
+          { text: "Gözlükle bile bu ışıkta okuyorsunuz, maşallah.", to: "glasses" },
+          { text: "Pencereye bakın, dışarısı baştan sona kütüphane.", to: "library", if: { biome: "library" } },
+          { text: "Trende kitap okumak mide bulandırır, bırakın bence.", to: "rude", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      book: {
+        say: "\"Saatleri Ayarlama Enstitüsü.\" Otuz yıldır son sayfasını arıyorum, çünkü benim kitabımda o sayfa yok.",
+        face: "sad",
+        options: [
+          { text: "Son sayfa nasıl kayboldu?", to: "lost" },
+          { text: "Sonunu başka bir baskıdan okumadınız mı?", to: "edition" },
+        ],
+      },
+      lost: {
+        say: "1991'de öğrencim Aylin'e ödünç verdim. Kitap geri geldi ama son yaprağı yırtılmıştı. Aylin de bir daha okula gelmedi.",
+        face: "sad",
+        options: [
+          { text: "Aylin'e ne oldu, biliyor musunuz?", to: "aylin" },
+          { text: "Belki o yaprağı size bir şey anlatmak için yırttı.", to: "clue" },
+        ],
+      },
+      aylin: {
+        say: "Ailesi Almanya'ya taşınmış dediler. Hep merak ettim: Kitabı sevdi mi, o yaprağı neden aldı?",
+        face: "sad",
+        options: [
+          { text: "Belki bir gün bu trende karşılaşırsınız.", to: "hopeA", effect: { happy: 0.2, flag: "hope", note: "Kitap Kurdu Kemal Bey, eski öğrencisi Aylin'i ve kitabın son sayfasını arıyor", icon: "📖", resume: "later" } },
+          { text: "Otuz yıl geçmiş, artık unutun bence.", to: "forget", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      hopeA: { say: "Rüya Treni bu, değil mi? Burada her şey olabilir. Sağ olun kaptan, umudumu tazelediniz.", face: "happy", end: true },
+      forget: { say: "Bir öğretmen öğrencisini unutmaz kaptan. Ama haklı olabilirsiniz, yoruldum.", face: "sad", end: true },
+      clue: {
+        say: "Hiç böyle düşünmemiştim… Arka kapakta kurşun kalemle bir harf var: A. Demek bir şey söylemek istemiş.",
+        face: "surprised",
+        options: [
+          { text: "Harfin yanında başka bir iz var mı?", to: "mark", effect: { happy: 0.15, flag: "clue", note: "Kemal Bey kitabın arka kapağında Aylin'in bıraktığı bir iz buldu", icon: "🔎", resume: "later" } },
+          { text: "Bence bu harfe fazla anlam yüklüyorsunuz.", to: "forget", effect: { happy: -0.1 } },
+        ],
+      },
+      mark: { say: "Bir de küçücük bir çizim var: tren rayları. Kaptan, galiba bu kitap beni bu trene getirmek içinmiş.", face: "surprised", end: true },
+      edition: {
+        say: "Okudum tabii, nasıl bittiğini biliyorum. Ama benim kitabımın sonu başka; o son Aylin'de kaldı.",
+        face: "neutral",
+        options: [
+          { text: "Aylin kim?", to: "lost" },
+          { text: "Anlıyorum, bazı kitaplar insana özeldir.", to: "lost" },
+        ],
+      },
+      glasses: {
+        say: "Kırk yıl tahtaya, defterlere eğildim, gözlerim yarı yarıya gitti. Ama kitaba eğilmekten vazgeçmem.",
+        face: "happy",
+        options: [
+          { text: "Ne öğretiyordunuz?", to: "teacher" },
+          { text: "Lambayı açayım, gözünüz yorulmasın.", to: "lamp", effect: { happy: 0.15 } },
+        ],
+      },
+      teacher: {
+        say: "Edebiyat. Eskişehir'de otuz beş yıl. En sevdiğim öğrencim Aylin'di; kitabımın son sayfası da onda kaldı.",
+        face: "neutral",
+        options: [
+          { text: "Son sayfa mı? Anlatın.", to: "lost" },
+          { text: "Öğrencileriniz şanslıymış.", to: "lamp", effect: { happy: 0.15 } },
+        ],
+      },
+      lamp: { say: "Teşekkür ederim. Işıkta harfler daha bir uslu duruyor.", face: "happy", end: true },
+      library: {
+        say: "Aman Allah'ım… Bu kadar kitap! Kaptan, belki şu raflardan birinde o son sayfa duruyordur!",
+        face: "surprised",
+        options: [
+          { text: "Pencereden rafları birlikte tarayalım.", to: "libSearch", effect: { happy: 0.2, prisms: 1, flag: "clue", note: "Kemal Bey kütüphane biyomunda rafları taradı", icon: "📚", resume: "later" } },
+          { text: "Tren durmaz ama, boşuna heyecanlanmayın.", to: "libNo", effect: { happy: -0.1 } },
+        ],
+      },
+      libSearch: { say: "Şurada, mavi ciltli! Bizim baskının aynısı, sırtında \"A.\" yazıyor gibi. Bu prizma uğurunuz olsun.", face: "happy", end: true },
+      libNo: { say: "Haklısınız, heyecanlanmamak lazım. Ama insan yine de bakıyor.", face: "neutral", end: true },
+      rude: { say: "Elli yıldır trende okurum, midem alışkın. Siz işinize bakın lütfen.", face: "angry", end: true },
+      later: {
+        say: "Kaptan, dün gece rüyamda Aylin'i gördüm. Bana yırtık sayfayı uzattı, üstünde tek bir cümle vardı.",
+        face: "surprised",
+        options: [
+          { text: "Ne yazıyordu?", to: "laterRead" },
+          { text: "Belki sadece bir rüyaydı.", to: "laterDream" },
+        ],
+      },
+      laterRead: {
+        say: "\"Hocam, sonunu siz yazın.\" Otuz yıl bekledim; meğer sonu bana bırakmış. Artık yazabilirim.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.2, prisms: 1, note: "Kemal Bey kitabın sonunu kendisi yazmaya karar verdi", icon: "✍️" },
+      },
+      laterDream: {
+        say: "Bu trende rüyayla gerçek arasında pek fark kalmadı kaptan. Ben buna inanmayı seçiyorum.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.1, note: "Kemal Bey, Aylin'in rüyadaki mesajına inanıyor", icon: "📖" },
+      },
+    },
+  },
+
+  // ------------------------------------------------------------------ Gezgin (Ali Rıza)
+  {
+    id: "wanderer",
+    name: "Gezgin",
+    bio: "Ali Rıza, Kayserili bir çoban. Küçük kardeşi Hasan'la Kızılırmak'ın denize döküldüğü yeri birlikte göreceklerine söz vermişlerdi. Hasan öldü; sözünü tutmak için mataraya ırmak suyu doldurup yola düştü.",
+    mood: "happy",
+    greetings: ["Hasan'ın suyu yerini buldu, içim rahat.", "Ayaklarım dinlendi kaptan, sağ olun.", "Yol uzun ama yoldaş iyi."],
+    refuse: ["Biraz soluklanayım kaptan.", "Dua ediyorum, sonra konuşalım.", "Şimdi değil evladım."],
+    nodes: {
+      start: {
+        say: "Selamünaleyküm kaptan. Yürümekten ayaklarım şişti, bu tren Allah'ın bir lütfu oldu.",
+        face: "happy",
+        options: [
+          { text: "Aleykümselam. Nereden yürüyorsunuz?", to: "walk" },
+          { text: "Mataranız ağır görünüyor, içinde ne var?", to: "flask" },
+          { text: "Dışarısı çöl, suyunuz yetiyor mu?", to: "desert", if: { biome: "desert" } },
+          { text: "Pabuçlarınız çamur içinde, vagonu kirletmeyin.", to: "rude", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      walk: {
+        say: "Kayseri'den. Kızılırmak'ın kıyısını takip ediyorum; denize döküldüğü yere kadar gideceğim.",
+        face: "neutral",
+        options: [
+          { text: "Neden yürüyerek? Çok uzun bir yol bu.", to: "why" },
+          { text: "Bafra'ya kadar mı? Oranın deltası çok güzeldir.", to: "delta" },
         ],
       },
       why: {
-        say: 'Evet. Matara dolunca döneceğim, kuru çeşmeye bir bir akıtacağım. Belki toprak hatırlar.',
-        face: 'neutral',
+        say: "Küçük kardeşim Hasan'la söz vermiştik: Irmağın denize kavuştuğu yeri birlikte görecektik. Hasan geçen bahar öldü.",
+        face: "sad",
         options: [
-          { text: 'Dolması için sana yardım ederim.', to: 'help', effect: { happy: 0.2, flag: 'helper', note: 'Gezgin kuru köy çeşmesini yeniden akıtmak için pınar suyu topluyor', icon: '💧', resume: 'later' } },
-          { text: 'Su toprağı kandırmaz, boşuna.', to: 'cold', effect: { happy: -0.15, cooldown: 60 } },
+          { text: "Allah rahmet eylesin. Sözü onun için tutuyorsunuz.", to: "vow", effect: { happy: 0.2, flag: "vow", note: "Gezgin Ali Rıza, kardeşi Hasan'a verdiği sözü tutmak için denize yürüyor", icon: "🌊", resume: "later" } },
+          { text: "Ölmüş birine verilen söz bağlamaz ki.", to: "harsh", effect: { happy: -0.2, cooldown: 75 } },
         ],
       },
-      help: { say: 'Yardımı ilk kez bir yabancı önerdi. Sular da aynı böyle birleşir: bir damla, bir damla daha.', face: 'happy', end: true },
-      cold: { say: 'Toprak da böyle derdi, ama bir damla düşünce unuttuğunu hatırlar. Yolun açık olsun.', face: 'sad', end: true },
-      revive: {
-        say: 'Gençsin, inanıyorsun. Yağmur duasını bilir misin? Bir kere söylemek bile yeter.',
-        face: 'surprised',
+      vow: { say: "Evet. Matarama ırmağın ilk suyunu doldurdum; Hasan'ın payı. Denize ben dökeceğim.", face: "sad", end: true },
+      harsh: { say: "Bağlar kaptan. Söz, ölüye de diriye de borçtur. Bunu bilmeyen yolu da bilmez.", face: "angry", end: true },
+      delta: {
+        say: "Hasan da hep \"Bafra'da kuşlar gökyüzünü kapatırmış\" derdi. Hiç göremedi ama.",
+        face: "sad",
         options: [
-          { text: 'Birlikte yağmuru çağırırız.', to: 'prayer', effect: { happy: 0.15, flag: 'helper', resume: 'later' } },
-          { text: 'Çeşme tamir ister, dua değil.', to: 'cold', effect: { happy: -0.1, cooldown: 60 } },
+          { text: "Hasan kim?", to: "why" },
+          { text: "Siz onun yerine de görürsünüz.", to: "vow", effect: { happy: 0.2, flag: "vow", note: "Gezgin Ali Rıza, kardeşi Hasan'a verdiği sözü tutmak için denize yürüyor", icon: "🌊", resume: "later" } },
         ],
       },
-      prayer: { say: 'Bulut gelmeden önce bile yüreğe bir ıslaklık düşer. Hadi, ağızdan ağıza söyleyelim.', face: 'happy', end: true },
-      hat: {
-        say: 'Bir kayıkçıdan. Güneşi de yağmuru da tutar. O da bir gezgindi, hiç dönmedi.',
-        face: 'happy',
+      flask: {
+        say: "Kızılırmak'ın suyu. Doğduğu yerden, Kızıldağ'dan doldurdum. Denize kavuşturacağım.",
+        face: "neutral",
         options: [
-          { text: 'Dönmeyen kayıkçı mı?', to: 'ferry' },
-          { text: 'Güzel bir armağan.', to: 'gift', effect: { happy: 0.1 } },
+          { text: "Neden ırmağın suyunu taşıyorsunuz?", to: "why" },
+          { text: "Su ağırdır, yarısını döküp hafifleyin.", to: "spill", effect: { happy: -0.1 } },
         ],
       },
-      gift: { say: 'Öyle. Hediye eden yok olunca, hediye yola çıkar. Bu şapka bana öğretti.', face: 'happy', end: true },
-      ferry: {
-        say: 'Bir sabah kayığı boş buldum. Nehre karışmıştı belki. Şapkası kıyıda, bana bırakılmıştı.',
-        face: 'sad',
+      spill: { say: "Bu su hafif kaptan, ama yükü ağır. Bir damlasını bile dökmem.", face: "neutral", end: true },
+      desert: {
+        say: "Yetiyor da bu sıcakta insanın içi kuruyor. Matarama dokunmam, o başkasının hakkı.",
+        face: "neutral",
         options: [
-          { text: 'Ne güzel bir miras.', to: 'legacy', effect: { happy: 0.1 } },
-          { text: 'Sen de nehre karışır mısın?', to: 'river', effect: { happy: -0.05 } },
+          { text: "Size bir bardak su getireyim, matara kalsın.", to: "water", effect: { happy: 0.25, prisms: 1, flag: "water", note: "Ali Rıza'ya çölde su ikram edildi", icon: "💧", resume: "later" } },
+          { text: "Kimin hakkı peki?", to: "why" },
         ],
       },
-      legacy: { say: 'Evet, ağır taşımam. Şapkanın bir ucu hep gökte kalır, öğüdü de o.', face: 'happy', end: true },
-      river: { say: 'Hayır dostum. Ben pınarım; akarım ama dönerim.', face: 'neutral', end: true },
-      forest: {
-        say: 'Orman suyu saklar. Ağaç kökleri çeşmeye ait bir şarkı bilir; dinle, yakında düşecek.',
-        face: 'surprised',
-        options: [
-          { text: 'Pencere açık, damlayı yakala.', to: 'forestOpen', if: { windowOpen: true } },
-          { text: 'Pencere kapalı, ama seninleyim.', to: 'forestShut', if: { windowOpen: false } },
-        ],
-      },
-      forestOpen: { say: 'Bir damla! Yaprak ucundan, tam matara ağzına… ormanın armağanı, sana da bir ucu.', face: 'happy', end: true, effect: { happy: 0.2, prisms: 1, flag: 'forestDrop', note: 'Gezgin ormandan matarasına bir damla pınar suyu aldı', icon: '🍃', resume: 'later' } },
-      forestShut: { say: 'Olsun dostum, yürekle de duyulur. Ormanın şarkısı camdan geçmese de içe işler.', face: 'neutral', end: true, effect: { happy: 0.05, resume: 'later' } },
+      water: { say: "Allah razı olsun evladım. Şu prizmayı yolda bir çobandan almıştım, sende dursun.", face: "happy", end: true },
+      rude: { say: "Toprağın çamuru kir sayılmaz kaptan. Ama haklısınız, silkeleyeyim.", face: "angry", end: true },
       later: {
-        say: 'Matara dolu sayılır. Ama bir şey eksik: köyün çeşmesine bu suyu akıtırken yanımda biri olsun isterim.',
-        face: 'neutral',
+        say: "Kaptan, tren denize yaklaşıyor mu? Rüyamda Hasan \"Acele etme ağabey\" dedi.",
+        face: "neutral",
         options: [
-          { text: 'Ben gelirim, tren inince.', to: 'laterWith', effect: { happy: 0.2 } },
-          { text: 'Ormanın damlası seni bekler.', to: 'laterDrop', if: { flag: 'forestDrop' }, effect: { happy: 0.1 } },
-          { text: 'Sen git, ben yolu kollarım.', to: 'laterAlone', effect: { happy: 0.1 } },
+          { text: "Pencereye bakın, deniz tam karşımızda!", to: "laterSea", if: { biome: "ocean" } },
+          { text: "Henüz değil ama yakında, söz veriyorum.", to: "laterWait", effect: { resume: "later" } },
         ],
       },
-      laterWith: { say: 'O halde çeşme yalnız kalmaz. İlk yudum senin olsun, dostum.', face: 'happy', end: true, done: true, effect: { note: 'Gezgin köy çeşmesine su akıtmaya birlikte gidecek', icon: '⛲' } },
-      laterDrop: { say: 'Orman damlası en çok susamış toprağı sever. Böyle bir şans taşımaktan utanmam.', face: 'happy', end: true, done: true, effect: { note: 'Gezgin ormandan aldığı damlayı çeşmeye götürecek', icon: '💧' } },
-      laterAlone: { say: 'Yola göz kulak ol, olur. Ben dönünce çeşme ağlar, sen de gülersin.', face: 'neutral', end: true, done: true },
-    },
-  },
-
-  // ------------------------------------------------------------------ Örgücü Nine
-  {
-    id: 'grandma',
-    name: 'Örgücü Nine',
-    bio: 'Kırk yıl makasçılık yaptı; kocası Hasan makas başında üşüyüp kaybolunca işi devraldı. Torunu Elif’in okul kazağını Hasan’ın söktüğü atkısından örüyor.',
-    mood: 'happy',
-    greetings: ['Gel yavrum, ilmeklerim sende sayılır.', 'Elif’in kazağı bitince sana da bir şey örerim.', 'Şişler durmasın, tren de durmasın!'],
-    refuse: ['Şu ilmeği kaçırdım yavrum, sonra.', 'Şimdi sayıyorum, sus kuzum.', '…'],
-    nodes: {
-      start: {
-        say: 'Gel yavrum, gel. Şişler durmasın ama kulağım sende.',
-        face: 'happy',
-        options: [
-          { text: 'Ne örüyorsunuz, nine?', to: 'knit' },
-          { text: 'Ellerin çok hünerli, nine.', to: 'hands', effect: { happy: 0.05 } },
-          { text: 'Dışarısı buz kesti, üşüyor musun?', to: 'ice', if: { biome: 'ice' } },
-          { text: 'İyi yolculuklar, nine.' },
-        ],
-      },
-      knit: {
-        say: 'Torunum Elif’e kazak, okula başlıyor. Yünü bak, kırmızı; en güzeli o.',
-        face: 'happy',
-        options: [
-          { text: 'Güzel yün, nereden aldınız?', to: 'yarn' },
-          { text: 'Kolları uzun olsun, büyüsün.', to: 'sleeves', effect: { happy: 0.1 } },
-        ],
-      },
-      sleeves: { say: 'Hay aklına sağlık! Kollar bol olsun da çocuk içinde büyüsün, kazak onunla gelsin.', face: 'happy', end: true },
-      yarn: {
-        say: 'Yünün alası kocam Hasan’ın atkısı. Söktüm, yumak ettim. Elif bilmez, sen de söyleme.',
-        face: 'sad',
-        options: [
-          { text: 'Hasan Amca nerede?', to: 'hasan', effect: { flag: 'hasanTold' } },
-          { text: 'Atkı yazık olmuş.', to: 'wasteful', effect: { happy: -0.15, cooldown: 60 } },
-        ],
-      },
-      wasteful: { say: 'Yazık mı?! Atkı sarılır, örgü sarar; sen sarmayı bilmiyorsun yavrum.', face: 'angry', end: true },
-      hasan: {
-        say: 'Hat işçisiydi. Bir kış gecesi makas başında üşüdü, gitti. Ben de onun yerine makasçı oldum.',
-        face: 'sad',
-        options: [
-          { text: 'Makasçı mıydınız?', to: 'switch' },
-          { text: 'Çok üzüldüm nine.', to: 'comfort', effect: { happy: 0.2 } },
-        ],
-      },
-      comfort: { say: 'Sağ ol yavrum. Acıyı birine yumak gibi uzatınca hafifler; ucu ellerinde kalır.', face: 'happy', end: true },
-      hands: {
-        say: 'Kırk yıl makas kolu çevirdim kuzum, şişler yanında kuş tüyü. El aynı el.',
-        face: 'happy',
-        options: [
-          { text: 'Kırk yıl mı? Makasçı mıydınız?', to: 'switch' },
-          { text: 'Şişleri çevirmek kolay mı?', to: 'easy' },
-        ],
-      },
-      easy: { say: 'Kolay mı? Bir ilmek kaçırırsan bir kazak boyu söker. Makasta da aynı: bir kol, bir tren.', face: 'neutral', end: true },
-      switch: {
-        say: 'Kırk yıl. Her trenin yolunu ben seçtim, kuzum. Bu trende yolu başkası seçiyor, değil mi?',
-        face: 'happy',
-        options: [
-          { text: 'Ben seçiyorum nine, makaslar bende.', to: 'trust', effect: { happy: 0.2, note: 'Örgücü Nine torununa kazak örüyor; makaslara güveniyor', icon: '🧶', resume: 'later' } },
-          { text: 'Hiç yanlış çevirdiniz mi?', to: 'mistake' },
-        ],
-      },
-      trust: { say: 'Öyle de gül gibi çevir. Makas kolu nazik tutulur; ama gerekirse bir çocuk için sert de çevrilir.', face: 'happy', end: true },
-      mistake: {
-        say: 'Bir kez, kar gecesinde, kasten. Ray üstünde bir kızak vardı; treni başka yola verdim. Kızaktaki çocuk Elif’in babası.',
-        face: 'scared',
+      laterSea: {
+        say: "Deniz… Hasan, görüyor musun? Pencereyi aralayıp suyu döktüm. Söz yerini buldu.",
+        face: "happy",
         end: true,
-        effect: { happy: 0.1, note: 'Örgücü Nine bir kar gecesi makası çevirip Elif’in babasını kurtarmış', icon: '🚂', resume: 'later' },
+        done: true,
+        effect: { happy: 0.3, prisms: 2, note: "Ali Rıza mataradaki ırmak suyunu denize döktü", icon: "🌊" },
       },
-      ice: {
-        say: 'Buz! Elif’in kazağı bitmeden donarsam ayıp olur. Sıcak bir çay iyi gelirdi…',
-        face: 'surprised',
-        options: [
-          { text: 'Çayınız sıcak mı?', to: 'iceTea', if: { flag: 'tea' } },
-          { text: 'Pencereyi kapatayım, üşümeyin.', to: 'iceClose', if: { windowOpen: true } },
-          { text: 'Üşüsen de yün sıcak tutar.', to: 'iceMeh' },
-        ],
-      },
-      iceTea: { say: 'Sıcak çay, aman yavrum! Kazağın yarısı bu çaydan oldu say. Al şu yün parçasını, sana da bir uç düştü.', face: 'happy', end: true, effect: { happy: 0.2, prisms: 1, note: 'Örgücü Nine çayla ısındı, torununa kazak örmeye devam ediyor', icon: '🧶', resume: 'later' } },
-      iceClose: { say: 'Sağ ol kuzum, pencereyi kapayan soğuğu da dindirir. Eline sağlık, Elif sana selam söyler.', face: 'happy', end: true, effect: { happy: 0.1, resume: 'later' } },
-      iceMeh: { say: 'Yün sıcak tutar ama sözler de tutar yavrum. Neyse, ilmeğim bölünmesin.', face: 'neutral', end: true, effect: { resume: 'later' } },
-      later: {
-        say: 'Kazak bitti! Yalnız bir kolu kısa kaldı, yün de bitti… Ne yapsam yavrum?',
-        face: 'sad',
-        options: [
-          { text: 'Hasan’ın atkısının ucunu ekleyin.', to: 'laterAdd', if: { flag: 'hasanTold' }, effect: { happy: 0.2 } },
-          { text: 'Kısa kol, Elif büyüyünce uzar.', to: 'laterGrow', effect: { happy: 0.1 } },
-          { text: 'Bol olsun, kol bir yerinde kalsın.', to: 'laterKeep', effect: { happy: 0.05 } },
-        ],
-      },
-      laterAdd: { say: 'Ucu duruyor ya! Hasan, kolun içinde kalacak. Elif farkına varmadan hep ısınır.', face: 'happy', end: true, done: true, effect: { note: 'Örgücü Nine kazağın kolunu Hasan’ın atkı ucuyla tamamladı', icon: '🧶' } },
-      laterGrow: { say: 'Büyür tabii! Kolu uzatmayı sonra bilirim. Kısa kol da bir gün şiir olur.', face: 'happy', end: true, done: true },
-      laterKeep: { say: 'Hm, haklı bir kısa kol var. İlmek bilir, kazak bir gün tamamlanır.', face: 'neutral', end: true, done: true },
+      laterWait: { say: "Acele etmiyorum. Kırk gün yürüdüm, birkaç durak daha beklerim. Hasan da öyle diyor.", face: "neutral", end: true },
     },
   },
 
-  // ------------------------------------------------------------------ Telaşlı Memur
+  // ------------------------------------------------------------------ Örgücü Nine (Hatice Nine)
   {
-    id: 'businessman',
-    name: 'Telaşlı Memur',
-    bio: 'Yirmi yıldır tutanak tutan bir memur; evrak çantasında on bir yıldır vermeye cesaret edemediği istifa dilekçesi var. Aslında keman çalmak istiyordu.',
-    mood: 'scared',
-    greetings: ['Pardon, saate baktım ama saat bana baktı!', 'Hâlâ geç kalmadım sanırım… sanırım.', 'Kemanım hâlâ dolapta, ama kapaktan ses geliyor.'],
-    refuse: ['Vaktim yok, vaktim yok!', 'Şimdi olmaz, tutanak!', 'Toplantıya geç kalıyorum!'],
+    id: "grandma",
+    name: "Örgücü Nine",
+    bio: "Hatice Nine, Rizeli. Hamburg'da okuyan torunu Emre'yi üç yıldır göremedi; her gün özlemi kadar uzayan bir atkı örüyor, her sırasına da bir dua işliyor.",
+    mood: "happy",
+    greetings: ["Gel bakayım, üşüdün mü yavrum?", "Emre aradı, atkıyı çok sevmiş!", "Şu ilmeği tutar mısın evladım?"],
+    refuse: ["Sayıyorum evladım, şaşırtma beni.", "Az sonra, şu sırayı bitireyim.", "Şimdi olmaz yavrum."],
     nodes: {
       start: {
-        say: 'Pardon, vaktim yok! Yani var ama azalıyor. Hızlı olalım, mesele nedir?',
-        face: 'scared',
+        say: "Gel evladım, gel şöyle otur. Şu yumağı tutar mısın, ilmek kaçıyor.",
+        face: "happy",
         options: [
-          { text: 'Nereye yetişiyorsunuz?', to: 'where' },
-          { text: 'Bu kadar telaş niye?', to: 'rush' },
-          { text: 'Bakın, saatler eriyor!', to: 'time', if: { biome: 'time' } },
-          { text: 'Çantanız çok önemli görünüyor.', to: 'case' },
+          { text: "Tabii nineciğim. Ne örüyorsunuz?", to: "scarf" },
+          { text: "Şişleri trende kullanmak tehlikeli değil mi?", to: "needles" },
+          { text: "Dışarısı buz gibi, örgünün tam zamanı.", to: "ice", if: { biome: "ice" } },
+          { text: "Görevdeyim nine, yumak tutamam.", to: "busy", effect: { happy: -0.1, cooldown: 45 } },
+        ],
+      },
+      scarf: {
+        say: "Torunum Emre'ye atkı. Hamburg'da okuyor, telefonda \"Babaanne, burası çok soğuk\" dedi.",
+        face: "happy",
+        options: [
+          { text: "Ne güzel. Emre'yi en son ne zaman gördünüz?", to: "emre" },
+          { text: "Atkı epey uzamış ama, bitmiyor mu?", to: "long" },
+        ],
+      },
+      emre: {
+        say: "Üç yıl oldu. Bayramda gelecekti, gelemedi. Ben de her gün bir karış örüyorum, özlemim kadar uzasın.",
+        face: "sad",
+        options: [
+          { text: "Bitince ben postaya veririm, söz.", to: "post", effect: { happy: 0.25, flag: "post", note: "Örgücü Nine Hatice, Hamburg'daki torunu Emre'ye atkı örüyor", icon: "🧶", resume: "later" } },
+          { text: "Gençler artık atkı takmıyor ama nine.", to: "young", effect: { happy: -0.15, cooldown: 60 } },
+        ],
+      },
+      post: { say: "Sen ne iyi evlatsın. Al şu fındığı, Rize'den getirdim. Atkı bitince seni çağırırım.", face: "happy", end: true },
+      young: { say: "Takmasın, dolabında dursun. Babaannesinin kokusu sinsin, o bana yeter.", face: "sad", end: true },
+      long: {
+        say: "Uzadı, çünkü sökmeye kıyamıyorum. Her sırasının içinde bir dua var.",
+        face: "neutral",
+        options: [
+          { text: "Hangi duaları ördünüz?", to: "prayers" },
+          { text: "Söküp baştan örseniz daha düzgün olur.", to: "unravel", effect: { happy: -0.1 } },
+        ],
+      },
+      prayers: {
+        say: "Sağlık, uğurlu yol, bir de kısmet. Emre otuzuna girdi, hâlâ bekâr. Aman ona söyleme!",
+        face: "happy",
+        options: [
+          { text: "Söz, aramızda kalacak.", to: "secret", effect: { happy: 0.2, flag: "secret", note: "Hatice Nine'nin sırrı: atkının her sırası Emre için bir dua", icon: "🧶", resume: "later" } },
+          { text: "Emre'yi en son ne zaman gördünüz?", to: "emre" },
+        ],
+      },
+      secret: { say: "Sen sır tutarsın, yüzünden belli. Şu ilmeği de tut… tamam, kaçmadı.", face: "happy", end: true },
+      unravel: { say: "Sökmek kolay evladım, örmek zor. Sen işine bak, ben ilmeğime.", face: "angry", end: true },
+      needles: {
+        say: "Elli yıldır örüyorum, şiş elimden kaçmaz. Senin dümen elinden kaçmasın yeter.",
+        face: "happy",
+        options: [
+          { text: "Haklısınız. Ne örüyorsunuz peki?", to: "scarf" },
+          { text: "Yine de dikkatli olun lütfen.", to: "careful", effect: { happy: 0.05 } },
+        ],
+      },
+      careful: { say: "Olurum, olurum. Annen de böyle titiz miydi senin?", face: "happy", end: true },
+      ice: {
+        say: "Bak sen! Soğuk gelince örgü de hızlanıyor. Al şu yün eldivenleri, ellerin buz kesmesin.",
+        face: "happy",
+        options: [
+          { text: "Çok teşekkür ederim nine, sıcacıklar.", to: "gloves", effect: { happy: 0.2, prisms: 1, flag: "gloves", note: "Hatice Nine buz biyomunda kaptana eldiven verdi", icon: "🧤", resume: "later" } },
+          { text: "Gerek yok, eldivenim var.", to: "declined", effect: { happy: -0.05 } },
+        ],
+      },
+      gloves: { say: "Giy de göreyim. Hah şöyle! Emre için örmüştüm, ama o gelene kadar sen giy.", face: "happy", end: true },
+      declined: { say: "Peki evladım, inat etmeyelim. Çantamda dursunlar o zaman.", face: "neutral", end: true },
+      busy: { say: "Peki peki, koş işine. Ama yorulursan bu koltuk senin.", face: "neutral", end: true },
+      later: {
+        say: "Evladım! Atkı bitti, hem de tam Emre'nin boyu kadar. Postaya verme sözün duruyor mu?",
+        face: "happy",
+        options: [
+          { text: "Duruyor nine, ilk durakta postaya veriyorum.", to: "laterPost" },
+          { text: "Belki Emre'ye kendiniz götürürsünüz?", to: "laterGo" },
+        ],
+      },
+      laterPost: {
+        say: "Sağ ol yavrum. İçine bir de not koydum: \"Kaptanın eli değdi, uğurludur.\"",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.2, prisms: 2, note: "Hatice Nine'nin atkısı Hamburg'a postalanacak", icon: "📦" },
+      },
+      laterGo: {
+        say: "Kendim mi? … Hamburg trenine binerim dersin? Belki binerim. İçim kıpır kıpır oldu.",
+        face: "surprised",
+        end: true,
+        done: true,
+        effect: { happy: 0.25, note: "Hatice Nine torununu görmeye gitmeyi düşünüyor", icon: "🧳" },
+      },
+    },
+  },
+
+  // ------------------------------------------------------------------ Telaşlı Memur (Nazım Bey)
+  {
+    id: "businessman",
+    name: "Telaşlı Memur",
+    bio: "Nazım Bey, Ankara'da otuz bir yıl tapu memurluğu yaptı ve bir gün bile geç kalmadı. Dün emekli oldu. Çantasında, 1998'deki okul gösterisini kaçırdığı kızı Zeynep'e yazıp hiç göndermediği bir mektup var.",
+    mood: "surprised",
+    greetings: ["Saatime bakmıyorum artık kaptan, inanır mısınız?", "Pazar kahvaltısına ne götürsem dersiniz?", "İyi günler. Bugün hiç acelem yok."],
+    refuse: ["Bir dakika kaptan, hesap yapıyorum.", "Şimdi değil, lütfen.", "Kafam karışık, sonra konuşalım."],
+    nodes: {
+      start: {
+        say: "Kaptan, saat kaç? Saatim durdu galiba. Geç kalıyorum!",
+        face: "surprised",
+        options: [
+          { text: "Sakin olun. Nereye yetişmeniz gerekiyor?", to: "where" },
+          { text: "Çantanız tıka basa dolu, iş mi götürüyorsunuz?", to: "briefcase" },
+          { text: "Bakın, dışarıda yüzlerce saat var.", to: "time", if: { biome: "time" } },
+          { text: "Koridorda koşturmayın, yolcuları rahatsız ediyorsunuz.", to: "rude", effect: { happy: -0.15, cooldown: 60 } },
         ],
       },
       where: {
-        say: 'Genel Müdürlüğe! Dosya teslimi, beş dakika sonra. Üç saattir beş dakikam kalmış.',
-        face: 'scared',
+        say: "Bilmiyorum, mesele de bu. Dün emekli oldum. Otuz bir yıl tapu dairesinde bir gün bile geç kalmadım.",
+        face: "neutral",
         options: [
-          { text: 'Dosyayı görebilir miyim?', to: 'file' },
-          { text: 'Nefes alın, trende kimse geç kalmaz.', to: 'breathe', effect: { happy: 0.1 } },
+          { text: "Tebrikler! Peki şimdi neden telaşlısınız?", to: "habit" },
+          { text: "Otuz bir yıl mı? Hiç izin almadınız mı?", to: "leave" },
         ],
       },
-      breathe: { say: 'Nefes… alıyorum. Bak, saat de nefes alıyor. İnanılmaz, tutanak tutmuyorum bile.', face: 'happy', end: true },
-      rush: {
-        say: 'Telaş mı? Meslek hastalığı! Elli yaşındayım, hiç yürümedim, hep koştum.',
-        face: 'sad',
+      habit: {
+        say: "Alışkanlık. Saat dokuzu gösterince elim ayağım titriyor, yetişmem gereken bir yer varmış gibi.",
+        face: "sad",
         options: [
-          { text: 'Hiç mi dinlenmedin?', to: 'rest' },
-          { text: 'Hız sağlığa zararlı.', to: 'health', effect: { happy: 0.05 } },
+          { text: "Belki artık yetişmeniz gereken yer başkadır.", to: "leave" },
+          { text: "Kendinize bir uğraş bulun, geçer.", to: "hobby", effect: { happy: -0.05 } },
         ],
       },
-      health: { say: 'Doktor da öyle der. Dinlenince düşünmek gelir, düşünce de dilekçeye dönüşür.', face: 'sad', end: true },
-      rest: { say: 'Dinlenince aklıma bir şey geliyor, o yüzden koşuyorum. Bir dilekçe…', face: 'scared', options: [{ text: 'Hangi dilekçe?', to: 'file' }] },
-      case: {
-        say: 'Evrak çantası: mühürlü, kilitli, yastıklı… içinde yalnızca tek bir kâğıt var.',
-        face: 'neutral',
+      hobby: { say: "Uğraş… Pul biriktirmeyi denedim, damga basmak gibi geldi. Belki başka bir şey bulurum.", face: "neutral", end: true },
+      leave: {
+        say: "Hiç almadım. Kızım Zeynep'in okul gösterisi 1998'deydi; ben dosya yetiştiriyordum. Hâlâ aklımdan çıkmaz.",
+        face: "sad",
         options: [
-          { text: 'Ne yazıyor o kâğıtta?', to: 'file' },
-          { text: 'Sır tutarım, söylemeseniz de olur.', to: 'keep', effect: { happy: 0.1 } },
+          { text: "Zeynep'e bunu hiç söylediniz mi?", to: "zeynep" },
+          { text: "Herkes işini yapıyordu, kendinizi suçlamayın.", to: "excuse" },
         ],
       },
-      keep: { say: 'Tutanak tutmuyorum, söz: bu söyleşi kayda geçmeyecek. Hay Allah, nasıl rahatladım!', face: 'happy', end: true },
-      file: {
-        say: 'Dosya değil aslında… (fısıltıyla) bu bir istifa dilekçesi. On bir yıldır çantada, hiç veremedim.',
-        face: 'sad',
+      zeynep: {
+        say: "Söyleyemedim. Çantamda ona yazdığım bir mektup var, yirmi yıldır taşıyorum.",
+        face: "sad",
         options: [
-          { text: 'Neden istifa edecektiniz?', to: 'violin' },
-          { text: 'Verin ya da vermeyin, size kalmış.', to: 'indiff', effect: { happy: -0.1 } },
+          { text: "Belki göndermenin zamanı gelmiştir.", to: "send", effect: { happy: 0.2, flag: "letter", note: "Telaşlı Memur Nazım Bey, kızı Zeynep'e yirmi yıllık bir mektup taşıyor", icon: "✉️", resume: "later" } },
+          { text: "Yirmi yıl sonra mektup tuhaf kaçar.", to: "tooLate", effect: { happy: -0.15, cooldown: 60 } },
         ],
       },
-      indiff: { say: 'Evet, tabii, bana kalmış… Sanki bir sınıf hocası kâğıdı geri çevirmiş gibi hissettim.', face: 'sad', end: true },
-      violin: {
-        say: 'Kemanım! Dolapta, kılıfında, on yıldan fazla. Çocukken konservatuvar hayal ederdim; tutanak tuttum, nota değil.',
-        face: 'sad',
+      send: { say: "Belki de… Bu sefer geç kalmamak lazım, değil mi kaptan? İlk durakta pulunu alırım.", face: "neutral", end: true },
+      tooLate: { say: "Tuhaf kaçar, haklısınız. O yüzden yirmi yıldır çantada duruyor zaten.", face: "sad", end: true },
+      excuse: {
+        say: "Herkes işini yapıyordu, evet. Ama Zeynep sahnede gözleriyle beni aradı, ben yoktum.",
+        face: "sad",
         options: [
-          { text: 'Şimdi çalın, trende de olur!', to: 'play', effect: { happy: 0.2, flag: 'nudged', note: 'Telaşlı Memur keman çalmak için istifa etmeyi düşünüyor', icon: '🎻', resume: 'later' } },
-          { text: 'Yaşınız geçti artık.', to: 'rude', effect: { happy: -0.2, cooldown: 90 } },
+          { text: "Bunu ona anlatabilirsiniz.", to: "zeynep" },
+          { text: "Geçmişi değiştiremeyiz.", to: "tooLate" },
         ],
       },
-      play: { say: 'Şimdi mi? Trende mi? Hayır… evet… peki! Ama yalnızca akort edeceğim, bir kere.', face: 'surprised', end: true },
-      rude: { say: 'Yaş mı geçti? Hatırlatma ki ben de bunu her gün saatimle sayıyorum!', face: 'angry', end: true },
+      briefcase: {
+        say: "Damgalar, mühür, kırk tane ataç. Emekli oldum ama bırakamadım işte. Bir de… bir mektup.",
+        face: "neutral",
+        options: [
+          { text: "Mektup kime yazılmış?", to: "zeynep" },
+          { text: "Damga mı? Bana da bir tane basar mısınız?", to: "stamp", effect: { happy: 0.15, prisms: 1, note: "Nazım Bey kaptanın defterine \"Onaylanmıştır\" damgası bastı", icon: "📮" } },
+        ],
+      },
+      stamp: { say: "\"Onaylanmıştır!\" İşte. Otuz bir yılın en keyifli damgası bu oldu kaptan.", face: "happy", end: true },
       time: {
-        say: 'Saatler eriyor! Takvim yaprakları uçuşuyor… Tuhaf, zaman benim için ilk kez yavaş.',
-        face: 'surprised',
+        say: "Ne kadar çok saat… Hepsi başka bir vakti gösteriyor. Demek ki hiçbir yere geç kalmış değilim.",
+        face: "surprised",
         options: [
-          { text: 'Bu sizi rahatlatmıyor mu?', to: 'timeCalm' },
-          { text: 'Eriyen saatle randevu kaçmaz mı?', to: 'timeFun', effect: { happy: 0.05 } },
+          { text: "Aynen öyle. Biraz oturup dinlenin.", to: "timeRest", effect: { happy: 0.25, prisms: 1, flag: "calm", note: "Nazım Bey saatler biyomunda telaşını bıraktı", icon: "🕰️", resume: "later" } },
+          { text: "Yine de saatinizi ayarlayın, belli olmaz.", to: "timeSet", effect: { happy: -0.05 } },
         ],
       },
-      timeFun: { say: 'Ha ha! Randevu zamandan büyük; zaman erirse o da büyük, değil mi? Memurlukta öğrenmedim bunu.', face: 'happy', end: true },
-      timeCalm: {
-        say: 'Rahatlatıyor… hatta saatimi çıkarmak istiyorum. Kolum hafifledi sanki.',
-        face: 'happy',
-        options: [
-          { text: 'Saatinizi bana emanet edin.', to: 'timeGift', effect: { happy: 0.2, prisms: 1, flag: 'watchGiven', note: 'Telaşlı Memur saatini çıkarıp ilk kez acele etmedi', icon: '⌚', resume: 'later' } },
-          { text: 'Takın kalsın, düzen lazım.', to: 'timeKeep' },
-        ],
-      },
-      timeGift: { say: 'Emanet! Zaman senin elinde daha tatlı akar. Tamam, bırak da biraz yürüyeyim.', face: 'happy', end: true },
-      timeKeep: { say: 'Düzen… düzen iyi şey. Ama bir an olsun düzensizliğin tadına baktım.', face: 'neutral', end: true, effect: { resume: 'later' } },
+      timeRest: { say: "Oturuyorum. Bakın, ilk kez saate bakmadan oturuyorum. Şu prizma sizin kaptan.", face: "happy", end: true },
+      timeSet: { say: "Ayarladım… Ama içim yine de daraldı.", face: "sad", end: true },
+      rude: { say: "Özür dilerim. Otuz bir yıldır koşuyorum, durmayı bilmiyorum.", face: "sad", end: true },
       later: {
-        say: 'Genel Müdürlüğe varmak üzereyiz. Dilekçeyi verirsem keman çalarım; vermezsem… ne olurum?',
-        face: 'scared',
+        say: "Kaptan, size bir şey söylemem lazım. Dün gece Zeynep'i aradım.",
+        face: "surprised",
         options: [
-          { text: 'Dilekçeyi verin, keman bekliyor.', to: 'laterGive', effect: { happy: 0.2 } },
-          { text: 'Önce kemanı çalın, sonra karar verin.', to: 'laterPlay', effect: { happy: 0.2 } },
+          { text: "Ne dedi?", to: "laterCall" },
+          { text: "Mektubu da gönderdiniz mi?", to: "laterLetter" },
         ],
       },
-      laterGive: { say: 'Veriyorum! Elim titriyor ama imzayı attım. Yirmi yıl sonra ilk kez acele etmiyorum.', face: 'happy', end: true, done: true, effect: { note: 'Telaşlı Memur dilekçesini verdi, kemana dönüyor', icon: '🎻' } },
-      laterPlay: { say: 'Önce nota… sonra tutanak. Karar da müzikle gelir belki. Sağ ol, ilk akord senin hakkın.', face: 'happy', end: true, done: true, effect: { note: 'Telaşlı Memur önce keman çalıp sonra karar verecek', icon: '🎶' } },
+      laterCall: {
+        say: "\"Baba, sesin ne kadar sakin\" dedi. Pazar günü kahvaltıya çağırdı. Bu sefer erkenden gideceğim.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.25, prisms: 1, note: "Nazım Bey, kızı Zeynep'le pazar kahvaltısında buluşacak", icon: "☕" },
+      },
+      laterLetter: {
+        say: "Gönderdim. Pulunu kendim yapıştırdım, damgayı postacı bastı. Hayatımda ilk kez başkasının damgası.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.2, note: "Nazım Bey yirmi yıllık mektubu postaladı", icon: "✉️" },
+      },
     },
   },
 
-  // ------------------------------------------------------------------ Bereli Ressam
+  // ------------------------------------------------------------------ Bereli Ressam (Cemal)
   {
-    id: 'painter',
-    name: 'Bereli Ressam',
-    bio: 'Sokak ressamı; renk körlüğü ilerliyor, kırmızı ile yeşili ayıramıyor ve tüplerin üstüne adlarını yazarak bunu saklıyor. Son tablosunda şafağı resmetmek istiyor.',
-    mood: 'happy',
-    greetings: ['Ah, tuvalimin sevgili izleyicisi!', 'Bugün şafak biraz daha pembeydi, hissettim.', 'Bereyi yana yatırdım; ilham o yandan gelir.'],
-    refuse: ['Şimdi fırçam ilhamda, sonra.', 'Tuval bekliyor, dostum.', '…'],
+    id: "painter",
+    name: "Bereli Ressam",
+    bio: "Cemal, 1974'te Paris'te resim okurken eşi Leyla'yla tanıştı. Leyla'yı beş yıl önce kaybetti; o günden beri mavi boya tüpünü açamıyor. Onun göz rengini bulup portresini yapmak istiyor.",
+    mood: "happy",
+    greetings: ["Bonjour kaptan! Bugün ışık çok güzel.", "Portre ilerliyor, gözler artık gülüyor.", "Size bir eskiz borcum var, unutmadım."],
+    refuse: ["Bir fırça darbesi kaldı kaptan.", "Işık kaçmasın, sonra konuşalım.", "Şimdi değil, ilham geldi."],
     nodes: {
       start: {
-        say: 'Ah, bir seyirci! Boya kokusunu aldın mı? Hayat dediğin bir tüp kırmızı, bir tutam cesaret.',
-        face: 'happy',
+        say: "Kaptan, şu pencereden vuran ışığı görüyor musunuz? Treni bir dakika durdurabilir miyiz? Şaka, şaka.",
+        face: "happy",
         options: [
-          { text: 'Ne resmediyorsun?', to: 'canvas' },
-          { text: 'Paletin çok renkli!', to: 'palette' },
-          { text: 'Dışarıdaki renklere baksana!', to: 'colors', if: { biome: ['neon', 'garden'] } },
-          { text: 'Seni rahatsız etmeyeyim, usta.' },
+          { text: "Ne çiziyorsunuz?", to: "painting" },
+          { text: "Paletinizde hiç mavi yok, dikkatimi çekti.", to: "blue" },
+          { text: "Dışarısı çiçek bahçesi, renkler tam size göre.", to: "garden", if: { biome: "garden" } },
+          { text: "Boyalar koltuğa bulaşmasın lütfen.", to: "rude", effect: { happy: -0.15, cooldown: 60 } },
         ],
       },
-      canvas: {
-        say: 'Şafağı. Hep şafağı. Gün ışığı değil; o ince, utangaç pembeyi. Bir türlü yakalayamıyorum.',
-        face: 'sad',
+      painting: {
+        say: "Yolculuğu. Her durakta bir eskiz. Ama asıl çizmek istediğim şeyi kırk yıldır çizemedim.",
+        face: "neutral",
         options: [
-          { text: 'Neden yakalayamıyorsun?', to: 'secret' },
-          { text: 'Fotoğraf çekmek daha kolay olmaz mı?', to: 'photo', effect: { happy: -0.1 } },
+          { text: "Neyi çizemiyorsunuz?", to: "eyes" },
+          { text: "Kırk yıl çok uzun. Neden olmadı?", to: "eyes" },
         ],
       },
-      photo: { say: 'Fotoğraf rengi çalar, ruhu geride bırakır. Fırça ise rengi kalbinden geçirir, dostum.', face: 'angry', end: true },
-      palette: {
-        say: 'Her rengin adını bir tüpün üstüne kendi elimle yazdım. Okurum, yani bilirim… yani… (öksürür)',
-        face: 'scared',
+      eyes: {
+        say: "Karım Leyla'nın göz rengini. Ne mavi ne yeşil. 1974'te Paris'te tanıştık; hiçbir boya tüpünde o renk yok.",
+        face: "sad",
         options: [
-          { text: 'Neden yazdın adlarını?', to: 'secret' },
-          { text: 'Boyaları nasıl seçiyorsun?', to: 'pick' },
+          { text: "Leyla Hanım şimdi nerede?", to: "leyla" },
+          { text: "Belki renkleri karıştırarak bulursunuz.", to: "mix" },
         ],
       },
-      pick: { say: 'Önce hissederim, sonra tüpe bakarım. Hislerim şaşmaz; gözlerim… hâlâ pazarlık yapıyor.', face: 'neutral', end: true },
-      secret: {
-        say: 'Sana söyleyeyim: renkleri artık karıştırıyorum. Kırmızı ile yeşil kardeş gibi. Doktor adını koydu.',
-        face: 'sad',
+      leyla: {
+        say: "Beş yıl önce kaybettim. O günden beri paletimde mavi yok, başka renklerle avunuyorum.",
+        face: "sad",
         options: [
-          { text: 'Bu bir ayıp değil.', to: 'comfort', effect: { happy: 0.2, flag: 'told' } },
-          { text: 'Ressam renk göremez mi olur?', to: 'harsh', effect: { happy: -0.15, cooldown: 80 } },
+          { text: "Başınız sağ olsun. Onu anlatmak ister misiniz?", to: "tell", effect: { happy: 0.2, flag: "told", note: "Bereli Ressam Cemal, eşi Leyla'nın göz rengini resmetmeye çalışıyor", icon: "🎨", resume: "later" } },
+          { text: "Bence artık başka şeyler çizin.", to: "moveOn", effect: { happy: -0.15, cooldown: 60 } },
         ],
       },
-      harsh: { say: 'Olur mu, olmaz mı… Ben ne olduğumu anlamaya çalışıyorum. Sorma bana, lütfen.', face: 'angry', end: true },
-      comfort: {
-        say: 'Sağ ol. Eskiden şafağa bakardım, şimdi şafağı hissediyorum. Belki tuvale hislerimi sürmeliyim.',
-        face: 'happy',
+      tell: { say: "Gülünce gözleri koyulaşırdı, kızınca açılırdı. Sabah denizi gibiydi. Anlatmak iyi geldi, sağ olun.", face: "happy", end: true },
+      moveOn: { say: "Başka şeyler çiziyorum zaten. Ama fırça hep aynı yere dönüyor.", face: "sad", end: true },
+      mix: {
+        say: "Denedim. Yüzlerce karışım. Ya çok soğuk oluyor ya çok sıcak. O renk sanki insanın içinden geçiyordu.",
+        face: "neutral",
         options: [
-          { text: 'Gözler görmese de eller bilir.', to: 'hands', effect: { happy: 0.15, note: 'Bereli Ressam renk körlüğüne rağmen şafağı resmedecek', icon: '🎨', resume: 'later' } },
-          { text: 'Renkleri ben söylerim, gözün olurum.', to: 'describe', effect: { happy: 0.2, flag: 'colorEyes', note: 'Bereli Ressam’a renk söylemek için söz verildi', icon: '🎨', resume: 'later' } },
+          { text: "Belki rüyalarda vardır; burası Rüya Treni.", to: "dreamColor", effect: { happy: 0.2, flag: "search", note: "Cemal, Leyla'nın göz rengini rüyalarda arayacak", icon: "🎨", resume: "later" } },
+          { text: "Belki öyle bir renk yoktur.", to: "noColor", effect: { happy: -0.1 } },
         ],
       },
-      hands: { say: 'Eller bilir… doğru! Gözler yalan söyler ama el hatırlar. Şu bereyi şans say, dostum.', face: 'happy', end: true },
-      describe: { say: 'Gözlerim olur musun? Bir dostun sesi en güzel paletim olur. Tüplerin adını da sana okurum.', face: 'happy', end: true },
-      colors: {
-        say: 'Renkler! Yanıyor adeta. Bu ışığa bir tuval yetmez; ama bakmak bile içimi ısıtıyor.',
-        face: 'surprised',
+      dreamColor: { say: "Hah! İşte bunu hiç düşünmemiştim. O zaman pencereden gözümü ayırmayacağım.", face: "surprised", end: true },
+      noColor: { say: "Vardı. Ben gördüm. Ama belki bir ömürde ancak bir kere görülür.", face: "sad", end: true },
+      blue: {
+        say: "Dikkatli gözleriniz var kaptan. Mavi tüpümü beş yıl önce kapattım, bir daha açamadım.",
+        face: "sad",
         options: [
-          { text: 'Pencere açık, onları koklasana!', to: 'colorsOpen', if: { windowOpen: true } },
-          { text: 'Pencere kapalı, camdan seyredelim.', to: 'colorsShut', if: { windowOpen: false } },
+          { text: "Neden kapattınız?", to: "leyla" },
+          { text: "Mavisiz de çok güzel çiziyorsunuz.", to: "compliment", effect: { happy: 0.15 } },
         ],
       },
-      colorsOpen: { say: 'Renklerin sesi var, duydum! Al bu parıltıyı, tuvale karışırsa şans getirir.', face: 'happy', end: true, effect: { happy: 0.2, prisms: 1, note: 'Bereli Ressam pencereden renklerin sesini dinledi', icon: '🖌️', resume: 'later' } },
-      colorsShut: { say: 'Cam bir perde gibi, ama ışık perdeyi geçer. Bunu da bir tabloya sığdıracağım.', face: 'happy', end: true, effect: { happy: 0.05, resume: 'later' } },
+      compliment: { say: "Eksik bir resim de güzel olabilir, haklısınız. Sağ olun.", face: "happy", end: true },
+      garden: {
+        say: "Şu çiçeğe bakın! Ne mavi ne yeşil… Kaptan, bu o renk! Leyla'nın rengi!",
+        face: "surprised",
+        options: [
+          { text: "Pencere açık, bir yaprak koparabilirsiniz.", to: "petal", if: { windowOpen: true }, effect: { happy: 0.3, prisms: 2, flag: "found", note: "Cemal bahçe biyomunda Leyla'nın göz rengini buldu", icon: "🌸", resume: "later" } },
+          { text: "Hemen çizin, aklınızdan çıkmadan!", to: "sketch", effect: { happy: 0.2, flag: "found", note: "Cemal bahçe biyomunda Leyla'nın göz rengini buldu", icon: "🌸", resume: "later" } },
+        ],
+      },
+      petal: { say: "Yaprağı paletime koydum, ezip boya yapacağım. Al, iki prizma; bu sevinç paylaşılmalı.", face: "happy", end: true },
+      sketch: { say: "Çiziyorum, çiziyorum… Yakaladım! Elim titriyor kaptan, kırk yıl sonra.", face: "happy", end: true },
+      rude: { say: "Ressamın lekesi imzasıdır kaptan. Ama peki, dikkat ederim.", face: "angry", end: true },
       later: {
-        say: 'Tuval bitmek üzere; son fırça darbesi kaldı ama hangi renk? Gözüm değil, sen karar ver.',
-        face: 'neutral',
+        say: "Kaptan! Mavi tüpü açtım. Leyla'nın portresini yapıyorum. Bakmak ister misiniz?",
+        face: "happy",
         options: [
-          { text: 'Kızıla çalan bir pembe.', to: 'laterPink', effect: { happy: 0.1 } },
-          { text: 'Altın sarısı bir ışık.', to: 'laterGold', effect: { happy: 0.1 } },
-          { text: 'Kendi hissettiğin renk.', to: 'laterOwn', if: { flag: 'told' }, effect: { happy: 0.2 } },
+          { text: "Çok isterim.", to: "laterSee" },
+          { text: "Kendinizi zorlamayın, acele yok.", to: "laterSlow" },
         ],
       },
-      laterPink: { say: 'Pembe! Utangaç şafağın ta kendisi. Sürdüm, tuval kızardı bile.', face: 'happy', end: true, done: true, effect: { note: 'Bereli Ressam şafak tablosunu pembeyle tamamladı', icon: '🎨' } },
-      laterGold: { say: 'Altın sarısı… güneş uyanıyor! Evet, şafağın işi bitti, günün işi başlasın.', face: 'happy', end: true, done: true, effect: { note: 'Bereli Ressam şafak tablosunu altın sarısıyla tamamladı', icon: '🎨' } },
-      laterOwn: { say: 'Kendi rengimi mi? Adı yok ki… Bir dokunuş sürdüm, adını sen koy. Tablo senin de.', face: 'happy', end: true, done: true, effect: { note: 'Bereli Ressam son darbeyi kendi rengiyle vurdu', icon: '🖼️' } },
+      laterSee: {
+        say: "Gözler tamam. Ben bakınca gülüyor, siz bakınca merak ediyor. Bu resmi trene hediye ediyorum.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.25, prisms: 1, note: "Cemal Leyla'nın portresini tamamlayıp trene hediye etti", icon: "🖼️" },
+      },
+      laterSlow: {
+        say: "Acele yok, evet. Kırk yıl bekledim, birkaç fırça darbesi daha bekleyebilirim. Sağ olun.",
+        face: "happy",
+        end: true,
+        done: true,
+        effect: { happy: 0.15, note: "Cemal mavi boyasını yeniden açtı", icon: "🎨" },
+      },
     },
   },
 ];

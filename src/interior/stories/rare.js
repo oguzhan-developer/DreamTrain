@@ -4,98 +4,77 @@ export default [
   {
     id: 'starCat',
     name: 'Yıldız Kedisi',
-    bio: 'Gece gökyüzünden dökülmüş, yıldız tozlu bir kedi. Dalgın bir geceyi bekçilik ederken en küçük yıldızı Pırıl rayların arasına düştü; şafaktan önce onu gökyüzüne geri taşımak istiyor.',
-    mood: 'sleepy',
-    greetings: ['Mırr… yıldızlar bu gece parlak.', 'Pırıl’ı hâlâ arıyorum, ama acelem yok.', 'Kuyruğumu okşayabilirsin, bu gece izin var.'],
-    refuse: ['Mırr… uykum var.', 'Şimdi değil, tüylerim diken diken.', '…'],
+    bio: 'Gökyüzündeki bir takımyıldızın kuyruk yıldızıydı; bir gece aşağı atlayıp kediye dönüştü. Yerini boş bırakan yıldızı geri asmak için Kozmik Durak’a gidiyor.',
+    mood: 'neutral',
+    greetings: ['Mırr. Yine sen. Kabul, sıcak bir elin var.', 'Bu gece gökyüzüne baktım; boşluk hâlâ orada.', 'Kaptan, minderin en yumuşak köşesi benim. Bilginize.'],
+    refuse: ['Şu an yalanıyorum. Sonra.', 'Kuyruğum sana küs.', 'Mırr… hayır.'],
     nodes: {
       start: {
-        say: 'Mırr… Sen de mi yıldız topluyorsun? Burası bu gece benim koltuğum, ama yer var.',
-        face: 'sleepy',
-        options: [
-          { text: 'Üzerindeki ışıklar gerçek yıldız mı?', to: 'dust' },
-          { text: 'Gökten düşmüş gibisin. Nereye gidiyorsun?', to: 'where' },
-          { text: 'Uzay! Dışarıdaki yıldızlar sanki senin akrabaların.', to: 'cosmicLook', if: { biome: 'cosmic' } },
-          { text: 'Kuyruğunu çekersem ne olur?', to: 'tail' },
-        ],
-      },
-      dust: {
-        say: 'Gerçek tabii. Her biri bir geceden artakalan. Bir tanesi eksik, o yüzden sırtım soğuk.',
-        face: 'sad',
-        options: [
-          { text: 'Eksik olan hangisi?', to: 'piril' },
-          { text: 'Yıldız dediğin yenisi çıkar.', to: 'cold', effect: { happy: -0.15 } },
-        ],
-      },
-      piril: {
-        say: 'Pırıl. En küçüğümüz. Rayların arasına düştü, ben bakarken uyuyakaldım. Utanıyorum, mırr.',
-        face: 'sad',
-        options: [
-          { text: 'Uyumak suç değil. Birlikte ararız.', to: 'together', effect: { happy: 0.2, flag: 'helpPiril' } },
-          { text: 'Dalgın bir bekçiymişsin.', to: 'ashamed', effect: { happy: -0.1 } },
-        ],
-      },
-      together: {
-        say: 'Bir insan bana ilk kez “birlikte” dedi. Pırıl’ın sesi şafakta kısılır; şafağa kadar bulmalıyız.',
-        face: 'happy',
-        options: [
-          { text: 'Pencereyi açık tutarım, ışığını ararsın.', to: 'window', effect: { resume: 'later', note: 'Yıldız Kedisi kayıp yıldızı Pırıl’ı arıyor', icon: '⭐' } },
-          { text: 'Ona bir ninni mırıldanalım mı?', to: 'lullaby', effect: { happy: 0.1, resume: 'later' } },
-        ],
-      },
-      window: { say: 'Sağ ol. Gözlerim fener gibi, bulursam ilk sana söylerim. Mırr.', face: 'happy', end: true },
-      lullaby: { say: 'Ninni… Pırıl en çok “yıldız yıldız yan” ninnisini severdi. Belki duyar da kendini belli eder.', face: 'happy', end: true },
-      ashamed: { say: 'Haklısın. Ama bunu bana söyleme, yıldızlar duyar, hepsi küser.', face: 'sad', end: true },
-      cold: { say: 'Yıldız diye bir şey yenilenmez. Tüylerimi diken diken ettin, git başka koltuğa.', face: 'angry', end: true, effect: { cooldown: 70 } },
-      where: {
-        say: 'Gökyüzünden değil, gökyüzüne gidiyorum. Bir yıldızı taşıyorum… yani taşımam gerekiyordu.',
+        say: 'Bana öyle bakma, kaptan. Evet, kuyruğum parlıyor. Hayır, lamba değilim.',
         face: 'neutral',
         options: [
-          { text: 'Taşıyamadın mı?', to: 'piril' },
-          { text: 'Ben de bir yıldızı taşırdım.', to: 'carry', effect: { happy: 0.1 } },
+          { text: 'Peki neden parlıyor?', to: 'origin' },
+          { text: 'Biletiniz var mı, efendim?', to: 'ticket' },
+          { text: 'Pencereden yıldızlara bakıyorsun, tanıdık var mı?', to: 'cosmic', if: { biome: 'cosmic' } },
+          { text: 'Kediler trene alınmıyor normalde.', to: 'rude', effect: { happy: -0.2, cooldown: 90 } },
         ],
       },
-      carry: { say: 'Mırr… güzel söyledin. Hoşuma gitti. Tüylerim biraz yumuşadı bile.', face: 'happy', end: true },
-      tail: {
-        say: 'Kuyruğum bir takımyıldızı. Çekersen gökte bir yer ışığı söner, bir yerde bir balıkçı yolunu şaşırır.',
-        face: 'surprised',
-        options: [
-          { text: 'Özür dilerim, dokunmayacağım.', to: 'tailSorry', effect: { happy: 0.1 } },
-          { text: 'Masal anlatma, kedi.', to: 'cold', effect: { happy: -0.1 } },
-        ],
-      },
-      tailSorry: { say: 'İyi. Okşamak serbest, çekmek yasak. Mırr, kural bu.', face: 'happy', end: true },
-      cosmicLook: {
-        say: 'Mırr! Şu parlayan kümeyi görüyor musun? Benim sürüm orada. Yine de en çok Pırıl’ı özlüyorum.',
-        face: 'surprised',
-        options: [
-          { text: 'Sürüne selam gönder. Pencereyi açıyorum.', to: 'cosmicOpen', if: { windowOpen: true } },
-          { text: 'Pencere kapalı, ama selamını ilettim sayalım.', to: 'cosmicClosed', if: { windowOpen: false } },
-        ],
-      },
-      cosmicOpen: {
-        say: 'Mırr, mırr! Duydular, bana göz kırptılar. Al bu yıldız tozunu, sana şans getirir.',
+      rude: { say: 'Normalde kediler konuşmaz da. Bu trende normal diye bir şey yok, kaptan.', face: 'angry', end: true },
+      ticket: {
+        say: 'Bilet mi? Kondüktörünüz bir avuç yıldız tozuna razı oldu. Sanırım o kondüktör sizdiniz, unuttunuz mu?',
         face: 'happy',
-        end: true,
-        effect: { prisms: 1, happy: 0.15, note: 'Yıldız Kedisi sürüsüyle selamlaştı', icon: '🌟', flag: 'sawHerKind' },
-      },
-      cosmicClosed: { say: 'Cam arada olsa da yıldızlar duyar. Teşekkür ederim.', face: 'happy', end: true, effect: { happy: 0.05 } },
-      later: {
-        say: 'Pırıl’ı buldum! Ray taşının arasında, uyuyordu. Ama dönmek istemiyor, “yerde yıldız olmak güzel” diyor.',
-        face: 'surprised',
         options: [
-          { text: 'Ona gökyüzünü anlat, seçim onun olsun.', to: 'choice', effect: { happy: 0.15 } },
-          { text: 'Zorla götürmelisin, yeri orası.', to: 'force', effect: { happy: -0.05 } },
+          { text: 'Hatırlamıyorum ama inanıyorum.', to: 'origin', effect: { happy: 0.1 } },
+          { text: 'Yıldız tozu bilet yerine geçmez.', to: 'pay', effect: { happy: -0.05 } },
         ],
       },
-      choice: {
-        say: 'Anlattım. Pırıl kuyruğuma sarıldı: bir gün yine döküleceğim, o zaman yerde buluşuruz diyor. Mırr.',
-        face: 'happy',
-        end: true,
-        done: true,
-        effect: { prisms: 2, note: 'Yıldız Kedisi Pırıl’ı buldu', icon: '⭐' },
+      pay: { say: 'Haklısınız. Alın, bir prizma. Ama bilin ki üç yüz yıl önce bu yolun bedeli bir dilekti.', face: 'neutral', end: true, effect: { prisms: 1 } },
+      origin: {
+        say: 'Ben Avcı takımyıldızının kuyruğundaki küçük yıldızdım. Bir gece yere düşen bir kızın dileğini duyup peşinden atladım.',
+        face: 'sad',
+        options: [
+          { text: 'Ne dilemişti o kız?', to: 'wish' },
+          { text: 'Yerin boş kaldı mı yani?', to: 'gap' },
+        ],
       },
-      force: { say: 'Belki… ama kalbi yerdeyken gökte parlamaz. Yine de teşekkür ederim.', face: 'sad', end: true, done: true },
+      wish: {
+        say: '“Annem yalnız uyumasın” dedi. Ben de her gece annesinin ayak ucunda uyudum, ta ki kadın yaşlanıp göçene dek.',
+        face: 'sad',
+        options: [
+          { text: 'Çok güzel bir iş yapmışsın.', to: 'proud', effect: { happy: 0.25, flag: 'kind', note: 'Yıldız Kedisi bir dileği gerçekleştirmiş', icon: '⭐', resume: 'back' } },
+          { text: 'Yıldızlar dilek tutmaz, saçmalık bu.', to: 'hurt', effect: { happy: -0.2, cooldown: 80 } },
+        ],
+      },
+      proud: { say: 'Bunu biri söylesin diye bekliyordum galiba. Mırr. Şimdi sıra kendi yerime dönmekte.', face: 'happy', end: true },
+      hurt: { say: 'Tutmaz mı? Peki kaptan. Sizin dileğinizi duymazdan gelirim o zaman.', face: 'angry', end: true },
+      gap: {
+        say: 'Boş. Avcı’nın kuyruğu kırk yıldır eksik duruyor. Kozmik Durak’ta biri beni yeniden asacakmış, öyle duydum.',
+        face: 'neutral',
+        options: [
+          { text: 'Gidince seni özleyecekler burada.', to: 'proud', effect: { happy: 0.2, resume: 'back' } },
+          { text: 'Kedi olarak kalsan daha iyi değil mi?', to: 'doubt' },
+        ],
+      },
+      doubt: { say: 'Bazen ben de öyle düşünüyorum. Süt, güneş, kucak… Yıldızken bunların hiçbirini bilmezdim.', face: 'sad', end: true, effect: { flag: 'doubt', resume: 'back' } },
+      cosmic: {
+        say: 'Var. Şuradaki Avcı’yı görüyor musun? Kuyruğunun ucu boş. Orası benim evim.',
+        face: 'surprised',
+        options: [
+          { text: 'Pencereyi açayım mı, ışığın ulaşsın?', to: 'signal', if: { windowOpen: false } },
+          { text: 'Pencere açık, hadi seslen onlara.', to: 'signal', if: { windowOpen: true } },
+        ],
+      },
+      signal: { say: 'Kuyruğumu üç kez salladım; bak, Avcı göz kırptı! Al bu tozu, kondüktör payı.', face: 'happy', end: true, effect: { happy: 0.2, prisms: 2, note: 'Yıldız Kedisi takımyıldızına işaret verdi', icon: '🌌', resume: 'back' } },
+      back: {
+        say: 'Düşündüm, kaptan. Yıldız olunca kimse beni kucağına almayacak. Yine de gitmeli miyim?',
+        face: 'sad',
+        options: [
+          { text: 'Git. Gökyüzü de birine sıcaklık verir.', to: 'go', effect: { happy: 0.15 } },
+          { text: 'Kal. Burada seni seven biri var.', to: 'stay', effect: { happy: 0.15 } },
+        ],
+      },
+      go: { say: 'Haklısın. Geceleri pencereye bak, kuyruk ucunda göz kırpan ben olacağım.', face: 'happy', end: true, done: true, effect: { note: 'Yıldız Kedisi gökyüzündeki yerine dönmeye karar verdi', icon: '🌠' } },
+      stay: { say: 'Öyleyse Avcı biraz daha beklesin. Bu minder benim artık. Mırr.', face: 'happy', end: true, done: true, effect: { prisms: 1, note: 'Yıldız Kedisi trende kalmaya karar verdi', icon: '🐈' } },
     },
   },
 
@@ -103,110 +82,69 @@ export default [
   {
     id: 'dreamFox',
     name: 'Rüya Tilkisi',
-    bio: 'Uyuyanların rüyalarını ödünç alıp sabaha geri bırakan kurnaz bir tilki. Bir keresinde küçük bir kızın rüyasını geri vermeyi unuttu; şimdi o kızı bulup borcunu ödemek istiyor.',
+    bio: 'Uyuyanların unuttuğu rüyaları toplayan bir tilki. Çantasında sahibine dönemeyen bir rüya var: küçük bir çocuğun uçmayı öğrendiği rüya.',
     mood: 'happy',
-    greetings: ['Bir bilmece: bende olup sende olmayan nedir? Cevap yok, sır.', 'Kuyruğuma bakma, rüyalar kaçar.', 'Sabaha dek uyanık kal, ödünç rüya veririm.'],
-    refuse: ['Hmm, konu değiştirelim.', 'Bu soru bana ağır geldi.', 'Kuyruğumu topluyorum, sonra konuşuruz.'],
+    greetings: ['Tilki selamı, kaptan: bir göz kırpması, bir kuyruk sallaması.', 'Çantam hâlâ rüya kokuyor, sezdin mi?', 'Bugün kimse rüyasını düşürmedi, şaşırtıcı.'],
+    refuse: ['Şşt, birinin rüyasını dinliyorum.', 'Tilkiler bazen susar.', 'Sonra, kaptan.'],
     nodes: {
       start: {
-        say: 'Fısfıs! Bir bilmece: kimsenin eli yetişmez ama herkes her gece ona gider. Bil bakalım?',
+        say: 'Kaptan, koridorda bir rüya düşürmüş olabilir misiniz? Hafif bir şey, lavanta kokuyordu.',
         face: 'happy',
         options: [
-          { text: 'Rüya mı?', to: 'dream' },
-          { text: 'Kuyruğun neden parlıyor?', to: 'tail' },
-          { text: 'Bilmece sevmem, doğrusunu söyle.', to: 'blunt' },
-          { text: 'Bu kütüphane rüya kokuyor, değil mi?', to: 'libLook', if: { biome: 'library' } },
+          { text: 'Rüya düşürülür mü?', to: 'how' },
+          { text: 'Çantanda ne taşıyorsun?', to: 'bag' },
+          { text: 'Ormana bakıyorsun, burası senin yurdun mu?', to: 'forest', if: { biome: 'forest' } },
+          { text: 'Tilkiye güvenilmez derler.', to: 'sly', effect: { happy: -0.15, cooldown: 70 } },
         ],
       },
-      dream: {
-        say: 'Aferin! Ben rüya taşırım. Uyuyanların rüyasını ödünç alır, sabaha geri bırakırım. Kimse fark etmez.',
-        face: 'happy',
+      sly: { say: 'Derler, derler. Oysa ben bugüne dek hiç kimsenin rüyasını çalmadım; yalnızca düşeni topladım.', face: 'angry', end: true },
+      how: {
+        say: 'İnsanlar sabah uyanınca rüyalarının çoğunu yatağın kenarına düşürür. Ben de toplayıp sahibine geri götürürüm.',
+        face: 'neutral',
         options: [
-          { text: 'Hiç geri vermediğin oldu mu?', to: 'guilt' },
-          { text: 'Bana da bir rüya ödünç verir misin?', to: 'lend' },
+          { text: 'Hepsini geri götürebiliyor musun?', to: 'lost' },
+          { text: 'Benim rüyalarımı da topladın mı?', to: 'mine', effect: { happy: 0.1 } },
         ],
       },
-      guilt: {
-        say: 'Oldu… Bir kızın uçan balina rüyasını. Çok güzeldi, kuyruğuma dolandı, bırakmak istemedim. Utanıyorum.',
+      mine: { say: 'Bir tane. Denizin üstünde bir trenle gidiyordunuz. Gördüğünüz gibi, rüya biraz gerçek oldu.', face: 'happy', end: true, effect: { flag: 'yourDream' } },
+      bag: {
+        say: 'Tek bir rüya kaldı. Uçmayı öğrenen bir çocuğun rüyası. Sahibini bulamadım, adresi silinmiş.',
         face: 'sad',
         options: [
-          { text: 'Hâlâ geri verebilirsin. Bulalım onu.', to: 'repay', effect: { happy: 0.2, flag: 'repay' } },
-          { text: 'Hırsızlık bu.', to: 'thief', effect: { happy: -0.15, cooldown: 80 } },
+          { text: 'Sahibi kim olabilir?', to: 'lost' },
+          { text: 'Bana göster, belki tanırım.', to: 'show' },
         ],
       },
-      repay: {
-        say: 'Doğru, hâlâ bende duruyor, parlıyor bile. Kız artık büyümüştür ama rüya büyümez.',
-        face: 'happy',
+      lost: {
+        say: 'Çocuk büyümüş. Büyüyenlerin rüya adresi değişir. Şimdi bu trende, kırk yaşında bir yolcu olarak oturuyor olabilir.',
+        face: 'sad',
         options: [
-          { text: 'Büyüyenler de rüyaya ihtiyaç duyar.', to: 'grownups', effect: { happy: 0.1, resume: 'later', note: 'Rüya Tilkisi kızın uçan balina rüyasını geri verecek', icon: '🦊' } },
-          { text: 'Bir iz bırak, ben de bakarım.', to: 'trail', effect: { resume: 'later' } },
+          { text: 'Vagonları birlikte dolaşalım, bulalım.', to: 'search', effect: { happy: 0.2, flag: 'search', note: 'Rüya Tilkisi kayıp bir rüyanın sahibini arıyor', icon: '🦊', resume: 'found' } },
+          { text: 'Bırak, büyükler uçmayı unutmalı.', to: 'cold', effect: { happy: -0.2 } },
         ],
       },
-      grownups: { say: 'Bunu bir tilkiye söylemek ne cesaret! Kuyruğum alkışlıyor, görmüyor musun?', face: 'happy', end: true },
-      trail: { say: 'Parlak bir toz bıraktım. Gören olursa “tilki selam söylüyor” desin.', face: 'happy', end: true },
-      thief: { say: 'Hırsız mı? Ben bir rüya borçlusuyum! Neyse, sen kaba bir yolcusun.', face: 'angry', end: true },
-      lend: {
-        say: 'Hmm, ödünç… Karşılığında ne verirsin? Bir sır, bir şarkı ya da bir gülümseme?',
-        face: 'happy',
-        options: [
-          { text: 'Gülümsüyorum işte.', to: 'smile', effect: { happy: 0.15 } },
-          { text: 'Sırrım yok, ama şarkım var.', to: 'song', effect: { happy: 0.1 } },
-        ],
-      },
-      smile: {
-        say: 'Kabul! Sana minik bir rüya veriyorum: bulutların üstünde çay içiyorsun. Sabaha dek senindir.',
-        face: 'happy',
-        end: true,
-        effect: { prisms: 1, note: 'Rüya Tilkisi bulut üstünde çay içme rüyası verdi', icon: '☁️' },
-      },
-      song: { say: 'Şarkı! Rüyalar şarkıyı sever, kuyruğumda yer açtım. Haydi başla.', face: 'surprised', end: true },
-      tail: {
-        say: 'Kuyruğum rüya fenerim. Sönerse, uyuyanın rüyası da söner. O yüzden bakma, kıskanırım.',
-        face: 'neutral',
-        options: [
-          { text: 'Kıskanma, sadece hayranım.', to: 'smile', effect: { happy: 0.1 } },
-          { text: 'Gözümü alıyor, kapatsana.', to: 'thief', effect: { happy: -0.1 } },
-        ],
-      },
-      blunt: {
-        say: 'Doğrusu mu? Sıkıcı olur. Ama sıkı dur: ben bir rüya taşıyıcısıyım, işte bu kadar.',
-        face: 'neutral',
-        options: [
-          { text: 'Bir daha dene, bilmeceyi sevebilirim.', to: 'start', effect: { happy: 0.05 } },
-          { text: 'Tamam, iyi yolculuklar.' },
-        ],
-      },
-      libLook: {
-        say: 'Fısfıs, sezgin kuvvetli! Raflardaki her kitap bir rüyanın tohumu. Yazılmamış olanı en çok severim.',
+      cold: { say: 'Unutsunlar mı? O zaman neden hâlâ yükseklikten korkarken aşağı bakmak isterler, kaptan?', face: 'sad', end: true },
+      show: { say: 'İşte, avucumda: bir çatı, rüzgâr ve kahkaha. Tanıdın mı? Hayır… Peki, aramaya devam.', face: 'neutral', end: true, effect: { resume: 'found' } },
+      search: { say: 'Harika! Siz biletleri keserken ben de yolcuların uykusunu koklarım. Bir dahakine haber veririm.', face: 'happy', end: true },
+      forest: {
+        say: 'Evet! Şu meşelerin altında doğdum. Annem derdi ki orman, kimsenin göremediği rüyaları saklar.',
         face: 'surprised',
         options: [
-          { text: 'Bir kitap seç, bana rüyasını anlat.', to: 'libStory', effect: { happy: 0.15 } },
-          { text: 'Raftan rüya çalma, yasak.', to: 'libNo', effect: { happy: -0.05 } },
+          { text: 'Pencereyi açayım, ormanın kokusu gelsin.', to: 'smell', if: { windowOpen: false } },
+          { text: 'Pencere açık, derin bir nefes al.', to: 'smell', if: { windowOpen: true } },
         ],
       },
-      libStory: {
-        say: 'Şu kırmızı kapak: bir saat ustası zamanı ters sardı, çocukluğuna döndü. Rüyalar böyle, kuyruğum doldu.',
-        face: 'happy',
-        end: true,
-        effect: { prisms: 1, flag: 'libTale', note: 'Rüya Tilkisi kütüphanede kitap rüyası anlattı', icon: '📚' },
-      },
-      libNo: { say: 'Çalmak mı? Ödünç alırım derim ben. Çok titizsin.', face: 'sad', end: true },
-      later: {
-        say: 'Kızı buldum sandım! Aslında artık bir öğretmen. Rüyasını geri verdim, balina odasında yüzüyor şimdi.',
-        face: 'happy',
+      smell: { say: 'Islak yaprak, reçine, biraz da annemin kürkü… Teşekkürler kaptan, bu bir rüyadan bile güzel.', face: 'happy', end: true, effect: { happy: 0.2, prisms: 1, note: 'Rüya Tilkisi doğduğu ormanı kokladı', icon: '🌲' } },
+      found: {
+        say: 'Kaptan! Rüyanın sahibini buldum: siz. Çocukken bir çatıdan uçmayı denemişsiniz, hatırlıyor musunuz?',
+        face: 'surprised',
         options: [
-          { text: 'Sence seni affetti mi?', to: 'forgive', effect: { happy: 0.1 } },
-          { text: 'Rüya hırsızı, bir daha yapma.', to: 'warn' },
+          { text: 'Evet… Kolumu kırmıştım.', to: 'return', effect: { happy: 0.2 } },
+          { text: 'Hayır, o ben olamam.', to: 'keep' },
         ],
       },
-      forgive: {
-        say: 'Güldü, “ben bunu hep hatırlıyordum zaten” dedi. Kuyruğum hafifledi, sabaha dek uyuyacağım!',
-        face: 'happy',
-        end: true,
-        done: true,
-        effect: { prisms: 2, note: 'Rüya Tilkisi borcunu ödedi', icon: '🦊' },
-      },
-      warn: { say: 'Hiç yapmam. Söz tilki sözü… yani yarı yarıya söz. Neyse, şaka! Tam söz.', face: 'happy', end: true, done: true },
+      return: { say: 'Al öyleyse, geri veriyorum. Bu gece uçacaksınız, ama bu sefer düşmeden.', face: 'happy', end: true, done: true, effect: { prisms: 2, note: 'Rüya Tilkisi kayıp rüyayı kaptana geri verdi', icon: '🪶' } },
+      keep: { say: 'Peki. Ben saklarım; belki bir gün hatırlarsınız. Rüyalar sabırlıdır.', face: 'neutral', end: true, done: true, effect: { note: 'Rüya Tilkisi rüyayı saklamaya devam ediyor', icon: '🦊' } },
     },
   },
 
@@ -214,110 +152,69 @@ export default [
   {
     id: 'moonOwl',
     name: 'Ay Baykuşu',
-    bio: 'Ay’ın takvimini tutan ciddi bir baykuş. Hilal ninnisinin son kıtasını unuttu; Ay her gece ninni olmadan uyuyamıyor. Ninniyi bulmak için gece trenleriyle dolaşıyor.',
+    bio: 'Ay’ın evrelerini sayan yaşlı bir baykuş. Kayıtlarına göre bu gece bir dolunay eksik; kaybolan dolunayı bulmak için trenle doğuya gidiyor.',
     mood: 'neutral',
-    greetings: ['Hû. Takvime göre bu saat sakin geçer.', 'Ay’a selamını ilettim; o da seni selamladı.', 'Ninninin son kıtası yine aklımda dolanıyor, hû.'],
-    refuse: ['Hû. Konuşma saatim bitti.', 'Sessizlik de bir ninnidir, yolcu.', '…'],
+    greetings: ['Huu. İyi akşamlar, kaptan. Akşam olmasa bile.', 'Kayıtlarımda sizin için bir satır açtım.', 'Ay bugün yüzde kırk iki dolu. Takip ediyorum.'],
+    refuse: ['Huu… hesap yapıyorum.', 'Gündüz konuşmam, kural.', 'Sonra, genç adam.'],
     nodes: {
       start: {
-        say: 'Hû. Merhaba, yolcu. Ay’ın takvimine göre bu duraklar eşleşiyor; ama bir kıta eksik.',
+        say: 'Huu. Kaptan, saatiniz kaç? Benimkiler Ay’a göre ayarlı, sizinkiler bir şeyleri kaçırıyor gibi.',
         face: 'neutral',
         options: [
-          { text: 'Ay’ın takvimi mi? Anlat bakalım.', to: 'calendar' },
-          { text: 'Neden bu kadar kederlisin?', to: 'sad' },
-          { text: 'Bulutların arasındayız. Ay’ı görüyor musun?', to: 'cloudLook', if: { biome: 'clouds' } },
-          { text: 'Baykuşlar gündüz uyumaz mıydı?', to: 'sleepy' },
+          { text: 'Neyi kaçırıyoruz?', to: 'missing' },
+          { text: 'Ne yazıyorsun o defterde?', to: 'ledger' },
+          { text: 'Gökyüzü aynı anda hem gece hem gündüz, fark ettin mi?', to: 'time', if: { biome: 'time' } },
+          { text: 'Baykuşlar uğursuz sayılır.', to: 'omen', effect: { happy: -0.2, cooldown: 90 } },
         ],
       },
-      calendar: {
-        say: 'Her hilalin bir adı, her yarım ayın bir sözü var. Ben o sözleri defterime yazar, Ay’a okurum.',
+      omen: { say: 'Uğursuz olan baykuş değil, kaptan; karanlıkta göremediğiniz şeylerdir. Biz sadece onları görürüz.', face: 'angry', end: true },
+      ledger: {
+        say: 'Üç yüz on iki yıllık Ay kaydı. Her dolunay, her hilal. Tek bir sayfa eksik: geçen ayın dolunayı.',
         face: 'neutral',
         options: [
-          { text: 'Bu geceki sözün ne?', to: 'word' },
-          { text: 'Ay’a da mı ninni söylersin?', to: 'lullaby' },
+          { text: 'Dolunay nasıl kaybolur?', to: 'missing' },
+          { text: 'Belki bulutların arkasındaydı.', to: 'clouds' },
         ],
       },
-      word: {
-        say: 'Bu gece: “Dökülen ışık geri toplanmaz, paylaşılır.” Hû. Sence doğru mu?',
-        face: 'happy',
-        options: [
-          { text: 'Çok doğru, ışık bölündükçe çoğalır.', to: 'agree', effect: { happy: 0.2 } },
-          { text: 'Işık bölünmez, kapı kapatırsan söner.', to: 'dispute', effect: { happy: -0.05 } },
-        ],
-      },
-      agree: {
-        say: 'Hû! Bunu deftere yazıyorum: “Yolcunun sözü.” Sana minnettarım. Takvimimde bir sayfa açtın.',
-        face: 'happy',
-        end: true,
-        effect: { note: 'Ay Baykuşu söylediğin sözü defterine yazdı', icon: '🌙', resume: 'later' },
-      },
-      dispute: { say: 'Tartışmaya açığım ama yorgunum. Düşünmeye bırakıyorum, yolcu.', face: 'sleepy', end: true },
-      lullaby: {
-        say: 'Söylerdim. Hilal ninnisi üç kıtalık; son kıtayı unuttum. Ay uyuyamıyor, ben de uyuyamıyorum.',
-        face: 'sad',
-        options: [
-          { text: 'İlk iki kıtayı mırıldan, belki hatırlarsın.', to: 'hum', effect: { happy: 0.15, flag: 'hummed' } },
-          { text: 'Ay bir gece uyumasa ne olur?', to: 'rudeAsk', effect: { happy: -0.15, cooldown: 60 } },
-        ],
-      },
-      hum: {
-        say: 'Hû… “Bir ışık düştü, bir gölge uyudu…” Hatırlıyorum! Son kıta nehir kıyısında geçiyordu.',
+      clouds: { say: 'Bulut Ay’ı örter, silmez. Ben ona baktığım gece gökyüzünde yalnızca yuvarlak bir boşluk vardı.', face: 'sad', end: true, effect: { resume: 'missing' } },
+      missing: {
+        say: 'Geçen ay dolunay doğmadı. Gelgit şaşırdı, kurtlar sustu. Biri Ay’ı bir kavanoza koymuş olmalı.',
         face: 'surprised',
         options: [
-          { text: 'Nehir mi? Tren boyunca nehirlere bakarız.', to: 'river', effect: { resume: 'later', note: 'Ay Baykuşu ninninin son kıtasını arıyor', icon: '🎵' } },
-          { text: 'Not alayım, unutma diye.', to: 'note', effect: { happy: 0.1, resume: 'later' } },
+          { text: 'Kim böyle bir şey yapar?', to: 'thief' },
+          { text: 'Bulmana yardım ederim.', to: 'help', effect: { happy: 0.2, flag: 'help', note: 'Ay Baykuşu kaybolan dolunayı arıyor', icon: '🌕', resume: 'clue' } },
         ],
       },
-      river: { say: 'Hû! Nehirler akar, ninniler de akar. Gözün nehirde olsun, bulursak ikimize de huzur.', face: 'happy', end: true },
-      note: { say: 'Yaz: “nehir kıyısı.” Defterim dolu ama bu satıra hep yer var.', face: 'happy', end: true },
-      rudeAsk: { say: 'Ne olur mu! Gelgitler şaşar, denizciler yolunu kaybeder. Düşünmeden soruyorsun!', face: 'angry', end: true },
-      sad: {
-        say: 'Ay her gece bana sorar: “Ninnim nerede?” Ben de yüzümü gizlerim. Utanç tüylerimi soldurdu.',
+      thief: {
+        say: 'Yalnız biri, kaptan. Karanlıktan korkan birisi. Ay’ı yastığının altına koyup uyuyan biri.',
         face: 'sad',
         options: [
-          { text: 'Ninnini birlikte bulalım.', to: 'lullaby', effect: { happy: 0.1 } },
-          { text: 'Baykuş olarak daha çok çalışmalısın.', to: 'rudeAsk' },
+          { text: 'O zaman onu kızdırmadan geri almalıyız.', to: 'help', effect: { happy: 0.2, resume: 'clue' } },
+          { text: 'Bulursak cezalandırırız.', to: 'harsh', effect: { happy: -0.1 } },
         ],
       },
-      sleepy: {
-        say: 'Hû, ben Ay Baykuşu’yum. Gündüz uyurum, evet. Ama ninniyi unutunca uyku da gözümden kaçtı.',
-        face: 'sleepy',
-        options: [
-          { text: 'Hangi ninniyi?', to: 'lullaby' },
-          { text: 'Uyku sana iyi gelirdi. İyi geceler.' },
-        ],
-      },
-      cloudLook: {
-        say: 'Hû! Bulutların ardında Ay şimdi gözünü kırpıyor. Işığı sütlü, belli ki bugün hafif keyifli.',
+      harsh: { say: 'Huu… Korkuyu ceza iyileştirmez. Ben yine de ararım, sizinle ya da sizsiz.', face: 'sad', end: true },
+      help: { say: 'Güzel. Baykuşlar teşekkür etmez ama kaydeder. Adınızı deftere yazdım.', face: 'happy', end: true },
+      time: {
+        say: 'Ettim. Burada Ay ile Güneş aynı saatte doğuyor. Kayıt tutmanın kâbusu, ama ne güzel bir kâbus.',
         face: 'surprised',
         options: [
-          { text: 'Ay’a bir mesaj ileteyim mi?', to: 'cloudMsg', effect: { happy: 0.1 } },
-          { text: 'Sadece bir bulut, baykuş.', to: 'cloudNo', effect: { happy: -0.1 } },
+          { text: 'Dolunayı bu karmaşada görebilir misin?', to: 'timeMoon' },
+          { text: 'Bu manzara için defterine bir sayfa aç.', to: 'timePage', effect: { happy: 0.15 } },
         ],
       },
-      cloudMsg: {
-        say: 'Söyle: “Ninni yolda.” Ay gülümsedi, gördün mü? Al, onun gümüş tozundan bir tutam.',
-        face: 'happy',
-        end: true,
-        effect: { prisms: 1, flag: 'moonMsg', note: 'Ay Baykuşu Ay’a haber gönderdi', icon: '🌙' },
-      },
-      cloudNo: { say: 'Bir bulut! Hû. Gökyüzünün dilini bilmeyenler en kolay kayıp olur.', face: 'sad', end: true },
-      later: {
-        say: 'Hû! Son kıtayı hatırladım. “Ve ışık yeniden doğdu, kimse yalnız kalmadı.” Ay’a söyleyeceğim.',
-        face: 'happy',
+      timeMoon: { say: 'Görüyorum! Ufkun ucunda soluk bir daire. Kaybolan dolunay buraya, zamanın arasına sıkışmış.', face: 'surprised', end: true, effect: { prisms: 2, flag: 'seenMoon', note: 'Ay Baykuşu kayıp dolunayı Zaman ülkesinde gördü', icon: '🌕', resume: 'clue' } },
+      timePage: { say: 'Açtım. Başlık: “Ay ile Güneş’in el sıkıştığı gün.” Altına da sizin adınızı yazdım.', face: 'happy', end: true, effect: { note: 'Ay Baykuşu Zaman ülkesini deftere işledi', icon: '📖' } },
+      clue: {
+        say: 'Huu. İz buldum, kaptan: arka vagonda bir çocuk yastığına sarılmış uyuyor, yastıktan gümüş bir ışık sızıyor.',
+        face: 'surprised',
         options: [
-          { text: 'Ay uyuyunca bana da haber ver.', to: 'asleep', effect: { happy: 0.15 } },
-          { text: 'Ninni biraz basit olmuş.', to: 'simple', effect: { happy: -0.1 } },
+          { text: 'Uyandırmadan Ay’ı geri alalım.', to: 'gentle', effect: { happy: 0.2 } },
+          { text: 'Bırak, bu gece onunla kalsın.', to: 'leave', effect: { happy: 0.1 } },
         ],
       },
-      asleep: {
-        say: 'Haber vereceğim. Ay şimdi derin uykuda; kıyıdaki sular sakinleşecek. Sen de iyi uykular, yolcu.',
-        face: 'sleepy',
-        end: true,
-        done: true,
-        effect: { prisms: 2, note: 'Ay Baykuşu ninninin son kıtasını buldu', icon: '🌙' },
-      },
-      simple: { say: 'En basit sözler en uzun yaşar. Ama anlaşılan sen bunu henüz bilmiyorsun.', face: 'neutral', end: true, done: true },
+      gentle: { say: 'Yastığın altına bir fener koydum, Ay’ı aldım. Çocuk karanlıkta kalmayacak, Ay da göğe dönecek.', face: 'happy', end: true, done: true, effect: { prisms: 2, score: 150, note: 'Ay Baykuşu dolunayı yerine taşıdı', icon: '🦉' } },
+      leave: { say: 'Bir gecelik bir eksiklik kayıtlara geçer, bir çocuğun korkusu geçmez. Haklısınız. Yarın alırım.', face: 'happy', end: true, done: true, effect: { note: 'Ay Baykuşu dolunayı bir gece daha çocuğa bıraktı', icon: '🌙' } },
     },
   },
 
@@ -325,106 +222,77 @@ export default [
   {
     id: 'mystery',
     name: 'Gizemli Yolcu',
-    bio: 'Pelerinli, başında yanan bir soru işareti olan yolcu. Aslında trenin hiç sorulmamış sorusu: kimse “Bu tren nereye gidiyor?” diye sormadı. Cevabı yolcudan duymak istiyor.',
+    bio: 'Yüzünü kukuletasının gölgesinde saklayan bu yolcu, aslında yıllar önce bu treni yapan ustanın torunu. Dedesinin bıraktığı bir anahtarın neyi açtığını arıyor.',
     mood: 'neutral',
-    greetings: ['…Cevap hâlâ gelmedi.', 'Işık yanıyor. Soru da.', 'Sormamak da bir cevaptır.'],
-    refuse: ['…', 'Sus.', 'Bu soruya cevabım yok.'],
+    greetings: ['…Kaptan. Anahtar hâlâ cebimde.', 'Bu tren beni tanıyor gibi; kapılar önümde kendiliğinden açılıyor.', 'Gölgede kalmak alışkanlık, kusura bakmayın.'],
+    refuse: ['…', 'Şimdi değil.', 'Bazı sorular beklemeli.'],
     nodes: {
       start: {
-        say: 'Soru… ışık… yol. Hangisi önce gelir?',
+        say: '…Bu trenin vidalarını sayıyordum. Dört bin yüz on iki. Biri eksik.',
         face: 'neutral',
         options: [
-          { text: 'Kimsin sen?', to: 'who' },
-          { text: 'Soru işareti neden yanıyor?', to: 'mark' },
-          { text: 'Neon ışıkları senin işaretine benziyor.', to: 'neonLook', if: { biome: 'neon' } },
-          { text: 'Hiçbir şey sormayacağım.', to: 'silence' },
+          { text: 'Neden vida sayıyorsunuz?', to: 'why' },
+          { text: 'Yüzünüzü görebilir miyim?', to: 'face' },
+          { text: 'Neon ışıkları kukuletanızı aydınlatıyor.', to: 'neon', if: { biome: 'neon' } },
+          { text: 'Şüpheli davranıyorsunuz, biletinizi görmeliyim.', to: 'suspect', effect: { happy: -0.15, cooldown: 80 } },
         ],
       },
-      who: {
-        say: 'Kimse… ama kimse bilmeden de var olunur. Sen soru musun, cevap mı?',
-        face: 'neutral',
-        options: [
-          { text: 'Soruyum, çünkü seni merak ediyorum.', to: 'curious', effect: { happy: 0.15 } },
-          { text: 'Cevabım, ama seni anlamıyorum.', to: 'answer' },
-        ],
-      },
-      curious: {
-        say: 'Merak… beni çağıran tek anahtar. Söyle, bu tren nereye gidiyor?',
-        face: 'surprised',
-        options: [
-          { text: 'Rüyaların bittiği yere.', to: 'dreams', effect: { happy: 0.1, flag: 'dreamsEnd', resume: 'later' } },
-          { text: 'Bilmiyorum, ama yolculuk güzel.', to: 'unknown', effect: { happy: 0.2, resume: 'later', note: 'Gizemli Yolcu “tren nereye gidiyor” diye sordu', icon: '❓' } },
-          { text: 'Sana ne, pelerinli.', to: 'rude', effect: { happy: -0.2, cooldown: 90 } },
-        ],
-      },
-      dreams: { say: 'Rüyaların bittiği yer… Orası da bir duraktır belki. Bunu yazarım… hayır, yaşarım.', face: 'happy', end: true },
-      unknown: { say: 'Bilmemek… güzel cevap. İlk kez biri bilmediğini söyledi. Soru işaretim titredi.', face: 'happy', end: true },
-      rude: { say: 'Anlaşıldı. Soru kapandı. Gölgeme dön, yolcu.', face: 'angry', end: true },
-      answer: {
-        say: 'Cevaplar soruları arar, sorular cevapları. Biz ikimiz de arayanız… belki.',
-        face: 'neutral',
-        options: [
-          { text: 'Neyi arıyorsun?', to: 'search' },
-          { text: 'Bilmece konuşmuyorum.', to: 'rude', effect: { happy: -0.1 } },
-        ],
-      },
-      search: {
-        say: 'Bir sesi. “Bu tren nereye gidiyor?” diyen bir sesi. Kimse sormadı… henüz.',
+      suspect: { say: 'Bileti olmayan tek yolcu benim, haklısınız. Bu trenin ilk bileti dedemindi; ben onun mirasıyım.', face: 'angry', end: true },
+      face: {
+        say: 'Göreceğiniz yüz dedeme çok benziyor. Bu trende onu tanıyan biri olursa korkarım ağlar.',
         face: 'sad',
         options: [
-          { text: 'Ben soruyorum: bu tren nereye gidiyor?', to: 'asked', effect: { happy: 0.2, flag: 'asked', resume: 'later' } },
-          { text: 'Sormak gerekli mi?', to: 'must' },
+          { text: 'Deden kimdi?', to: 'grandpa' },
+          { text: 'Tamam, saklı kalsın.', to: 'respect', effect: { happy: 0.15 } },
         ],
       },
-      asked: { say: 'Sordun. Duydum. İçim sızladı, ışık değişti. Cevabı sonra konuşuruz.', face: 'surprised', end: true },
-      must: { say: 'Sormak, var olmaktır. Sorulmayan soru gölge olur. Ben o gölgeyim.', face: 'sad', end: true },
-      mark: {
-        say: 'Soru işareti… üzerimde yanıyor çünkü cevabını bilmiyorum. Bilseydim nokta olurdu.',
+      respect: { say: 'Teşekkür ederim. Herkes merak eder, siz ilk saygı duyan oldunuz. Bu, kayda değer.', face: 'happy', end: true, effect: { resume: 'grandpa' } },
+      why: {
+        say: 'Dedem Usta Halil bu treni elleriyle yaptı. Ölmeden önce bana bir anahtar verdi ve “Eksik vidayı bul” dedi.',
         face: 'neutral',
         options: [
-          { text: 'Nokta da güzeldir, ama işaret daha ilginç.', to: 'curious', effect: { happy: 0.1 } },
-          { text: 'Söndürsene.', to: 'rude', effect: { happy: -0.1 } },
+          { text: 'Anahtar neyi açıyor?', to: 'key' },
+          { text: 'Usta Halil’i anlatın biraz.', to: 'grandpa' },
         ],
       },
-      silence: {
-        say: 'Sessizlik… bu da bir soru sayılır. Neden hiçbir şey sormuyorsun?',
+      grandpa: {
+        say: 'Sessiz, sabırlı bir adamdı. Her vagona gizli bir şey bıraktığını söylerdi: bir not, bir oyuncak, bir dua.',
+        face: 'sad',
+        options: [
+          { text: 'Birlikte arayalım.', to: 'search', effect: { happy: 0.2, flag: 'search', note: 'Gizemli Yolcu dedesinin trende bıraktıklarını arıyor', icon: '🗝️', resume: 'secret' } },
+          { text: 'Bunlar hikâye, trende gizli bölme yok.', to: 'deny', effect: { happy: -0.15 } },
+        ],
+      },
+      deny: { say: 'Siz bu trende kaç yıldır çalışıyorsunuz? Ben ise dedemin nefesini her rayın sesinde duyuyorum.', face: 'angry', end: true },
+      key: {
+        say: 'Bilmiyorum. Pirinçten, ucu yıldız biçiminde. Kabin panelinde buna uyan bir yuva gördüm sanki.',
         face: 'surprised',
         options: [
-          { text: 'Bazen cevaplar sormadan gelir.', to: 'curious', effect: { happy: 0.1 } },
-          { text: 'Çünkü cevabını bilmiyorum.', to: 'unknown', effect: { happy: 0.15 } },
+          { text: 'Bir dahaki durakta kabine bakalım.', to: 'search', effect: { happy: 0.2, resume: 'secret' } },
+          { text: 'Kabine yolcu giremez, üzgünüm.', to: 'rules', effect: { happy: -0.05 } },
         ],
       },
-      neonLook: {
-        say: 'Işıklar… hepsi soru işareti gibi kıvrılıyor. Biri beni çağırıyor, ama kim?',
+      rules: { say: 'Kural kuraldır. Ama dedem derdi ki kuralları da makine gibi zamanla gevşetmek gerekir.', face: 'neutral', end: true, effect: { resume: 'secret' } },
+      search: { say: 'İyi. Siz vagonları bilirsiniz, ben de dedemin el yazısını. Bulduğumda size ilk ben söylerim.', face: 'happy', end: true },
+      neon: {
+        say: 'Neonun rengi dedemin atölyesini hatırlatıyor; kaynak ışığı da böyle maviydi. Gece yarısına kadar çalışırdı.',
+        face: 'sad',
+        options: [
+          { text: 'Onu özlüyorsunuz.', to: 'miss', effect: { happy: 0.15 } },
+          { text: 'Işığı söndüreyim mi, rahatsız oluyorsanız?', to: 'miss', effect: { happy: 0.05 } },
+        ],
+      },
+      miss: { say: 'Özlüyorum. Kukuletayı da bu yüzden çıkarmıyorum; ağladığımı görmeyin diye.', face: 'sad', end: true, effect: { note: 'Gizemli Yolcu dedesini anlattı', icon: '🌃', resume: 'secret' } },
+      secret: {
+        say: 'Buldum, kaptan. Kabin panelinin arkasında bir zarf: “Treni seven kondüktöre” yazıyor. Size ait.',
         face: 'surprised',
         options: [
-          { text: 'Belki şehir sana selam veriyor.', to: 'neonHello', effect: { happy: 0.15 } },
-          { text: 'Sadece reklam levhaları.', to: 'neonAd', effect: { happy: -0.05 } },
+          { text: 'Siz açın, sizin dedenizin.', to: 'open', effect: { happy: 0.2 } },
+          { text: 'Ben açarım, teşekkürler.', to: 'mine', effect: { happy: 0.1 } },
         ],
       },
-      neonHello: {
-        say: 'Şehir bana selam… Bunu bir yolcu söyledi, deftere yazılır. Al, ışıktan bir parça.',
-        face: 'happy',
-        end: true,
-        effect: { prisms: 1, flag: 'neonHello', note: 'Gizemli Yolcu neon şehirde kendini yalnız hissetmedi', icon: '💡' },
-      },
-      neonAd: { say: 'Reklam… yani cevaplar satılıyor. Hiç satın aldın mı? Ben aldım, yarısı boştu.', face: 'sad', end: true },
-      later: {
-        say: 'Bir şey söyleyeceğim: soru işaretim titriyor, belki cevap yaklaşıyor. Hazır mısın?',
-        face: 'surprised',
-        options: [
-          { text: 'Hazırım, söyle.', to: 'reveal', effect: { happy: 0.1 } },
-          { text: 'Şimdi olmaz, çok yoruldum.', to: 'tired' },
-        ],
-      },
-      reveal: {
-        say: 'Ben bu trenin sorulmamış sorusuyum. Sen sordun, artık nokta olabilirim. Gün doğarken beni unut.',
-        face: 'happy',
-        end: true,
-        done: true,
-        effect: { prisms: 2, note: 'Gizemli Yolcu sorusuna cevap buldu ve huzura erdi', icon: '❓' },
-      },
-      tired: { say: 'Yorgunluk… o da bir cevap. Bırakırım. Işık sönmez, bekler.', face: 'sleepy', end: true, done: true },
+      open: { say: '“Bu treni benden sonra seven kim olursa, o benim torunumdur.” Kaptan… demek ki ikimiz kardeşiz.', face: 'happy', end: true, done: true, effect: { prisms: 3, note: 'Usta Halil’in mektubu okundu', icon: '✉️' } },
+      mine: { say: 'İçinden eksik vida çıktı, bir de not: “Sıkı tut.” Dedem hep böyle derdi. Kukuletayı indiriyorum artık.', face: 'happy', end: true, done: true, effect: { prisms: 2, note: 'Gizemli Yolcu kukuletasını indirdi', icon: '🔩' } },
     },
   },
 
@@ -432,104 +300,78 @@ export default [
   {
     id: 'ghost',
     name: 'Hayalet Yolcu',
-    bio: 'Nane yeşili, sevimli bir hayalet; eski bir istasyon bekçisiydi. Birine verecek mektubu vardı ama kime verdiğini unuttu; hatırlayana kadar trenlerde dolaşıyor.',
-    mood: 'happy',
-    greetings: ['Uuu… sen yine mi geldin? Hatırlamadım ama sevindim!', 'Mektup cebimde, cebim de yok, hihi.', 'Bu sefer unutmadım: sen iyi bir yolcusun.'],
-    refuse: ['Uuu… şu an görünmezim.', 'Duvarın içinden geçiyorum, sonra gelirim.', '…'],
+    bio: 'Elli yıl önce bu hatta çalışmış bir şefin hayaleti. Son seferinde bir yolcuya söz verdiği mektubu teslim edemedi; o sözü tutmadan istasyondan ayrılamıyor.',
+    mood: 'sad',
+    greetings: ['İyi seferler, meslektaş… soğuk bir rüzgârdan ibaretim, ürkme.', 'Raylar hâlâ aynı şarkıyı söylüyor.', 'Bu vagonun lambası benim zamanımda da titrerdi.'],
+    refuse: ['…Uzaklara bakıyorum.', 'Hayaletler de yorulur.', 'Biraz sonra, meslektaş.'],
     nodes: {
       start: {
-        say: 'Uuu! Merhaba! Ben… şey… adım neydi? Önemli değil, bir şeyi unuttum, yardım eder misin?',
-        face: 'surprised',
-        options: [
-          { text: 'Neyi unuttun?', to: 'forgot' },
-          { text: 'Hayalet mi bu? Sakin ol, korkmadım.', to: 'calm' },
-          { text: 'Ormandan geçiyoruz, belki orada hatırlarsın.', to: 'forestLook', if: { biome: ['forest', 'garden'] } },
-          { text: 'Bana ne, hayalet!', to: 'rude', effect: { happy: -0.15 } },
-        ],
-      },
-      forgot: {
-        say: 'Bir mektup verecektim. Kime? Nereye? Cebimde, ama cebim yok. Hihi, saçmaladım.',
+        say: 'Ah, yeni şef sizsiniz. Ben Şef Nurettin. Elli yıl önce bu kompartımanda kaldım, hiç inemedim.',
         face: 'sad',
         options: [
-          { text: 'Mektupta ne yazıyordu?', to: 'letter' },
-          { text: 'Neden hatırlamıyorsun?', to: 'why' },
+          { text: 'Neden inemediniz?', to: 'why' },
+          { text: 'Bu hattı nasıl hatırlıyorsunuz?', to: 'old' },
+          { text: 'Buz gibi bir yer, siz de üşüyor musunuz?', to: 'ice', if: { biome: 'ice' } },
+          { text: 'Hayalete bilet kesilmez, inin lütfen.', to: 'cold', effect: { happy: -0.2, cooldown: 100 } },
         ],
       },
-      letter: {
-        say: 'Sanırım “Seni seviyorum, bekle beni” yazıyordu. Ama kime? Tren hep geç kalıyordu, hep…',
-        face: 'sad',
-        options: [
-          { text: 'Belki biri hâlâ bekliyor. Bulalım onu.', to: 'help', effect: { happy: 0.2, flag: 'helpGhost' } },
-          { text: 'Çok eskidir, unut gitsin.', to: 'rude2', effect: { happy: -0.15, cooldown: 70 } },
-        ],
-      },
-      help: {
-        say: 'Uuu… sen çok iyisin. İstasyonda bekçiydim; kapıyı hep kapatıp giderdim, belki sen anımsarsın.',
+      cold: { say: 'İnebilseydim çoktan inerdim, evlat. Kapıdan her geçişimde yine buraya dönüyorum.', face: 'angry', end: true },
+      old: {
+        say: 'Buharın kokusu, çay bardaklarının şıngırtısı, ikinci mevki kavgaları… Ve bir kız: Leyla.',
         face: 'happy',
         options: [
-          { text: 'Gözümü açık tutarım, istasyonları sayarım.', to: 'stations', effect: { resume: 'later', note: 'Hayalet Yolcu unuttuğu mektubun sahibini arıyor', icon: '✉️' } },
-          { text: 'Bir hayalet postacısı olmak güzelmiş.', to: 'postman', effect: { happy: 0.1, resume: 'later' } },
+          { text: 'Leyla kimdi?', to: 'leyla' },
+          { text: 'Neden inemediğinizi söylemediniz.', to: 'why' },
         ],
       },
-      stations: { say: 'Say, say… ben sayamam, parmağım yok! Hihi. Ama gözlerin benim gözüm olsun.', face: 'happy', end: true },
-      postman: { say: 'Hayalet postacı! Bu adı alıyorum. Uuu, kendimi önemli hissettim.', face: 'happy', end: true },
-      rude2: { say: 'Eski mi? Aşk eskimez ki! Uuu… küstüm, duvardan geçiyorum.', face: 'angry', end: true },
       why: {
-        say: 'Hayaletler biraz unutkandır. Hafifiz, düşünceler de uçuşur. Bazen kendi adımı bile kaçırırım.',
-        face: 'neutral',
+        say: 'Son seferimde bir yolcu, Leyla, bana bir mektup verdi. “Ankara’da annemin evine bırak” dedi. Tren kaza yaptı.',
+        face: 'sad',
         options: [
-          { text: 'Adını birlikte bulalım. Belki Nane?', to: 'name', effect: { happy: 0.1 } },
-          { text: 'Mektubu önce hatırla.', to: 'letter' },
+          { text: 'Mektup hâlâ sizde mi?', to: 'letter' },
+          { text: 'Başınız sağ olsun, şef.', to: 'condole', effect: { happy: 0.2 } },
         ],
       },
-      name: { say: 'Nane! Hihi, rengime uyuyor. Ama bence adım daha uzundu. Yine de Nane olurum.', face: 'happy', end: true },
-      calm: {
-        say: 'Korkmadın mı? Uuu, çoğu kişi çığlık atar. Sen kibar birisin, mektubumu tutar mısın?',
+      leyla: {
+        say: 'Kara saçlı, gülerken elini ağzına götüren bir öğretmen. Annesine bir haber yollamak istemişti.',
+        face: 'sad',
+        options: [
+          { text: 'Haberi teslim edebildiniz mi?', to: 'letter' },
+          { text: 'Ona âşıktınız, değil mi?', to: 'love' },
+        ],
+      },
+      love: { say: 'Elli yıldır bu soruyu kendime soruyorum. Galiba evet. Ama kimseye söylemedim; size ilk defa.', face: 'sad', end: true, effect: { happy: 0.1, flag: 'love', resume: 'letter' } },
+      condole: { say: 'Sağ olun. Hayaletlere başsağlığı dileyen pek olmaz. İçim biraz ısındı.', face: 'happy', end: true, effect: { resume: 'letter' } },
+      letter: {
+        say: 'Cebimde. Ama sararmış zarfa dokunamıyorum; elim içinden geçiyor. Benim yerime siz teslim eder miydiniz?',
+        face: 'sad',
+        options: [
+          { text: 'Söz veriyorum, teslim edeceğim.', to: 'promise', effect: { happy: 0.3, flag: 'promise', note: 'Şef Nurettin’in elli yıllık mektubu emanet alındı', icon: '✉️', resume: 'peace' } },
+          { text: 'Elli yıl geçti, kime teslim edeyim?', to: 'doubt' },
+        ],
+      },
+      doubt: { say: 'Haklısınız, annesi çoktan ölmüştür. Belki torunları… Bilmiyorum. Düşünün, ben buradayım.', face: 'sad', end: true, effect: { resume: 'letter' } },
+      promise: { say: 'Bir şef bir şefe söz verirse o söz rayla taşınır. Teşekkür ederim, meslektaş.', face: 'happy', end: true },
+      ice: {
+        say: 'Üşümem artık. Ama bu beyazlık kaza gecesini hatırlatıyor: kar, sis ve bir düdük sesi.',
+        face: 'scared',
+        options: [
+          { text: 'O gece ne oldu?', to: 'night' },
+          { text: 'Burası güvenli, ben dikkat ediyorum.', to: 'safe', effect: { happy: 0.2 } },
+        ],
+      },
+      night: { say: 'Makas donmuştu, tren yanlış hatta geçti. Kimse ölmedi, bir tek ben. Garip, değil mi?', face: 'sad', end: true, effect: { flag: 'night', resume: 'letter' } },
+      safe: { say: 'Biliyorum. Makasları sizin gibi dikkatle tutan bir şef görmek içimi rahatlatıyor.', face: 'happy', end: true, effect: { prisms: 1, resume: 'letter' } },
+      peace: {
+        say: 'Şef, bir rüyada Leyla’yı gördüm. Mektubu okumuş. Gülüyordu, elini yine ağzına götürmüştü.',
         face: 'happy',
         options: [
-          { text: 'Tabii, ver bakalım.', to: 'hold', effect: { happy: 0.1 } },
-          { text: 'Ellerim dolu, sonra bakarım.', to: 'later2' },
+          { text: 'Artık dinlenebilirsiniz, şef.', to: 'rest', effect: { happy: 0.2 } },
+          { text: 'Gitmeden önce bir sefer daha yapın bizimle.', to: 'ride', effect: { happy: 0.1 } },
         ],
       },
-      hold: { say: 'İşte, tut! Hay aksi, elim içinden geçti. Hihi. Boş ver, düşünmek yeter.', face: 'surprised', end: true },
-      later2: { say: 'Tamam, tamam. Mektup bekler, ben de beklerim. Uuu, bekleme yeteneğim yüksek.', face: 'neutral', end: true },
-      rude: { say: 'Uuu… ben sadece bir şey sormuştum. Duvarın içine çekilir sessizce üzülürüm.', face: 'sad', end: true, effect: { cooldown: 60 } },
-      forestLook: {
-        say: 'Uuu! Ağaçlar… burası bir yerlere benziyor! Eski istasyonun bahçesinde de böyle ağaçlar vardı.',
-        face: 'surprised',
-        options: [
-          { text: 'Hangi ağacı hatırlıyorsun?', to: 'tree', effect: { happy: 0.1 } },
-          { text: 'Pencereyi açayım, hava alırsın.', to: 'forestOpen', if: { windowOpen: true } },
-        ],
-      },
-      tree: {
-        say: 'Bir ıhlamur! Altında bekleyen biri vardı… eli sarı bir mektup tutuyordu. Mektup ona gelecekti!',
-        face: 'surprised',
-        end: true,
-        effect: { flag: 'lindenMemory', resume: 'later', note: 'Hayalet Yolcu bir ıhlamur ağacını hatırladı', icon: '🌳' },
-      },
-      forestOpen: {
-        say: 'Rüzgâr! İçimden geçiyor, hihi gıdıklıyor. Al, ormanın bir hatırasını getirdim.',
-        face: 'happy',
-        end: true,
-        effect: { prisms: 1, happy: 0.1, flag: 'lindenMemory', resume: 'later' },
-      },
-      later: {
-        say: 'Uuu! Hatırladım! Mektup, istasyonun ıhlamurlu bahçesinde bekleyen Hatice’yeydi. Elimle vermek istiyorum.',
-        face: 'surprised',
-        options: [
-          { text: 'Beraber verelim, bir sonraki durakta in.', to: 'deliver', effect: { happy: 0.15 } },
-          { text: 'Hatice belki çoktan gitmiştir.', to: 'gone', effect: { happy: -0.05 } },
-        ],
-      },
-      deliver: {
-        say: 'Verdim! Hatice mektubu okudu, güldü. Artık unutkan bir hayalet değilim, yani biraz öyleyim. Teşekkürler!',
-        face: 'happy',
-        end: true,
-        done: true,
-        effect: { prisms: 2, note: 'Hayalet Yolcu mektubu Hatice’ye teslim etti', icon: '✉️' },
-      },
-      gone: { say: 'Gitmişse… bahçeyi bile selamlarım. Ağaç dinler, ağaç unutmaz. Uuu.', face: 'sad', end: true, done: true },
+      rest: { say: 'Son istasyonda ineceğim. Düdüğü benim için bir kez uzun çalın, olur mu? Elveda, meslektaş.', face: 'happy', end: true, done: true, effect: { prisms: 3, note: 'Şef Nurettin elli yıl sonra huzura kavuştu', icon: '🕊️' } },
+      ride: { say: 'Bir sefer daha! Çay bardaklarının sesini bir daha duymak isterim. Sonra giderim, söz.', face: 'happy', end: true, done: true, effect: { prisms: 2, note: 'Şef Nurettin son bir sefer için trende kaldı', icon: '👻' } },
     },
   },
 ];
