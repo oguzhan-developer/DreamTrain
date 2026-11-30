@@ -4,6 +4,7 @@
 // - Atmosferik olayları zaman ekseninde tetikler.
 // - Nadirlik, cooldown, tekrar önleme, biyom uyumu, oyuncu performansı ve çakışma kurallarını uygular.
 import { EVENTS, RARITY } from './EventCatalog.js';
+import { PACING } from '../config/difficultyConfig.js';
 
 export const PERF_WEIGHTS = { hit: -1, fail: -0.3, perfect: 0.25, passenger: 0.08, nearMiss: 0.15, crystal: 0.05 };
 
@@ -173,7 +174,7 @@ export class DreamDirector {
       const t = this.ctx.time();
       // Yoğunluk: performansa göre olay aralığı
       const mood = this.mood;
-      const gapChance = mood === 'struggling' ? 0.4 : mood === 'excelling' ? 0.7 : 0.55;
+      const gapChance = (mood === 'struggling' ? 0.4 : mood === 'excelling' ? 0.7 : 0.55) * PACING.eventChance;
       if (!this.rng.chance(gapChance)) {
         this.nextContentD = d + 60;
         return null;
@@ -224,7 +225,7 @@ export class DreamDirector {
     this.history.push({ id: def.id, time: this.ctx.time() });
     const t = this.ctx.time();
     // Olaylar arası boşluk
-    const spacing = this.mood === 'struggling' ? 420 : this.mood === 'excelling' ? 200 : 300;
+    const spacing = (this.mood === 'struggling' ? 420 : this.mood === 'excelling' ? 200 : 300) * PACING.intervalSlow;
     this.nextContentD = (p.d1 ?? d + 200) + spacing * this.rng.range(0.7, 1.3);
     this.lastEventTime = t;
     this.bus?.emit('director:planned', { id: def.id, d0: p.d0 });

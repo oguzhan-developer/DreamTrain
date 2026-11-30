@@ -8,6 +8,7 @@ import { buildPassengerFigure, buildNpcFigure, buildMaskProp, FIG_SCALE } from '
 import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
+import { PACING } from '../config/difficultyConfig.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
 import { STOP_GIFTS } from '../gameplay/StopSystem.js';
 import { PassengerLife } from './PassengerLife.js';
@@ -16,6 +17,8 @@ import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { MaskSystem } from './MaskSystem.js';
+import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
+import { storyFor } from './stories/index.js';
 import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
 
 const DOOR_OPEN = 1.75; // mutfak dolabı kanat açısı (~100°)
@@ -53,7 +56,9 @@ export const TASK_INFO = {
 };
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
-export const TASK_PACE = { gapStart: 40, gapEnd: 30, maxStart: 1, maxEnd: 2, rampSec: 600 };
+// Oyun ~%35 daha sakin akar (eski değerler: gapStart 40, gapEnd 30, rampSec 600).
+export const TASK_PACE = { gapStart: 60, gapEnd: 45, maxStart: 1, maxEnd: 2, rampSec: 900 };
+const PACE_SLOW = PACING.intervalSlow; // kaçak yolcu ve fotoğraf görevi aralıklarının çarpanı (config'de tek yerde)
 const PACED = ['ticket', 'bag', 'lost', 'sick', 'windowReq', 'stowaway', 'meal'];
 
 /** runTime (sn) → { gap: iki görev arası en az süre, max: aynı anda en fazla görev } */
@@ -87,6 +92,12 @@ export const SPILL_CHANCE = 0.4;
 export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90, meal: MEAL_WAIT };
 const REQ_ICON = { ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟', meal: '🍽️' };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// moodBubble simgesi → yüz ifadesi (olay yüz tepkileri)
+const BUBBLE_FACE = { '😠': 'angry', '💢': 'angry', '😳': 'surprised', '😱': 'scared', '😋': 'happy', '☕': 'happy', '🧣': 'happy', '✅': 'happy', '🤧': 'sad', '💤': 'sleepy', '⌛': 'sad' };
+const FACE_RANGE = 8; // bu mesafeden (m) uzaktaki yüzler güncellenmez
+const STORY_FAR = 2.5; // sohbet kartı, oyuncu bundan fazla uzaklaşınca kapanır
+const _fc = new THREE.Vector3();
+const _fp = new THREE.Vector3();
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
@@ -139,6 +150,7 @@ export class InteriorGame {
     this.interior.onDoor = (open) => game.sfx.door({ open });
     this.interior.onLever = () => game.sfx.ui({ kind: 'click' }); // kol yuvasına oturunca mekanik "tak"
     this._stepPhase = 0;
+    this.cursorMode = false; // fare imleci serbest (satıcı tezgâhı ve hikâye sohbeti): Pointer Lock bırakılır, oyun duraklamaz
     this._onDlgKey = (e) => this._dialogExtraKey(e);
     window.addEventListener('keydown', this._onDlgKey);
     this.reset();
@@ -167,7 +179,7 @@ export class InteriorGame {
     this.leverZone = null;
     for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
     this.photoTarget = null;
-    this.photoCooldown = 60; // ilk fotoğraf görevi en erken 1 dk sonra
+    this.photoCooldown = 60 * PACE_SLOW; // ilk fotoğraf görevi en erken ~1,4 dk sonra (eski: 60)
     this.lostItems = [];
     this.standCoal = false;
     if (this.vendor || this.vendorMove) this._removeVendor();
@@ -197,7 +209,7 @@ export class InteriorGame {
     this.tour = null;
     this.life?.reset();
     this.stowaway = null;
-    this.stowawayIn = 100; // ilk kaçak yolcu en erken ~1,5 dk sonra
+    this.stowawayIn = 100 * PACE_SLOW; // ilk kaçak yolcu en erken ~2,3 dk sonra (eski: 100)
     this.lastPacedT = -Infinity;
     this.closeDialog();
   }
@@ -328,6 +340,7 @@ export class InteriorGame {
   failTask(t, text) {
     if (!t || t.done) return;
     t.done = true;
+    t.data?.npc?.figure?.userData?.setFace?.('sad', 6); // görev zaman aşımı: yolcu üzülür
     this.tasks = this.tasks.filter((x) => x !== t);
     const g = this.game;
     g.scoring.comboReset();
@@ -393,6 +406,10 @@ export class InteriorGame {
   }
 
   drop() {
+    if (this.dialog?.story) {
+      this.closeDialog(); // Q: sohbetten ayrıl
+      return;
+    }
     if (this._dialogKey(1)) return;
     if (!this.held) return;
     if (this.held.type === 'shovel' || this.held.type === 'shovelCoal') {
@@ -583,26 +600,30 @@ export class InteriorGame {
    * Yalnızca karşıdaki konuşur; düğmeler oyuncunun cümlesi değil eylem etiketidir (E: ilk, Q: ikinci, 1/2 rakamı doğrudan).
    * catalog: satıcı tezgâhı. Ürün satırları, ↑/↓ ile seçim, E/Enter satın alır, Q kapatır, rakam doğrudan alır.
    */
-  openDialog(npc, line, options = [], { secs = null, catalog = false, sel = 0 } = {}) {
+  openDialog(npc, line, options = [], { secs = null, catalog = false, sel = 0, story = false, face = null } = {}) {
     clearInterval(this._typeTimer);
     clearTimeout(this._dlgHide);
     // tezgâh süreyle kapanmaz: Q, satıcıdan uzaklaşma ya da ayrılma kapatır
-    this.dialog = { npc, line, options, catalog, sel: Math.min(sel, Math.max(0, options.length - 1)), picked: catalog && sel > 0, left: secs ?? (catalog ? Infinity : options.length ? 20 : 4.5) };
+    const cursor = catalog || (story && options.length > 0); // seçenekli hikâye kartı da fareyle tıklanır
+    this.dialog = { npc, line, options, catalog, story: story && cursor, sel: Math.min(sel, Math.max(0, options.length - 1)), picked: catalog && sel > 0, left: secs ?? (cursor ? Infinity : options.length ? 20 : 4.5) };
     this.game.tutorial?.complete('talk');
     this.game.sfx.voice({ pitch: npc.voicePitch || 1, syllables: Math.min(12, 3 + Math.round(line.length / 9)) });
     const el = document.getElementById('dialog');
     if (!el) return;
     const happy = npc.happy ?? 1;
     const mood = npc.vendor ? '' : npc.angry || happy < 0.35 ? '😠' : happy < 0.7 ? '😕' : happy < 1 ? '🙂' : '😊';
+    const faceName = face || npc.figure?.userData?.faceName?.();
+    const faceEmoji = !npc.vendor && !npc.ghost && faceName ? FACE_EMOJI[faceName] || '' : '';
     const badge = npc.vendor ? '🛒' : npc.ghost ? '👻' : escHtml((npc.name || '?').trim().charAt(0).toLocaleUpperCase('tr'));
     const kind = npc.vendor ? ' vendor' : npc.ghost ? ' ghost' : npc.variant === 'vip' ? ' vip' : '';
     el.innerHTML =
-      `<div class="dlg-portrait${kind}">${badge}</div>` +
+      `<div class="dlg-portrait${kind}">${badge}${faceEmoji ? `<span class="dlg-face" title="İfade">${faceEmoji}</span>` : ''}</div>` +
       `<div class="dlg-body"><div class="dlg-name">${escHtml(npc.name)}</div><div class="dlg-line"></div><div class="dlg-opts"></div></div>` +
       (mood ? `<div class="dlg-mood" title="Memnuniyet">${mood}</div>` : '');
     el.classList.toggle('catalog', catalog);
     el.classList.remove('hidden', 'out');
-    if (catalog) this._openShop(el);
+    if (cursor) this._openShop(el);
+    else this._closeShop(el); // seçeneksiz kart: imleç bırakılmışsa bakış kontrolü geri gelir
     this._renderDlgOpts();
     // harf harf yazı efekti (kısa: replik en çok ~1 sn'de biter)
     const lineEl = el.querySelector('.dlg-line');
@@ -644,23 +665,38 @@ export class InteriorGame {
         `<div class="dlg-hint"><span></span><span class="purse">◆ ${have}</span></div>`;
       return;
     }
-    const keys = ['E', 'Q'];
+    if (d.story) {
+      box.innerHTML =
+        d.options.map((o, i) => `<div class="dlg-opt story" data-i="${i}"><kbd>${i + 1}</kbd> ${escHtml(o.text)}</div>`).join('') +
+        `<div class="dlg-hint"><span>Tıkla ya da 1–${d.options.length} · Q: ayrıl</span></div>`;
+      return;
+    }
+    const keys = ['E', 'Q', '3', '4'];
     box.innerHTML = d.options.map((o, i) => `<div class="dlg-opt"><kbd>${keys[i]}</kbd> ${escHtml(o.text)}</div>`).join('');
   }
 
   /** Tezgâh: fare imleci görünür (Pointer Lock bırakılır), ürünler tıklanarak seçilir, düğmeyle alınır */
   _openShop(el) {
     el.classList.add('shop');
-    if (!this.shopOpen) {
-      this.shopOpen = true;
-      // menü, açıldığı mesafeden ~0.8 m uzaklaşınca kapanır (en az 1.8 m)
-      this._shopFar = Math.max(1.8, this._vendorDist(this.dialog.npc) + 0.8);
+    if (!this.cursorMode) {
+      this.cursorMode = true;
+      // menü/sohbet, açıldığı mesafeden ~0.8 m uzaklaşınca kapanır (tezgâh en az 1.8 m, sohbet en az 2.5 m)
+      const n = this.dialog.npc;
+      this._shopFar = Math.max(this.dialog.story ? STORY_FAR : 1.8, (n.vendor ? this._vendorDist(n) : this._npcDist(n)) + 0.8);
       this.game.fps.exitLock();
     }
     el.onclick = (e) => {
       const d = this.dialog;
-      if (!d?.catalog) return;
+      if (!d?.catalog && !d?.story) return;
       e.stopPropagation();
+      if (d.story) {
+        const row = e.target.closest('[data-i]');
+        if (row) {
+          this.game.sfx.ui({ kind: 'click' });
+          d.options[Number(row.dataset.i)]?.fn();
+        }
+        return;
+      }
       if (e.target.closest('[data-buy]')) {
         if (d.picked) d.options[d.sel].fn(); // fn kartı yeniden açar
         return;
@@ -674,14 +710,20 @@ export class InteriorGame {
     };
   }
 
+  /** Oyuncunun yolcuya (koridordaki yatay) uzaklığı, m */
+  _npcDist(n) {
+    const p = this.game.fps.pos;
+    return Math.hypot(p.u - (n.view.car.uCenter + n.holder.position.z), p.v - n.holder.position.x);
+  }
+
   _vendorDist(v) {
     const p = this.game.fps.pos;
     return Math.hypot(p.u - (v.view.car.uCenter + v.holder.position.z), p.v - v.holder.position.x);
   }
 
   _closeShop(el) {
-    if (!this.shopOpen) return;
-    this.shopOpen = false;
+    if (!this.cursorMode) return;
+    this.cursorMode = false;
     if (el) {
       el.classList.remove('shop');
       el.onclick = null;
@@ -718,6 +760,10 @@ export class InteriorGame {
     }
     const o = d.options[i];
     if (!o) return false;
+    if (d.story) {
+      o.fn(); // hikâye: kart bir sonraki düğümle yenilenir (imleç kapanıp açılmaz)
+      return true;
+    }
     this.closeDialog();
     o.fn();
     return true;
@@ -741,7 +787,7 @@ export class InteriorGame {
       d.picked = true;
       this.game.sfx.ui({ kind: 'click' });
       this._renderDlgOpts();
-    } else if (e.code === 'Enter') this._dialogKey(0);
+    } else if (e.code === 'Enter' && !d.story) this._dialogKey(0);
   }
 
   /** Elimdeki şey bu yolcunun isteğini şimdi karşılıyor mu? */
@@ -765,6 +811,7 @@ export class InteriorGame {
     const now = this.game.runTime || 0;
     n.wakeCount = now - (n.wakeAt ?? -999) < 90 ? (n.wakeCount || 0) + 1 : 1;
     n.wakeAt = now;
+    (n.story ??= newStoryState()).flags.woken = true;
     n.happy = Math.max(0, (n.happy ?? 1) - 0.15 * n.wakeCount);
     if (n.wakeCount >= 3) n.angry = true; // sık uyandırılan gerçekten kızar (inerken şikâyet eder)
     this.moodBubble(n, '😠', 6);
@@ -787,6 +834,7 @@ export class InteriorGame {
       this.setHeld(null);
       n.angry = false;
       n.happy = Math.min(1.2, (n.happy ?? 1) + 0.4);
+      (n.story ??= newStoryState()).flags.tea = true; // hikâye koşulu: çay ikram edildi
       this.moodBubble(n, '☕', 5);
       this.game.sfx.chime();
       this.openDialog(n, wasAngry ? 'Hıh… peki, bu çay iyi geldi. Kızgınlığım geçti kaptan.' : pick(['Ooo, ne incelik! Teşekkürler.', 'Tam da canım çay çekmişti, sağ olun!']), []);
@@ -797,6 +845,7 @@ export class InteriorGame {
     if (h === 'blanket') {
       this.setHeld(null);
       this.game.sfx.chime();
+      (n.story ??= newStoryState()).flags.blanket = true;
       if (n.request === 'sick') {
         if (!n.task?.data.accepted) this._acceptTask(n, {}, 'sick');
         this.openDialog(n, pick(['Ohh… ne sıcacık, hemen kendime geldim. Sağ olun!', 'Battaniye çok iyi geldi, başım dönmüyor artık.']));
@@ -875,7 +924,7 @@ export class InteriorGame {
       return;
     }
     // --- görevi yoksa kısa sohbet
-    if (!n.request) return this.openDialog(n, this._smallTalk(n));
+    if (!n.request) return n.angry || n.sleeping ? this.openDialog(n, this._smallTalk(n)) : this._openStory(n);
     // --- ilk konuşma: istek ve cevap seçenekleri
     const accept = (text, fn) => ({ text, fn });
     const later = accept('Şimdi işim var, sonra bakarım', () => {
@@ -890,6 +939,7 @@ export class InteriorGame {
       if (n.reqType === 'meal') n.mealAsked = false;
     });
     n.reqType = n.request;
+    const chat = { text: 'Sohbet et 💬', fn: () => this._openStory(n) }; // istek beklerken de tanışılabilir
     switch (n.request) {
       case 'ticket':
         // adisyon kağıdı olmadan bilet kesilemez
@@ -900,6 +950,7 @@ export class InteriorGame {
             this.popup('Adisyon kağıdı kabinde, makas kollarının yanındaki standda', 'hint');
           }),
           later,
+          chat,
         ]);
       case 'bag': {
         return this.openDialog(n, 'Bavulumu bindirirken başka bir rafa koymuşlar, getirebilir misiniz?', [
@@ -912,6 +963,7 @@ export class InteriorGame {
             this.openDialog(n, `Sağ olun! ${where(rack.v.car)}, ${rack.r.x < 0 ? 'sol' : 'sağ'} rafta olmalı.`, []);
           }),
           later,
+          chat,
         ]);
       }
       case 'lost': {
@@ -924,6 +976,7 @@ export class InteriorGame {
             this.openDialog(n, 'Çok naziksiniz, burada bekliyorum!', []);
           }),
           later,
+          chat,
         ]);
       }
       case 'sick':
@@ -948,6 +1001,7 @@ export class InteriorGame {
         return this.openDialog(n, 'Kaptan, yemekli vagonda bir şeyler var mı? Karnım zil çalıyor.', [
           accept('Buyurun, masanız hazır', () => this._acceptMeal(n)),
           { text: 'Şu an olmaz', fn: later.fn },
+          chat,
         ]);
       case 'windowReq':
         return this.openDialog(n, 'Burası çok havasız, şu pencereyi açabilir misiniz?', [
@@ -956,10 +1010,69 @@ export class InteriorGame {
             this.openDialog(n, 'Ne kadar naziksiniz.', []);
           }),
           later,
+          chat,
         ]);
       default:
         return undefined;
     }
+  }
+
+  // ---------------------------------------------------------------------- yolcu hikâyeleri
+  /** Koşulların bağlamı: biyom, eldeki eşya, memnuniyet, yolcunun yanındaki pencere açık mı */
+  _storyCtx(n) {
+    const open = (n.view?.panes || []).some((p) => p.side === n.seat?.side && p.open && !p.broken && Math.abs(p.z - n.seat.z) < 1.8);
+    return { biome: this.game.world?.currentId, held: this.held?.type, happy: n.happy ?? 1, windowOpen: open };
+  }
+
+  /** Hikâye sohbeti: reddetme süresi, selamlaşma ya da kaldığı düğümden devam */
+  _openStory(n) {
+    const story = storyFor(n.lookId, n.name);
+    if (!story) return this.openDialog(n, this._smallTalk(n));
+    n.story ??= newStoryState();
+    if (n.story.cooldown > 0) {
+      n.figure.userData.setFace?.('angry', 4);
+      return this.openDialog(n, refusalLine(story), [], { face: 'angry' });
+    }
+    const view = storyBegin(story, n.story, this._storyCtx(n));
+    if (view.greeting) {
+      const line = n.destName && Math.random() < 0.3 ? this._smallTalk(n) : view.say;
+      n.figure.userData.setFace?.('happy', 4);
+      return this.openDialog(n, line, [], { face: 'happy' });
+    }
+    this._applyStoryOutcome(n, view.outcome);
+    return this._storyShow(n, story, view);
+  }
+
+  _storyShow(n, story, view) {
+    const opts = view.options.map((o) => ({ text: o.text, fn: () => this._storyChoose(n, story, view.id, o.i) }));
+    n.figure.userData.setFace?.(view.face, 10);
+    return this.openDialog(n, view.say, opts, { story: true, face: view.face, secs: opts.length ? null : 5.5 });
+  }
+
+  _storyChoose(n, story, nodeId, i) {
+    if (!this.npcs.includes(n)) return;
+    const r = storyChoose(story, n.story, nodeId, i, this._storyCtx(n));
+    if (!r) return;
+    this._applyStoryOutcome(n, r.outcome);
+    if (r.view) this._storyShow(n, story, r.view);
+    else this.closeDialog();
+  }
+
+  /** Motorun sonucunu oyuna işle: memnuniyet, prizma bahşiş, puan, defter notu */
+  _applyStoryOutcome(n, o) {
+    if (!o) return;
+    const g = this.game;
+    if (o.happy) {
+      n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + o.happy));
+      if (o.happy > 0) n.angry = false;
+    }
+    if (o.prisms) {
+      g.run.prisms += o.prisms;
+      this.popup(`+${o.prisms} prizma bahşiş`, 'gold');
+      g.sfx.chime();
+    }
+    if (o.score) g.scoring.add(o.score);
+    if (o.note) this.journalNote(o.icon || '💬', o.note, o.happy > 0);
   }
 
   /** Görevsiz yolcunun repliği: kızgınlık, ineceği durak ya da yolculuk sohbeti */
@@ -1079,7 +1192,7 @@ export class InteriorGame {
     if (!st) return;
     if (st.obj) st.view.group.remove(st.obj);
     this.stowaway = null;
-    this.stowawayIn = 180 + Math.random() * 90;
+    this.stowawayIn = (180 + Math.random() * 90) * PACE_SLOW; // eski: 180–270
   }
 
   _freeRack(exceptView = null) {
@@ -1971,12 +2084,24 @@ export class InteriorGame {
   // ---------------------------------------------------------------------- ruh hâli baloncuğu
   /** Görevi olmayan yolcunun başında geçici bir duygu simgesi (😠 ⌛ 💤 💬 👀 🧳) */
   moodBubble(n, icon, secs = 4) {
+    if (n && !n.ghost && BUBBLE_FACE[icon]) n.figure?.userData?.setFace?.(BUBBLE_FACE[icon], Math.max(3, secs));
     if (!n || n.ghost || n.request) return;
     n.moodT = secs;
     n.moodIcon = icon;
     n.bubble.material.map = this._bubble(icon);
     n.bubble.material.needsUpdate = true;
     n.bubble.visible = true;
+  }
+
+  /** Yüz: dinlenme ifadesi (uyku/kızgın/memnuniyet) ve yakındaki (≤8 m) yolcular için göz kırpma + yumuşak geçiş */
+  _updateFace(n, dt) {
+    const fu = n.figure?.userData;
+    if (!fu?.hasFace || !n.holder.visible || n.ghost) return;
+    const hp = n.happy ?? 1;
+    fu.setRest(n.sleeping ? 'sleepy' : n.angry ? 'angry' : hp < 0.35 ? 'sad' : hp >= 1.1 ? 'happy' : 'neutral');
+    n.holder.getWorldPosition(_fp);
+    this.game.camera.getWorldPosition(_fc);
+    if (_fp.distanceToSquared(_fc) < FACE_RANGE * FACE_RANGE) fu.updateFace(dt);
   }
 
   _updateMood(n, dt) {
@@ -2293,7 +2418,7 @@ export class InteriorGame {
     const packed = npcs.map((n) => ({
       variant: n.variant, lookId: n.lookId, lookBiome: n.lookBiome, ...seatRef(n),
       ticketChecked: !!n.ticketChecked, ticketPending: !!n.ticketPending, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone,
-      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked, masked: !!n.masked,
+      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked, masked: !!n.masked, story: packStory(n.story),
     }));
     const tasks = [];
     for (const t of this.tasks) {
@@ -2322,6 +2447,7 @@ export class InteriorGame {
       made.push(n);
       if (!n) continue;
       Object.assign(n, { ticketChecked: p.ticketChecked, ticketPending: p.ticketPending, bagAsked: p.bagAsked, extraDone: p.extraDone, helped: p.helped, happy: p.happy, angry: p.angry, asked: p.asked ?? true });
+      if (p.story) n.story = unpackStory(p.story); // hikâye ilerlemesi (bayraklar, devam düğümü, reddetme süresi)
       if (p.masked) {
         n.masked = true;
         n.figure.userData.setMask?.(true);
@@ -3084,6 +3210,7 @@ export class InteriorGame {
   interact() {
     const g = this.game;
     if (this._closeNoteCard()) return; // büyütülmüş not açıkken tık yalnızca notu kapatır
+    if (this.dialog?.story) return; // sohbet açıkken E seçenek seçmez: fareyle tıkla ya da 1–4
     if (this._dialogKey(0)) return;
     if (this.telescope) {
       this._exitTelescope();
@@ -3458,7 +3585,7 @@ export class InteriorGame {
       g.run.photos = (g.run.photos || 0) + 1;
       this.completeTask(this.photoTask, 500, { text: `Fotoğraf: ${name}` });
       this.photoTask = null;
-      this.photoCooldown = 120;
+      this.photoCooldown = 120 * PACE_SLOW; // eski: 120
     } else {
       g.scoring.add(30, { useCombo: false });
       this.popup('Güzel manzara! (Özel olaylarda fotoğraf çek)', 'hint');
@@ -3614,7 +3741,7 @@ export class InteriorGame {
         }
         case 'photo':
           this.photoTask = null;
-          this.photoCooldown = 120;
+          this.photoCooldown = 120 * PACE_SLOW; // eski: 120
           this.tasks = this.tasks.filter((x) => x !== t);
           break;
         case 'crystal':
@@ -3661,7 +3788,8 @@ export class InteriorGame {
         ? this._vendorDist(n) > (this._shopFar ?? 1.8)
         : n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
       const gone = n.vendor ? this.vendor !== n : !this.npcs.includes(n);
-      if (this.dialog.left <= 0 || far || gone) this.closeDialog();
+      const strayed = !!this.dialog.story && !gone && this._npcDist(n) > (this._shopFar ?? STORY_FAR);
+      if (this.dialog.left <= 0 || far || gone || strayed) this.closeDialog();
     }
 
     // Kaçak yolcu: tempo izin verdikçe ara sıra belirir
@@ -3721,6 +3849,8 @@ export class InteriorGame {
       }
       if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
       this._updateMood(n, dt);
+      if (n.story) storyTick(n.story, dt);
+      this._updateFace(n, dt);
       if (n.ticketPending && !n.request && !(n.moodT > 0) && n.holder.visible && n.bubble.material.map !== this._bubble('🎫')) {
         n.bubble.material.map = this._bubble('🎫');
         n.bubble.material.needsUpdate = true;

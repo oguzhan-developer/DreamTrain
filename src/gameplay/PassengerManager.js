@@ -590,6 +590,13 @@ export function lookById(id, biome) {
   return null;
 }
 
+/** Var olan tüm yolcu görünümleri (genel, nadir, gizemli, hayalet ve biyomlar) — hikâye verisi testi kullanır */
+export function allLooks(biomeIds = []) {
+  const out = [...GENERIC_LOOKS, ...RARE_LOOKS, MYSTERY_LOOK, GHOST_LOOK];
+  for (const b of biomeIds) out.push(...biomePassengers(b));
+  return out.map((l) => ({ id: l.id, name: l.name }));
+}
+
 export const FIG_SCALE = 0.92; // tren içi yolcu ölçeği
 const SEAT_TOP = 0.52; // koltuk minderinin zeminden yüksekliği
 const SEAT_BACK = -0.2; // arkalığın iç yüzü (figür yerel z, ölçeklenmeden)
@@ -607,10 +614,13 @@ const _refresh = (g) => {
  * Model kitini saran vekil: kişi parçalarını etiketler, şapkayı başa oturtur ve oturuşta
  * koltuğa giren parçaları (yere sarkan etek/asa, sırttaki çanta, yandaki eşyalar) düzenler.
  */
-function figureKit(pose) {
-  const ctx = { pose, head: null, hat: null, legTop: null, s: 1 };
+function figureKit(pose, staticFace = false) {
+  const ctx = { pose, head: null, hat: null, legTop: null, s: 1, faceOk: false };
   const personParts = (o = {}) => {
-    const arr = kit.personParts({ ...o, pose });
+    // yüz ifadeleri için kit'in sabit yüzü yerine hareketli yüz (attachFace) kullanılır
+    const wantFace = o.face ?? o.head == null;
+    if (wantFace && !staticFace) ctx.faceOk = true;
+    const arr = kit.personParts({ ...o, pose, ...(wantFace && !staticFace ? { face: false } : {}) });
     arr.forEach((g, i) => (g.userData.fig = i < 2 ? 'leg' : i === 5 ? 'head' : 'body'));
     const s = (ctx.s = o.scale ?? 1);
     const w = o.wide ?? 1;
@@ -772,8 +782,108 @@ function makeMaskNode(ctx, obj) {
   return m;
 }
 
+// ---------------------------------------------------------------------- yüz ifadeleri
+// Yüz: iki göz, iki kaş ve tek ağız (5 mesh). Her ifade bir hedef değer kümesidir; ~0.2 sn'de yumuşakça geçilir.
+// Birimler baş yarıçapı 0.21 için yazılır; yüz grubu ölçeklenir. brow: [yükseklik, eğim] (eğim + = kızgın, − = üzgün/endişeli).
+export const FACE_NAMES = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'scared', 'sleepy'];
+const FACE_EXPR = {
+  neutral: { eye: 1, by: 0.09, bt: -0.1, m: 'line', my: -0.062, msx: 1, msy: 1, mrz: 0 },
+  happy: { eye: 0.8, by: 0.1, bt: -0.15, m: 'arc', my: -0.053, msx: 1.3, msy: 1.3, mrz: Math.PI },
+  sad: { eye: 0.9, by: 0.085, bt: -0.5, m: 'arc', my: -0.078, msx: 0.9, msy: 0.9, mrz: 0 },
+  angry: { eye: 0.8, by: 0.074, bt: 0.55, m: 'line', my: -0.066, msx: 0.9, msy: 1.2, mrz: 0 },
+  surprised: { eye: 1.4, by: 0.118, bt: 0, m: 'round', my: -0.062, msx: 1, msy: 1.2, mrz: 0 },
+  scared: { eye: 1.3, by: 0.108, bt: -0.4, m: 'round', my: -0.064, msx: 1.3, msy: 0.9, mrz: 0 },
+  sleepy: { eye: 0.25, by: 0.08, bt: -0.2, m: 'round', my: -0.06, msx: 0.6, msy: 0.6, mrz: 0 },
+};
+let FACE_RES = null;
+function faceRes() {
+  FACE_RES ??= {
+    eyeGeo: new THREE.SphereGeometry(0.5, 8, 6),
+    browGeo: new THREE.BoxGeometry(1, 1, 1),
+    mouth: {
+      arc: new THREE.TorusGeometry(0.03, 0.007, 5, 10, Math.PI),
+      line: new THREE.BoxGeometry(0.05, 0.011, 0.012),
+      round: new THREE.SphereGeometry(0.03, 8, 6),
+    },
+    eyeMat: new THREE.MeshLambertMaterial({ color: 0x1e1814 }),
+    browMat: new THREE.MeshLambertMaterial({ color: 0x3a2a20 }),
+    mouthMat: new THREE.MeshLambertMaterial({ color: 0x7a2a2a }),
+  };
+  return FACE_RES;
+}
+
+/** Başa oturan yüz: { group, set(name, snap), update(dt) } — ctx.head: { cx, cy, cz, r } */
+function makeFace(ctx) {
+  const R = faceRes();
+  const h = ctx.head;
+  const group = new THREE.Group();
+  group.position.set(h.cx, h.cy, h.cz);
+  group.scale.setScalar(h.r / 0.21);
+  const eyes = [-1, 1].map((x) => {
+    const m = new THREE.Mesh(R.eyeGeo, R.eyeMat);
+    m.position.set(x * 0.075, 0.028, 0.183);
+    group.add(m);
+    return m;
+  });
+  const brows = [-1, 1].map((x) => {
+    const m = new THREE.Mesh(R.browGeo, R.browMat);
+    m.scale.set(0.07, 0.014, 0.02);
+    group.add(m);
+    return m;
+  });
+  const mouth = new THREE.Mesh(R.mouth.line, R.mouthMat);
+  mouth.position.z = 0.188;
+  group.add(mouth);
+  const cur = { ...FACE_EXPR.neutral };
+  let tgt = FACE_EXPR.neutral;
+  let blinkIn = 2 + Math.random() * 3;
+  let blinkT = 0;
+  let mkind = 'line';
+  const NUM = ['eye', 'by', 'bt', 'my', 'msx', 'msy', 'mrz'];
+  const apply = () => {
+    const bl = blinkT > 0 ? Math.sin((1 - blinkT / 0.14) * Math.PI) : 0; // 0→1→0
+    const ey = Math.max(0.06, cur.eye * (1 - 0.92 * bl));
+    eyes.forEach((m) => m.scale.set(0.05, 0.06 * ey, 0.04));
+    brows.forEach((m, i) => {
+      const x = i ? 1 : -1;
+      m.position.set(x * 0.078, cur.by, 0.176);
+      m.rotation.set(-0.35, 0, x * cur.bt);
+    });
+    mouth.position.y = cur.my;
+    mouth.scale.set(cur.msx, cur.msy, 1);
+    mouth.rotation.z = cur.mrz;
+  };
+  const set = (name, snap = false) => {
+    tgt = FACE_EXPR[name] || FACE_EXPR.neutral;
+    if (tgt.m !== mkind) {
+      mkind = tgt.m;
+      mouth.geometry = R.mouth[mkind];
+    }
+    if (snap) {
+      for (const k of NUM) cur[k] = tgt[k];
+      apply();
+    }
+  };
+  set('neutral', true);
+  return {
+    group,
+    set,
+    update(dt) {
+      const k = Math.min(1, dt / 0.2);
+      for (const key of NUM) cur[key] += (tgt[key] - cur[key]) * k;
+      blinkIn -= dt;
+      if (blinkIn <= 0) {
+        blinkT = 0.14;
+        blinkIn = 3 + Math.random() * 3;
+      }
+      if (blinkT > 0) blinkT = Math.max(0, blinkT - dt);
+      apply();
+    },
+  };
+}
+
 function buildPose(look, pose) {
-  const { ctx, k } = figureKit(pose);
+  const { ctx, k } = figureKit(pose, look.id === 'ghost'); // hayaletin yüzü gövdeyle birlikte saydam kalır
   let obj;
   try {
     obj = look.build(k);
@@ -781,7 +891,12 @@ function buildPose(look, pose) {
     console.error('[Passenger] figür oluşturulamadı:', look.id, err);
     return null;
   }
-  return { obj, ctx };
+  let face = null;
+  if (ctx.faceOk && ctx.head) {
+    face = makeFace(ctx);
+    obj.add(face.group);
+  }
+  return { obj, ctx, face };
 }
 
 /** Yolcu figürü (ayakta duruş). Dönüş: { look, obj } — obj'nin ayak tabanı y≈0 */
@@ -846,6 +961,36 @@ export function buildNpcFigure(variant, biome, lookId = null) {
     for (const m of maskNodes) m.visible = on;
   };
   root.userData.maskNode = () => maskNodes[root.userData.pose === 'sit' ? 0 : 1]; // şu anki duruşun maskesi
+  // yüz ifadesi: setFace(ad, süre?) süre bitince dinlenme ifadesine (rest) döner; updateFace(dt) yakındaki yolcular için çağrılır
+  const faces = [sit.face, stand.face].filter(Boolean);
+  const fs = { name: 'neutral', rest: 'neutral', left: 0 };
+  const showFace = (n) => faces.forEach((f) => f.set(n));
+  root.userData.hasFace = faces.length > 0;
+  root.userData.faceName = () => fs.name;
+  root.userData.setFace = (name, secs = 0) => {
+    if (!FACE_EXPR[name]) name = 'neutral';
+    fs.name = name;
+    fs.left = secs > 0 ? secs : 0;
+    showFace(name);
+  };
+  root.userData.setRest = (name) => {
+    if (!FACE_EXPR[name] || fs.rest === name) return;
+    fs.rest = name;
+    if (fs.left <= 0 && fs.name !== name) {
+      fs.name = name;
+      showFace(name);
+    }
+  };
+  root.userData.updateFace = (dt) => {
+    if (fs.left > 0) {
+      fs.left -= dt;
+      if (fs.left <= 0) {
+        fs.name = fs.rest;
+        showFace(fs.rest);
+      }
+    }
+    for (const f of faces) f.update(dt);
+  };
   root.userData.pose = 'sit';
   root.userData.setPose = (p) => {
     root.userData.pose = p;

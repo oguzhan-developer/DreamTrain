@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { PatternGenerator } from '../../src/gameplay/PatternGenerator.js';
 import { Random } from '../../src/core/Random.js';
-import { STAGES } from '../../src/config/difficultyConfig.js';
+import { STAGES, PACING } from '../../src/config/difficultyConfig.js';
 import { targetLane } from '../../src/gameplay/TrackPath.js';
 import { GAME } from '../../src/config/gameConfig.js';
 import { EVENTS } from '../../src/director/EventCatalog.js';
@@ -50,7 +50,7 @@ describe('PatternGenerator adalet', () => {
     it(`aşama "${stage.name}": her engel satırı kaçınılabilir`, () => {
       for (let seed = 1; seed <= 12; seed++) {
         for (const biome of MAIN_BIOME_IDS) {
-          const { gen } = run({ seed: seed * 31 + biome.length, stage, biome, length: 4000 });
+          const { gen } = run({ seed: seed * 31 + biome.length, stage, biome, length: Math.round(4000 * PACING.beatSpacing) }); // beat'ler %35 seyrek: ufku aynı oranda uzat
           expect(gen.rows.length).toBeGreaterThan(0);
           checkRows(gen.rows);
         }

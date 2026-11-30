@@ -190,7 +190,7 @@ export class HUD {
     if (this._set('prompt', this.el.prompt, prompt || '', 'textContent')) this.el.prompt.classList.toggle('show', !!prompt); // yalnızca nesnenin adı, kartsız
     const hov = !!g.inside.hover;
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
-    const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause && !g.inside.shopOpen;
+    const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause && !g.inside.cursorMode;
     if (this.cache.lockHint !== lockHint) this.el.lock.classList.toggle('hidden', !(this.cache.lockHint = lockHint));
     this._updateStopPanel();
     // İlk oyun ipucu

@@ -4,6 +4,7 @@
 import { GAME } from '../config/gameConfig.js';
 import { createZone, buildDirs, defaultWindow } from './SwitchSystem.js';
 import { targetLane } from './TrackPath.js';
+import { PACING } from '../config/difficultyConfig.js';
 import { OBSTACLE_KINDS, GENERIC_BY_BEHAVIOR, biomeKinds } from './ObstacleCatalog.js';
 
 const ALL_LANES = [0, 1, 2];
@@ -362,7 +363,7 @@ export class PatternGenerator {
     const rng = this.rng;
     const stage = this.ctx.stage();
     const speed = this.speedEstimate();
-    const s = c + Math.max(70, 13 * speed);
+    const s = c + Math.max(70, 13 * speed) * PACING.beatSpacing; // sakin beat de %35 daha uzun
     let zone = null;
     if (rng.chance(0.55)) zone = this.placeSwitch(s, rng.chance(0.5) ? 'single' : 'double', { only: rng.chance(0.5) ? rng.pick(['L', 'R']) : null });
     const o = s + GAME.crossoverLength + 6;
