@@ -1989,6 +1989,17 @@ export class InteriorGame {
       p.y = F; // önü dolu: sırada bekler (yürüme salınımı yok)
       return;
     }
+    // oyuncu önündeyse içinden geçmez, bekler (gezinen yolcular gibi)
+    if (b.phase < 3) {
+      const fp = this.game.fps.pos;
+      const du = fp.u - (n.view.car.uCenter + p.z);
+      const dv = fp.v - p.x;
+      const ahead = b.phase === 1 ? Math.sign(du) === Math.sign(this._legroomZ(n.seat) - p.z) : true;
+      if (ahead && Math.hypot(du, dv) < 0.75) {
+        p.y = F;
+        return;
+      }
+    }
     b.t += dt;
     p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
     if (b.phase === 0) {
