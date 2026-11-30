@@ -6,6 +6,7 @@ import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure } from './PassengerManager.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
+import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
 
 const { part, PRIM } = kit;
 
@@ -78,12 +79,14 @@ export class StopSystem {
     this.biomeAt = () => null; // Game bağlar: durak mesafesindeki biyom id'si
     this._lastTrainD = 0;
     this._shared = null;
+    this.locks = new DoorLocks(); // körük kapıları tek kişilik: biniş/iniş sırası (InteriorGame da kullanır)
     this.reset();
   }
 
   reset() {
     for (const s of this.stops) this._dispose(s);
     this.stops = [];
+    this.locks.clear();
     this.nextD = STOP.firstAt;
     this.made = 0; // oluşturulan durak sayısı: durak sıra numarası (no)
   }
@@ -137,6 +140,7 @@ export class StopSystem {
    */
   update(dt, trainD, speed, events) {
     this._lastTrainD = trainD;
+    this.locks.tick(dt);
     for (let i = this.stops.length - 1; i >= 0; i--) {
       const s = this.stops[i];
       const rem = s.d - trainD;
@@ -564,6 +568,7 @@ export class StopSystem {
   removeWaiting(stop, walk) {
     const w = stop.waiting.find((x) => x.walk === walk);
     if (!w) return;
+    this.locks.releaseOwner(walk);
     w.fig.visible = false;
     stop.group.remove(w.fig);
     stop.waiting = stop.waiting.filter((x) => x !== w);
@@ -628,8 +633,8 @@ export class StopSystem {
    * İnen yolcu aynı figürle perona geçer: yan kapıdan peron kenarına yürür, trene dönüp el sallar, uzaklaşıp kaybolur.
    * `fig` dünya konumu korunarak `stop.group` içine alınmış olmalıdır.
    */
-  adoptLeaver(stop, fig, body, side) {
-    stop.walkers.push({ fig, body, side, t: 0, adopt: { phase: 0, t: 0 } });
+  adoptLeaver(stop, fig, body, side, lock = null) {
+    stop.walkers.push({ fig, body, side, t: 0, adopt: { phase: 0, t: 0 }, lock }); // lock: kapı kilidi, inen kapıdan uzaklaşınca bırakılır
   }
 
   _animate(s, dt) {
@@ -641,6 +646,19 @@ export class StopSystem {
         if (wk.entryU != null) wk.doorZ = -this._lastTrainD + wk.entryU - s.group.position.z;
         const f = w.fig.position;
         const step = 1.3 * dt;
+        const px = f.x;
+        const pz = f.z;
+        let idle = false;
+        // iç içe geçmiş (aynı noktaya gelmiş) ikiliden öncelikli olmayan, önce yana (peron boyunca) açılır
+        if (wk.phase < 2) {
+          const me = { rank: s.waiting.indexOf(w) };
+          const ov = this._platformOthers(s, w).find((o) => o.rank !== undefined && Math.hypot(o.u - f.z, o.v - f.x) < Q.overlap && yieldsTo(me, o));
+          if (ov) {
+            f.z += (Math.abs(f.z - ov.u) > 0.005 ? Math.sign(f.z - ov.u) : ov.rank < me.rank ? 1 : -1) * step;
+            f.y = 0.9;
+            continue;
+          }
+        }
         f.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.04;
         if (wk.phase === 0) {
           // peron kenarına
@@ -648,11 +666,23 @@ export class StopSystem {
           if (off < 0.25) f.x += Math.sign(wk.edgeX - f.x) * Math.min(Math.abs(wk.edgeX - f.x), step);
           if (Math.abs(wk.edgeX - f.x) < 0.02) wk.phase = 1;
         } else if (wk.phase === 1) {
-          // kenar boyunca en yakın vagon kapısına
+          // kenar boyunca en yakın vagon kapısına. Kapının ~1 m önüne gelince kapı kilidini ister (tek tek girilir):
+          // kilit başkasındaysa ya da kapıdan inen biri eşikteyse burada sırada bekler
           const d = wk.doorZ - f.z;
           const off = turnToward(w.fig, d > 0 ? 0 : Math.PI, dt);
-          if (off < 0.25) f.z += Math.sign(d) * Math.min(Math.abs(d), step);
-          if (Math.abs(d) < 0.03) wk.phase = 2;
+          const near = Math.abs(d) <= Q.queueGap + step;
+          const have = wk.entryU == null || (near && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk));
+          wk.doorIdle = false;
+          if (near && (!have || this._leaverAtDoor(s, wk))) {
+            idle = true;
+            wk.doorIdle = true;
+            // kapı önünde duruyorsa sıra yerine geri çekilir (kapıdan inenin yolunu kapatmasın)
+            if (Math.abs(d) < Q.queueGap) {
+              wk.qdir ??= f.z >= wk.doorZ ? 1 : -1;
+              f.z += wk.qdir * Math.min(step, Q.queueGap - Math.abs(d));
+            }
+          } else if (off < 0.25) f.z += Math.sign(d) * Math.min(Math.abs(d), step);
+          if (!idle && Math.abs(d) < 0.03) wk.phase = 2;
         } else {
           // kapıdan trene adım atar ve körük camlı kapısından içeri girer
           turnToward(w.fig, w.side > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
@@ -664,6 +694,34 @@ export class StopSystem {
             w.fig.visible = false;
             wk.entered = true;
           }
+        }
+        // sıra: yolun önünde biri varsa (kapıdakiler, inenler, öndeki yolcu) adım geri alınır, yerinde bekler
+        if (wk.phase < 2 && !wk.entered) {
+          const dx = f.x - px;
+          const dz = f.z - pz;
+          let blocked = false;
+          let leaverAhead = null;
+          if (dx || dz) {
+            const b = (wk.ghostT = (wk.ghostT || 0) - dt) > 0 ? null : blockerAhead({ u: pz, v: px, du: dz, dv: dx, rank: s.waiting.indexOf(w) }, this._platformOthers(s, w));
+            if (b) {
+              blocked = true;
+              if (!b.w) leaverAhead = b; // inen biri (iç yürüyen değil, perondaki): yolundan çekilmek gerekir
+              const ow = b.w?.walk;
+              const mine = wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk; // kapı kilidi bende: yol hakkı benim
+              // kapıda sırada bekleyenin ya da inenin arkasında beklemek kilitlenme değil: yalnızca gerçek tıkanma zamanlayıcıyı işletir
+              wk.waitT = !mine && (ow?.doorIdle || !b.w) ? 0 : (wk.waitT || 0) + dt; // inen de sonlu sürede uzaklaşır
+              if (wk.waitT > (mine ? 2 : Q.ghostAfter)) {
+                wk.ghostT = Q.ghostFor; // son çare: kısa süre içinden geçilir (kalıcı tıkanma olmasın)
+                wk.waitT = 0;
+              }
+            }
+          } else if (idle) blocked = true;
+          if (blocked) {
+            f.x = px;
+            f.z = pz;
+            f.y = 0.9; // beklerken yürüme salınımı yok
+            if (leaverAhead) f.z += (f.z >= leaverAhead.u ? 1 : -1) * step; // inenin şeridinden yana çekilir (inen kimseyi beklemez)
+          } else wk.waitT = 0;
         }
       } else {
         w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
@@ -682,6 +740,27 @@ export class StopSystem {
       w.fig.children[0].rotation.z = Math.sin(w.t * 6) * 0.15; // el sallar gibi
       if (w.t > 3.2) w.fig.visible = false;
     }
+  }
+
+  /** Kapının önünde (kapı ile peron kenarı arasında) inen biri var mı? Binen, o geçene kadar içeri adım atmaz */
+  _leaverAtDoor(s, wk) {
+    const edge = Math.abs(wk.edgeX) + 0.5; // inen kenardan bu kadar açılana kadar kapı önü onun
+    for (const o of s.walkers) {
+      if (!o.fig.visible) continue;
+      if (Math.abs(o.fig.position.z - wk.doorZ) < 0.8 && Math.abs(o.fig.position.x) < edge) return true;
+    }
+    return false;
+  }
+
+  /** Perondaki yürüyen yolcunun yolunu kesebilecek diğer figürler (bekleyenler, inenler); u = z, v = x */
+  _platformOthers(s, self) {
+    const out = [];
+    for (const o of s.waiting) {
+      if (o === self || !o.fig.visible || !o.walk || o.walk.delay > 0) continue; // yerinde duranlar peron kenarından uzakta
+      out.push({ u: o.fig.position.z, v: o.fig.position.x, rank: s.waiting.indexOf(o), w: o });
+    }
+    for (const o of s.walkers) if (o.fig.visible) out.push({ u: o.fig.position.z, v: o.fig.position.x, w: null });
+    return out;
   }
 
   _animateAdopted(w, dt) {
@@ -718,6 +797,11 @@ export class StopSystem {
       if (off < 0.25) f.x += w.side * dt * 0.9;
       body.rotation.z = Math.sin(w.t * 6) * 0.05;
       if (a.t > 3) w.fig.visible = false;
+    }
+    // kapı kilidi: inen kenardan açılıp uzaklaşınca (ya da kaybolunca) sıradaki girip çıkabilir
+    if (w.lock && (!w.fig.visible || (a.phase === 2 && Math.abs(f.x) > edge + 0.5))) {
+      this.locks.releaseOwner(w.lock);
+      w.lock = null;
     }
   }
 

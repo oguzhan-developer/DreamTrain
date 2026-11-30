@@ -13,6 +13,7 @@ import { STOP_GIFTS } from '../gameplay/StopSystem.js';
 import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
+import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { MaskSystem } from './MaskSystem.js';
 import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
@@ -505,6 +506,7 @@ export class InteriorGame {
 
   removeNpc(npc) {
     this.life?.endAct(npc, true);
+    this._releaseDoors(npc);
     if (npc.ticketPending && this.tour) {
       npc.ticketPending = false;
       this.tour.data.total--;
@@ -1952,8 +1954,17 @@ export class InteriorGame {
   /** Kapıdan giren yolcuyu koridordan koltuğuna yürütüp oturtur */
   _updateBoarder(n, dt) {
     const b = n.boarding;
-    b.t += dt;
     const p = n.holder.position;
+    // kapıdan ≈1 m içeri girince kapı kilidi bırakılır: sıradaki yolcu girebilir
+    if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > Q.doorZone))) {
+      this.game.stops.locks.releaseOwner(b.owner);
+      b.owner = null;
+    }
+    if (n._sep?.hold && b.phase < 3) {
+      p.y = F; // önü dolu: sırada bekler (yürüme salınımı yok)
+      return;
+    }
+    b.t += dt;
     p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
     if (b.phase === 0) {
       const step = 1.4 * dt;
@@ -1972,6 +1983,11 @@ export class InteriorGame {
       if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), step);
       if (Math.abs(dz) < 0.04) {
         p.z = this._legroomZ(n.seat);
+        // aynı diz boşluğunu paylaşan karşılıklı iki koltuk: aynı anda tek kişi girer, diğeri koridorda bekler
+        if (!this.game.stops.locks.tryAcquire(this._rowKey(n.seat), n)) {
+          p.y = F;
+          return;
+        }
         b.phase = 2;
       }
     } else if (b.phase === 2) {
@@ -2000,8 +2016,24 @@ export class InteriorGame {
         p.set(n.seat.x, F, n.seat.z);
         n.figure.userData.setPose?.('sit');
         n.boarding = null;
+        this.game.stops.locks.release(this._rowKey(n.seat), n);
       }
     }
+  }
+
+  /** Karşılıklı koltuk çiftinin ortak diz boşluğu için kilit anahtarı */
+  _rowKey(seat) {
+    return `row:${seat.car.id}:${seat.side}:${Math.round(this._legroomZ(seat) * 10)}`;
+  }
+
+  /** Yürüyenin tuttuğu körük kapısı kilitleri bırakılır (indi, oturdu ya da sahneden çıktı) */
+  _releaseDoors(n) {
+    const L = this.game.stops?.locks;
+    if (!L) return;
+    L.releaseOwner(n);
+    L.releaseOwner(n.boarding?.owner);
+    L.releaseOwner(n.boardWalk?.walk);
+    L.releaseOwner(n.walk);
   }
 
   /** Koltuğun önündeki diz boşluğu (karşılıklı koltuk çiftinin ortası); d: koltuk merkezinden uzaklık */
@@ -2032,6 +2064,7 @@ export class InteriorGame {
       const h = n.holder;
       const p = h.position;
       if (!L.init) {
+        if (!this.game.stops.locks.tryAcquire(this._rowKey(n.seat), n)) continue; // diz boşluğu doluysa (başka biri oturuyor/kalkıyor) koltukta bekler
         L.init = true;
         L.phase = 0;
         L.door = this._leaverDoor(n);
@@ -2039,6 +2072,10 @@ export class InteriorGame {
       }
       const side = n.seat.side || 1;
       p.y = F + Math.abs(Math.sin(L.t * 9)) * 0.04;
+      if (n._sep?.hold && L.stepped && (L.phase === 0 || L.phase === 1)) {
+        p.y = F; // önü dolu: koridorda bekler
+        continue;
+      }
       if (L.phase === -1 || L.phase === 0 && !L.stepped) {
         // önce koltuktan öne, diz boşluğuna adım (koltuğun içinden yana geçmesin)
         L.phase = -1;
@@ -2055,10 +2092,15 @@ export class InteriorGame {
         if (Math.abs(p.x) < 0.03) {
           p.x = 0;
           L.phase = 1;
+          this.game.stops.locks.release(this._rowKey(n.seat), n); // koridora çıktı: diz boşluğu serbest
         }
       } else if (L.phase === 1) {
-        // koridor boyunca kapıya
+        // koridor boyunca kapıya; kapı tek kişilik: yaklaşırken kilidi ister, doluysa koridorda sırada bekler
         const dz = L.door.entryZ - p.z;
+        if (!L.door.fallback && Math.abs(dz) <= Q.doorWait && !this.game.stops.locks.tryAcquire(DoorLocks.key(L.door.u), n)) {
+          p.y = F;
+          continue;
+        }
         const off = turnToward(h, dz > 0 ? 0 : Math.PI, dt);
         if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), 1.6 * dt);
         if (Math.abs(dz) < 0.04) {
@@ -2082,10 +2124,14 @@ export class InteriorGame {
     const side = n.seat.side || 1;
     const helped = !n.angry && (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
     const handover = !!(stop?.group && L.door && !L.door.fallback);
-    if (handover) stop.group.attach(n.holder); // dünya konumu korunur: aynı figür perona geçer
-    else n.holder.getWorldPosition(_v);
+    let token = null;
+    if (handover) {
+      stop.group.attach(n.holder); // dünya konumu korunur: aynı figür perona geçer
+      token = {}; // kapı kilidi perondaki figüre devredilir: o uzaklaşana kadar sıradaki kapıya girmez
+      g.stops.locks.reassign(DoorLocks.key(L.door.u), n, token);
+    } else n.holder.getWorldPosition(_v);
     this.removeNpc(n);
-    if (handover) g.stops.adoptLeaver(stop, n.holder, n.figure, side);
+    if (handover) g.stops.adoptLeaver(stop, n.holder, n.figure, side, token);
     else if (stop?.group) g.stops.addLeaver(stop, side, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
     if (n.angry) {
       const line = pick(['Durağımı kaçırdınız kaptan, bir daha sizin treninize binmem!', 'Saatlerdir geri dönmeyi bekliyorum, rezalet!', 'Bir dahaki sefere durağı kaçırmayın kaptan!']);
@@ -2541,13 +2587,21 @@ export class InteriorGame {
           h.rotation.y = wk.side > 0 ? -Math.PI / 2 : Math.PI / 2;
           h.visible = true;
           v.view.group.add(h);
-          v.board = { phase: 0, t: 0, entryU: v.door.u };
+          v.board = { phase: 0, t: 0, entryU: v.door.u, owner: wk, entryZ: v.door.entryZ };
         } else {
           if (stop?.state !== 'stopped') this._removeVendor(); // tren kalktı, binemedi
           return;
         }
       }
       const b = v.board;
+      if (b.owner && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > Q.doorZone))) {
+        this.game.stops.locks.releaseOwner(b.owner);
+        b.owner = null;
+      }
+      if (v._sep?.hold && b.phase < 3) {
+        p.y = F; // önü dolu: bekler
+        return;
+      }
       b.t += dt;
       p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
       if (b.phase === 0) {
@@ -2602,6 +2656,10 @@ export class InteriorGame {
       return;
     }
     p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
+    if (v._sep?.hold && (b.phase === 0 || b.phase === 1)) {
+      p.y = F; // önü dolu: bekler
+      return;
+    }
     if (b.phase === 0) {
       const off = turnToward(h, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
       if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), 1.4 * dt);
@@ -2611,6 +2669,10 @@ export class InteriorGame {
       }
     } else if (b.phase === 1) {
       const dz = v.door.entryZ - p.z;
+      if (Math.abs(dz) <= Q.doorWait && !this.game.stops.locks.tryAcquire(DoorLocks.key(v.door.u), v)) {
+        p.y = F; // kapı dolu: sırada bekler
+        return;
+      }
       const off = turnToward(h, dz > 0 ? 0 : Math.PI, dt);
       if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), 1.6 * dt);
       if (Math.abs(dz) < 0.04) {
@@ -2625,7 +2687,10 @@ export class InteriorGame {
         h.remove(v.cart);
         h.remove(v.bubble);
         stop.group.attach(h);
-        this.game.stops.adoptLeaver(stop, h, v.obj, v.side);
+        const token = {};
+        this.game.stops.locks.reassign(DoorLocks.key(v.door.u), v, token);
+        this.game.stops.adoptLeaver(stop, h, v.obj, v.side, token);
+        this._releaseDoors(v);
         this.vendorMove = null;
       }
     }
@@ -2634,6 +2699,7 @@ export class InteriorGame {
   _removeVendor() {
     const v = this.vendor || this.vendorMove;
     if (!v) return;
+    this._releaseDoors(v);
     v.holder.parent?.remove(v.holder);
     v.view.car.blockers = v.view.car.blockers.filter((b) => b !== v.blocker);
     if (v.walk && v.stop) this.game.stops.removeWaiting(v.stop, v.walk);
@@ -2763,15 +2829,16 @@ export class InteriorGame {
     // Öncelik: kristal > (kristalı/isteği olan) pencere > diğerleri. Yolcunun gövdesi pencerenin önünü kapatmasın.
     const crystal = found.find((f) => f.info.kind === 'windowCrystal' && f.info.c.pane.open);
     if (crystal) return crystal; // pencere açıksa kristal her şeyden önce gelir (kapalıyken cam açılabilmeli)
-    if (found[0].info.kind === 'npc') {
-      const win = found.find((f) => {
-        if (f.info.kind !== 'window') return false;
-        const p = f.info.pane;
-        if (p.boarded || p.broken) return false;
-        return this.crystals.some((c) => c.pane === p) || this.npcs.some((n) => n.task?.type === 'windowReq' && n.task.data?.pane === p);
-      });
-      if (win) return win;
-    }
+    // İstenen pencere ile oyuncu arasında yalnızca yolcu gövdeleri / koltuk kutuları varsa (karşılıklı oturan iki yolcunun
+    // arasından ya da üzerinden bakılan cam) pencere seçilir; arada başka bir etkileşim nesnesi varsa o önde kalır.
+    const wanted = (f) => {
+      if (f.info.kind !== 'window') return false;
+      const p = f.info.pane;
+      if (p.boarded || p.broken) return false;
+      return this.crystals.some((c) => c.pane === p) || this.npcs.some((n) => n.task?.type === 'windowReq' && n.task.data?.pane === p);
+    };
+    const wi = found.findIndex(wanted);
+    if (wi > 0 && found.slice(0, wi).every((f) => f.info.kind === 'npc' || f.info.kind === 'passengerSeat')) return found[wi];
     return found[0];
   }
 
@@ -3320,7 +3387,8 @@ export class InteriorGame {
     if (n.ghost || !n.holder.visible) return null;
     if (n.vendor) return n.board ? { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x } : null;
     const a = n.act;
-    if (n.boarding || (n.leaving && n.leaving.t >= 0)) return { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x };
+    if (n.boarding) return n.boarding.phase >= 3 ? null : { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x }; // koltuk önünde dönüp oturan koridorda sayılmaz
+    if (n.leaving && n.leaving.t >= 0) return { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x };
     if (a && (a.type === 'wander' || a.type === 'shop' || a.type === 'dine') && (a.phase === 'walk' || a.phase === 'back' || a.phase === 'stand' || a.phase === 'leave' || a.phase === 'dsit')) return { u: a.u, v: a.v };
     return null;
   }
@@ -3333,7 +3401,11 @@ export class InteriorGame {
         n._sepOff = 0;
       }
       const p = this._walkerPos(n);
-      if (!p && n._sep) n._sep.off = 0;
+      if (!p && n._sep) {
+        n._sep.off = 0;
+        n._sep.hold = false;
+        n._sep.blocked = false;
+      }
       n._ws = p ? { ...p, hx: n.holder.position.x, hz: n.holder.position.z } : null;
     }
   }
@@ -3352,7 +3424,10 @@ export class InteriorGame {
       const car = this.interior.layout.carAt?.(p.u);
       const edge = car ? Math.min(p.u - car.uStart, car.uEnd - p.u) : -1;
       const maxOff = edge < 0 ? 0 : edge < 0.9 ? 0.18 : 0.5;
-      ws.push({ n, key: n, rank: i, u: p.u, v: p.v, pu: s.u, pv: s.v, hx: s.hx, hz: s.hz, side: n.seat?.side || 1, st: n._sep, maxOff });
+      // öncelik: kapı kilidini tutan > koltuğuna yaklaşan binen > diğerleri (sırayla)
+      const lk = this.game.stops.locks;
+      const rank = i - (lk.owns(n) || lk.owns(n.boarding?.owner) ? 1000 : 0) - (n.boarding?.phase >= 2 ? 100 : 0);
+      ws.push({ n, key: n, rank, u: p.u, v: p.v, pu: s.u, pv: s.v, hx: s.hx, hz: s.hz, side: n.seat?.side || 1, st: n._sep, maxOff });
     });
     if (!ws.length) return;
     separate(ws, dt);
@@ -3526,7 +3601,7 @@ export class InteriorGame {
           n.holder.scale.setScalar(1);
           n.holder.visible = true;
           n.figure.userData.setPose?.('stand');
-          n.boarding = { phase: 0, t: 0, entryU: bw.entryU };
+          n.boarding = { phase: 0, t: 0, entryU: bw.entryU, owner: bw.walk, entryZ: bw.entryZ };
           n.boardWalk = null;
         }
       }

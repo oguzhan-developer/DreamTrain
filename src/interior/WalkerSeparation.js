@@ -2,6 +2,8 @@
 // Koridorda karşılaşan iki yolcudan sıralaması düşük olan yoluna devam eder; diğeri koltuk tarafındaki kenara çekilir,
 // gerekirse (gövdeler çok yaklaşırsa) o kare ilerlemeyi durdurup bekler. Uzun beklemede roller değişir (kilitlenme koruması).
 
+import { Q, blockerAhead, yieldsTo, refugeOffset } from './WalkerQueue.js';
+
 export const SEP = {
   lane: 0.45, // aynı şeritte sayılma: |Δv| bundan küçükse
   look: 1.6, // bu boyuna mesafeden itibaren kenara çekilmeye başlar
@@ -27,6 +29,12 @@ export function separate(ws, dt) {
     s.want = 0;
     s.hold = false;
     s.conflict = false;
+    s.ghostT = Math.max(0, (s.ghostT || 0) - dt);
+    s.refugeT = Math.max(0, (s.refugeT || 0) - dt);
+    s.blockedPrev = !!s.blocked;
+    s.blocked = false;
+    s.blocker = null;
+    s.waitT ??= 0;
   }
   const rank = (w) => w.rank - (w.st.swap > 0 ? 1000 : 0);
   for (let i = 0; i < ws.length; i++) {
@@ -58,12 +66,52 @@ export function separate(ws, dt) {
       }
     }
   }
+  // Yolun önünde (≈0,75 m) biri varsa bekle: yön = bu karedeki ilerleme; bekleyen yürüyenin son yönü korunur.
+  // Bekleyen, yaya bırakıldığı için öncelikli de olsa ilerlemez (kimse kimsenin içinden geçmez).
+  ws.forEach((w, i) => {
+    w.id = i;
+  });
+  for (const w of ws) {
+    const s = w.st;
+    const du = w.u - w.pu;
+    const dv = w.v - w.pv;
+    if (Math.hypot(du, dv) > 1e-5) s.dir = { du, dv };
+    else if (!s.blockedPrev) s.dir = null;
+    if (!s.dir) continue;
+    const others = [];
+    for (const o of ws) if (o !== w) others.push({ u: o.u, v: o.v + o.st.off, rank: rank(o), id: o.id, w: o });
+    const b = blockerAhead({ u: w.u, v: w.v + s.off, du: s.dir.du, dv: s.dir.dv, rank: rank(w), id: w.id }, others);
+    if (b) {
+      s.blocked = true;
+      s.blocker = b.w;
+      s.hold = true;
+    }
+  }
+  for (const w of ws) {
+    const s = w.st;
+    if (s.hold) s.waitT += dt;
+    else s.waitT = 0;
+    if (s.waitT > Q.ghostAfter) {
+      s.ghostT = Q.ghostFor; // son çare: kısa süre içinden geçilir, kalıcı tıkanma olmasın
+      s.waitT = 0;
+    }
+    if (s.ghostT > 0) {
+      s.hold = false;
+      s.blocked = false;
+    }
+    if (s.blocked && s.waitT > Q.sidestepAfter && s.refugeT <= 0) {
+      const B = s.blocker;
+      if (!B.st.blocked || yieldsTo({ rank: rank(w), id: w.id }, { rank: rank(B), id: B.id })) s.refugeT = 2.5; // koltuk sırası boşluğuna çekil
+    }
+  }
   for (const w of ws) {
     const s = w.st;
     if (!s.hold) s.holdT = Math.max(0, s.holdT - dt);
-    const target = s.conflict ? s.want : 0;
+    const lim0 = w.maxOff ?? SEP.side;
+    const refuge = s.refugeT > 0 && lim0 > 0;
+    const target = refuge ? refugeOffset(w.side || 1, w.v) : s.conflict ? s.want : 0;
     s.off += (target - s.off) * Math.min(1, dt * SEP.rate);
-    const lim = w.maxOff ?? SEP.side;
+    const lim = refuge ? Math.max(lim0, Q.refuge + 0.05) : lim0;
     s.off = Math.max(-lim, Math.min(lim, s.off));
   }
 }
