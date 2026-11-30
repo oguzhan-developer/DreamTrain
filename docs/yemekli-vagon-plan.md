@@ -1,5 +1,7 @@
 # Yemekli Vagon — Uygulama Planı
 
+> **Güncelleme (v2):** Vagon sırası, ocak/tava, malzeme dolabı, tarif notu ve tarifler [yemekli-vagon-mutfak-v2.md](yemekli-vagon-mutfak-v2.md) ile değişti ve bu belgenin ilgili bölümlerinin (1. akışta 1-6. adımlardaki malzeme/dolap/ocak anlatımı, 2. tarif tablosu, TrainLayout sırası) yerine geçer: sıra Kabin → Kazan → Yolcu 1 → **Yemekli** → sonraki yolcu vagonları → Gözlem/Koleksiyon; tek kap **tava**; yanlış malzeme tavayı boşaltır; ısı/kıvam, yangın, servis, bahşiş ve 480 sn bekleme v1 ile aynıdır.
+
 ## 1. Oyuncunun gözünden akış
 
 1. **Koşu başlar.** Tren sırası: Kabin → Kazan → **Yemekli** → (sonradan eklenen yolcu vagonları) → Gözlem/Koleksiyon. Yemekli vagon sakindir: üç boş masa, ocak sönük, pano "Sipariş yok".

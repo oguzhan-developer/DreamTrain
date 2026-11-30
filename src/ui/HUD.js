@@ -46,8 +46,33 @@ export class HUD {
     this.el.journal = $('journal');
     this.el.held = $('held-hud');
     game.bus.on('journal', (e) => this._journalCard(e));
+    game.bus.on('recipe:card', (e) => this._recipeCard(e.src));
     game.bus.on('run:start', () => this.el.journal && (this.el.journal.innerHTML = ''));
     this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
+  }
+
+  /** Tarif notunu ekranda büyük göster: 4 sn sonra ya da notu tekrar tıklayınca kapanır */
+  _recipeCard(src) {
+    if (this._card) {
+      this._closeCard();
+      return;
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1.5deg);z-index:50;pointer-events:none;filter:drop-shadow(0 12px 28px rgba(0,0,0,.55));';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = 'Tarif notu';
+    img.style.cssText = 'display:block;height:min(72vh,560px);border-radius:6px;';
+    el.appendChild(img);
+    this.root.appendChild(el);
+    this._card = el;
+    this._cardTimer = setTimeout(() => this._closeCard(), 4000);
+  }
+
+  _closeCard() {
+    clearTimeout(this._cardTimer);
+    this._card?.remove();
+    this._card = null;
   }
 
   _journalCard(e) {

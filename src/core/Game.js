@@ -538,7 +538,7 @@ export class Game {
         this.inside.drop();
         break;
       case 'putBack':
-        this.inside.putBack();
+        this.inside.secondary(); // sağ tık: mutfakta tava/malzeme, diğer yerlerde eşyayı yerine geri koy
         break;
       case 'map':
         this.bus.emit('map:toggle', {});
@@ -1057,8 +1057,13 @@ export class Game {
 
   /** Yeni vagon aç (yolcu / gözlem / koleksiyon) */
   unlockCar(type) {
+    const L = this.interior.layout;
+    const before = new Map(L.cars.map((c) => [c.id, c.uStart]));
     const view = type === 'passenger' ? this.interior.addPassengerCar() : this.interior.addCar(type);
     if (!view) return null;
+    // ilk yolcu vagonu yemekli vagonun önüne girer: arkasında kalan oyuncu (ve yemekli vagon) aynı vagonda kalacak şekilde kayar
+    const shifted = L.cars.find((c) => before.has(c.id) && Math.abs(c.uStart - before.get(c.id)) > 0.001);
+    if (shifted && this.fps.pos.u >= before.get(shifted.id) - 0.5) this.fps.pos.u += shifted.uStart - before.get(shifted.id);
     const names = { passenger: 'Yolcu Vagonu', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
     this.bus.emit('popup', { text: `Yeni vagon açıldı: ${names[type]}`, kind: 'big' });
     this.sfx.station();

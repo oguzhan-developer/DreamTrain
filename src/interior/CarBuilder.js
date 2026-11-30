@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
 import { CAR } from './TrainLayout.js';
 import { TRAIN_SKINS } from '../train/TrainSkins.js';
+import { INGREDIENTS } from './KitchenSystem.js';
 
 const { part, merge, PRIM } = kit;
 const F = CAR.floorY;
@@ -1051,7 +1052,76 @@ function buildPassenger(car, skin, tex) {
 }
 
 /**
- * Yemekli vagon: sağ duvarda 3 masa (her biri 2 koltuk), solda ön uçta mutfak (tezgâh + ocak + malzeme dolabı),
+ * Tava: koyu demir gövde, ahşap sap (+x yönünde). blobs: ocaktaki tavada pişen malzemeleri gösteren 3 yuvarlak parça
+ * (userData.blobs), renkleri/görünürlüğü InteriorGame ayarlar.
+ */
+export function buildPanModel({ blobs = false } = {}) {
+  const g = new THREE.Group();
+  g.add(
+    kit.mesh(
+      [
+        part(PRIM.cyl, 0x2c2c32, { p: [0, 0.025, 0], s: [0.32, 0.05, 0.32] }),
+        part(PRIM.cyl, 0x4a4a54, { p: [0, 0.05, 0], s: [0.325, 0.008, 0.325] }), // kenar
+        part(PRIM.cyl, 0x121216, { p: [0, 0.048, 0], s: [0.28, 0.006, 0.28] }), // iç yüzey
+        part(PRIM.box, 0x3a3a42, { p: [0.2, 0.04, 0], s: [0.1, 0.014, 0.035] }),
+        part(PRIM.box, 0x7a4a24, { p: [0.31, 0.04, 0], s: [0.15, 0.03, 0.045] }),
+      ],
+      { metal: true },
+    ),
+  );
+  if (blobs) {
+    g.userData.blobs = [];
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      b.scale.set(0.11, 0.05, 0.11);
+      b.position.set(Math.cos(a) * 0.07, 0.065, Math.sin(a) * 0.07);
+      b.visible = false;
+      g.add(b);
+      g.userData.blobs.push(b);
+    }
+  }
+  return g;
+}
+
+/** Malzeme dolabındaki / eldeki malzeme modeli (kap şekli + renk; tabanı y=0'da) */
+export function buildIngredientModel(ing) {
+  const c = ing.color;
+  const dark = new THREE.Color(c).multiplyScalar(0.55).getHex();
+  const parts = [];
+  switch (ing.shape) {
+    case 'jar':
+      parts.push(part(PRIM.cyl, c, { p: [0, 0.075, 0], s: [0.12, 0.15, 0.12] }));
+      parts.push(part(PRIM.cyl, 0xf4ecd8, { p: [0, 0.075, 0], s: [0.124, 0.05, 0.124] })); // etiket
+      parts.push(part(PRIM.cyl, BRASS, { p: [0, 0.165, 0], s: [0.13, 0.03, 0.13] })); // kapak
+      break;
+    case 'bottle':
+      parts.push(part(PRIM.cyl, c, { p: [0, 0.1, 0], s: [0.09, 0.2, 0.09] }));
+      parts.push(part(PRIM.cyl, c, { p: [0, 0.235, 0], s: [0.04, 0.07, 0.04] }));
+      parts.push(part(PRIM.cyl, 0xf4ecd8, { p: [0, 0.09, 0], s: [0.094, 0.06, 0.094] })); // etiket
+      parts.push(part(PRIM.cyl, 0x8a5a30, { p: [0, 0.285, 0], s: [0.05, 0.035, 0.05] })); // mantar tıpa
+      break;
+    case 'sack':
+      parts.push(part(PRIM.sphere, c, { p: [0, 0.09, 0], s: [0.17, 0.18, 0.14] }));
+      parts.push(part(PRIM.cyl, c, { p: [0, 0.2, 0], s: [0.07, 0.07, 0.07] }));
+      parts.push(part(PRIM.cyl, dark, { p: [0, 0.17, 0], s: [0.085, 0.015, 0.085] })); // bağ
+      break;
+    case 'box':
+      parts.push(part(PRIM.box, c, { p: [0, 0.06, 0], s: [0.16, 0.12, 0.11] }));
+      parts.push(part(PRIM.box, dark, { p: [0, 0.125, 0], s: [0.165, 0.02, 0.115] })); // kapak
+      parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, 0.06, 0.056], s: [0.09, 0.06, 0.004] })); // etiket
+      break;
+    default: // basket
+      parts.push(part(PRIM.cyl, 0x9a6a38, { p: [0, 0.04, 0], s: [0.17, 0.08, 0.17] }));
+      parts.push(part(PRIM.sphere, c, { p: [0, 0.1, 0], s: [0.14, 0.09, 0.14] }));
+      parts.push(part(PRIM.sphere, c, { p: [0.04, 0.14, 0.02], s: 0.06 }));
+      parts.push(part(PRIM.sphere, dark, { p: [-0.04, 0.13, -0.03], s: 0.05 }));
+  }
+  return kit.mesh(parts);
+}
+
+/**
+ * Yemekli vagon: sağ duvarda 3 masa (her biri 2 koltuk), solda ön uçta mutfak (ocak + altında tava dolabı, tarif notu, malzeme dolabı),
  * ön duvarda sipariş panosu. Ortada ≥ 1,6 m'lik kesintisiz koridor kalır.
  * Masa koltukları view.diningSeats'tedir: sıradan yolcular buraya yerleşmez, yalnızca yemek siparişi verenler oturur.
  */
@@ -1090,34 +1160,77 @@ function buildDining(car, skin, tex) {
     tables.push({ index: i, z: tz, x: SXc, seats: pair, car });
   });
 
-  // MUTFAK (sol duvar, ön uç): tezgâh + ocak, yanında malzeme dolabı
+  // MUTFAK (sol duvar, ön uç): altında kanatlı dolap olan ocak tezgâhı, duvarda tarif notu, yanında malzeme dolabı
   const KX = -HW + 0.35;
   const stoveZ = -len / 2 + 0.95;
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, stoveZ], s: [0.7, 0.9, 1.3] }));
-  parts.push(part(PRIM.box, 0xb8bcc4, { p: [KX, F + 0.92, stoveZ], s: [0.74, 0.04, 1.34] }));
-  parts.push(part(PRIM.box, BRASS, { p: [KX + 0.36, F + 0.6, stoveZ], s: [0.02, 0.06, 0.5] }));
+  const STEEL = 0xb8bcc4;
+  // ocak tezgâhı: önü açık gövde (içi tava dolabı)
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.03, stoveZ], s: [0.7, 0.06, 1.3] })); // taban
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.45, stoveZ], s: [0.04, 0.9, 1.3] })); // arka
+  for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.45, stoveZ + sz * 0.63], s: [0.7, 0.9, 0.04] })); // yanlar
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.88, stoveZ], s: [0.7, 0.04, 1.3] })); // iç tavan
+  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
+  // ocakla malzeme dolabı arası: tarif notunun asılı olduğu duvar önünde kısa tezgâh
+  const noteZ = stoveZ + 0.69;
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, stoveZ + 0.825], s: [0.7, 0.9, 0.36] }));
+  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ + 0.825], s: [0.74, 0.04, 0.38] }));
   parts.push(part(PRIM.cyl, DARK, { p: [KX - 0.1, F + 2.2, stoveZ], s: [0.2, 2.0, 0.2] })); // baca
-  const cupZ = stoveZ + 1.3 / 2 + 0.5 + 0.02;
-  parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.95, cupZ], s: [0.7, 1.9, 1.0] }));
-  for (const dz of [-0.25, 0.25]) {
-    parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.36, F + 0.95, cupZ + dz], s: [0.02, 1.7, 0.46] }));
-    parts.push(part(PRIM.box, BRASS, { p: [KX + 0.38, F + 0.95, cupZ + dz * 0.3], s: [0.03, 0.18, 0.03] }));
-  }
+
+  // MALZEME DOLABI: boy dolabı, 4 raf, iki kanatlı ahşap kapak
+  const cupZ = stoveZ + 1.5;
+  const SHELF_Y = [0.07, 0.52, 0.97, 1.42];
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.95, cupZ], s: [0.04, 1.9, 1.0] })); // arka
+  for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.95, cupZ + sz * 0.48], s: [0.7, 1.9, 0.04] })); // yanlar
+  parts.push(part(PRIM.box, WOOD, { p: [KX, F + 1.88, cupZ], s: [0.74, 0.05, 1.04] })); // tepe
+  for (const y of SHELF_Y) parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.02, F + y - 0.02, cupZ], s: [0.66, 0.04, 0.92] })); // raflar
   car.blockers.push({ u0: 0.3, u1: cupZ + 0.5 + len / 2 + 0.05, v0: -HW - 0.1, v1: KX + 0.4 });
   group.add(kit.mesh(parts));
 
-  // ocak: parıldayan ızgara (ısıyla parlar), tencere, pişme çubuğu
+  const hitMat = () => new THREE.MeshBasicMaterial({ visible: false });
+  /** Menteşe etrafında dönen tek kanat: dir=+1 kanat menteşeden +z'ye, -1 ise -z'ye uzanır. Açılırken rotation.y = dir·θ */
+  const leaf = (w, h, color, inset, dir, pos) => {
+    const g = new THREE.Group();
+    g.position.set(...pos);
+    g.add(
+      kit.mesh([
+        part(PRIM.box, color, { p: [0, 0, (dir * w) / 2], s: [0.03, h, w] }),
+        part(PRIM.box, inset, { p: [0.012, 0, (dir * w) / 2], s: [0.02, h - 0.14, w - 0.14] }),
+        part(PRIM.sphere, BRASS, { p: [0.04, 0, dir * (w - 0.07)], s: 0.04 }),
+      ]),
+    );
+    group.add(g);
+    return g;
+  };
+  /** Kapağın arkasındaki boşluk: yalnızca içeriden (BackSide) vurulur, böylece önündeki eşyalar önce seçilir */
+  const innerHit = (size, pos) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ visible: false, side: THREE.BackSide }));
+    m.position.set(...pos);
+    m.visible = false;
+    group.add(m);
+    return m;
+  };
+
+  // ocak altı dolabı: iki kanat, içinde tek tava
+  const cabLeaves = [leaf(0.62, 0.78, WOOD, WOOD_D, 1, [KX + 0.355, F + 0.47, stoveZ - 0.63]), leaf(0.62, 0.78, WOOD, WOOD_D, -1, [KX + 0.355, F + 0.47, stoveZ + 0.63])];
+  cabLeaves[0].userData.dir = 1;
+  cabLeaves[1].userData.dir = -1;
+  const cabInner = innerHit([0.66, 0.8, 1.22], [KX + 0.02, F + 0.47, stoveZ]);
+  const cabPan = buildPanModel();
+  cabPan.position.set(KX - 0.1, F + 0.06, stoveZ);
+  cabPan.visible = false;
+  group.add(cabPan);
+  for (const l of cabLeaves) interactable(l, { kind: 'stoveCabinet', car });
+  interactable(cabInner, { kind: 'stoveCabinet', car });
+  interactable(cabPan, { kind: 'pan', car });
+
+  // ocak: parıldayan ızgara (ısıyla parlar), üstündeki tava, pişme çubuğu
   const hob = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 22), new THREE.MeshBasicMaterial({ color: 0x2a1410 }));
   hob.position.set(KX, F + 0.95, stoveZ);
   group.add(hob);
-  const pot = kit.mesh([
-    part(PRIM.cyl, 0x8a8a94, { p: [0, 0.09, 0], s: [0.34, 0.16, 0.34] }),
-    part(PRIM.cyl, 0x4a4a54, { p: [0, 0.18, 0], s: [0.36, 0.02, 0.36] }),
-    part(PRIM.box, DARK, { p: [0.22, 0.12, 0], s: [0.14, 0.03, 0.04] }),
-  ], { metal: true });
-  pot.position.set(KX, F + 0.96, stoveZ);
-  pot.visible = false;
-  group.add(pot);
+  const pan = buildPanModel({ blobs: true });
+  pan.position.set(KX - 0.04, F + 0.955, stoveZ);
+  pan.visible = false;
+  group.add(pan);
   const barCanvas = document.createElement('canvas');
   barCanvas.width = 128;
   barCanvas.height = 24;
@@ -1128,21 +1241,83 @@ function buildDining(car, skin, tex) {
   bar.position.set(KX + 0.1, F + 1.45, stoveZ);
   bar.visible = false;
   group.add(bar);
-  const stoveHit = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.55, 1.0), new THREE.MeshBasicMaterial({ visible: false }));
-  stoveHit.position.set(KX, F + 1.1, stoveZ);
+  const stoveHit = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.5, 1.0), hitMat());
+  stoveHit.position.set(KX, F + 1.15, stoveZ);
   group.add(stoveHit);
   interactable(stoveHit, { kind: 'stove', car });
-  const cupHit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.9, 1.05), new THREE.MeshBasicMaterial({ visible: false }));
-  cupHit.position.set(KX + 0.05, F + 0.95, cupZ);
-  group.add(cupHit);
-  interactable(cupHit, { kind: 'cupboard', car });
+
+  // raptiyeli tarif notu (canvas dokusu; içeriği InteriorGame çizer)
+  const noteCanvas = document.createElement('canvas');
+  noteCanvas.width = 280;
+  noteCanvas.height = 360;
+  const noteTex = new THREE.CanvasTexture(noteCanvas);
+  noteTex.colorSpace = THREE.SRGBColorSpace;
+  const note = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.36), new THREE.MeshBasicMaterial({ map: noteTex }));
+  note.position.set(-HW + 0.015, F + 1.55, noteZ);
+  note.rotation.y = Math.PI / 2;
+  group.add(note);
+  const tack = kit.mesh([part(PRIM.sphere, BRASS, { p: [0, 0, 0], s: [0.04, 0.04, 0.025] })]);
+  tack.position.set(-HW + 0.03, F + 1.55 + 0.15, noteZ);
+  group.add(tack);
+  const noteHit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.3), hitMat());
+  noteHit.position.set(-HW + 0.04, F + 1.55, noteZ);
+  group.add(noteHit);
+  interactable(noteHit, { kind: 'recipeNote', car });
+
+  // malzeme dolabı kapakları, içi ve malzemeleri (INGREDIENTS tablosundan)
+  const pantryLeaves = [leaf(0.5, 1.84, WOOD, WOOD_D, 1, [KX + 0.36, F + 0.95, cupZ - 0.5]), leaf(0.5, 1.84, WOOD, WOOD_D, -1, [KX + 0.36, F + 0.95, cupZ + 0.5])];
+  pantryLeaves[0].userData.dir = 1;
+  pantryLeaves[1].userData.dir = -1;
+  for (const l of pantryLeaves) interactable(l, { kind: 'pantryDoor', car });
+  const pantryInner = innerHit([0.66, 1.84, 0.92], [KX + 0.02, F + 0.95, cupZ]);
+  interactable(pantryInner, { kind: 'pantryShelf', car });
+  const items = [];
+  for (let sh = 1; sh <= 4; sh++) {
+    const list = INGREDIENTS.filter((i) => i.shelf === sh);
+    const n = list.length;
+    const m = n > 4 ? Math.ceil(n / 2) + (n % 2 === 0 ? 1 : 0) : n; // ön sıradaki sayı
+    const span = 0.84;
+    const stepF = span / m;
+    const front = list.slice(0, m);
+    const back = list.slice(m);
+    const place = (ing, z, x) => {
+      const g = new THREE.Group();
+      g.add(buildIngredientModel(ing));
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.26, 0.17), hitMat());
+      hit.position.y = 0.13;
+      g.add(hit);
+      g.position.set(x, F + SHELF_Y[sh - 1], z);
+      g.rotation.y = ((items.length * 0.7) % 1) * 0.5 - 0.25; // hafif düzensiz dizilim
+      g.visible = false;
+      group.add(g);
+      interactable(g, { kind: 'ingredient', id: ing.id, car });
+      items.push({ id: ing.id, obj: g });
+    };
+    front.forEach((ing, k) => place(ing, cupZ - span / 2 + stepF * (k + 0.5), KX + 0.1));
+    // arka sıra: ön sıradaki eşyaların aralarına (görüş ve tıklama için)
+    const mids = front.slice(1).map((_, k) => cupZ - span / 2 + stepF * (k + 1));
+    back.forEach((ing, j) => place(ing, mids[back.length > 1 ? Math.round((j * (mids.length - 1)) / (back.length - 1)) : Math.floor(mids.length / 2)], KX - 0.15));
+  }
 
   const orderBoard = createSignalTexture();
   signalBoard(group, orderBoard, -len / 2 + 0.08, 1); // sipariş panosu (ön duvar)
   signalBoard(group, tex, len / 2 - 0.08, -1); // makas panosu (arka duvar)
   extinguisher(group, -HW + 0.12, len / 2 - 0.6, car);
   pullCord(group, 1.2, car);
-  const kitchen = { stove: stoveHit, hob, pot, bar, barCanvas, barTex, x: KX, z: stoveZ, car };
+  const kitchen = {
+    stove: stoveHit,
+    hob,
+    pan,
+    bar,
+    barCanvas,
+    barTex,
+    x: KX,
+    z: stoveZ,
+    car,
+    note: { canvas: noteCanvas, tex: noteTex, hit: noteHit },
+    cab: { open: false, leaves: cabLeaves, inner: cabInner, pan: cabPan },
+    pantry: { open: false, leaves: pantryLeaves, inner: pantryInner, items, taken: new Map() },
+  };
   return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats: [], diningSeats, tables, kitchen, orderBoard };
 }
 

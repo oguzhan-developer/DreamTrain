@@ -66,8 +66,16 @@ describe('Tren içi geçiş', () => {
     expect(reachable(layout, start, stoveSpot)).toBe(true);
     const kinds = [];
     view.group.traverse((o) => o.userData.interact && kinds.push(o.userData.interact.kind));
-    expect(kinds).toContain('stove');
-    expect(kinds).toContain('cupboard');
+    for (const k of ['stove', 'stoveCabinet', 'pan', 'pantryDoor', 'pantryShelf', 'ingredient', 'recipeNote']) expect(kinds, k).toContain(k);
+    expect(kinds.filter((k) => k === 'ingredient').length).toBeGreaterThanOrEqual(20);
+    // ocak (+ altındaki dolap), malzeme dolabı ve tarif notu önünde duruş noktaları açık ve ulaşılabilir
+    const kz = view.kitchen.z;
+    const spots = { 'ocak dolabı': kz, 'malzeme dolabı': kz + 1.5, 'tarif notu': view.kitchen.note.hit.position.z };
+    for (const [name, z] of Object.entries(spots)) {
+      const spot = { u: car.uStart + z + car.len / 2, v: -0.4 };
+      expect(layout.walkable(spot.u, spot.v, PLAYER.radius), `${name} önü açık`).toBe(true);
+      expect(reachable(layout, start, spot), `${name} önüne ulaşılır`).toBe(true);
+    }
     // 3 masa, 2'şer koltuk; masa koltukları sıradan koltuk listesine karışmaz
     expect(view.tables.length).toBe(3);
     expect(view.diningSeats.length).toBe(6);

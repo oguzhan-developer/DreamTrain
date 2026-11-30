@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure, buildMaskProp, FIG_SCALE } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
+import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
@@ -15,7 +15,11 @@ import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { MaskSystem } from './MaskSystem.js';
-import { Stove, pickRecipe, recipeById, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
+import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
+
+const DOOR_OPEN = 1.75; // mutfak dolabı kanat açısı (~100°)
+const RESPAWN = 4; // alınan malzeme rafında bu kadar sn sonra yeniden belirir
+const KITCHEN_KINDS = new Set(['stove', 'stoveCabinet', 'pan', 'pantryDoor', 'pantryShelf', 'ingredient']); // sağ tıkın mutfak anlamı taşıdığı hedefler
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -85,7 +89,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', dish: 'Yemek tepsisi' };
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', pan: 'Tava', dish: 'Yemek tepsisi' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -178,6 +182,7 @@ export class InteriorGame {
     this._prevStagger = 0;
     this._orderT = 0;
     this._barT = 0;
+    this._noteKey = null;
     this._sizzleT = 0;
     this._smokeT = 0;
     this.extFuel = EXT_MAX;
@@ -252,11 +257,16 @@ export class InteriorGame {
         part(PRIM.box, 0xc0392b, { p: [0, -0.06, 0], s: [0.34, 0.1, 0.24] }),
         part(PRIM.box, 0xf2d27a, { p: [0, -0.06, 0], s: [0.345, 0.025, 0.245] }),
       ]), 1.0),
-      ingredient: carry(kit.mesh([
-        part(PRIM.box, 0xc8a060, { p: [0, -0.06, 0], s: [0.2, 0.16, 0.13] }), // çuval/kutu
-        part(PRIM.box, 0x8a5a30, { p: [0, 0.03, 0], s: [0.21, 0.02, 0.14] }),
-        part(PRIM.sphere, 0xe8e0c8, { p: [0.02, -0.04, 0.07], s: 0.04 }),
-      ]), 1.2),
+      ingredient: new THREE.Group(), // elde taşınan malzemenin modeli setHeld'de kurulur
+      pan: (() => {
+        const w = new THREE.Group();
+        const m = buildPanModel();
+        m.scale.setScalar(1.15);
+        m.position.set(-0.04, -0.13, -0.14);
+        m.rotation.set(0.35, -1.15, 0.05); // sap sağ alta, tavanın içi oyuncuya dönük
+        w.add(m);
+        return w;
+      })(),
       dish: carry(kit.mesh([
         part(PRIM.box, 0x8a8a94, { p: [0, -0.09, 0], s: [0.36, 0.015, 0.26] }), // tepsi
         part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.075, 0], s: [0.22, 0.012, 0.22] }), // tabak
@@ -331,12 +341,14 @@ export class InteriorGame {
     this.held = type ? { type, data } : null;
     if (type === 'suitcase' && data?.kind) this._setHandLuggage(data);
     if (type === 'lostItem' && data?.kind) this._setHandLost(data);
+    if (type === 'ingredient') this._setHandIngredient(data);
     if (type && this.itemModels[type]) this.itemModels[type].visible = true;
     // yeni eşya alınınca elden aşağıdan yukarı kalkma animasyonu (kürek dolup boşalınca değil)
     const family = (t) => (t === 'shovelCoal' ? 'shovel' : t);
     if (type && family(type) !== family(prev)) this._raise = 0;
     // duvardaki orijinal eşyayı gizle/göster
     this._syncHomes();
+    this._syncKitchen();
     this.masks?.refreshHud();
   }
 
@@ -403,7 +415,11 @@ export class InteriorGame {
       return;
     }
     if (this.held.type === 'ingredient') {
-      this.popup('Malzemeyi ocağa koy ya da dolabın önünde sağ tıkla geri bırak', 'hint');
+      this.popup('Malzemeyi tavaya koy ya da malzeme dolabına sağ tıkla geri bırak', 'hint');
+      return;
+    }
+    if (this.held.type === 'pan') {
+      this.popup('Tavayı ocağa koy ya da ocak altı dolabına sağ tıkla geri bırak', 'hint');
       return;
     }
     if (this.held.type === 'dish') {
@@ -1095,81 +1111,279 @@ export class InteriorGame {
     return this.tasks.find((t) => t.type === 'meal' && t.data.accepted && t.data.status === 'ordered') || null;
   }
 
-  /** Dolaptan alınacak sıradaki malzeme: ocak doluysa ocaktaki tarifin eksiği, değilse en eski siparişin ilk malzemesi */
-  _nextIngredient() {
-    const s = this.stove;
-    const t = s.busy ? this.stoveOrder : this._pendingOrder();
-    if (!t) return null;
-    const rec = recipeById(t.data.recipeId);
-    const added = s.busy ? s.added : [];
-    const name = rec.ingredients.find((i) => !added.includes(i));
-    return name ? { name, task: t, k: added.length + 1, n: rec.ingredients.length } : null;
+  /** Yemekli vagonun mutfak nesneleri (yoksa null) */
+  _kitchen() {
+    return this._diningView()?.kitchen || null;
   }
 
-  _useCupboard() {
+  /** Not ve ✓ ipuçlarının dayandığı sipariş: ocakta pişen, yoksa en eski bekleyen */
+  _noteOrder() {
+    const t = this.stoveOrder;
+    if (t && !t.done && this.stove.busy) return t;
+    return this._pendingOrder();
+  }
+
+  /** Kanatları menteşe etrafında aç/kapat (kısa tween); ikinci kanat sesi çiftlemez */
+  _setDoors(leaves, open, instant = false) {
+    leaves.forEach((l, i) => {
+      const d = l.userData.dir;
+      this.interior._setPose(l, open ? 1 : 0, (a) => {
+        l.rotation.y = d * a * DOOR_OPEN;
+      }, { instant, dur: 0.3, silent: i > 0 });
+    });
+  }
+
+  _toggleDoors(part) {
+    const k = this._kitchen();
+    if (!k) return;
+    const c = k[part];
+    c.open = !c.open;
+    this._setDoors(c.leaves, c.open);
+    this._syncKitchen();
+  }
+
+  /** Tava (dolapta / ocakta / elde), kapak içleri ve raf malzemelerinin görünürlüğü */
+  _syncKitchen() {
+    const k = this._kitchen();
+    if (!k) return;
+    const s = this.stove;
+    k.cab.pan.visible = k.cab.open && !s.panOnStove && this.held?.type !== 'pan';
+    k.cab.inner.visible = k.cab.open;
+    k.pan.visible = s.panOnStove;
+    k.pantry.inner.visible = k.pantry.open;
+    for (const it of k.pantry.items) it.obj.visible = k.pantry.open && !k.pantry.taken.has(it.id);
+  }
+
+  /** Eldeki malzeme modelini raftakiyle aynı yap */
+  _setHandIngredient(data) {
+    const ing = ingredientById(data?.id);
+    if (!ing) return;
+    const w = this.itemModels.ingredient;
+    while (w.children.length) w.remove(w.children[0]);
+    const m = buildIngredientModel(ing);
+    m.scale.setScalar(1.35);
+    m.position.set(-0.03, -0.14, -0.06);
+    m.rotation.set(0.12, -0.3, 0);
+    w.add(m);
+  }
+
+  _takeIngredient(id) {
+    const k = this._kitchen();
     if (this.held) {
-      this.popup('Önce elindekini bırak', 'hint');
+      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
       return;
     }
-    if (this.stove.busy && this.stove.ready) {
-      this.popup('Ocakta yemek pişiyor', 'hint');
-      return;
-    }
-    const nx = this._nextIngredient();
-    if (!nx) {
-      this.popup('Bekleyen sipariş yok', 'hint');
-      return;
-    }
-    this.setHeld('ingredient', { name: nx.name, task: nx.task, recipeId: nx.task.data.recipeId });
+    if (!k || !ingredientById(id)) return;
+    k.pantry.taken.set(id, RESPAWN);
+    this.setHeld('ingredient', { id });
     this.game.sfx.ui({ kind: 'click' });
+  }
+
+  _takePan() {
+    if (this.held) {
+      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
+      return;
+    }
+    this.setHeld('pan');
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  /** Tavadaki yarım kalmış sipariş sıfırlanır: sipariş yeniden bekler, ocak boş tava ile kalır */
+  _resetPanOrder() {
+    const t = this.stoveOrder;
+    if (t && !t.done) t.data.status = 'ordered';
+    this.stoveOrder = null;
   }
 
   _useStove() {
     const s = this.stove;
     const h = this.held?.type;
     const g = this.game;
+    if (h === 'pan') {
+      if (s.panOnStove) {
+        this.popup('Ocakta zaten bir tava var', 'hint');
+        return;
+      }
+      s.placePan();
+      this.setHeld(null);
+      g.sfx.ui({ kind: 'click' });
+      return;
+    }
     if (h === 'ingredient') {
-      const d = this.held.data;
-      if (!d.task || d.task.done) {
-        this.setHeld(null);
+      if (!s.panOnStove) {
+        this.popup('Önce ocağa tavayı koy', 'hint');
         return;
       }
+      const t = this._noteOrder();
+      if (!t) {
+        this.popup('Bekleyen sipariş yok', 'hint');
+        return;
+      }
+      const id = this.held.data.id;
       if (!s.busy) {
-        s.begin(d.recipeId);
-        this.stoveOrder = d.task;
-        d.task.data.status = 'cooking';
-      } else if (this.stoveOrder !== d.task) {
-        this.popup('Ocakta başka bir sipariş var', 'hint');
+        s.begin(t.data.recipeId);
+        this.stoveOrder = t;
+        t.data.status = 'cooking';
+      }
+      const res = s.add(id);
+      if (res === 'dup') {
+        this.popup('Tavada zaten var', 'hint');
         return;
       }
-      if (!s.add(d.name)) {
-        this.popup('Bu malzeme bu tarifte yok', 'hint');
+      if (res === 'cooking') {
+        this.popup('Tava dolu', 'hint');
         return;
       }
       this.setHeld(null);
+      if (res === 'wrong') {
+        // tava boşalır, sipariş baştan beklemeye döner
+        this._resetPanOrder();
+        this.popup('Yanlış malzeme! Tava boşaldı — baştan başla', 'warn');
+        g.sfx.invalid();
+        return;
+      }
       g.sfx.ui({ kind: 'click' });
       if (s.ready) this.popup(heatFrom(this.pressure / BOILER.max) > 0 ? `${s.recipe.name} pişmeye başladı` : 'Ocak soğuk — kazanı besle!', 'hint');
       return;
     }
     if (h) {
-      this.popup('Önce elindekini bırak', 'hint');
+      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
+      return;
+    }
+    if (!s.panOnStove) {
+      this.popup('Ocakta tava yok — ocak altındaki dolaptan al', 'hint');
       return;
     }
     if (!s.busy) {
-      this.popup('Ocak boş — dolaptan malzeme al', 'hint');
+      this.popup('Tava boş — malzeme dolabından malzeme al', 'hint');
       return;
     }
     if (!s.ready) {
-      this.popup(`Eksik malzeme: ${s.missing.join(', ')}`, 'hint');
+      this.popup(`Eksik malzeme: ${s.missing.map((i) => ingredientById(i)?.name || i).join(', ')}`, 'hint');
       return;
     }
     const task = this.stoveOrder;
-    const out = s.take();
+    const out = s.take(); // tava ocakta boş kalır
     this.stoveOrder = null;
     if (task && !task.done) task.data.status = 'carrying';
     this.setHeld('dish', { task, recipeId: out.recipeId, grade: out.grade, biome: !!task?.data.biome });
     g.sfx.plateClink?.();
     this.popup(`${recipeById(out.recipeId).name} hazır — masadaki yolcuya götür`, 'hint');
+  }
+
+  /** Sağ tık, mutfak hedefleri: tavayı al / boşalt, tavayı dolaba, malzemeyi rafına geri koy */
+  _secondaryKitchen(kind) {
+    const h = this.held?.type;
+    const k = this._kitchen();
+    const g = this.game;
+    const s = this.stove;
+    if (!k) return;
+    if (kind === 'stove') {
+      if (h || !s.panOnStove || s.ready) return; // pişme başladıktan sonra yok sayılır
+      if (s.busy) {
+        s.emptyPan();
+        this._resetPanOrder();
+        this.popup('Tava boşaltıldı', 'hint');
+        g.sfx.ui({ kind: 'back' });
+      } else if (s.removePan()) {
+        this.setHeld('pan');
+        g.sfx.ui({ kind: 'click' });
+      }
+      return;
+    }
+    if (kind === 'stoveCabinet' || kind === 'pan') {
+      if (h !== 'pan') return;
+      if (!k.cab.open) {
+        this.popup('Önce dolabı aç', 'hint');
+        return;
+      }
+      this.setHeld(null); // tava dolaba döner
+      g.sfx.ui({ kind: 'back' });
+      return;
+    }
+    if (h !== 'ingredient') return;
+    if (!k.pantry.open) {
+      this.popup('Önce dolabı aç', 'hint');
+      return;
+    }
+    k.pantry.taken.delete(this.held.data.id); // rafına hemen geri döner
+    this.setHeld(null);
+    g.sfx.ui({ kind: 'back' });
+  }
+
+  /** Tarif notunu ekranda büyük göster / kapat */
+  _showNoteCard() {
+    const k = this._kitchen();
+    if (!k) return;
+    this._updateNote(k);
+    this.game.bus.emit('recipe:card', { src: k.note.canvas.toDataURL('image/png') });
+  }
+
+  /** Not içeriği değişmişse (sipariş / tavadaki malzeme) yeniden çiz */
+  _updateNote(k) {
+    const t = this._noteOrder();
+    const s = this.stove;
+    const added = t && s.busy && this.stoveOrder === t ? s.added : [];
+    const key = t ? `${t.id}|${t.data.recipeId}|${added.join(',')}` : 'none';
+    if (key === this._noteKey) return;
+    this._noteKey = key;
+    const { canvas, tex } = k.note;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.fillStyle = '#f3e8c8';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#d6c28e';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    if (!t) {
+      ctx.fillStyle = '#8a7a5a';
+      ctx.font = 'bold 30px Nunito, sans-serif';
+      ctx.fillText('Sipariş yok', W / 2, H / 2);
+    } else {
+      const rec = recipeById(t.data.recipeId);
+      const title = `Masa ${(t.data.table?.index ?? 0) + 1} — ${rec.name}`;
+      let size = 26;
+      ctx.font = `bold ${size}px Nunito, sans-serif`;
+      while (size > 12 && ctx.measureText(title).width > W - 36) {
+        size--;
+        ctx.font = `bold ${size}px Nunito, sans-serif`;
+      }
+      ctx.fillStyle = '#3a2a14';
+      ctx.fillText(title, W / 2, 52);
+      ctx.strokeStyle = '#b89a5a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(24, 82);
+      ctx.lineTo(W - 24, 82);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 26px Nunito, sans-serif';
+      ctx.fillStyle = '#5a4424';
+      ctx.fillText(`Kap: ${VESSEL}`, 30, 116);
+      rec.ingredients.forEach((id, i) => {
+        const y = 170 + i * 56;
+        const done = added.includes(id);
+        ctx.strokeStyle = '#3a2a14';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(30, y - 16, 32, 32);
+        if (done) {
+          ctx.strokeStyle = '#2a9a3a';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(35, y);
+          ctx.lineTo(44, y + 10);
+          ctx.lineTo(64, y - 16);
+          ctx.stroke();
+        }
+        ctx.fillStyle = done ? '#7a6a4a' : '#3a2a14';
+        ctx.font = 'bold 28px Nunito, sans-serif';
+        ctx.fillText(ingredientById(id)?.name || id, 78, y);
+      });
+    }
+    tex.needsUpdate = true;
   }
 
   /** Seslenen yolcu yemek siparişini kabul etti: masaya yürür */
@@ -1241,7 +1455,7 @@ export class InteriorGame {
       this.stoveOrder = null;
     }
     const h = this.held?.type;
-    if ((h === 'ingredient' || h === 'dish') && this.held.data.task === t) this.setHeld(null);
+    if (h === 'dish' && this.held.data.task === t) this.setHeld(null);
   }
 
   /** 480 sn doldu: kabul edilmemişse eski akış, kabul edilmişse yolcu bıkıp koltuğuna döner */
@@ -1342,9 +1556,19 @@ export class InteriorGame {
       heat = r.heat;
       if (r.fire) this._stoveFire(view);
     }
-    const glow = s.busy && s.ready ? heat : heatFrom(p01) * 0.25; // ocak parıltısı ısıyla artar
+    const glow = s.panOnStove && s.busy && s.ready ? heat : heatFrom(p01) * 0.25; // ocak parıltısı ısıyla artar
     k.hob.material.color.setRGB(0.16 + glow * 2.6, 0.08 + glow * 0.9, 0.06 + glow * 0.2);
-    k.pot.visible = s.busy;
+    this._syncKitchen();
+    this._updateNote(k);
+    for (const [id, t] of k.pantry.taken) {
+      if (t - dt <= 0) k.pantry.taken.delete(id);
+      else k.pantry.taken.set(id, t - dt);
+    }
+    k.pan.userData.blobs.forEach((b, i) => {
+      const ing = ingredientById(s.added[i]);
+      b.visible = !!ing;
+      if (ing) b.material.color.setHex(ing.color).multiplyScalar(s.ready && s.grade === 'burnt' ? 0.25 : 0.9);
+    });
     k.bar.visible = s.busy && s.ready;
     if (k.bar.visible) {
       this._barT -= dt;
@@ -1362,7 +1586,7 @@ export class InteriorGame {
           this._smokeT -= dt;
           if (this._smokeT <= 0) {
             this._smokeT = 0.12;
-            k.pot.getWorldPosition(_v);
+            k.pan.getWorldPosition(_v);
             g.particles.soft.emit({ x: _v.x, y: _v.y + 0.3, z: _v.z, count: 1, speed: 0.8, dir: [0, 1, 0], color: 0x3a3438, life: 1.4, size: 0.3, sizeEnd: 1, alpha: 0.5, gravity: -1 });
           }
         }
@@ -2637,18 +2861,39 @@ export class InteriorGame {
         return 'Yangın';
       case 'stove': {
         const s = this.stove;
-        if (!s.busy) return h === 'ingredient' ? 'Ocak · malzemeyi koy' : 'Ocak';
-        if (!s.ready) return `Ocak · eksik: ${s.missing.join(', ')}`;
-        if (heatFrom(this.pressure / BOILER.max) <= 0) return 'Ocak soğuk — kazanı besle!';
-        return `Ocak · ${s.recipe.name} %${Math.round(s.doneness * 100)} — E: tabağı al`;
+        if (!s.panOnStove) return h === 'pan' ? 'Ocak · tavayı koy' : 'Ocak';
+        if (!s.busy) return h === 'ingredient' ? 'Tava · malzemeyi koy' : 'Tava';
+        if (!s.ready) return `Tava · ${s.added.length}/${s.recipe.ingredients.length} malzeme`;
+        if (heatFrom(this.pressure / BOILER.max) <= 0) return 'Tava · ocak soğuk — kazanı besle!';
+        return `Tava · ${s.recipe.name} %${Math.round(s.doneness * 100)} — E: tabağı al`;
       }
-      case 'cupboard': {
-        const nx = h ? null : this._nextIngredient();
-        return nx ? `Malzeme al: ${nx.name} (${nx.k}/${nx.n})` : 'Malzeme Dolabı';
+      case 'stoveCabinet':
+        return this._kitchen()?.cab.open ? 'Dolabı kapat' : 'Dolabı aç';
+      case 'pan':
+        return 'Tava';
+      case 'pantryDoor':
+        return this._kitchen()?.pantry.open ? 'Malzeme dolabını kapat' : 'Malzeme dolabını aç';
+      case 'pantryShelf':
+        return h === 'ingredient' ? 'Malzeme dolabı' : null;
+      case 'ingredient': {
+        const ing = ingredientById(info.id);
+        const t = this._noteOrder();
+        const need = !!t && recipeById(t.data.recipeId).ingredients.includes(info.id) && !(this.stove.busy && this.stove.added.includes(info.id));
+        return ing ? ing.name + (need ? ' ✓' : '') : null;
       }
+      case 'recipeNote':
+        return 'Tarif notu';
       default:
         return null;
     }
+  }
+
+  /** Sağ tık: mutfak hedeflerinde tava/malzeme işlemleri; diğer yerlerde eski davranış (eşyayı yerine geri koy) */
+  secondary() {
+    const hv = this.hover;
+    if (!hv || this.dialog?.options.length || this.telescope) return;
+    if (KITCHEN_KINDS.has(hv.info.kind)) this._secondaryKitchen(hv.info.kind);
+    else this.putBack();
   }
 
   /** Sağ tık: eldeki eşya, bakılan kendi yerine (stand/koli/masa) yakındaysa geri konur; uzaktan konmaz */
@@ -2656,13 +2901,8 @@ export class InteriorGame {
     const h = this.held?.type;
     const hv = this.hover;
     if (!h || !hv || this.dialog?.options.length || this.telescope) return;
-    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup', ingredient: 'cupboard' }[h];
+    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup' }[h];
     if (!home || hv.info.kind !== home) return;
-    if (h === 'ingredient') {
-      this.setHeld(null); // malzeme dolaba geri döner
-      this.game.sfx.ui({ kind: 'back' });
-      return;
-    }
     if (h === 'mask') return this.masks.deposit();
     if (h === 'plank') {
       this.setHeld(null);
@@ -2680,7 +2920,7 @@ export class InteriorGame {
     if (h === 'mask') return this.masks.hand > 1 ? `${this.masks.hand}x Maske` : 'Maske';
     if (h === 'shovelCoal') return 'Kürek';
     if (h === 'lostItem') return this.held.data?.kind?.label || ITEM_NAMES.lostItem;
-    if (h === 'ingredient') return this.held.data?.name ? this.held.data.name[0].toLocaleUpperCase('tr') + this.held.data.name.slice(1) : ITEM_NAMES.ingredient;
+    if (h === 'ingredient') return ingredientById(this.held.data?.id)?.name || ITEM_NAMES.ingredient;
     if (h === 'dish') return recipeById(this.held.data?.recipeId).name;
     return ITEM_NAMES[h] || h;
   }
@@ -2928,8 +3168,23 @@ export class InteriorGame {
       case 'stove':
         this._useStove();
         break;
-      case 'cupboard':
-        this._useCupboard();
+      case 'stoveCabinet':
+        this._toggleDoors('cab');
+        break;
+      case 'pan':
+        this._takePan();
+        break;
+      case 'pantryDoor':
+        this._toggleDoors('pantry');
+        break;
+      case 'pantryShelf':
+        this.popup('Malzemeyi geri koymak için sağ tıkla', 'hint');
+        break;
+      case 'ingredient':
+        this._takeIngredient(info.id);
+        break;
+      case 'recipeNote':
+        this._showNoteCard();
         break;
       case 'stowaway': {
         const st = info.st;

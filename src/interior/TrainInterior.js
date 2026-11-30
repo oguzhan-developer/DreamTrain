@@ -263,7 +263,7 @@ export class TrainInterior {
    * mevcut konumdan devam eder; aynı hedef tekrar istenirse yok sayılır (çift tetiklenme/ses yok).
    * `instant`: animasyonsuz (oyun başı, kayıttan devam).
    */
-  _setPose(obj, target, apply, { instant = false, dur = 0.42 } = {}) {
+  _setPose(obj, target, apply, { instant = false, dur = 0.42, silent = false } = {}) {
     const u = obj.userData;
     if (u._pose === undefined && !instant) {
       // ilk çağrı: kol önce 'çekilmemiş' (0) konuma oturur, sonra hedefe animasyonla gider (ışınlanma yok)
@@ -281,7 +281,7 @@ export class TrainInterior {
     }
     if (u._poseTo === target) return;
     u._poseTo = target;
-    u._tw = { from: u._pose, to: target, t: 0, dur, apply, clack: false };
+    u._tw = { from: u._pose, to: target, t: 0, dur, apply, clack: silent };
     this._tweens.add(obj);
   }
 

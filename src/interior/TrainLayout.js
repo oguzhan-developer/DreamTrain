@@ -35,13 +35,18 @@ export class TrainLayout {
     this.build(passengerCars, opts);
   }
 
-  /** Kabin + kazan her zaman vardır; diğer vagonlar seçeneğe göre (oyun ilerledikçe açılır). */
+  /**
+   * Kabin + kazan her zaman vardır; diğer vagonlar seçeneğe göre (oyun ilerledikçe açılır).
+   * Sıra: Kabin → Kazan → Yolcu 1 → Yemekli → Yolcu 2… → (Gözlem) → (Koleksiyon)
+   */
   build(passengerCars, { observation = true, collection = true, dining = true } = {}) {
     this.cars = [];
     this.jammed = new Set();
     this.dyn = [];
-    const types = ['cab', 'boiler', ...Array(passengerCars).fill('passenger')];
-    if (dining) types.push('dining'); // yolcu vagonları ile gözlem vagonu arasında
+    const types = ['cab', 'boiler'];
+    if (passengerCars > 0) types.push('passenger');
+    if (dining) types.push('dining'); // ilk yolcu vagonunun hemen arkası
+    for (let i = 1; i < passengerCars; i++) types.push('passenger');
     if (observation) types.push('observation');
     if (collection) types.push('collection');
     for (const t of types) this.cars.push(this._make(t));
@@ -57,12 +62,11 @@ export class TrainLayout {
     this.cars = [];
     this.jammed = new Set();
     this.dyn = [];
-    for (const t of types) if (CAR_TYPES[t]) this.cars.push(this._make(t));
-    // eski kayıtlarda yemekli vagon yoktur: gözlem vagonunun önüne (yoksa en sona) eklenir
-    if (!this.has('dining')) {
-      const oi = this.cars.findIndex((c) => c.type === 'observation');
-      this.cars.splice(oi >= 0 ? oi : this.cars.length, 0, this._make('dining'));
-    }
+    for (const t of types) if (CAR_TYPES[t] && t !== 'dining') this.cars.push(this._make(t));
+    // yemekli vagon her zaman 1. yolcu vagonunun hemen arkasındadır (eski kayıtta yoksa ya da yanlış yerdeyse düzeltilir)
+    const pi = this.cars.findIndex((c) => c.type === 'passenger');
+    const bi = this.cars.findIndex((c) => c.type === 'boiler');
+    this.cars.splice(pi >= 0 ? pi + 1 : bi + 1, 0, this._make('dining'));
     this.recompute();
   }
 
@@ -87,11 +91,23 @@ export class TrainLayout {
     return this.cars.some((c) => c.type === type);
   }
 
-  /** Yeni yolcu vagonu: trenin en sonuna eklenir (açılan her vagon arkaya gelir). */
+  /**
+   * Yeni yolcu vagonu: ilk yolcu vagonu yemekli vagonun önüne, sonrakiler yemekli vagonun (ve önceki yolcu
+   * vagonlarının) arkasına, gözlem/koleksiyon vagonlarının önüne eklenir. Öndeki vagonların konumu değişmez.
+   */
   addPassengerCar() {
     if (this.passengerCars.length >= MAX_PASSENGER_CARS) return null;
     const car = this._make('passenger');
-    this.cars.push(car);
+    const di = this.cars.findIndex((c) => c.type === 'dining');
+    if (!this.passengerCars.length && di >= 0) {
+      this.cars.splice(di, 0, car);
+    } else {
+      let last = -1;
+      this.cars.forEach((c, i) => {
+        if (c.type === 'passenger' || c.type === 'dining') last = i;
+      });
+      this.cars.splice(last >= 0 ? last + 1 : this.cars.length, 0, car);
+    }
     this.recompute();
     return car;
   }
@@ -105,7 +121,7 @@ export class TrainLayout {
     return car;
   }
 
-  /** Son yolcu vagonunu çıkar (en az bir yolcu vagonu kalır). */
+  /** Son yolcu vagonunu çıkar. Yemekli vagon ve 1. yolcu vagonu asla çıkarılmaz (en az bir yolcu vagonu kalır). */
   removeLastPassengerCar() {
     const ps = this.passengerCars;
     if (ps.length <= 1) return null;
