@@ -50,6 +50,7 @@ export class PassengerLife {
   /** Yolcunun konuşmaya geldiğinde uyanması vb. — uyuyorsa true döner */
   wake(n, then = null) {
     if (!n.act) return false;
+    if (n.act.type === 'dine') return false; // yemekte: ışınlanmaz, yalnızca konuşulur
     if (n.act.type === 'wakeup') return true; // uyanıyor: tıklamalar yutulur
     if (n.act.type !== 'sleep') {
       this.endAct(n, true);
@@ -96,6 +97,14 @@ export class PassengerLife {
   endAct(n, instant = false) {
     const a = n.act;
     if (!a) return;
+    if (a.type === 'dine') {
+      if (!instant) {
+        if (n.task?.type === 'meal') return; // sipariş sürerken masadan kalkmaz
+        this.sendHome(n);
+        return;
+      }
+      this._dineRestore(n, a);
+    }
     if (instant || a.type === 'sleep' || a.type === 'window' || a.type === 'chat') {
       if (a.blocker) this._layout().dyn = this._layout().dyn.filter((b) => b !== a.blocker);
       if (n.holder.parent !== n.view.group) n.view.group.add(n.holder);
@@ -118,6 +127,61 @@ export class PassengerLife {
 
   _layout() {
     return this.ig.interior.layout;
+  }
+
+  /** Yolcuyu masaya götür: koltuğundan kalkar, yemekli vagondaki masa koltuğuna yürür ve oturur. */
+  startDine(n, seat) {
+    const L = this._layout();
+    if (n.act) this.endAct(n, true);
+    const blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
+    L.dyn.push(blocker);
+    n.figure.userData.setPose?.('stand');
+    n.home = { view: n.view, seat: n.seat };
+    seat.npc = n; // masa ayrıldı
+    const tview = this.ig.interior.viewOf(seat.car);
+    n.act = { type: 'dine', phase: 'stand', t: 0, u: n.view.car.uCenter + n.seat.z, v: n.seat.x, tu: seat.car.uCenter + seat.z, tseat: seat, tview, blocker, stepT: 0 };
+  }
+
+  /** Masaya oturmuş yolcu kalkıp kendi koltuğuna yürür */
+  leaveTable(n) {
+    const a = n.act;
+    if (!a || a.type !== 'dine' || a.phase !== 'seated') return false;
+    this._dineRestore(n, a, false);
+    a.u = a.tu;
+    a.v = a.tseat.x;
+    a.t = 0;
+    a.phase = 'leave';
+    a.blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
+    this._layout().dyn.push(a.blocker);
+    n.figure.userData.setPose?.('stand');
+    return true;
+  }
+
+  /** Yemek bitti / sipariş düştü: yürüyorsa geri döner, oturuyorsa kalkar */
+  sendHome(n) {
+    const a = n.act;
+    if (!a || a.type !== 'dine') return;
+    if (a.phase === 'seated') this.leaveTable(n);
+    else if (a.phase !== 'back' && a.phase !== 'leave' && a.phase !== 'sit') {
+      this._dineRestore(n, a, false);
+      a.phase = 'back';
+      a.t = 0;
+    }
+  }
+
+  /** Masa koltuğunu bırak, yolcunun kendi koltuğunu geri ver */
+  _dineRestore(n, a, clearHome = true) {
+    if (a.tseat?.npc === n) a.tseat.npc = null;
+    if (n.home) {
+      n.view = n.home.view;
+      n.seat = n.home.seat;
+      if (clearHome) n.home = null;
+    }
+  }
+
+  /** Masada oturuyor mu? */
+  isSeatedAtTable(n) {
+    return n.act?.type === 'dine' && n.act.phase === 'seated';
   }
 
   /** Gezinen yolcuların tren-u konumları (kapılar onlara da açılır) */
@@ -289,6 +353,7 @@ export class PassengerLife {
       }
       case 'wander':
       case 'shop':
+      case 'dine':
         this._walk(n, a, dt);
         break;
       default:
@@ -297,6 +362,7 @@ export class PassengerLife {
   }
 
   _walk(n, a, dt) {
+    if (a.phase === 'seated') return; // masada oturuyor: konum sabit
     const h = n.holder;
     const L = this._layout();
     const g = this.game;
@@ -338,7 +404,25 @@ export class PassengerLife {
         a.dir = Math.sign(d) || 1;
         toAisle(2);
         if (Math.abs(d) < 0.03) {
-          a.phase = 'pause';
+          a.phase = a.type === 'dine' ? 'dsit' : 'pause';
+          a.t = 0;
+        }
+        break;
+      }
+      case 'dsit': {
+        // masanın önünde koridordan koltuğa kayar, koltuğun yönüne döner ve oturur
+        a.v += (a.tseat.x - a.v) * Math.min(1, dt * 3);
+        if (Math.abs(a.v - a.tseat.x) < 0.05 && Math.abs(wrap(h.rotation.y - a.tseat.facing)) < 0.1) {
+          this._dineSit(n, a);
+          return;
+        }
+        break;
+      }
+      case 'leave': {
+        // masadan kalkıp koridora çıkar
+        a.v += (0 - a.v) * Math.min(1, dt * 3);
+        if (Math.abs(a.v) < 0.08) {
+          a.phase = 'back';
           a.t = 0;
         }
         break;
@@ -396,6 +480,8 @@ export class PassengerLife {
     if (a.phase === 'walk' || a.phase === 'back') turnToward(h, faceAngle(0, a.dir || 1), dt);
     else if (a.phase === 'pause') turnToward(h, faceAngle(a.look || 1, 0), dt);
     else if (a.phase === 'sit') turnToward(h, n.seat.facing, dt);
+    else if (a.phase === 'dsit') turnToward(h, a.tseat.facing, dt);
+    else if (a.phase === 'leave') turnToward(h, faceAngle(-1, 0), dt); // koridora (sola) döner
     else if (a.phase === 'stand') turnToward(h, faceAngle(-Math.sign(a.v) || -1, 0), dt); // koltuktan koridora çıkarken koridora döner
     // yürürken gövde salınımı ve çok kısık ayak sesi
     const moving = (a.phase === 'walk' || a.phase === 'back') && !blocked;
@@ -411,6 +497,25 @@ export class PassengerLife {
     const nb = { u0: a.u - 0.2, u1: a.u + 0.2, v0: a.v - 0.2, v1: a.v + 0.2 };
     const overlapsPlayer = pu > nb.u0 - 0.32 && pu < nb.u1 + 0.32 && pv > nb.v0 - 0.32 && pv < nb.v1 + 0.32;
     if (!overlapsPlayer) Object.assign(a.blocker, nb);
+  }
+
+  /** Masa koltuğuna oturuldu: yolcu artık o vagonun (masa koltuğunun) yolcusu sayılır */
+  _dineSit(n, a) {
+    const L = this._layout();
+    if (a.blocker) L.dyn = L.dyn.filter((b) => b !== a.blocker);
+    a.blocker = null;
+    const s = a.tseat;
+    n.view = a.tview;
+    n.seat = s;
+    if (n.holder.parent !== a.tview.group) a.tview.group.add(n.holder);
+    n.holder.position.set(s.x, F, s.z);
+    n.holder.rotation.y = s.facing;
+    n.figure.rotation.set(0, 0, 0);
+    n.figure.userData.setPose?.('sit');
+    a.u = a.tu;
+    a.v = s.x;
+    a.phase = 'seated';
+    this.ig.onDinerSeated?.(n);
   }
 
   _near(n, dist) {

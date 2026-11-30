@@ -455,6 +455,24 @@ export class SoundEffects {
     this._noise(t + 0.05, 0.18, 'highpass', 3500, 0.7, 0.06, null, 0.02);
   }
 
+  /** Ocakta cızırtı: ısıyla yükselen kısa bir gürültü (pişerken ~0,4 sn'de bir çağrılır) */
+  sizzle(level = 0.5) {
+    if (!this._ok('sizzle', 0.2)) return;
+    const t = this.ctx.currentTime;
+    const k = Math.min(1, Math.max(0, level));
+    this._noise(t, 0.45, 'highpass', 3000 + k * 3000, 0.7, 0.025 + k * 0.05, null, 0.05);
+    this._noise(t, 0.3, 'bandpass', 5500, 2, 0.015 + k * 0.03, null, 0.03);
+  }
+
+  /** Tabak şıngırtısı: seramik ve metal tepsi */
+  plateClink() {
+    if (!this._ok('clink', 0.1)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.04, 'bandpass', 4200, 8, 0.25);
+    this._tone('sine', 2400, 2200, t, 0.12, 0.08);
+    this._tone('sine', 3300, 3100, t + 0.04, 0.1, 0.05);
+  }
+
   /** Görev tamamlandı: kısa, parlak bir başarı melodisi */
   taskDone() {
     if (!this._ok('taskDone', 0.25)) return;

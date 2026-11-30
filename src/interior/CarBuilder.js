@@ -1050,6 +1050,102 @@ function buildPassenger(car, skin, tex) {
   return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats, racks };
 }
 
+/**
+ * Yemekli vagon: sağ duvarda 3 masa (her biri 2 koltuk), solda ön uçta mutfak (tezgâh + ocak + malzeme dolabı),
+ * ön duvarda sipariş panosu. Ortada ≥ 1,6 m'lik kesintisiz koridor kalır.
+ * Masa koltukları view.diningSeats'tedir: sıradan yolcular buraya yerleşmez, yalnızca yemek siparişi verenler oturur.
+ */
+export const DINING_TABLE_Z = [-2.4, 0, 2.4];
+function buildDining(car, skin, tex) {
+  const group = new THREE.Group();
+  const parts = [];
+  const len = car.len;
+  const windows = DINING_TABLE_Z;
+  shell(parts, len, skin, { windows });
+  endWall(parts, -len / 2, true, skin);
+  endWall(parts, len / 2, true, skin);
+  const SXc = HW - 0.42;
+  const SW = 0.72;
+  const inner = SXc - SW / 2;
+  const tables = [];
+  const diningSeats = [];
+  DINING_TABLE_Z.forEach((tz, i) => {
+    const pair = [];
+    for (const dz of [-0.6, 0.6]) {
+      const zc = tz + dz;
+      const back = dz < 0 ? -1 : 1;
+      parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
+      parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
+      parts.push(part(PRIM.box, WOOD_D, { p: [SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+      const seat = { x: SXc, z: zc, facing: back > 0 ? Math.PI : 0, side: 1, npc: null, car, table: i, dining: true };
+      pair.push(seat);
+      diningSeats.push(seat);
+    }
+    // masa: ayaklı, örtülü
+    parts.push(part(PRIM.box, CREAM, { p: [SXc, F + 0.735, tz], s: [SW, 0.02, 0.62] }));
+    parts.push(part(PRIM.box, WOOD, { p: [SXc, F + 0.7, tz], s: [SW, 0.05, 0.7] }));
+    parts.push(part(PRIM.cyl, DARK, { p: [SXc, F + 0.35, tz], s: [0.08, 0.7, 0.08] }));
+    parts.push(part(PRIM.cyl, BRASS, { p: [SXc, F + 0.775, tz - 0.12], s: [0.04, 0.05, 0.04] })); // tuzluk
+    car.blockers.push({ u0: tz + len / 2 - 0.95, u1: tz + len / 2 + 0.95, v0: inner - 0.02, v1: HW + 0.1 });
+    tables.push({ index: i, z: tz, x: SXc, seats: pair, car });
+  });
+
+  // MUTFAK (sol duvar, ön uç): tezgâh + ocak, yanında malzeme dolabı
+  const KX = -HW + 0.35;
+  const stoveZ = -len / 2 + 0.95;
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, stoveZ], s: [0.7, 0.9, 1.3] }));
+  parts.push(part(PRIM.box, 0xb8bcc4, { p: [KX, F + 0.92, stoveZ], s: [0.74, 0.04, 1.34] }));
+  parts.push(part(PRIM.box, BRASS, { p: [KX + 0.36, F + 0.6, stoveZ], s: [0.02, 0.06, 0.5] }));
+  parts.push(part(PRIM.cyl, DARK, { p: [KX - 0.1, F + 2.2, stoveZ], s: [0.2, 2.0, 0.2] })); // baca
+  const cupZ = stoveZ + 1.3 / 2 + 0.5 + 0.02;
+  parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.95, cupZ], s: [0.7, 1.9, 1.0] }));
+  for (const dz of [-0.25, 0.25]) {
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.36, F + 0.95, cupZ + dz], s: [0.02, 1.7, 0.46] }));
+    parts.push(part(PRIM.box, BRASS, { p: [KX + 0.38, F + 0.95, cupZ + dz * 0.3], s: [0.03, 0.18, 0.03] }));
+  }
+  car.blockers.push({ u0: 0.3, u1: cupZ + 0.5 + len / 2 + 0.05, v0: -HW - 0.1, v1: KX + 0.4 });
+  group.add(kit.mesh(parts));
+
+  // ocak: parıldayan ızgara (ısıyla parlar), tencere, pişme çubuğu
+  const hob = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 22), new THREE.MeshBasicMaterial({ color: 0x2a1410 }));
+  hob.position.set(KX, F + 0.95, stoveZ);
+  group.add(hob);
+  const pot = kit.mesh([
+    part(PRIM.cyl, 0x8a8a94, { p: [0, 0.09, 0], s: [0.34, 0.16, 0.34] }),
+    part(PRIM.cyl, 0x4a4a54, { p: [0, 0.18, 0], s: [0.36, 0.02, 0.36] }),
+    part(PRIM.box, DARK, { p: [0.22, 0.12, 0], s: [0.14, 0.03, 0.04] }),
+  ], { metal: true });
+  pot.position.set(KX, F + 0.96, stoveZ);
+  pot.visible = false;
+  group.add(pot);
+  const barCanvas = document.createElement('canvas');
+  barCanvas.width = 128;
+  barCanvas.height = 24;
+  const barTex = new THREE.CanvasTexture(barCanvas);
+  barTex.colorSpace = THREE.SRGBColorSpace;
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTex, transparent: true, depthWrite: false }));
+  bar.scale.set(0.6, 0.11, 1);
+  bar.position.set(KX + 0.1, F + 1.45, stoveZ);
+  bar.visible = false;
+  group.add(bar);
+  const stoveHit = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.55, 1.0), new THREE.MeshBasicMaterial({ visible: false }));
+  stoveHit.position.set(KX, F + 1.1, stoveZ);
+  group.add(stoveHit);
+  interactable(stoveHit, { kind: 'stove', car });
+  const cupHit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.9, 1.05), new THREE.MeshBasicMaterial({ visible: false }));
+  cupHit.position.set(KX + 0.05, F + 0.95, cupZ);
+  group.add(cupHit);
+  interactable(cupHit, { kind: 'cupboard', car });
+
+  const orderBoard = createSignalTexture();
+  signalBoard(group, orderBoard, -len / 2 + 0.08, 1); // sipariş panosu (ön duvar)
+  signalBoard(group, tex, len / 2 - 0.08, -1); // makas panosu (arka duvar)
+  extinguisher(group, -HW + 0.12, len / 2 - 0.6, car);
+  pullCord(group, 1.2, car);
+  const kitchen = { stove: stoveHit, hob, pot, bar, barCanvas, barTex, x: KX, z: stoveZ, car };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats: [], diningSeats, tables, kitchen, orderBoard };
+}
+
 function buildObservation(car, skin, tex) {
   const group = new THREE.Group();
   const parts = [];
@@ -1301,6 +1397,8 @@ function buildCarInner(car, skin, tex, ctx) {
       return buildBoiler(car, skin, tex);
     case 'passenger':
       return buildPassenger(car, skin, tex);
+    case 'dining':
+      return buildDining(car, skin, tex);
     case 'observation':
       return buildObservation(car, skin, tex);
     case 'collection':

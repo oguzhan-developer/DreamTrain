@@ -32,7 +32,7 @@ function reachable(layout, from, to, step = 0.1) {
 }
 
 describe('Tren içi geçiş', () => {
-  for (const type of ['boiler', 'passenger', 'observation']) {
+  for (const type of ['boiler', 'passenger', 'dining', 'observation']) {
     it(`${type}: ön kapıdan arka kapıya yürünebilir`, () => {
       const layout = new TrainLayout(1);
       const car = layout.carOfType(type);
@@ -44,6 +44,39 @@ describe('Tren içi geçiş', () => {
       expect(reachable(layout, from, to), 'vagon boyunca kesintisiz yol').toBe(true);
     });
   }
+
+  it('yemekli vagon: ortada ≥ 0,75 m koridor, ocağa, dolaba ve masalara ulaşılır', () => {
+    const layout = new TrainLayout(1);
+    const car = layout.carOfType('dining');
+    const view = buildCar(car, TRAIN_SKINS.brass, fakeTex, {});
+    // her kesitte kesintisiz yürünebilir genişlik (yarıçapsız) en az 0,75 m
+    for (let lu = 1; lu <= car.len - 1; lu += 0.5) {
+      let best = 0;
+      let run = 0;
+      for (let v = -1.55; v <= 1.55; v += 0.05) {
+        run = layout.walkable(car.uStart + lu, v, 0) ? run + 0.05 : 0;
+        best = Math.max(best, run);
+      }
+      expect(best, `kesit ${lu}`).toBeGreaterThanOrEqual(0.75);
+    }
+    const start = { u: car.uStart + 0.4, v: 0 };
+    // ocak ve dolap önündeki duruş noktaları (koridor tarafı); nesneler görünür etkileşim kutularıdır
+    const stoveSpot = { u: car.uStart + view.kitchen.z + car.len / 2, v: -0.45 };
+    expect(layout.walkable(stoveSpot.u, stoveSpot.v, PLAYER.radius), 'ocak önü açık').toBe(true);
+    expect(reachable(layout, start, stoveSpot)).toBe(true);
+    const kinds = [];
+    view.group.traverse((o) => o.userData.interact && kinds.push(o.userData.interact.kind));
+    expect(kinds).toContain('stove');
+    expect(kinds).toContain('cupboard');
+    // 3 masa, 2'şer koltuk; masa koltukları sıradan koltuk listesine karışmaz
+    expect(view.tables.length).toBe(3);
+    expect(view.diningSeats.length).toBe(6);
+    expect(view.seats.length).toBe(0);
+    for (const t of view.tables) {
+      const aisle = { u: car.uCenter + t.z, v: 0 };
+      expect(layout.walkable(aisle.u, aisle.v, PLAYER.radius), 'masa önü koridoru açık').toBe(true);
+    }
+  });
 
   it('kazan dairesinde kazan kapağına ve kömüre ulaşılabilir', () => {
     const layout = new TrainLayout(1);

@@ -19,6 +19,7 @@ export const ACHIEVEMENTS = [
   { id: 'collector', name: 'Kristal Avcısı', desc: 'Toplam 100 kristal topla.', check: (r, s) => s.totals.crystals + r.crystals >= 100 },
   { id: 'conductor', name: 'Usta Kondüktör', desc: 'Bir koşuda 25 tren içi görev tamamla.', check: (r) => (r.tasksDone || 0) >= 25 },
   { id: 'photographer', name: 'Rüya Fotoğrafçısı', desc: 'Bir özel olayın fotoğrafını çek.', check: (r) => (r.photos || 0) > 0 },
+  { id: 'dreamCook', name: 'Rüya Aşçısı', desc: 'Her ana biyomun yemeğini tam kıvamında pişir.', check: (r, s) => MAIN_BIOME_IDS.every((b) => (s.perfectDishes || []).includes(b)) },
   { id: 'atlas', name: 'Rüya Atlası', desc: 'Bütün ana biyomları gör.', check: (r, s) => MAIN_BIOME_IDS.every((b) => s.biomesSeen.includes(b) || r.biomesSeen.includes(b)) },
 ];
 

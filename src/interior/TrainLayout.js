@@ -6,6 +6,7 @@ export const CAR_TYPES = {
   cab: { len: 6, name: 'Makinist Kabini' },
   boiler: { len: 7, name: 'Kazan Dairesi' },
   passenger: { len: 10, name: 'Yolcu Vagonu', hw: 1.6 }, // daha geniş: rahat orta koridor
+  dining: { len: 10, name: 'Yemekli Vagon', hw: 1.6 }, // sağda 3 masa, solda mutfak tezgâhı
   observation: { len: 9, name: 'Gözlem Vagonu' },
   collection: { len: 8, name: 'Koleksiyon Vagonu' },
 };
@@ -35,11 +36,12 @@ export class TrainLayout {
   }
 
   /** Kabin + kazan her zaman vardır; diğer vagonlar seçeneğe göre (oyun ilerledikçe açılır). */
-  build(passengerCars, { observation = true, collection = true } = {}) {
+  build(passengerCars, { observation = true, collection = true, dining = true } = {}) {
     this.cars = [];
     this.jammed = new Set();
     this.dyn = [];
     const types = ['cab', 'boiler', ...Array(passengerCars).fill('passenger')];
+    if (dining) types.push('dining'); // yolcu vagonları ile gözlem vagonu arasında
     if (observation) types.push('observation');
     if (collection) types.push('collection');
     for (const t of types) this.cars.push(this._make(t));
@@ -56,6 +58,11 @@ export class TrainLayout {
     this.jammed = new Set();
     this.dyn = [];
     for (const t of types) if (CAR_TYPES[t]) this.cars.push(this._make(t));
+    // eski kayıtlarda yemekli vagon yoktur: gözlem vagonunun önüne (yoksa en sona) eklenir
+    if (!this.has('dining')) {
+      const oi = this.cars.findIndex((c) => c.type === 'observation');
+      this.cars.splice(oi >= 0 ? oi : this.cars.length, 0, this._make('dining'));
+    }
     this.recompute();
   }
 

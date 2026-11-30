@@ -13,6 +13,7 @@ export function defaultSave() {
     biomesSeen: [],
     secretsFound: [],
     eventsSeen: [],
+    perfectDishes: [], // tam kıvamda pişirilen biyom yemekleri (Rüya Aşçısı)
     achievements: {},
     unlocked: { trains: ['brass'], whistles: ['classic'] },
     selected: { train: 'brass', whistle: 'classic' },

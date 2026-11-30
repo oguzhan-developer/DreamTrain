@@ -15,6 +15,7 @@ import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { MaskSystem } from './MaskSystem.js';
+import { Stove, pickRecipe, recipeById, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
 
 const { part, PRIM } = kit;
 const F = CAR.floorY;
@@ -43,11 +44,12 @@ export const TASK_INFO = {
   masks: { icon: '🎭', name: 'Yolculara maske tak' },
   maskTrouble: { icon: '🤧', name: 'Yolcu rahatsız: maskesiz' },
   maskCollect: { icon: '🎭', name: 'Maskeleri topla' },
+  meal: { icon: '🍲', name: 'Siparişi hazırla' },
 };
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
 export const TASK_PACE = { gapStart: 40, gapEnd: 30, maxStart: 1, maxEnd: 2, rampSec: 600 };
-const PACED = ['ticket', 'bag', 'lost', 'sick', 'windowReq', 'stowaway'];
+const PACED = ['ticket', 'bag', 'lost', 'sick', 'windowReq', 'stowaway', 'meal'];
 
 /** runTime (sn) → { gap: iki görev arası en az süre, max: aynı anda en fazla görev } */
 export function taskPace(runTime) {
@@ -71,12 +73,19 @@ const LOST_ITEMS = [
 const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz?', 'Pardon, yardımcı olur musunuz?', 'Hey kaptan, buraya bakar mısınız?'];
 // Yolcu seslendikten sonra gidip konuşmak için süre; kabul edildikten sonra görevi bitirmek için süre (sn)
 export const CALL_TIME = 100;
-export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90 };
+// Yemekli vagon: sipariş kabul edildikten sonra uzun sabır (diğer görevlerden çok daha uzun)
+export const MEAL_WAIT = 480;
+export const MEAL_WARN = 360; // bu kadar bekleyince ⌛
+export const MEAL_EAT = 20; // yemek servis edildikten sonra yeme süresi
+export const MAX_DINERS = 3;
+export const SPILL_CHANCE = 0.4;
+export const ACCEPT_TIME = { ticket: 120, bag: 150, lost: 170, sick: 130, windowReq: 90, meal: MEAL_WAIT };
+const REQ_ICON = { ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟', meal: '🍽️' };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye' };
+const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', dish: 'Yemek tepsisi' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -164,6 +173,13 @@ export class InteriorGame {
     this.spareMedkit = 0;
     this.spareTickets = 0; // adisyon kağıdı rulosundan kalan bilet
     this.masks?.reset(); // Okyanus maske görevi: koli, el ve görev durumu
+    this.stove = new Stove(); // yemekli vagon ocağı
+    this.stoveOrder = null; // ocakta pişen siparişin görevi
+    this._prevStagger = 0;
+    this._orderT = 0;
+    this._barT = 0;
+    this._sizzleT = 0;
+    this._smokeT = 0;
     this.extFuel = EXT_MAX;
     this.lantern = false;
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
@@ -185,7 +201,8 @@ export class InteriorGame {
     if (this.tour) return false; // bilet turu bitmeden yeni yolcu görevi açılmaz
     const t = this.game.runTime || 0;
     const { gap, max } = taskPace(t);
-    const active = this.tasks.filter((x) => PACED.includes(x.type)).length;
+    // masada bekleyen yemek siparişi (8 dk) tempo tavanını doldurup diğer görevleri kilitlemesin
+    const active = this.tasks.filter((x) => PACED.includes(x.type) && !(x.type === 'meal' && x.data.accepted)).length;
     return active < max && t - this.lastPacedT >= gap;
   }
 
@@ -235,6 +252,17 @@ export class InteriorGame {
         part(PRIM.box, 0xc0392b, { p: [0, -0.06, 0], s: [0.34, 0.1, 0.24] }),
         part(PRIM.box, 0xf2d27a, { p: [0, -0.06, 0], s: [0.345, 0.025, 0.245] }),
       ]), 1.0),
+      ingredient: carry(kit.mesh([
+        part(PRIM.box, 0xc8a060, { p: [0, -0.06, 0], s: [0.2, 0.16, 0.13] }), // çuval/kutu
+        part(PRIM.box, 0x8a5a30, { p: [0, 0.03, 0], s: [0.21, 0.02, 0.14] }),
+        part(PRIM.sphere, 0xe8e0c8, { p: [0.02, -0.04, 0.07], s: 0.04 }),
+      ]), 1.2),
+      dish: carry(kit.mesh([
+        part(PRIM.box, 0x8a8a94, { p: [0, -0.09, 0], s: [0.36, 0.015, 0.26] }), // tepsi
+        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.075, 0], s: [0.22, 0.012, 0.22] }), // tabak
+        part(PRIM.sphere, 0xd9a05a, { p: [0, -0.05, 0], s: [0.14, 0.07, 0.14] }), // yemek
+        part(PRIM.box, 0xc8ccd4, { p: [0.12, -0.08, 0.05], r: [0, 0.4, 0], s: [0.07, 0.004, 0.012] }), // kaşık
+      ]), 1.3),
       lostItem: new THREE.Group(), // alınan eşyanın modeli setHeld'de kurulur
     };
     for (const k of Object.keys(m)) {
@@ -374,6 +402,14 @@ export class InteriorGame {
       this.popup('Fotoğraf makinesini gözlem vagonundaki masasına koy', 'hint');
       return;
     }
+    if (this.held.type === 'ingredient') {
+      this.popup('Malzemeyi ocağa koy ya da dolabın önünde sağ tıkla geri bırak', 'hint');
+      return;
+    }
+    if (this.held.type === 'dish') {
+      this.popup('Tepsiyi masadaki yolcuya götür', 'hint');
+      return;
+    }
     if (this.held.type === 'mask' || this.held.type === 'plank') return; // yalnızca yerinin yanında sağ tıkla geri konur
     if (this.held.type === 'blanket') {
       this.popup('Battaniyeyi bir yolcuya ver', 'hint');
@@ -464,6 +500,7 @@ export class InteriorGame {
     }
     npc.view.group.remove(npc.holder);
     if (npc.seat.npc === npc) npc.seat.npc = null; // koltuk yeni binen yolcuya geçmiş olabilir
+    if (npc.task?.type === 'meal') this._cancelOrder(npc.task);
     if (npc.task?.data.item) this._removeLostItem(npc.task.data.item);
     if (npc.task?.data.suit) this._removeSuitcase(npc.task.data.suit);
     if (npc.task) this.tasks = this.tasks.filter((t) => t !== npc.task);
@@ -475,6 +512,7 @@ export class InteriorGame {
     const o = [];
     if (!npc.ticketChecked && !npc.ticketPending) o.push(['ticket', 3]);
     if (!npc.bagAsked && this._freeRack()) o.push(['bag', 2]);
+    if (!npc.mealAsked && this._freeTable() && this.tasks.filter((t) => t.type === 'meal').length < MAX_DINERS) o.push(['meal', 2]);
     if (!npc.extraDone) {
       o.push(['lost', 1], ['sick', 1]);
       if (this._windowFor(npc)) o.push(['windowReq', 1]);
@@ -487,7 +525,7 @@ export class InteriorGame {
     const opts = this._npcOptions(npc);
     if (!opts.length) {
       // her şeyini istedi: bir daha istek yok (raf doluysa sonra tekrar bakılır)
-      npc.askIn = !npc.bagAsked ? 30 : Infinity;
+      npc.askIn = !npc.bagAsked || !npc.mealAsked ? 30 : Infinity;
       return;
     }
     // ilk istek her zaman bilet: yeni binen yolcu birkaç saniye içinde biletini gösterir (tempo sınırı uygulanmaz)
@@ -504,6 +542,7 @@ export class InteriorGame {
     }
     npc.asked = true;
     if (type === 'bag') npc.bagAsked = true;
+    if (type === 'meal') npc.mealAsked = true;
     if (type === 'lost' || type === 'sick' || type === 'windowReq') npc.extraDone = true;
     const data = { npc, accepted: false };
     if (type === 'windowReq') data.pane = this._windowFor(npc);
@@ -648,6 +687,7 @@ export class InteriorGame {
     if (n.request === 'bag') return h === 'suitcase' && this.held.data.owner === n;
     if (n.request === 'lost') return h === 'lostItem' && this.held.data.owner === n;
     if (n.request === 'sick') return h === 'blanket' || (!!t?.data.accepted && (h === 'medkit' || this.spareMedkit > 0));
+    if (n.request === 'meal') return h === 'dish' && this.held.data.task === t;
     return h === 'tea' || h === 'blanket';
   }
 
@@ -727,6 +767,13 @@ export class InteriorGame {
         },
       ]);
     }
+    if (n.request === 'meal' && t?.data.accepted && h === 'dish') {
+      if (this.held.data.task !== t) {
+        this.openDialog(n, 'Bu benim siparişim değil ki…');
+        return undefined;
+      }
+      return this._serveMeal(n);
+    }
     if (n.request === 'bag' && h === 'suitcase' && this.held.data.owner === n) {
       this._removeSuitcase(this.held.data);
       this.setHeld(null);
@@ -754,6 +801,7 @@ export class InteriorGame {
       if (n.request === 'lost') return this.openDialog(n, `${t.data.item.kind.mine.toLowerCase()} ${where(t.data.item.view.car)} tarafında düşürmüş olabilirim, parlayan bir şey görürseniz…`);
       if (n.request === 'sick') return this.openDialog(n, 'İlk yardım çantası kabindeymiş, sol duvarda…');
       if (n.request === 'windowReq') return this.openDialog(n, 'Şu yanımdaki pencereyi açabilirseniz…');
+      if (n.request === 'meal') return this.openDialog(n, `${recipeById(t.data.recipeId).name} siparişi vermiştim kaptan, sabırla bekliyorum.`);
       if (n.request === 'ticket') return this.openDialog(n, 'Biletim hazır, adisyon kağıdınızı bekliyorum kaptan.');
       return;
     }
@@ -770,6 +818,7 @@ export class InteriorGame {
       n.bubble.visible = false;
       n.askIn = 60 + Math.random() * 30;
       if (n.reqType === 'bag') n.bagAsked = false;
+      if (n.reqType === 'meal') n.mealAsked = false;
     });
     n.reqType = n.request;
     switch (n.request) {
@@ -826,6 +875,11 @@ export class InteriorGame {
           }),
           later,
         ]);
+      case 'meal':
+        return this.openDialog(n, 'Kaptan, yemekli vagonda bir şeyler var mı? Karnım zil çalıyor.', [
+          accept('Buyurun, masanız hazır', () => this._acceptMeal(n)),
+          { text: 'Şu an olmaz', fn: later.fn },
+        ]);
       case 'windowReq':
         return this.openDialog(n, 'Burası çok havasız, şu pencereyi açabilir misiniz?', [
           accept('Tabii, hemen açıyorum', () => {
@@ -851,8 +905,8 @@ export class InteriorGame {
   _acceptTask(n, extra, type) {
     const t = n.task;
     Object.assign(t.data, extra, { accepted: true });
-    t.duration = t.left = (ACCEPT_TIME[type] || 90) * (n.angry ? 0.7 : 1); // kızgın yolcu daha sabırsız
-    n.bubble.material.map = this._bubble({ ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[type] || '❗');
+    t.duration = t.left = (ACCEPT_TIME[type] || 90) * (n.angry && type !== 'meal' ? 0.7 : 1); // kızgın yolcu daha sabırsız (yemek siparişi hariç: uzun sabır)
+    n.bubble.material.map = this._bubble(REQ_ICON[type] || '❗');
     n.bubble.material.needsUpdate = true;
     this.game.sfx.ui({ kind: 'click' });
   }
@@ -1025,6 +1079,359 @@ export class InteriorGame {
   }
 
   // ====================================================================== tehlikeler
+  // ====================================================================== yemekli vagon
+  _diningView() {
+    return this.interior.viewOf(this.interior.layout.carOfType('dining'));
+  }
+
+  /** Hiç yolcusu olmayan masa */
+  _freeTable() {
+    const v = this._diningView();
+    return v?.tables?.find((t) => !t.seats.some((s) => s.npc)) || null;
+  }
+
+  /** Henüz pişirilmeye başlanmamış en eski sipariş */
+  _pendingOrder() {
+    return this.tasks.find((t) => t.type === 'meal' && t.data.accepted && t.data.status === 'ordered') || null;
+  }
+
+  /** Dolaptan alınacak sıradaki malzeme: ocak doluysa ocaktaki tarifin eksiği, değilse en eski siparişin ilk malzemesi */
+  _nextIngredient() {
+    const s = this.stove;
+    const t = s.busy ? this.stoveOrder : this._pendingOrder();
+    if (!t) return null;
+    const rec = recipeById(t.data.recipeId);
+    const added = s.busy ? s.added : [];
+    const name = rec.ingredients.find((i) => !added.includes(i));
+    return name ? { name, task: t, k: added.length + 1, n: rec.ingredients.length } : null;
+  }
+
+  _useCupboard() {
+    if (this.held) {
+      this.popup('Önce elindekini bırak', 'hint');
+      return;
+    }
+    if (this.stove.busy && this.stove.ready) {
+      this.popup('Ocakta yemek pişiyor', 'hint');
+      return;
+    }
+    const nx = this._nextIngredient();
+    if (!nx) {
+      this.popup('Bekleyen sipariş yok', 'hint');
+      return;
+    }
+    this.setHeld('ingredient', { name: nx.name, task: nx.task, recipeId: nx.task.data.recipeId });
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  _useStove() {
+    const s = this.stove;
+    const h = this.held?.type;
+    const g = this.game;
+    if (h === 'ingredient') {
+      const d = this.held.data;
+      if (!d.task || d.task.done) {
+        this.setHeld(null);
+        return;
+      }
+      if (!s.busy) {
+        s.begin(d.recipeId);
+        this.stoveOrder = d.task;
+        d.task.data.status = 'cooking';
+      } else if (this.stoveOrder !== d.task) {
+        this.popup('Ocakta başka bir sipariş var', 'hint');
+        return;
+      }
+      if (!s.add(d.name)) {
+        this.popup('Bu malzeme bu tarifte yok', 'hint');
+        return;
+      }
+      this.setHeld(null);
+      g.sfx.ui({ kind: 'click' });
+      if (s.ready) this.popup(heatFrom(this.pressure / BOILER.max) > 0 ? `${s.recipe.name} pişmeye başladı` : 'Ocak soğuk — kazanı besle!', 'hint');
+      return;
+    }
+    if (h) {
+      this.popup('Önce elindekini bırak', 'hint');
+      return;
+    }
+    if (!s.busy) {
+      this.popup('Ocak boş — dolaptan malzeme al', 'hint');
+      return;
+    }
+    if (!s.ready) {
+      this.popup(`Eksik malzeme: ${s.missing.join(', ')}`, 'hint');
+      return;
+    }
+    const task = this.stoveOrder;
+    const out = s.take();
+    this.stoveOrder = null;
+    if (task && !task.done) task.data.status = 'carrying';
+    this.setHeld('dish', { task, recipeId: out.recipeId, grade: out.grade, biome: !!task?.data.biome });
+    g.sfx.plateClink?.();
+    this.popup(`${recipeById(out.recipeId).name} hazır — masadaki yolcuya götür`, 'hint');
+  }
+
+  /** Seslenen yolcu yemek siparişini kabul etti: masaya yürür */
+  _acceptMeal(n) {
+    const table = this._freeTable();
+    if (!table || !n.task) return this._resolveRequest(n, 0, 'Masa kalmadı');
+    const pr = pickRecipe(this.game.world.currentId);
+    this._acceptTask(n, { table, recipeId: pr.id, biome: pr.biome, status: 'ordered' }, 'meal');
+    this.life.startDine(n, table.seats[0]);
+    this.openDialog(n, 'Harika! Masada bekliyorum.', []);
+    this.popup(`Masa ${table.index + 1}: ${pr.recipe.name} siparişi`, 'hint');
+    return undefined;
+  }
+
+  onDinerSeated(n) {
+    const t = n.task;
+    if (t) this.popup(`${n.name} masaya oturdu — sipariş: ${recipeById(t.data.recipeId).name}`, 'hint');
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  /** Yemeği masadaki yolcuya ver */
+  _serveMeal(n) {
+    const g = this.game;
+    const t = n.task;
+    const d = this.held.data;
+    const grade = d.grade;
+    const rec = recipeById(d.recipeId);
+    const gradeTr = { perfect: 'tam kıvamında', ok: 'idare eder', raw: 'çiğ', burnt: 'yanık' }[grade];
+    this.setHeld(null);
+    g.sfx.plateClink?.();
+    const tip = tipFor(grade, d.biome);
+    n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + moodFor(grade)));
+    n.eatT = MEAL_EAT;
+    const line = { perfect: 'Muhteşem! Ellerinize sağlık kaptan!', ok: 'Fena değil, teşekkürler kaptan.', raw: 'Bu yenmez ki… daha çiğ!', burnt: 'Bu yenmez ki… yanmış!' }[grade];
+    this.openDialog(n, line, []);
+    if (grade === 'perfect' && RECIPES[d.recipeId]) this._recordPerfectDish(d.recipeId);
+    if (tip > 0) {
+      g.run.prisms += tip;
+      this.popup(`+${tip} prizma bahşiş`, 'gold');
+      this._resolveRequest(n, grade === 'perfect' ? 400 : 250, `${n.name}: ${rec.name} (${gradeTr})`);
+      this.moodBubble(n, '😋', MEAL_EAT);
+    } else {
+      this.failTask(t, `${n.name} yemekten memnun kalmadı`);
+      n.request = null;
+      n.task = null;
+      n.bubble.visible = false;
+      n.askIn = 40 + Math.random() * 30;
+      this.journalNote('🍲', `${n.name}: ${rec.name} ${gradeTr} çıktı, şikâyet etti`, false);
+      this.moodBubble(n, '😠', 6);
+    }
+    return undefined;
+  }
+
+  _recordPerfectDish(id) {
+    const sv = this.game.save;
+    if (!sv?.data) return;
+    const list = (sv.data.perfectDishes ||= []);
+    if (list.includes(id)) return;
+    list.push(id);
+    sv.save();
+    this.popup(`İlk tam kıvam: ${RECIPES[id].name} (${list.length}/${Object.keys(RECIPES).length})`, 'gold');
+    this.game.achievements?.check(this.game.run);
+  }
+
+  /** Sipariş düştü/iptal: ocak, eldeki malzeme ve tepsi temizlenir */
+  _cancelOrder(t) {
+    if (this.stoveOrder === t) {
+      this.stove.clear();
+      this.stoveOrder = null;
+    }
+    const h = this.held?.type;
+    if ((h === 'ingredient' || h === 'dish') && this.held.data.task === t) this.setHeld(null);
+  }
+
+  /** 480 sn doldu: kabul edilmemişse eski akış, kabul edilmişse yolcu bıkıp koltuğuna döner */
+  _mealTimeout(t) {
+    const n = t.data.npc;
+    this._cancelOrder(t);
+    if (!n) {
+      this.failTask(t);
+      return;
+    }
+    if (!t.data.accepted) {
+      this.failTask(t, `${n.name} seslendi ama kimse gelmedi`);
+      n.request = null;
+      n.task = null;
+      n.bubble.visible = false;
+      n.askIn = 30 + Math.random() * 30;
+      n.happy = Math.max(0, (n.happy ?? 1) - 0.5);
+      return;
+    }
+    this.failTask(t, `${n.name} yemeği beklemekten vazgeçti`);
+    n.request = null;
+    n.task = null;
+    n.bubble.visible = false;
+    n.askIn = 40 + Math.random() * 30;
+    n.happy = Math.max(0, (n.happy ?? 1) - 0.25);
+    this.moodBubble(n, '😠', 6);
+    this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 0.85, syllables: 8 });
+    this.popup(`${n.name}: "Bu kadar beklenmez!"`, 'warn');
+    this.journalNote('😠', `${n.name} yemek beklemekten bıktı`, false);
+    this.life.sendHome(n);
+  }
+
+  /** Tepsi döküldü: sipariş yeniden pişirilmeli */
+  _spillDish() {
+    const t = this.held?.data?.task;
+    if (t && !t.done) t.data.status = 'ordered';
+    this.setHeld(null);
+    this.game.sfx.plateClink?.();
+    this.game.sfx.invalid();
+    this.popup('Tepsi döküldü! Yemeği yeniden pişirmen gerek', 'warn');
+  }
+
+  _stoveFire(view) {
+    const k = view.kitchen;
+    const t = this.stoveOrder;
+    this.stove.clear();
+    this.stoveOrder = null;
+    if (t && !t.done) t.data.status = 'ordered';
+    this.popup('Yemek yandı! Ocakta yangın çıktı', 'warn');
+    this.spawnFire(view, { force: true, at: { x: k.x + 0.3, z: k.z } });
+  }
+
+  /** Test/debug: bir yolcuya hemen yemek siparişi verdir (en fazla MAX_DINERS) */
+  forceTask(type = 'meal') {
+    if (type !== 'meal') return false;
+    if (!this._freeTable() || this.tasks.filter((t) => t.type === 'meal').length >= MAX_DINERS) return false;
+    const ok = (n) => !n.ghost && !n.leaving && !n.boarding && !n.request && !n.ticketPending && n.holder.visible && n.act?.type !== 'dine';
+    const n = this.npcs.find(ok) || this.addPassenger('normal', this.game.world.currentId);
+    if (!n || !ok(n)) return false;
+    if (n.act) this.life.endAct(n, true);
+    n.mealAsked = true;
+    n.asked = true;
+    n.task = this.addTask('meal', { npc: n, accepted: false }, CALL_TIME);
+    n.request = 'meal';
+    n.bubble.material.map = this._bubble('❗');
+    n.bubble.material.needsUpdate = true;
+    n.bubble.visible = true;
+    this.popup(`${n.name} (${this._carLabel(n.view.car)}): "${pick(CALLS)}"`, 'hint');
+    return true;
+  }
+
+  /** Her kare: ocak ısısı/pişme, parıltı, pişme çubuğu, cızırtı, duman, yeme süresi, tepsi dökülmesi, sipariş panosu */
+  _updateKitchen(dt) {
+    const g = this.game;
+    for (const n of this.npcs) {
+      if (!(n.eatT > 0)) continue;
+      n.eatT -= dt;
+      if (n.eatT <= 0) {
+        n.eatT = 0;
+        n.moodT = 0;
+        if (!n.request) n.bubble.visible = false;
+        this.life.leaveTable(n);
+      }
+    }
+    // tepsi: koşarken tren sarsılırsa dökülebilir
+    const stg = g.fps.stagger;
+    if (this.held?.type === 'dish' && stg > this._prevStagger + 0.2 && g.fps.speedNow > PLAYER.walkSpeed + 0.4 && Math.random() < SPILL_CHANCE) this._spillDish();
+    this._prevStagger = stg;
+
+    const view = this._diningView();
+    const k = view?.kitchen;
+    if (!k) return;
+    const s = this.stove;
+    const p01 = this.pressure / BOILER.max;
+    let heat = 0;
+    if (s.busy) {
+      const r = s.update(dt, p01);
+      heat = r.heat;
+      if (r.fire) this._stoveFire(view);
+    }
+    const glow = s.busy && s.ready ? heat : heatFrom(p01) * 0.25; // ocak parıltısı ısıyla artar
+    k.hob.material.color.setRGB(0.16 + glow * 2.6, 0.08 + glow * 0.9, 0.06 + glow * 0.2);
+    k.pot.visible = s.busy;
+    k.bar.visible = s.busy && s.ready;
+    if (k.bar.visible) {
+      this._barT -= dt;
+      if (this._barT <= 0) {
+        this._barT = 0.12;
+        this._drawBar(k, s.doneness);
+      }
+      if (heat > 0) {
+        this._sizzleT -= dt;
+        if (this._sizzleT <= 0) {
+          this._sizzleT = 0.4;
+          if (Math.abs(g.fps.pos.u - view.car.uCenter) < 7) g.sfx.sizzle?.(heat);
+        }
+        if (s.grade === 'burnt') {
+          this._smokeT -= dt;
+          if (this._smokeT <= 0) {
+            this._smokeT = 0.12;
+            k.pot.getWorldPosition(_v);
+            g.particles.soft.emit({ x: _v.x, y: _v.y + 0.3, z: _v.z, count: 1, speed: 0.8, dir: [0, 1, 0], color: 0x3a3438, life: 1.4, size: 0.3, sizeEnd: 1, alpha: 0.5, gravity: -1 });
+          }
+        }
+      }
+    }
+    if (view.orderBoard) {
+      this._orderT -= dt;
+      if (this._orderT <= 0) {
+        this._orderT = 0.5;
+        this._drawOrders(view.orderBoard);
+      }
+    }
+  }
+
+  /** Pişme çubuğu: gri (çiğ) → yeşil (tam) → sarı (idare) → kırmızı (yanık) */
+  _drawBar(k, d) {
+    const ctx = k.barCanvas.getContext('2d');
+    const W = k.barCanvas.width;
+    const H = k.barCanvas.height;
+    const MAX = 1.8;
+    const x = (v) => Math.min(W, (v / MAX) * W);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(10,8,20,0.75)';
+    ctx.fillRect(0, 0, W, H);
+    const zones = [[0, 0.85, '#8a8a98'], [0.85, 1.15, '#4cd964'], [1.15, 1.4, '#ffd23a'], [1.4, MAX, '#ff4a3a']];
+    for (const [a, b, c] of zones) {
+      ctx.fillStyle = c;
+      ctx.fillRect(x(a), 5, x(b) - x(a), H - 10);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.max(0, x(d) - 2), 1, 4, H - 2);
+    k.barTex.needsUpdate = true;
+  }
+
+  /** Sipariş panosu: aktif siparişler (masa, yemek, kalan süre) */
+  _drawOrders(tex) {
+    const { ctx, canvas, texture } = tex;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.fillStyle = '#0d0a18';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#d9a441';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d9a441';
+    ctx.font = 'bold 28px Nunito, sans-serif';
+    ctx.fillText('SİPARİŞLER', W / 2, 32);
+    const orders = this.tasks.filter((t) => t.type === 'meal' && t.data.accepted);
+    if (!orders.length) {
+      ctx.fillStyle = '#8a8098';
+      ctx.font = 'bold 32px Nunito, sans-serif';
+      ctx.fillText('Sipariş yok', W / 2, H / 2 + 14);
+    } else {
+      ctx.textAlign = 'left';
+      const cold = this.stove.busy && this.stove.ready && heatFrom(this.pressure / BOILER.max) <= 0 ? this.stoveOrder : null;
+      orders.slice(0, MAX_DINERS).forEach((t, i) => {
+        const left = Math.max(0, Math.ceil(t.left));
+        const mm = Math.floor(left / 60);
+        const ss = String(left % 60).padStart(2, '0');
+        ctx.fillStyle = cold === t ? '#7fb8ff' : left < 90 ? '#ff8a7a' : '#fff8ee';
+        ctx.font = 'bold 24px Nunito, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.fillText(`🍲 Masa ${(t.data.table?.index ?? 0) + 1} · ${recipeById(t.data.recipeId).name} · ${mm}:${ss}`, 20, 84 + i * 56);
+      });
+    }
+    texture.needsUpdate = true;
+  }
+
   /** Çarpışmada: yangın veya kırık pencere + sendeleme */
   onHit() {
     const g = this.game;
@@ -1034,12 +1441,12 @@ export class InteriorGame {
     if (g.health.lives <= 1 && this.interior.layout.passengerCars.length) this.heavyDamage();
   }
 
-  spawnFire(view = null, { force = false } = {}) {
+  spawnFire(view = null, { force = false, at = null } = {}) {
     if (this.fires.length >= 3 && !force) return null;
     const views = this.interior.allViews.filter((v) => v.car.type !== 'cab');
     const v = view || views[Math.floor(Math.random() * views.length)];
-    const x = (Math.random() < 0.5 ? -1 : 1) * 0.3;
-    const z = (Math.random() - 0.5) * (v.car.len - 2.5);
+    const x = at ? at.x : (Math.random() < 0.5 ? -1 : 1) * 0.3;
+    const z = at ? at.z : (Math.random() - 0.5) * (v.car.len - 2.5);
     const flames = kit.glowMesh(Array.from({ length: 5 }, (_, i) => part(PRIM.cone, i % 2 ? 0xff7a2a : 0xffc04a, { p: [(i - 2) * 0.12, 0.3, (i % 2) * 0.1], s: [0.22, 0.6 + (i % 3) * 0.2, 0.22] })), 2.6);
     flames.position.set(x, F, z);
     v.group.add(flames);
@@ -1048,7 +1455,7 @@ export class InteriorGame {
     fire.task = this.addTask('fire', { fire }, 25);
     this.fires.push(fire);
     g_sfx(this.game, 'crash');
-    this.popup(`🔥 Yangın: ${v.car.type === 'boiler' ? 'kazan dairesi' : v.car.type === 'passenger' ? `${v.car.index}. vagon` : 'arka vagonlar'}`, 'warn');
+    this.popup(`🔥 Yangın: ${v.car.type === 'boiler' ? 'kazan dairesi' : v.car.type === 'dining' ? 'yemekli vagon' : v.car.type === 'passenger' ? `${v.car.index}. vagon` : 'arka vagonlar'}`, 'warn');
     return fire;
   }
 
@@ -1522,8 +1929,9 @@ export class InteriorGame {
     const npcs = this.npcs.filter((n) => !n.ghost && !n.leaving);
     const idxOf = (n) => npcs.indexOf(n);
     const seatRef = (n) => {
-      const view = n.view;
-      return { carIdx: L.cars.indexOf(view.car), seatIdx: view.seats.indexOf(n.seat) };
+      const view = n.home?.view || n.view; // masadaki yolcu kendi koltuğuna kaydedilir
+      const seat = n.home?.seat || n.seat;
+      return { carIdx: L.cars.indexOf(view.car), seatIdx: view.seats.indexOf(seat) };
     };
     const packed = npcs.map((n) => ({
       variant: n.variant, lookId: n.lookId, lookBiome: n.lookBiome, ...seatRef(n),
@@ -1585,7 +1993,7 @@ export class InteriorGame {
       n.request = e.type;
       n.task = this.addTask(e.type, data, e.left);
       n.task.duration = e.duration;
-      n.bubble.material.map = this._bubble(e.accepted ? { ticket: '🎫', bag: '🧳', lost: '🔍', sick: '💊', windowReq: '🪟' }[e.type] : '❗');
+      n.bubble.material.map = this._bubble(e.accepted ? REQ_ICON[e.type] : '❗');
       n.bubble.material.needsUpdate = true;
       n.bubble.visible = true;
     }
@@ -2227,6 +2635,17 @@ export class InteriorGame {
         return this.masks.crate <= 0 ? 'Maske Kolisi (Boş)' : 'Maske Kolisi';
       case 'fire':
         return 'Yangın';
+      case 'stove': {
+        const s = this.stove;
+        if (!s.busy) return h === 'ingredient' ? 'Ocak · malzemeyi koy' : 'Ocak';
+        if (!s.ready) return `Ocak · eksik: ${s.missing.join(', ')}`;
+        if (heatFrom(this.pressure / BOILER.max) <= 0) return 'Ocak soğuk — kazanı besle!';
+        return `Ocak · ${s.recipe.name} %${Math.round(s.doneness * 100)} — E: tabağı al`;
+      }
+      case 'cupboard': {
+        const nx = h ? null : this._nextIngredient();
+        return nx ? `Malzeme al: ${nx.name} (${nx.k}/${nx.n})` : 'Malzeme Dolabı';
+      }
       default:
         return null;
     }
@@ -2237,8 +2656,13 @@ export class InteriorGame {
     const h = this.held?.type;
     const hv = this.hover;
     if (!h || !hv || this.dialog?.options.length || this.telescope) return;
-    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup' }[h];
+    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup', ingredient: 'cupboard' }[h];
     if (!home || hv.info.kind !== home) return;
+    if (h === 'ingredient') {
+      this.setHeld(null); // malzeme dolaba geri döner
+      this.game.sfx.ui({ kind: 'back' });
+      return;
+    }
     if (h === 'mask') return this.masks.deposit();
     if (h === 'plank') {
       this.setHeld(null);
@@ -2256,6 +2680,8 @@ export class InteriorGame {
     if (h === 'mask') return this.masks.hand > 1 ? `${this.masks.hand}x Maske` : 'Maske';
     if (h === 'shovelCoal') return 'Kürek';
     if (h === 'lostItem') return this.held.data?.kind?.label || ITEM_NAMES.lostItem;
+    if (h === 'ingredient') return this.held.data?.name ? this.held.data.name[0].toLocaleUpperCase('tr') + this.held.data.name.slice(1) : ITEM_NAMES.ingredient;
+    if (h === 'dish') return recipeById(this.held.data?.recipeId).name;
     return ITEM_NAMES[h] || h;
   }
 
@@ -2499,6 +2925,12 @@ export class InteriorGame {
       case 'vendor':
         this._talkToVendor(info.v);
         break;
+      case 'stove':
+        this._useStove();
+        break;
+      case 'cupboard':
+        this._useCupboard();
+        break;
       case 'stowaway': {
         const st = info.st;
         if (st.flees > 0) {
@@ -2634,7 +3066,7 @@ export class InteriorGame {
     if (n.vendor) return n.board ? { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x } : null;
     const a = n.act;
     if (n.boarding || (n.leaving && n.leaving.t >= 0)) return { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x };
-    if (a && (a.type === 'wander' || a.type === 'shop') && (a.phase === 'walk' || a.phase === 'back' || a.phase === 'stand')) return { u: a.u, v: a.v };
+    if (a && (a.type === 'wander' || a.type === 'shop' || a.type === 'dine') && (a.phase === 'walk' || a.phase === 'back' || a.phase === 'stand' || a.phase === 'leave' || a.phase === 'dsit')) return { u: a.u, v: a.v };
     return null;
   }
 
@@ -2739,6 +3171,9 @@ export class InteriorGame {
           this.failTask(t, 'Kaçak yolcu gözden kayboldu');
           this._removeStowaway();
           break;
+        case 'meal':
+          this._mealTimeout(t);
+          break;
         case 'ticket':
         case 'bag':
         case 'lost':
@@ -2776,6 +3211,16 @@ export class InteriorGame {
         default:
           this.failTask(t);
       }
+    }
+    // Yemek siparişi: 360. sn'de sabırsızlanma uyarısı
+    for (const t of this.tasks) {
+      if (t.type !== 'meal' || !t.data.accepted || t.data.warned || t.duration - t.left < MEAL_WARN) continue;
+      const n = t.data.npc;
+      t.data.warned = true;
+      n.bubble.material.map = this._bubble('⌛');
+      n.bubble.material.needsUpdate = true;
+      this.game.sfx.voice({ pitch: n.voicePitch || 1, syllables: 6 });
+      this.popup(`${n.name}: "Kaptan, yemek ne âlemde?"`, 'warn');
     }
     // Pencere isteği: yolcunun yanındaki pencere açılınca tamam
     for (const n of this.npcs) {
@@ -2916,6 +3361,7 @@ export class InteriorGame {
     this._updateStopWait(dt);
     this._updateVendorMove(dt);
     this.masks.update(dt);
+    this._updateKitchen(dt);
     this._walkEnd(dt);
 
     // Ayak sesleri: yürüme salınımının her yarım periyodunda bir adım
@@ -3276,7 +3722,7 @@ export class InteriorGame {
 
   _carLabel(car) {
     if (!car) return '';
-    return { cab: 'Kabin', boiler: 'Kazan dairesi', observation: 'Gözlem vagonu', collection: 'Koleksiyon vagonu' }[car.type] || `${car.index}. yolcu vagonu`;
+    return { cab: 'Kabin', boiler: 'Kazan dairesi', dining: 'Yemekli vagon', observation: 'Gözlem vagonu', collection: 'Koleksiyon vagonu' }[car.type] || `${car.index}. yolcu vagonu`;
   }
 
   /** Sinyal panosu bilgisi */
