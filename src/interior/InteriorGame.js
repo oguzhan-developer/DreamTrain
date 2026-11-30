@@ -635,13 +635,13 @@ export class InteriorGame {
       const o = d.options[d.sel];
       box.innerHTML =
         d.options
-          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}${o.price > have ? ' poor' : ''}" data-i="${i}"><kbd>${i + 1}</kbd><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span><span class="cp">${o.price} ◆</span></div>`)
+          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}${o.price > have ? ' poor' : ''}" data-i="${i}"><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span><span class="cp">${o.price} ◆</span></div>`)
           .join('') +
         (d.picked
           ? `<div class="dlg-detail"><b>${escHtml(o.text)}</b> — ${escHtml(o.detail)}</div>` +
             `<button class="dlg-buy" data-buy="1"${o.price > have ? ' disabled' : ''}>Satın al · ${o.price} ◆</button>`
           : `<div class="dlg-detail">Bir ürüne tıkla: özelliğini görürsün.</div>`) +
-        `<div class="dlg-hint"><span>Tıkla: seç · <b>Satın al</b> düğmesi · <kbd>Q</kbd> kapat</span><span class="purse">◆ ${have}</span></div>`;
+        `<div class="dlg-hint"><span></span><span class="purse">◆ ${have}</span></div>`;
       return;
     }
     const keys = ['E', 'Q'];
