@@ -1141,6 +1141,15 @@ export class InteriorGame {
     const c = k[part];
     c.open = !c.open;
     this._setDoors(c.leaves, c.open);
+    // kapanırken içindekiler kanatlar kapanana dek görünür kalır
+    clearTimeout(c._closeT);
+    c.closing = !c.open;
+    if (c.closing) {
+      c._closeT = setTimeout(() => {
+        c.closing = false;
+        this._syncKitchen();
+      }, 330);
+    }
     this._syncKitchen();
   }
 
@@ -1149,11 +1158,13 @@ export class InteriorGame {
     const k = this._kitchen();
     if (!k) return;
     const s = this.stove;
-    k.cab.pan.visible = k.cab.open && !s.panOnStove && this.held?.type !== 'pan';
-    k.cab.inner.visible = k.cab.open;
+    const cabShow = k.cab.open || k.cab.closing;
+    const pantryShow = k.pantry.open || k.pantry.closing;
+    k.cab.pan.visible = cabShow && !s.panOnStove && this.held?.type !== 'pan';
+    k.cab.inner.visible = cabShow;
     k.pan.visible = s.panOnStove;
-    k.pantry.inner.visible = k.pantry.open;
-    for (const it of k.pantry.items) it.obj.visible = k.pantry.open && !k.pantry.taken.has(it.id);
+    k.pantry.inner.visible = pantryShow;
+    for (const it of k.pantry.items) it.obj.visible = pantryShow && !k.pantry.taken.has(it.id);
   }
 
   /** Eldeki malzeme modelini raftakiyle aynı yap */
@@ -1318,7 +1329,16 @@ export class InteriorGame {
     const k = this._kitchen();
     if (!k) return;
     this._updateNote(k);
+    this.noteCard = true;
     this.game.bus.emit('recipe:card', { src: k.note.canvas.toDataURL('image/png') });
+  }
+
+  /** Büyütülmüş notu kapat (herhangi bir tık ya da nottan uzaklaşınca) */
+  _closeNoteCard() {
+    if (!this.noteCard) return false;
+    this.noteCard = false;
+    this.game.bus.emit('recipe:cardClose');
+    return true;
   }
 
   /** Not içeriği değişmişse (sipariş / tavadaki malzeme) yeniden çiz */
@@ -1532,6 +1552,11 @@ export class InteriorGame {
   /** Her kare: ocak ısısı/pişme, parıltı, pişme çubuğu, cızırtı, duman, yeme süresi, tepsi dökülmesi, sipariş panosu */
   _updateKitchen(dt) {
     const g = this.game;
+    // büyütülmüş not: nottan uzaklaşınca (2 m) kapanır
+    if (this.noteCard) {
+      const hit = this._kitchen()?.note.hit;
+      if (!hit || hit.getWorldPosition(_v).distanceTo(g.camera.position ?? g.camera.camera.position) > 2) this._closeNoteCard();
+    }
     for (const n of this.npcs) {
       if (!(n.eatT > 0)) continue;
       n.eatT -= dt;
@@ -2957,6 +2982,7 @@ export class InteriorGame {
 
   /** Sağ tık: mutfak hedeflerinde tava/malzeme işlemleri; diğer yerlerde eski davranış (eşyayı yerine geri koy) */
   secondary() {
+    if (this._closeNoteCard()) return;
     const hv = this.hover;
     if (!hv || this.dialog?.options.length || this.telescope) return;
     if (KITCHEN_KINDS.has(hv.info.kind)) this._secondaryKitchen(hv.info.kind);
@@ -2995,6 +3021,7 @@ export class InteriorGame {
   /** E / sol tık */
   interact() {
     const g = this.game;
+    if (this._closeNoteCard()) return; // büyütülmüş not açıkken tık yalnızca notu kapatır
     if (this._dialogKey(0)) return;
     if (this.telescope) {
       this._exitTelescope();
@@ -3239,7 +3266,7 @@ export class InteriorGame {
         this._toggleDoors('cab');
         break;
       case 'pan':
-        this._takePan();
+        if (this._kitchen()?.cab.open) this._takePan(); // kapanırken alınmaz
         break;
       case 'pantryDoor':
         this._toggleDoors('pantry');
@@ -3248,7 +3275,7 @@ export class InteriorGame {
         this.popup('Malzemeyi geri koymak için sağ tıkla', 'hint');
         break;
       case 'ingredient':
-        this._takeIngredient(info.id);
+        if (this._kitchen()?.pantry.open) this._takeIngredient(info.id);
         break;
       case 'recipeNote':
         this._showNoteCard();

@@ -47,16 +47,14 @@ export class HUD {
     this.el.held = $('held-hud');
     game.bus.on('journal', (e) => this._journalCard(e));
     game.bus.on('recipe:card', (e) => this._recipeCard(e.src));
+    game.bus.on('recipe:cardClose', () => this._closeCard());
     game.bus.on('run:start', () => this.el.journal && (this.el.journal.innerHTML = ''));
     this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
   }
 
-  /** Tarif notunu ekranda büyük göster: 4 sn sonra ya da notu tekrar tıklayınca kapanır */
+  /** Tarif notunu ekranda büyük göster: herhangi bir tık ya da nottan uzaklaşınca kapanır (InteriorGame) */
   _recipeCard(src) {
-    if (this._card) {
-      this._closeCard();
-      return;
-    }
+    this._closeCard();
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1.5deg);z-index:50;pointer-events:none;filter:drop-shadow(0 12px 28px rgba(0,0,0,.55));';
     const img = document.createElement('img');
@@ -66,7 +64,6 @@ export class HUD {
     el.appendChild(img);
     this.root.appendChild(el);
     this._card = el;
-    this._cardTimer = setTimeout(() => this._closeCard(), 4000);
   }
 
   _closeCard() {
