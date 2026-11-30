@@ -374,7 +374,10 @@ export class PassengerLife {
     // oyuncu yakınsa dur ve kenara çekil (körükte yalnızca bekler)
     const inGap = !L.carAt(a.u);
     let blocked = false;
-    if (Math.abs(pu - a.u) < NEAR_PLAYER && Math.abs(pv - a.v) < 0.55) {
+    // yalnızca oyuncu gidiş yönünde (önünde) ise; arkadan yaklaşan oyuncu yürüyüşü durdurmaz
+    const goal = a.phase === 'walk' ? a.tu : legU;
+    const ahead = Math.sign(pu - a.u) === Math.sign(goal - a.u);
+    if (ahead && Math.abs(pu - a.u) < NEAR_PLAYER && Math.abs(pv - a.v) < 0.55) {
       // oyuncunun karşı tarafına kenara çekilir; çekilince yanından geçip yoluna devam eder
       blocked = a.phase === 'walk' || a.phase === 'back';
       if (blocked && !inGap) a.v += ((pv > 0 ? -0.45 : 0.45) - a.v) * Math.min(1, dt * 5);
