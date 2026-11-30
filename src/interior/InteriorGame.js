@@ -586,7 +586,8 @@ export class InteriorGame {
   openDialog(npc, line, options = [], { secs = null, catalog = false, sel = 0 } = {}) {
     clearInterval(this._typeTimer);
     clearTimeout(this._dlgHide);
-    this.dialog = { npc, line, options, catalog, sel: Math.min(sel, Math.max(0, options.length - 1)), left: secs ?? (catalog ? 30 : options.length ? 20 : 4.5) };
+    // tezgâh süreyle kapanmaz: Q, satıcıdan uzaklaşma ya da ayrılma kapatır
+    this.dialog = { npc, line, options, catalog, sel: Math.min(sel, Math.max(0, options.length - 1)), picked: catalog && sel > 0, left: secs ?? (catalog ? Infinity : options.length ? 20 : 4.5) };
     this.game.tutorial?.complete('talk');
     this.game.sfx.voice({ pitch: npc.voicePitch || 1, syllables: Math.min(12, 3 + Math.round(line.length / 9)) });
     const el = document.getElementById('dialog');
@@ -601,6 +602,7 @@ export class InteriorGame {
       (mood ? `<div class="dlg-mood" title="Memnuniyet">${mood}</div>` : '');
     el.classList.toggle('catalog', catalog);
     el.classList.remove('hidden', 'out');
+    if (catalog) this._openShop(el);
     this._renderDlgOpts();
     // harf harf yazı efekti (kısa: replik en çok ~1 sn'de biter)
     const lineEl = el.querySelector('.dlg-line');
@@ -630,22 +632,69 @@ export class InteriorGame {
     }
     if (d.catalog) {
       const have = this.game.run.prisms || 0;
+      const o = d.options[d.sel];
       box.innerHTML =
         d.options
-          .map((o, i) => `<div class="dlg-opt cat${i === d.sel ? ' sel' : ''}${o.price > have ? ' poor' : ''}"><kbd>${i + 1}</kbd><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span><span class="cp">${o.price} ◆</span></div>`)
+          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}${o.price > have ? ' poor' : ''}" data-i="${i}"><kbd>${i + 1}</kbd><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span><span class="cp">${o.price} ◆</span></div>`)
           .join('') +
-        `<div class="dlg-detail"><b>${escHtml(d.options[d.sel].text)}</b> — ${escHtml(d.options[d.sel].detail)}</div>` +
-        `<div class="dlg-hint"><span><kbd>↑</kbd><kbd>↓</kbd> seç · <kbd>E</kbd> satın al · <kbd>Q</kbd> kapat</span><span class="purse">◆ ${have}</span></div>`;
+        (d.picked
+          ? `<div class="dlg-detail"><b>${escHtml(o.text)}</b> — ${escHtml(o.detail)}</div>` +
+            `<button class="dlg-buy" data-buy="1"${o.price > have ? ' disabled' : ''}>Satın al · ${o.price} ◆</button>`
+          : `<div class="dlg-detail">Bir ürüne tıkla: özelliğini görürsün.</div>`) +
+        `<div class="dlg-hint"><span>Tıkla: seç · <b>Satın al</b> düğmesi · <kbd>Q</kbd> kapat</span><span class="purse">◆ ${have}</span></div>`;
       return;
     }
     const keys = ['E', 'Q'];
     box.innerHTML = d.options.map((o, i) => `<div class="dlg-opt"><kbd>${keys[i]}</kbd> ${escHtml(o.text)}</div>`).join('');
   }
 
+  /** Tezgâh: fare imleci görünür (Pointer Lock bırakılır), ürünler tıklanarak seçilir, düğmeyle alınır */
+  _openShop(el) {
+    el.classList.add('shop');
+    if (!this.shopOpen) {
+      this.shopOpen = true;
+      // menü, açıldığı mesafeden ~0.8 m uzaklaşınca kapanır (en az 1.8 m)
+      this._shopFar = Math.max(1.8, this._vendorDist(this.dialog.npc) + 0.8);
+      this.game.fps.exitLock();
+    }
+    el.onclick = (e) => {
+      const d = this.dialog;
+      if (!d?.catalog) return;
+      e.stopPropagation();
+      if (e.target.closest('[data-buy]')) {
+        if (d.picked) d.options[d.sel].fn(); // fn kartı yeniden açar
+        return;
+      }
+      const row = e.target.closest('[data-i]');
+      if (!row) return;
+      d.sel = Number(row.dataset.i);
+      d.picked = true;
+      this.game.sfx.ui({ kind: 'click' });
+      this._renderDlgOpts();
+    };
+  }
+
+  _vendorDist(v) {
+    const p = this.game.fps.pos;
+    return Math.hypot(p.u - (v.view.car.uCenter + v.holder.position.z), p.v - v.holder.position.x);
+  }
+
+  _closeShop(el) {
+    if (!this.shopOpen) return;
+    this.shopOpen = false;
+    if (el) {
+      el.classList.remove('shop');
+      el.onclick = null;
+    }
+    const g = this.game;
+    if (g.state.state === 'playing') g.fps.requestLock(g.renderer.domElement); // bakış kontrolü geri gelir
+  }
+
   closeDialog() {
     clearInterval(this._typeTimer);
     this.dialog = null;
     const el = document.getElementById('dialog');
+    this._closeShop(el);
     if (!el || el.classList.contains('hidden')) return;
     el.classList.add('out');
     clearTimeout(this._dlgHide);
@@ -664,7 +713,7 @@ export class InteriorGame {
         this.closeDialog(); // Q: tezgâhtan ayrıl
         return true;
       }
-      d.options[d.sel].fn(); // E: seçili ürünü al (fn kartı yeniler)
+      if (d.picked) d.options[d.sel].fn(); // E: seçili (özelliği görülmüş) ürünü al (fn kartı yeniler)
       return true;
     }
     const o = d.options[i];
@@ -682,12 +731,14 @@ export class InteriorGame {
       const i = Number(e.code.slice(5)) - 1;
       if (!d.options[i]) return;
       if (d.catalog) {
-        d.sel = i;
-        this._dialogKey(0);
+        d.sel = i; // rakam: önce seçer ve özelliği gösterir; alma düğmeyle/E ile
+        d.picked = true;
+        this._renderDlgOpts();
       } else this._dialogKey(i);
     } else if (d.catalog && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
       const n = d.options.length;
       d.sel = (d.sel + (e.code === 'ArrowDown' ? 1 : n - 1)) % n;
+      d.picked = true;
       this.game.sfx.ui({ kind: 'click' });
       this._renderDlgOpts();
     } else if (e.code === 'Enter') this._dialogKey(0);
@@ -1105,7 +1156,7 @@ export class InteriorGame {
   /** Hiç yolcusu olmayan masa */
   _freeTable() {
     const v = this._diningView();
-    return v?.tables?.find((t) => !t.seats.some((s) => s.npc)) || null;
+    return v?.tables?.find((t) => !t.seats.some((s) => s.npc || s.player)) || null; // oyuncunun oturduğu masa sipariş için kullanılmaz
   }
 
   /** Henüz pişirilmeye başlanmamış en eski sipariş */
@@ -3605,7 +3656,10 @@ export class InteriorGame {
     if (this.dialog) {
       this.dialog.left -= dt;
       const n = this.dialog.npc;
-      const far = n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
+      // satıcı tezgâhı: azıcık uzaklaşınca kapanır
+      const far = n.vendor
+        ? this._vendorDist(n) > (this._shopFar ?? 1.8)
+        : n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
       const gone = n.vendor ? this.vendor !== n : !this.npcs.includes(n);
       if (this.dialog.left <= 0 || far || gone) this.closeDialog();
     }

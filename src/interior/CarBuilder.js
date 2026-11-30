@@ -1150,6 +1150,11 @@ function buildDining(car, skin, tex) {
       const seat = { x: SXc, z: zc, facing: back > 0 ? Math.PI : 0, side: 1, npc: null, car, table: i, dining: true };
       pair.push(seat);
       diningSeats.push(seat);
+      // oyuncu masa koltuğuna da oturabilsin (yolcu koltuklarıyla aynı tıklama kutusu)
+      const seatHit = new THREE.Mesh(new THREE.BoxGeometry(SW - 0.1, 0.4, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
+      seatHit.position.set(SXc, F + 0.7, zc);
+      group.add(seatHit);
+      interactable(seatHit, { kind: 'passengerSeat', seat });
     }
     // masa: ayaklı, örtülü
     parts.push(part(PRIM.box, CREAM, { p: [SXc, F + 0.735, tz], s: [SW, 0.02, 0.62] }));

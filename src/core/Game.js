@@ -153,7 +153,7 @@ export class Game {
     this.interior = new TrainInterior(this.scene);
     this.fps = new FirstPersonController(this.camera, this.input);
     this.fps.onLockChange = (locked) => {
-      if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause) this.pause();
+      if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause && !this.inside?.shopOpen) this.pause(); // satıcı tezgâhında imleç serbest: duraklatma yok
     };
     this.inside = new InteriorGame(this);
     this.tutorial = new Tutorial(this.save);
