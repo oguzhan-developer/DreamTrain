@@ -639,6 +639,18 @@ function figureKit(pose, staticFace = false) {
     if (pose !== 'stand' || staticFace) return kit.mesh(parts, o);
     const limbs = parts.filter((g) => g.userData.fig === 'leg' || g.userData.fig === 'arm' || g.userData.fig === 'hand');
     if (limbs.length < 2) return kit.mesh(parts, o);
+    // uzvun üstündeki süsler (çizme konçu, paça/kol biyesi, eldeki ip): merkezi uzvun kutusundaysa uzuvla birlikte sallanır
+    const boxes = limbs.map((g) => _bb(g).clone().expandByScalar(0.02));
+    const c = new THREE.Vector3();
+    for (const g of parts) {
+      if (g.userData.fig) continue;
+      _bb(g).getCenter(c);
+      const i = boxes.findIndex((b) => b.containsPoint(c));
+      if (i < 0) continue;
+      g.userData.fig = limbs[i].userData.fig;
+      g.userData.side = limbs[i].userData.side;
+      limbs.push(g);
+    }
     const m = kit.mesh(parts.filter((g) => !limbs.includes(g)), o);
     attachLimbs(m, limbs, ctx);
     return m;
