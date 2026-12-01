@@ -657,14 +657,18 @@ export class InteriorGame {
       // fiyatlar menüde yazmaz: büfenin duvar tabelasında okunur
       const have = this.game.run.prisms || 0;
       const o = d.options[d.sel];
+      // vitrin: ürün kartları ızgarası, seçilen ürünün ayrıntı paneli, kese ve kapatma (X)
       box.innerHTML =
+        `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
+        `<div class="shop-grid">` +
         d.options
-          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span></div>`)
+          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span></div>`)
           .join('') +
+        `</div>` +
         (d.picked
-          ? `<div class="dlg-detail"><b>${escHtml(o.text)}</b> — ${escHtml(o.detail)}</div>` + `<button class="dlg-buy" data-buy="1">Satın al</button>`
-          : `<div class="dlg-detail">Bir ürüne tıkla: özelliğini görürsün.</div>`) +
-        `<div class="dlg-hint"><span>Fiyatlar duvardaki tabelada.</span><span class="purse">◆ ${have}</span></div>`;
+          ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b><span>${escHtml(o.detail)}</span></div><button class="dlg-buy" data-buy="1">Satın al</button></div>`
+          : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
+        `<div class="shop-foot"><span>🪧 Fiyatlar duvardaki tabelada</span><span class="purse">◆ ${have}</span></div>`;
       return;
     }
     if (d.story) {
@@ -691,6 +695,11 @@ export class InteriorGame {
       const d = this.dialog;
       if (!d?.catalog && !d?.story) return;
       e.stopPropagation();
+      if (e.target.closest('[data-close]')) {
+        this.game.sfx.ui({ kind: 'click' });
+        this.closeDialog();
+        return;
+      }
       if (d.story) {
         const row = e.target.closest('[data-i]');
         if (row) {
