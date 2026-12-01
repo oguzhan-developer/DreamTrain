@@ -33,7 +33,7 @@ export class ChunkManager {
       const c = this.slots[s];
       if (c && (c.index < lo || c.index > hi)) this._release(s);
     }
-    for (let i = Math.max(0, lo); i <= hi; i++) {
+    for (let i = lo; i <= hi; i++) { // negatif chunk: başlangıç peronunun arkası
       if (!this.slots.some((c) => c && c.index === i)) this._create(i);
     }
   }

@@ -556,6 +556,79 @@ export class StopSystem {
     return tex;
   }
 
+  /**
+   * Havada süzülen peron: peron gövdesinin altında aşağı doğru sivrilen kaya kütlesi (yüzen ada tabanı),
+   * kenarlarda sarkan kökler/sarmaşıklar. Paylaşılan tek geometri (deterministik rastgele).
+   */
+  _floatGeo() {
+    if (this._floatShared) return this._floatShared;
+    const L = STOP.length;
+    const px = STOP.platformX;
+    const W = 4.2;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const parts = [];
+    const rock = [0x7a6a5a, 0x6a5a4c, 0x8a7a66, 0x5e5044];
+    for (const sd of [-1, 1]) {
+      const cx = sd * (px + W / 2);
+      // üst katman: peron gövdesinin hemen altında geniş, düzensiz kaya kuşağı
+      for (let z = -L / 2 - 1.5; z <= L / 2 + 1.5; z += 2.2) {
+        const w = W * (0.85 + rnd() * 0.3);
+        parts.push(part(PRIM.dodeca, rock[Math.floor(rnd() * 4)], { p: [cx + (rnd() - 0.5) * 0.6, -0.35, z], r: [rnd() * 3, rnd() * 3, rnd() * 3], s: [w, 1.3, 2.8] }));
+      }
+      // alt katman: aşağı sivrilen kaya sarkıtları (ters koniler)
+      for (let z = -L / 2 + 1; z <= L / 2 - 1; z += 3.1 + rnd() * 1.6) {
+        const h = 2.2 + rnd() * 3.2;
+        const r = 1.2 + rnd() * 1.1;
+        const x = cx + (rnd() - 0.5) * 1.6;
+        parts.push(part(PRIM.coneLow, rock[Math.floor(rnd() * 4)], { p: [x, -0.9 - h / 2, z], r: [Math.PI, rnd() * 3, 0], s: [r * 2, h, r * 2] }));
+        if (rnd() < 0.5) parts.push(part(PRIM.coneLow, rock[Math.floor(rnd() * 4)], { p: [x + (rnd() - 0.5), -0.9 - h * 0.9, z + (rnd() - 0.5)], r: [Math.PI, 0, 0], s: [r * 0.8, h * 0.6, r * 0.8] }));
+      }
+      // kenarlarda yosun ve sarkan kökler
+      for (let z = -L / 2; z <= L / 2; z += 1.4 + rnd()) {
+        const ex = sd * (px + W - 0.05 + rnd() * 0.1);
+        parts.push(part(PRIM.sphereLow, 0x5f8a4a, { p: [ex, 0.02, z], s: [0.35, 0.22, 0.9 + rnd() * 0.6] }));
+        if (rnd() < 0.55) {
+          const len = 0.8 + rnd() * 2.2;
+          parts.push(part(PRIM.cylLow, rnd() < 0.5 ? 0x4e6a3a : 0x6a4e34, { p: [ex, -len / 2 - 0.1, z + (rnd() - 0.5) * 0.4], r: [(rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2], s: [0.05, len, 0.05] }));
+        }
+      }
+    }
+    this._floatShared = kit.merge(parts);
+    return this._floatShared;
+  }
+
+  /** Peronun çevresinde yavaşça süzülen küçük kaya parçaları ve altında yumuşak ışıltı */
+  _addFloaters(g) {
+    this._floaterGeo ??= kit.merge([
+      part(PRIM.dodeca, 0x7a6a5a, { s: [1, 0.8, 1] }),
+      part(PRIM.sphereLow, 0x5f8a4a, { p: [0, 0.36, 0], s: [0.8, 0.25, 0.8] }),
+      part(PRIM.coneLow, 0x6a5a4c, { p: [0, -0.6, 0], r: [Math.PI, 0, 0], s: [0.7, 0.7, 0.7] }),
+    ]);
+    const out = [];
+    const L = STOP.length;
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < 7; i++) {
+        const m = new THREE.Mesh(this._floaterGeo, kit.flatMat());
+        const sc = 0.35 + Math.random() * 0.8;
+        m.scale.setScalar(sc);
+        const x = sd * (STOP.platformX + 4.2 + 1.2 + Math.random() * 4);
+        const y = -1.5 + Math.random() * 3.5;
+        const z = -L / 2 + Math.random() * L;
+        m.position.set(x, y, z);
+        m.rotation.y = Math.random() * 6;
+        g.add(m);
+        out.push({ m, y, ph: Math.random() * 6, sp: 0.4 + Math.random() * 0.5, amp: 0.15 + Math.random() * 0.25, rs: (Math.random() - 0.5) * 0.3 });
+      }
+      for (const z of [-L / 3, 0, L / 3]) {
+        const h = kit.halo(0xbfe8ff, 9, 0.22);
+        h.position.set(sd * (STOP.platformX + 2.1), -2.5, z);
+        g.add(h);
+      }
+    }
+    return out;
+  }
+
   _create(d, name) {
     const no = this.made++;
     if (this.headless) {
@@ -568,6 +641,8 @@ export class StopSystem {
     // durak noktası = trenin önünün duracağı yer; vagonlar onun arkasında (+z) uzanır
     g.position.set(0, 0, -d + STOP.length / 2 - 6);
     g.add(new THREE.Mesh(sh.body, kit.std()));
+    g.add(new THREE.Mesh(this._floatGeo(), kit.flatMat())); // yüzen ada tabanı
+    const floaters = this._addFloaters(g);
     const biomeId = this.biomeAt(d);
     const catBench = Math.random() < 0.4 ? sh.benches[Math.floor(Math.random() * sh.benches.length)] : null; // istasyon kedisi: her durakta değil (%40)
     this._addHitboxes(g, sh, catBench);
@@ -586,7 +661,7 @@ export class StopSystem {
       }
     }
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, ...decor };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
@@ -744,6 +819,13 @@ export class StopSystem {
   }
 
   _animate(s, dt) {
+    if (s.floaters) {
+      s.floatT += dt;
+      for (const f of s.floaters) {
+        f.m.position.y = f.y + Math.sin(s.floatT * f.sp + f.ph) * f.amp;
+        f.m.rotation.y += f.rs * dt;
+      }
+    }
     for (const w of s.waiting) {
       w.phase += dt;
       w.fig.userData.updateWalk?.(dt);

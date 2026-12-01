@@ -6,7 +6,7 @@ export const laneX = (lane) => (lane - 1) * LANE_WIDTH;
 
 export const CHUNK_LENGTH = 90;
 export const CHUNKS_AHEAD = 6;
-export const CHUNKS_BEHIND = 1;
+export const CHUNKS_BEHIND = 2; // durakta başlarken peronun gerisine kadar ray görünsün
 export const CHUNK_SLOTS = CHUNKS_AHEAD + CHUNKS_BEHIND + 1;
 
 export const GAME = {
