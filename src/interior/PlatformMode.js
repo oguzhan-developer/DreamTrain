@@ -169,8 +169,8 @@ export class PlatformMode {
     for (const u of this.trainDoors()) if (Math.abs(fps.pos.u - u) < HINT_ZONE) door = u;
     if (door == null) return null;
     const stop = this.stopped();
-    if (!stop) return { act: null, text: 'Tren hareket hâlinde', dim: true, u: door };
-    if (g.stops.locks.busyFor(DoorLocks.key(door), this.token)) return { act: null, text: 'Yolcu iniyor…', dim: true, u: door };
+    if (!stop) return null;
+    if (g.stops.locks.busyFor(DoorLocks.key(door), this.token)) return null;
     const v = fps.pos.v;
     const side = Math.abs(v) > 0.12 ? Math.sign(v) : -Math.sin(fps.yaw) >= 0 ? 1 : -1; // ortadaysa bakış yönü belirler
     return { act: 'enter', text: 'E — Perona in', dim: false, u: door, side, stop };
@@ -181,7 +181,7 @@ export class PlatformMode {
     if (!d) return null;
     const door = this.doors.find((x) => x.z === d.z);
     if (!door) return null;
-    if (this.game.stops.locks.busyFor(DoorLocks.key(door.u), this.token)) return { act: null, text: 'Yolcu iniyor…', dim: true, u: door.u, side: d.side };
+    if (this.game.stops.locks.busyFor(DoorLocks.key(door.u), this.token)) return null;
     return { act: 'board', text: 'E — Trene bin', dim: false, u: door.u, side: d.side };
   }
 

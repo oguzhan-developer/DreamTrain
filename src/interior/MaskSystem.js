@@ -209,7 +209,6 @@ export class MaskSystem {
     ig.game.sfx.announce?.({ words: 7 });
     this._openTask(nx.secs);
     const need = this.passengers().length;
-    if (this.crate + this.hand < need) ig.popup('Kolide maske yetmeyebilir — satıcıdan yeni koli alınabilir', 'hint');
   }
 
   _openTask(secs) {

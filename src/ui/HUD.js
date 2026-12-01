@@ -116,7 +116,7 @@ export class HUD {
         if (ready && left < 0 && !st.first) cls = 'stopped urgent';
         html = ready
           ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${st.kiosk ? ' · satıcı büfede' : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
-          : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor…</div><div class="sp-time small">Bekle</div>`;
+          : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-time small">Bekle</div>`;
       }
     }
     const key = `${cls}|${html}`;

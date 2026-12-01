@@ -411,11 +411,7 @@ export class TrainInterior {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (!info) {
-      ctx.fillStyle = '#8a8098';
-      ctx.font = 'bold 34px Nunito, sans-serif';
-      ctx.fillText('Yaklaşan makas yok', W / 2, H / 2 - 16);
-      ctx.font = '24px Nunito, sans-serif';
-      ctx.fillText('Rüya rayları sakin…', W / 2, H / 2 + 26);
+      // yaklaşan makas yoksa pano boş kalır
       texture.needsUpdate = true;
       return;
     }

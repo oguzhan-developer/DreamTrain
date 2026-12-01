@@ -415,19 +415,15 @@ export class InteriorGame {
     if (this._dialogKey(1)) return;
     if (!this.held) return;
     if (this.held.type === 'shovel' || this.held.type === 'shovelCoal') {
-      this.popup('Küreği kazan dairesindeki standına bırak', 'hint');
       return;
     }
     if (this.held.type === 'extinguisher') {
-      this.popup('Söndürücüyü boş bir söndürücü standına as', 'hint');
       return;
     }
     if (this.held.type === 'medkit') {
-      this.popup('İlk yardım çantasını kabindeki standına as', 'hint');
       return;
     }
     if (this.held.type === 'crowbar') {
-      this.popup('Levyeyi kazan dairesindeki standına as', 'hint');
       return;
     }
     if (this.held.type === 'camera') {
@@ -435,20 +431,16 @@ export class InteriorGame {
       return;
     }
     if (this.held.type === 'ingredient') {
-      this.popup('Malzemeyi tavaya koy ya da malzeme dolabına sağ tıkla geri bırak', 'hint');
       return;
     }
     if (this.held.type === 'pan') {
-      this.popup('Tavayı ocağa koy ya da ocak altı dolabına sağ tıkla geri bırak', 'hint');
       return;
     }
     if (this.held.type === 'dish') {
-      this.popup('Tepsiyi masadaki yolcuya götür', 'hint');
       return;
     }
     if (this.held.type === 'mask' || this.held.type === 'plank') return; // yalnızca yerinin yanında sağ tıkla geri konur
     if (this.held.type === 'blanket') {
-      this.popup('Battaniyeyi bir yolcuya ver', 'hint');
       return;
     }
     if (this.held.type === 'tea') {
@@ -456,7 +448,6 @@ export class InteriorGame {
       return;
     }
     if (this.held.type === 'ticketPad') {
-      this.popup('Adisyon kağıdını kabindeki standına koy', 'hint');
       return;
     }
     if (this.held.type === 'suitcase') {
@@ -1357,7 +1348,6 @@ export class InteriorGame {
   _takeIngredient(id) {
     const k = this._kitchen();
     if (this.held) {
-      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
       return;
     }
     if (!k || !ingredientById(id)) return;
@@ -1368,7 +1358,6 @@ export class InteriorGame {
 
   _takePan() {
     if (this.held) {
-      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
       return;
     }
     this.setHeld('pan');
@@ -1397,7 +1386,6 @@ export class InteriorGame {
     }
     if (h === 'ingredient') {
       if (!s.panOnStove) {
-        this.popup('Önce ocağa tavayı koy', 'hint');
         return;
       }
       const t = this._noteOrder();
@@ -1431,7 +1419,6 @@ export class InteriorGame {
       return;
     }
     if (h) {
-      this.popup('Elin dolu — sağ tıkla geri koy', 'hint');
       return;
     }
     if (!s.panOnStove) {
@@ -1439,7 +1426,6 @@ export class InteriorGame {
       return;
     }
     if (!s.busy) {
-      this.popup('Tava boş — malzeme dolabından malzeme al', 'hint');
       return;
     }
     if (!s.ready) {
@@ -1452,7 +1438,6 @@ export class InteriorGame {
     if (task && !task.done) task.data.status = 'carrying';
     this.setHeld('dish', { task, recipeId: out.recipeId, grade: out.grade, biome: !!task?.data.biome });
     g.sfx.plateClink?.();
-    this.popup(`${recipeById(out.recipeId).name} hazır — masadaki yolcuya götür`, 'hint');
   }
 
   /** Sağ tık, mutfak hedefleri: tavayı al / boşalt, tavayı dolaba, malzemeyi rafına geri koy */
@@ -1477,7 +1462,6 @@ export class InteriorGame {
     if (kind === 'stoveCabinet' || kind === 'pan') {
       if (h !== 'pan') return;
       if (!k.cab.open) {
-        this.popup('Önce dolabı aç', 'hint');
         return;
       }
       this.setHeld(null); // tava dolaba döner
@@ -1486,7 +1470,6 @@ export class InteriorGame {
     }
     if (h !== 'ingredient') return;
     if (!k.pantry.open) {
-      this.popup('Önce dolabı aç', 'hint');
       return;
     }
     k.pantry.taken.delete(this.held.data.id); // rafına hemen geri döner
@@ -3061,7 +3044,6 @@ export class InteriorGame {
       case 'windowCrystal': {
         const c = info.c;
         if (!c.pane.open) {
-          this.popup('Önce pencereyi aç', 'hint');
           break;
         }
         this._collectWindowCrystal(c);
@@ -3204,7 +3186,6 @@ export class InteriorGame {
         this._toggleDoors('pantry');
         break;
       case 'pantryShelf':
-        this.popup('Malzemeyi geri koymak için sağ tıkla', 'hint');
         break;
       case 'ingredient':
         if (this._kitchen()?.pantry.open) this._takeIngredient(info.id);
@@ -3262,7 +3243,6 @@ export class InteriorGame {
       this.lever = dir;
       this.interior.setLeverVisual(dir);
       g.sfx.invalid();
-      this.popup('Yaklaşan makas yok', 'hint');
       return;
     }
     const lane = g.path.laneAt(zone.d);
