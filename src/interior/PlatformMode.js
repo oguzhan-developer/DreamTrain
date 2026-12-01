@@ -61,6 +61,7 @@ export class PlatformMode {
   update(dt) {
     const g = this.game;
     const fps = g.fps;
+    if (this._doorHold > 0) this._doorHold -= dt;
     // geçiş bitince kapı kilidi bırakılır
     if (this.lockKey != null && !fps.trans) {
       g.stops.locks.release(this.lockKey, this.token);
@@ -166,14 +167,9 @@ export class PlatformMode {
     return { act: 'board', text: 'E — Trene bin', dim: false, u: door.u, side: d.side };
   }
 
-  /** Yan kapıların açık kalması gereken dünya z'leri (oyuncu kapıdayken) */
+  /** Yan kapı yalnızca oyuncu E ile inip binerken açılır, geçişten kısa süre sonra kendiliğinden kapanır */
   openDoorZs(out) {
-    const g = this.game;
-    const fps = g.fps;
-    if (fps.platform) {
-      for (const d of this.doors) if (Math.abs(d.z - fps.platform.pos.z) < 2.4) out.push(-g.trainD + d.u);
-    } else if (fps.trans && this._doorU != null) out.push(-g.trainD + this._doorU);
-    else if (this.hint?.u != null && this.hint.act) out.push(-g.trainD + this.hint.u);
+    if (this._doorHold > 0 && this._doorU != null) out.push(-this.game.trainD + this._doorU);
   }
 
   // ---------------------------------------------------------------- geçişler
@@ -191,6 +187,7 @@ export class PlatformMode {
     stop.player = { x, z };
     g.sfx.door?.({ open: true });
     this._doorU = h.u;
+    this._doorHold = DOOR_HOLD;
     this.hint = null;
   }
 
@@ -205,6 +202,7 @@ export class PlatformMode {
     fps.leavePlatform(h.u, 0, fade ? 0.05 : 0.6);
     g.sfx.door?.({ open: true });
     this._doorU = h.u;
+    this._doorHold = DOOR_HOLD;
     this.hint = null;
     if (fade) this._fade();
   }
@@ -298,6 +296,8 @@ export class PlatformMode {
     return { text: l < WARN_AT ? `🚉 Kalkışa ${Math.ceil(l)} sn — trene dön!` : `🚉 Peron — kalkışa ${mmss(l)}`, urgent: l < WARN_AT };
   }
 }
+
+const DOOR_HOLD = 1.2; // geçiş (0,6 sn) + kapanmadan önce kısa bekleme
 
 function box(p) {
   return { x0: p.x - FIG_HALF, x1: p.x + FIG_HALF, z0: p.z - FIG_HALF, z1: p.z + FIG_HALF };
