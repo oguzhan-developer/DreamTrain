@@ -2,6 +2,7 @@
 // Mantık InteriorGame'den ayrı tutuldu; InteriorGame yalnızca update / hover / interact kancalarını çağırır.
 // Peronda oyuncu koordinatı durak grubunun yerel uzayındadır (FirstPersonController.platform.pos = {x, z});
 // fps.pos (u, v) ise körük kapısında bırakılır, böylece tren içi sistemler (kapılar, harita) tutarlı kalır.
+import * as THREE from 'three';
 import { CAR } from './TrainLayout.js';
 import { DoorLocks } from './WalkerQueue.js';
 import { doorPockets, nearestDoor, WALK } from './PlatformWalk.js';
@@ -82,6 +83,7 @@ export class PlatformMode {
     pl.area = area;
     stop.player = { x: pl.pos.x, z: pl.pos.z };
     this.hint = fps.trans || fps.seated ? null : this._platformHint(area, pl);
+    this._tags(stop, pl);
     // kalkış uyarısı
     const left = g.stops.departLeft(stop);
     this.left = stop.first ? null : left;
@@ -89,6 +91,35 @@ export class PlatformMode {
       stop._warned = true;
       g.sfx.whistle?.();
       this.ig.popup('Kalkışa 20 sn — trene dön!', 'warn');
+    }
+  }
+
+  /** Bekleyen yolcuların (ve satıcının) başında ad/ikon balonu: yalnızca yakındayken (≤ 9 m) görünür */
+  _tags(stop, pl) {
+    for (const w of stop.waiting) {
+      if (!w.tag && w.fig.visible) {
+        const label = w.vendor ? '🛒 Satıcı Nuri' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
+        const c = document.createElement('canvas');
+        c.width = 320;
+        c.height = 64;
+        const x = c.getContext('2d');
+        x.fillStyle = 'rgba(30,20,44,0.78)';
+        x.beginPath();
+        x.roundRect(4, 4, 312, 56, 18);
+        x.fill();
+        x.font = 'bold 30px sans-serif';
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.fillStyle = '#fff3d6';
+        x.fillText(label, 160, 34, 296);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        w.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+        w.tag.scale.set(1.25, 0.25, 1);
+        w.tag.position.y = 2.05;
+        w.fig.add(w.tag);
+      }
+      if (w.tag) w.tag.visible = w.fig.visible && Math.hypot(w.fig.position.x - pl.pos.x, w.fig.position.z - pl.pos.z) < 9;
     }
   }
 

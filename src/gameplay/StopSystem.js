@@ -848,6 +848,10 @@ export class StopSystem {
     this.scene.remove(s.group);
     s.group.traverse((o) => {
       if (o.isMesh && o.geometry && !o.geometry.userData.shared && o.geometry !== this._shared?.lampGeo) o.geometry.dispose();
+      if (o.isSprite) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
     });
   }
 }
