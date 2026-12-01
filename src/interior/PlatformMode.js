@@ -95,6 +95,7 @@ export class PlatformMode {
     area.dyn = this._dyn(stop);
     pl.area = area;
     stop.player = { x: pl.pos.x, z: pl.pos.z };
+    if (!fps.seated && stop.locals?.playerSeat) stop.locals.releasePlayer(); // kalkınca koltuk boşalır
     this.hint = fps.trans || fps.seated ? null : this._platformHint(area, pl);
     this._tags(stop, pl);
     // kalkış uyarısı
@@ -155,6 +156,7 @@ export class PlatformMode {
     const out = [];
     for (const w of stop.waiting) if (w.fig.visible) out.push(box(w.fig.position));
     for (const w of stop.walkers) if (w.fig.visible) out.push(box(w.fig.position));
+    if (stop.locals) for (const f of stop.locals.standing()) if (f.visible) out.push(box(f.position)); // peron sakinleri (oturanlar bankın kutusunda)
     return out;
   }
 
@@ -214,6 +216,7 @@ export class PlatformMode {
     const pl = fps.platform;
     if (!pl) return;
     if (fps.seated) fps.stand();
+    pl.stop?.locals?.releasePlayer();
     this._lock(h.u);
     if (pl.stop) pl.stop.player = null;
     fps.leavePlatform(h.u, 0, fade ? 0.05 : 0.6);
@@ -273,7 +276,15 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformBench') {
-        if (!fps.seated) fps.sit({ u: hv.info.seat.z, v: hv.info.seat.x, eye: 1.45, yaw: (hv.info.seat.side * Math.PI) / 2 });
+        if (!fps.seated) {
+          // koltuk bazlı: oyuncunun durduğu yere en yakın BOŞ koltuk; dolu koltuğa oturulmaz
+          const lc = fps.platform.stop.locals;
+          const b = hv.info.seat;
+          const seat = lc ? lc.seatFor(b, fps.platform.pos) : { x: b.x, z: b.z, side: b.side };
+          if (!seat) return true; // bank dolu
+          lc?.sitPlayer(seat);
+          fps.sit({ u: seat.z, v: seat.x, eye: 1.45, yaw: (seat.side * Math.PI) / 2 });
+        }
         g.sfx.ui({ kind: 'click' });
         return true;
       }
@@ -297,6 +308,11 @@ export class PlatformMode {
       return true;
     }
     return false;
+  }
+
+  /** Bu banktaki tüm koltuklar dolu mu (oturan sakinler, yürüyüp ayırtanlar, oyuncu) */
+  benchFull(bench) {
+    return !!this.game.fps.platform?.stop.locals?.benchFull(bench);
   }
 
   /** Sefer tablosu: sıradaki durak ve kalkışa kalan süre */

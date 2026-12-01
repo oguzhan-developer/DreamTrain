@@ -2876,7 +2876,7 @@ export class InteriorGame {
       case 'gift':
         return 'Hediye Sandığı';
       case 'platformBench':
-        return this.game.fps.seated ? null : 'Bank';
+        return this.game.fps.seated ? null : this.platform.benchFull(info.seat) ? 'Bank dolu' : 'Bank';
       case 'platformBoard':
         return 'Sefer Tablosu';
       case 'platformNpc':

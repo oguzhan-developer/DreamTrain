@@ -3,7 +3,8 @@
 // Şalter çekilmezse frenleme noktası geçilince durak kaçar. Durunca yolcular iner/biner, satıcı gelir.
 import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
-import { buildPassengerFigure } from './PassengerManager.js';
+import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
+import { PlatformLocals, LOCAL } from './PlatformLocals.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
@@ -179,6 +180,7 @@ export class StopSystem {
       if (s.state === 'stopped') s.dwell += dt;
       this._animate(s, dt);
       this._tickDecor(s, dt, trainD);
+      this._tickLocals(s, dt, trainD);
       if (rem < -STOP.length - 40) {
         this._dispose(s);
         this.stops.splice(i, 1);
@@ -694,8 +696,36 @@ export class StopSystem {
       fig.userData.interact = { kind: 'platformNpc', w: entry };
       stop.waiting.push(entry);
     }
+    this._spawnLocals(stop, sh, biome);
     this.stops.push(stop);
     return stop;
+  }
+
+  /** Peron sakinleri: trene binmeyen 4-7 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */
+  _spawnLocals(stop, sh, biome) {
+    const lc = new PlatformLocals({ area: sh.area, benches: sh.benches, boards: sh.boards });
+    const others = stop.waiting.map((w) => ({ x: w.fig.position.x, z: w.fig.position.z }));
+    lc.spawn(4 + Math.floor(Math.random() * 4), () => {
+      const { obj } = buildNpcFigure(Math.random() < 0.5 ? 'biome' : 'normal', biome);
+      stop.group.add(obj);
+      return obj;
+    }, others);
+    stop.locals = lc;
+  }
+
+  /** Sakinler: durak 120 m'den uzaktaysa gizli ve durur; yalnızca oyuncuya yakın (40 m) duraklarda yüz/yürüyüş animasyonu */
+  _tickLocals(s, dt, trainD) {
+    const lc = s.locals;
+    if (!lc) return;
+    const gap = Math.max(0, Math.abs(-trainD - s.group.position.z) - STOP.length / 2);
+    const near = gap < 120;
+    for (const l of lc.list) if (l.fig.visible !== near) l.fig.visible = near;
+    if (!near) return;
+    const bands = s.state === 'stopped' ? this.doorZs().map((z) => ({ z: z - s.group.position.z, half: LOCAL.doorBand })) : [];
+    const others = [];
+    for (const w of s.waiting) if (w.fig.visible) others.push({ x: w.fig.position.x, z: w.fig.position.z });
+    for (const w of s.walkers) if (w.fig.visible) others.push({ x: w.fig.position.x, z: w.fig.position.z });
+    lc.tick(Math.min(dt, 0.1), { bands, others, player: s.player, near: gap < 40 });
   }
 
   /** Peronda etkileşilen şeyler için görünmez kutular (bank, sefer tablosu): çizilmez, yalnızca ışın vurur */
