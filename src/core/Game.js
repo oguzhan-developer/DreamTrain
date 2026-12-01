@@ -721,7 +721,6 @@ export class Game {
         break;
       case 'busy':
         this.sfx.invalid();
-        this.bus.emit('popup', { text: 'Yolcular hâlâ iniyor ve biniyor, biraz bekle', kind: 'hint' });
         break;
       case 'depart':
         this.interior.setStopLeverVisual(false);

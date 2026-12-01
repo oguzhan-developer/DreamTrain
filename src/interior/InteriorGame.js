@@ -868,7 +868,6 @@ export class InteriorGame {
           { text: 'Bileti kes ✂', fn: () => this._punchTourTicket(n) },
         ]);
       }
-      this.popup('Adisyon kağıdı kabinde, makas kollarının arkasındaki standda', 'hint');
       return this.openDialog(n, 'Biletim hazır kaptan, adisyon kağıdınızla gelin.');
     }
     // --- teslimler
@@ -948,7 +947,6 @@ export class InteriorGame {
           accept('Adisyon kağıdını getiriyorum', () => {
             this._acceptTask(n, {}, 'ticket');
             this.openDialog(n, 'Tamam, burada bekliyorum.', []);
-            this.popup('Adisyon kağıdı kabinde, makas kollarının yanındaki standda', 'hint');
           }),
           later,
           chat,
