@@ -640,6 +640,7 @@ export class StopSystem {
   _animate(s, dt) {
     for (const w of s.waiting) {
       w.phase += dt;
+      w.fig.userData.updateWalk?.(dt);
       if (w.walk) {
         const wk = w.walk;
         if ((wk.delay -= dt) > 0) continue;
@@ -730,6 +731,7 @@ export class StopSystem {
       }
     }
     for (const w of s.walkers) {
+      w.fig.userData.updateWalk?.(dt);
       if (w.adopt) {
         this._animateAdopted(w, dt);
         continue;

@@ -3913,6 +3913,7 @@ export class InteriorGame {
     this._updateLeavers(dt);
     this._updateStopWait(dt);
     this._updateVendorMove(dt);
+    (this.vendorMove || this.vendor)?.obj?.userData.updateWalk?.(dt);
     this.masks.update(dt);
     this._updateKitchen(dt);
     this._walkEnd(dt);

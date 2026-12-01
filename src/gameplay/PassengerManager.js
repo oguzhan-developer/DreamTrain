@@ -955,7 +955,7 @@ function buildPose(look, pose) {
  * Yürüyüş: konum değişiminden hız bulunur; bacaklar ve kollar karşılıklı sallanır, gövde hafifçe sekip yalpalar.
  * Uzvu olmayan figürler (hayvan, ruh) yalnızca seker. Durunca uzuvlar yumuşakça dik konuma döner.
  */
-function makeWalker(root, standObj, limbs) {
+function makeWalker(root, standObj, limbs, bob = true) {
   const last = new THREE.Vector3();
   const cur = new THREE.Vector3();
   let has = false;
@@ -974,6 +974,7 @@ function makeWalker(root, standObj, limbs) {
     if (moving) phase += dt * (5 + speed * 2.2);
     const sw = Math.sin(phase);
     for (const l of limbs) l.obj.rotation.x = sw * (l.kind === 'leg' ? 0.55 : -0.4) * amt * l.side;
+    if (!bob) return; // dış kod konumu yönetiyorsa yalnızca uzuvlar sallanır
     standObj.position.y = baseY + Math.abs(Math.cos(phase)) * 0.045 * amt;
     standObj.rotation.z = sw * 0.035 * amt;
   };
@@ -987,6 +988,7 @@ export function buildPassengerFigure(variant, biome, lookId = null) {
     look = GENERIC_LOOKS[0];
     r = buildPose(look, 'stand');
   }
+  r.obj.userData.updateWalk = makeWalker(r.obj, r.obj, r.ctx.limbs || [], false);
   return { look, obj: r.obj };
 }
 
