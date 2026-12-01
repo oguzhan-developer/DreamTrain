@@ -452,7 +452,6 @@ export class InteriorGame {
       return;
     }
     if (this.held.type === 'tea') {
-      this.popup('Çay döküldü', 'hint');
       this.setHeld(null);
       return;
     }
@@ -1389,7 +1388,6 @@ export class InteriorGame {
     const g = this.game;
     if (h === 'pan') {
       if (s.panOnStove) {
-        this.popup('Ocakta zaten bir tava var', 'hint');
         return;
       }
       s.placePan();
@@ -1415,11 +1413,9 @@ export class InteriorGame {
       }
       const res = s.add(id);
       if (res === 'dup') {
-        this.popup('Tavada zaten var', 'hint');
         return;
       }
       if (res === 'cooking') {
-        this.popup('Tava dolu', 'hint');
         return;
       }
       this.setHeld(null);
@@ -1471,7 +1467,6 @@ export class InteriorGame {
       if (s.busy) {
         s.emptyPan();
         this._resetPanOrder();
-        this.popup('Tava boşaltıldı', 'hint');
         g.sfx.ui({ kind: 'back' });
       } else if (s.removePan()) {
         this.setHeld('pan');
@@ -1692,7 +1687,6 @@ export class InteriorGame {
     this.setHeld(null);
     this.game.sfx.plateClink?.();
     this.game.sfx.invalid();
-    this.popup('Tepsi döküldü! Yemeği yeniden pişirmen gerek', 'warn');
   }
 
   _stoveFire(view) {
@@ -2000,7 +1994,7 @@ export class InteriorGame {
     this.stopStation = stop;
     g.sfx.station();
     if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
-    this.popup(first ? `${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor` : `${stop.name} Durağı — kapılar açılıyor`, 'big');
+    if (first) this.popup(`${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor`, 'big');
     // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
     const now = g.runTime || 0;
     void now;
@@ -2068,7 +2062,6 @@ export class InteriorGame {
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
     }
     g._wagonProgress();
-    if (stop.kiosk) this.popup('Satıcı Nuri büfede — perona inip alışveriş yapabilirsin', 'hint');
     if (stop.gift) this._spawnGift(stop);
   }
 
@@ -2089,7 +2082,6 @@ export class InteriorGame {
       this._removeGift();
     }
     g.sfx.whistle?.();
-    this.popup(`${stop.name} Durağı'ndan kalkış`, 'hint');
   }
 
   // ---------------------------------------------------------------------- ruh hâli baloncuğu
@@ -3257,7 +3249,6 @@ export class InteriorGame {
     if (c.variant === 'prism') g.run.prisms++;
     g.scoring.add(c.variant === 'score' ? 600 : 300, { useCombo: false });
     g.sfx.crystal({ variant: c.variant });
-    this.popup('Kristal yakalandı!', 'crystal');
     if (this.crystalTask && !this.crystals.length) {
       this.completeTask(this.crystalTask, 400, { text: 'Kristal avı tamam' });
       this.crystalTask = null;
@@ -3326,7 +3317,6 @@ export class InteriorGame {
     const hits = this.raycaster.intersectObject(this.interior.root, true).filter((h) => !(h.object.material?.transparent) && h.object.visible);
     this.raycaster.far = PLAYER.reach;
     if (hits.length) {
-      this.popup('Duvarı çektin — pencereden dışarıyı çek', 'hint');
       return;
     }
     if (this.photoTask) {
@@ -3339,7 +3329,6 @@ export class InteriorGame {
       this.photoCooldown = 120 * PACE_SLOW; // eski: 120
     } else {
       g.scoring.add(30, { useCombo: false });
-      this.popup('Güzel manzara! (Özel olaylarda fotoğraf çek)', 'hint');
     }
   }
 
@@ -3721,7 +3710,6 @@ export class InteriorGame {
     // Durak duruşu
     if (this.stopTimer > 0) {
       this.stopTimer -= dt;
-      if (this.stopTimer <= 0) this.popup('Kalkış!', 'hint');
     }
 
     const walkerUs = this.life.walkerUs();

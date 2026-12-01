@@ -126,7 +126,6 @@ export class MaskSystem {
   apply(n) {
     const ig = this.ig;
     if (n.masked || n.maskAnim) {
-      ig.popup(`${n.name} zaten maskeli`, 'hint');
       return;
     }
     if (this.hand <= 0) return;
@@ -253,7 +252,6 @@ export class MaskSystem {
         this.collectTask = null;
         this.phase = 'idle';
         ig.journalNote('🎭', 'Maskeler toplandı, koli doldu', true);
-        ig.popup('Tüm maskeler toplandı', 'hint');
       }
     } else if (this.phase === 'biome') {
       if (un.length && !this.trouble) this.trouble = ig.addTask('maskTrouble', {}, 9999);
@@ -284,7 +282,6 @@ export class MaskSystem {
       for (const n of un) ig.moodBubble(n, '🤧', 5);
       ig.game.sfx.voice({ pitch: 0.9, syllables: 4 });
     } else {
-      ig.popup('Herkes maskeli — okyanusta rahat nefes alıyorlar', 'hint');
     }
     this._check();
   }
@@ -307,7 +304,6 @@ export class MaskSystem {
       ig.journalNote('🎭', 'Okyanus geride kaldı: maskeler toplanacak', false);
     } else {
       this.phase = 'idle';
-      ig.popup('Okyanus geride kaldı', 'hint');
     }
   }
 
