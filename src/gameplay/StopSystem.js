@@ -574,7 +574,8 @@ export class StopSystem {
       // üst katman: peron gövdesinin hemen altında geniş, düzensiz kaya kuşağı
       for (let z = -L / 2 - 1.5; z <= L / 2 + 1.5; z += 2.2) {
         const w = W * (0.85 + rnd() * 0.3);
-        parts.push(part(PRIM.dodeca, rock[Math.floor(rnd() * 4)], { p: [cx + (rnd() - 0.5) * 0.6, -0.35, z], r: [rnd() * 3, rnd() * 3, rnd() * 3], s: [w, 1.3, 2.8] }));
+        // yalnızca dikey eksende döner: kaya tepesi peron zemininin (0) altında kalır, yürüme yüzeyine taşmaz
+        parts.push(part(PRIM.dodeca, rock[Math.floor(rnd() * 4)], { p: [cx + (rnd() - 0.5) * 0.3, -0.95, z], r: [0, rnd() * 3, 0], s: [Math.min(w, W - 0.2), 1.1, 2.6] }));
       }
       // alt katman: aşağı sivrilen kaya sarkıtları (ters koniler)
       for (let z = -L / 2 + 1; z <= L / 2 - 1; z += 3.1 + rnd() * 1.6) {

@@ -1,7 +1,7 @@
 // Ray çizimi: düz raylar (chunk slotları), çapraz raylar (makas bölgeleri), makas okları ve sinyal lambaları.
 // Hepsi InstancedMesh — toplam ~10 çizim çağrısı. Çapraz raylar trenle aynı eğri fonksiyonunu kullanır.
 import * as THREE from 'three';
-import { CHUNK_SLOTS, LANE_COUNT, laneX, GAME } from '../config/gameConfig.js';
+import { CHUNK_SLOTS, CHUNK_LENGTH, CHUNKS_AHEAD, LANE_COUNT, laneX, GAME } from '../config/gameConfig.js';
 import { crossoverX, targetLane } from '../gameplay/TrackPath.js';
 
 const GAUGE = 0.75; // ray yarı açıklığı
@@ -11,6 +11,8 @@ const SEGMENTS = 12;
 const MAX_CROSS = 56;
 const MAX_ARROWS = 96;
 const MAX_ZONES = 24;
+const FAR_LEN = 1600; // uzak ray uzunluğu (kamera uzak düzlemi 1400 m: ufukta kesilir, sisle kaybolur)
+const FAR_SLEEPER = 1.5;
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _m = new THREE.Matrix4();
@@ -110,6 +112,13 @@ export class TrackManager {
     this.lamps = makeInstanced(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_ZONES);
     this.zoneSlots = new Array(MAX_ZONES).fill(null);
 
+    // Uzak raylar: yüklenen son chunk'tan ufka kadar (sis içinde kaybolur), yalnızca ufuk 90 m kayınca yeniden dizilir
+    this.farRails = makeInstanced(box, railMat, LANE_COUNT * 2);
+    this.farGlows = makeInstanced(box, glowMat, LANE_COUNT * 2);
+    this.farBeds = makeInstanced(box, bedMat, LANE_COUNT);
+    this.farSleepers = makeInstanced(box, sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
+    this.farFrom = null;
+    this.group.add(this.farRails, this.farGlows, this.farBeds, this.farSleepers);
     this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.arrows, this.posts, this.lamps);
     this.slotStyles = new Array(CHUNK_SLOTS).fill(null);
     this.time = 0;
@@ -128,6 +137,11 @@ export class TrackManager {
   // ------------------------------------------------------------------ düz raylar
   populateChunk(slot, start, end, style) {
     this.slotStyles[slot] = style;
+    if (start >= (this.farStyleAt ?? -Infinity)) {
+      this.farStyleAt = start;
+      this.farStyle = style;
+      this.farFrom = null; // renk değişti: uzak raylar yeniden dizilsin
+    }
     const len = end - start;
     const zc = -(start + len / 2);
     for (let lane = 0; lane < LANE_COUNT; lane++) {
@@ -290,8 +304,33 @@ export class TrackManager {
    * @param {object} path TrainPath
    * @param {object} switches SwitchSystem
    */
+  /** Uzak raylar: d = from'dan from + FAR_LEN'e kadar tüm şeritler; traversler seyrek */
+  _layFar(from) {
+    const st = this.farStyle;
+    if (!st) return;
+    this.farFrom = from;
+    const zc = -(from + FAR_LEN / 2);
+    const n = Math.ceil(FAR_LEN / FAR_SLEEPER);
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      const x = laneX(lane);
+      setInst(this.farRails, lane * 2, x - GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, FAR_LEN, st.rail);
+      setInst(this.farRails, lane * 2 + 1, x + GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, FAR_LEN, st.rail);
+      const gs = Math.max(0.05, st.glowStrength);
+      setInst(this.farGlows, lane * 2, x - GAUGE - 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, FAR_LEN, st.glow, gs);
+      setInst(this.farGlows, lane * 2 + 1, x + GAUGE + 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, FAR_LEN, st.glow, gs);
+      setInst(this.farBeds, lane, x, -0.12, zc, 0, 2.9, 0.2, FAR_LEN, st.bed);
+      for (let i = 0; i < n; i++) setInst(this.farSleepers, lane * n + i, x, 0.04, -(from + i * FAR_SLEEPER + FAR_SLEEPER / 2), 0, 2.3, 0.14, 0.38, st.sleeper);
+    }
+    for (const m of [this.farRails, this.farGlows, this.farBeds, this.farSleepers]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
   update(dt, trainD, now, path, switches) {
     this.time += dt;
+    const farFrom = (Math.floor(trainD / CHUNK_LENGTH) + CHUNKS_AHEAD + 1) * CHUNK_LENGTH;
+    if (farFrom !== this.farFrom) this._layFar(farFrom);
     const pulse = 0.6 + 0.4 * Math.sin(this.time * 10);
     let arrowsDirty = false;
     for (const e of this.zoneSlots) {
