@@ -621,7 +621,11 @@ function figureKit(pose, staticFace = false) {
     const wantFace = o.face ?? o.head == null;
     if (wantFace && !staticFace) ctx.faceOk = true;
     const arr = kit.personParts({ ...o, pose, ...(wantFace && !staticFace ? { face: false } : {}) });
-    arr.forEach((g, i) => (g.userData.fig = i < 2 ? 'leg' : i === 5 ? 'head' : 'body'));
+    // 0-1 bacak, 3-4 kol, 6-7 el: yürüyüşte ayrı sallanan uzuvlar (side: sol −1 / sağ +1)
+    arr.forEach((g, i) => {
+      g.userData.fig = i < 2 ? 'leg' : i === 5 ? 'head' : i === 3 || i === 4 ? 'arm' : i === 6 || i === 7 ? 'hand' : 'body';
+      if (i < 8) g.userData.side = i === 0 || i === 3 || i === 6 ? -1 : 1;
+    });
     const s = (ctx.s = o.scale ?? 1);
     const w = o.wide ?? 1;
     // sağ el (bilet burada tutulur) — kit.personParts ile aynı konumlar
@@ -629,7 +633,43 @@ function figureKit(pose, staticFace = false) {
     return arr;
   };
   const prep = (parts) => processParts(parts, ctx);
-  return { ctx, k: { ...kit, personParts, mesh: (p, o) => kit.mesh(prep(p), o), glowMesh: (p, i) => kit.glowMesh(prep(p), i), merge: (p) => kit.merge(prep(p)) } };
+  // ayakta duruşta bacak ve kollar ana meshten ayrılır, aynı malzemeyle eklem noktasında dönen alt meshler olur
+  const mesh = (p, o) => {
+    const parts = prep(p);
+    if (pose !== 'stand' || staticFace) return kit.mesh(parts, o);
+    const limbs = parts.filter((g) => g.userData.fig === 'leg' || g.userData.fig === 'arm' || g.userData.fig === 'hand');
+    if (limbs.length < 2) return kit.mesh(parts, o);
+    const m = kit.mesh(parts.filter((g) => !limbs.includes(g)), o);
+    attachLimbs(m, limbs, ctx);
+    return m;
+  };
+  return { ctx, k: { ...kit, personParts, mesh, glowMesh: (p, i) => kit.glowMesh(prep(p), i), merge: (p) => kit.merge(prep(p)) } };
+}
+
+/** Bacak (kalçadan) ve kol+el (omuzdan) pivotlu alt meshler; ctx.limbs = [{ obj, kind, side }] */
+function attachLimbs(m, limbs, ctx) {
+  const s = ctx.s;
+  ctx.limbs ??= [];
+  const groups = new Map();
+  for (const g of limbs) {
+    const kind = g.userData.fig === 'leg' ? 'leg' : 'arm';
+    const key = kind + g.userData.side;
+    if (!groups.has(key)) groups.set(key, { kind, side: g.userData.side, geos: [] });
+    groups.get(key).geos.push(g);
+  }
+  for (const { kind, side, geos } of groups.values()) {
+    const geo = kit.merge(geos);
+    geo.computeBoundingBox();
+    const b = geo.boundingBox;
+    const py = kind === 'leg' ? b.max.y - 0.06 * s : 1.27 * s;
+    const pz = (b.min.z + b.max.z) / 2;
+    geo.translate(0, -py, -pz);
+    _refresh(geo);
+    const lm = new THREE.Mesh(geo, m.material);
+    lm.position.set(0, py, pz);
+    m.add(lm);
+    ctx.limbs.push({ obj: lm, kind, side });
+  }
 }
 
 function processParts(parts, ctx) {
@@ -899,6 +939,34 @@ function buildPose(look, pose) {
   return { obj, ctx, face };
 }
 
+/**
+ * Yürüyüş: konum değişiminden hız bulunur; bacaklar ve kollar karşılıklı sallanır, gövde hafifçe sekip yalpalar.
+ * Uzvu olmayan figürler (hayvan, ruh) yalnızca seker. Durunca uzuvlar yumuşakça dik konuma döner.
+ */
+function makeWalker(root, standObj, limbs) {
+  const last = new THREE.Vector3();
+  const cur = new THREE.Vector3();
+  let has = false;
+  let phase = 0;
+  let amt = 0;
+  const baseY = standObj.position.y;
+  return (dt) => {
+    root.getWorldPosition(cur);
+    let speed = 0;
+    if (has && dt > 0) speed = Math.hypot(cur.x - last.x, cur.z - last.z) / dt;
+    last.copy(cur);
+    has = true;
+    if (speed > 4) speed = 0; // ışınlanma / vagon değişimi
+    const moving = root.userData.pose !== 'sit' && speed > 0.15;
+    amt += ((moving ? 1 : 0) - amt) * Math.min(1, dt * 8);
+    if (moving) phase += dt * (5 + speed * 2.2);
+    const sw = Math.sin(phase);
+    for (const l of limbs) l.obj.rotation.x = sw * (l.kind === 'leg' ? 0.55 : -0.4) * amt * l.side;
+    standObj.position.y = baseY + Math.abs(Math.cos(phase)) * 0.045 * amt;
+    standObj.rotation.z = sw * 0.035 * amt;
+  };
+}
+
 /** Yolcu figürü (ayakta duruş). Dönüş: { look, obj } — obj'nin ayak tabanı y≈0 */
 export function buildPassengerFigure(variant, biome, lookId = null) {
   let look = lookById(lookId, biome) || passengerLook(variant, biome);
@@ -991,6 +1059,7 @@ export function buildNpcFigure(variant, biome, lookId = null) {
     }
     for (const f of faces) f.update(dt);
   };
+  root.userData.updateWalk = makeWalker(root, stand.obj, stand.ctx.limbs || []);
   root.userData.pose = 'sit';
   root.userData.setPose = (p) => {
     root.userData.pose = p;

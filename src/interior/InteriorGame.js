@@ -3851,6 +3851,7 @@ export class InteriorGame {
       this._updateMood(n, dt);
       if (n.story) storyTick(n.story, dt);
       this._updateFace(n, dt);
+      if (n.holder.visible && !n.ghost) n.figure.userData.updateWalk?.(dt);
       if (n.ticketPending && !n.request && !(n.moodT > 0) && n.holder.visible && n.bubble.material.map !== this._bubble('🎫')) {
         n.bubble.material.map = this._bubble('🎫');
         n.bubble.material.needsUpdate = true;
