@@ -8,6 +8,7 @@ import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
+import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 
 const { part, PRIM } = kit;
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu bekler, 4 sn sonra içinden geçer)
@@ -162,6 +163,7 @@ export class StopSystem {
       // durakta: tren şalter kaldırılana kadar bekler (kendiliğinden kalkmaz)
       if (s.state === 'stopped') s.dwell += dt;
       this._animate(s, dt);
+      this._tickDecor(s, dt, trainD);
       if (rem < -STOP.length - 40) {
         this._dispose(s);
         this.stops.splice(i, 1);
@@ -224,9 +226,7 @@ export class StopSystem {
     const W = 4.2; // peron genişliği
     const H = PLATFORM_H; // peron üst yüzeyi
     const parts = [];
-    const obs = []; // yürüme engelleri (yerel x/z kutuları): mobilya yerleştirilirken aynı döngüden üretilir
-    const benches = [];
-    const boards = [];
+    const obs = []; // yürüme engelleri (yerel x/z kutuları): mobilya PlatformDecor'da aynı döngüden üretilir
     const gaps = [];
     const P = (geo, col, t) => parts.push(part(geo, col, t));
     const C = { stone: 0xd8cfc0, coping: 0xeee6d8, brick: 0x9a5444, mortar: 0xc9b7a2, iron: 0x2e3440, iron2: 0x46506a, wood: 0x8a5a3a, woodD: 0x5e3a22, roof: 0x6a4a7a, roofD: 0x4e3660, cream: 0xf0e2c4, gold: 0xd9a441, glass: 0x2a3a5a, green: 0x3f7a4a };
@@ -240,10 +240,7 @@ export class StopSystem {
       P(PRIM.box, C.brick, { p: [cx, (H - 0.12) / 2, 0], s: [W - 0.06, H - 0.12, L] });
       for (let y = 0.1; y < H - 0.14; y += 0.15) P(PRIM.box, C.mortar, { p: [X(px + 0.025), y, 0], s: [0.012, 0.016, L] });
       P(PRIM.box, C.stone, { p: [cx, H - 0.06, 0], s: [W, 0.12, L] });
-      P(PRIM.box, C.coping, { p: [X(px + 0.22), H - 0.03, 0], s: [0.5, 0.075, L] });
       P(PRIM.box, 0xf2c94c, { p: [X(px + 0.62), H + 0.003, 0], s: [0.14, 0.012, L] });
-      for (let z = -L / 2 + 0.8; z < L / 2; z += 1.6) P(PRIM.box, 0xb8ad9c, { p: [X(px + 0.5 + (W - 0.5) / 2), H + 0.002, z], s: [W - 0.6, 0.006, 0.03] });
-      P(PRIM.box, 0xb8ad9c, { p: [X(px + 2.6), H + 0.002, 0], s: [0.03, 0.006, L] });
       // uçlarda rampa ve korkuluk
       for (const e of [-1, 1]) {
         P(PRIM.box, C.stone, { p: [cx, H / 2 - 0.25, e * (L / 2 + 1.6)], r: [e * 0.27, 0, 0], s: [W, 0.12, 3.4] });
@@ -311,60 +308,8 @@ export class StopSystem {
         P(PRIM.coneLow, C.iron, { p: [lx, 3.92, lz], r: [0, Math.PI / 4, 0], s: [0.42, 0.22, 0.42] }); // şapka
         P(PRIM.sphere, C.gold, { p: [lx, 4.06, lz], s: 0.06 });
       }
-      // ---- bölmeler: bank, saksı, çöp kovası, saat tablosu, bagaj arabası
-      bays.forEach((z, k) => {
-        const bz = z + 4;
-        const kind = k % 4;
-        if (kind === 0 || kind === 2) {
-          // dökme demir ayaklı ahşap bank
-          const bx = px + W - 1.2;
-          OB(bx, bz, 0.28, 0.95);
-          benches.push({ x: X(bx), z: bz, side: s });
-          for (const e of [-0.82, 0.82]) {
-            P(PRIM.box, C.iron, { p: [X(bx), H + 0.22, bz + e], r: [0, 0, s * 0.15], s: [0.06, 0.45, 0.06] });
-            P(PRIM.box, C.iron, { p: [X(bx + 0.18), H + 0.5, bz + e], s: [0.06, 1.0, 0.06] });
-            P(PRIM.box, C.iron, { p: [X(bx - 0.05), H + 0.62, bz + e], s: [0.45, 0.05, 0.06] }); // kolçak
-          }
-          for (const dx of [-0.16, 0, 0.16]) P(PRIM.box, C.wood, { p: [X(bx + dx), H + 0.45, bz], s: [0.13, 0.04, 1.85] });
-          for (const y of [0.72, 0.9]) P(PRIM.box, C.wood, { p: [X(bx + 0.2), H + y, bz], r: [0, 0, s * -0.12], s: [0.04, 0.12, 1.85] });
-        } else if (kind === 1) {
-          // çiçek saksısı ve çöp kovası
-          OB(px + W - 0.55, bz - 1.2, 0.27, 0.72);
-          OB(px + W - 0.5, bz + 1.4, 0.2, 0.2);
-          P(PRIM.box, C.woodD, { p: [X(px + W - 0.55), H + 0.25, bz - 1.2], s: [0.5, 0.5, 1.4] });
-          P(PRIM.box, 0x4a3020, { p: [X(px + W - 0.55), H + 0.49, bz - 1.2], s: [0.44, 0.04, 1.34] });
-          const fl = [0xff8aa8, 0xffd36b, 0xc8a0ff, 0xff6a6a, 0xffffff];
-          for (let i = 0; i < 7; i++) {
-            P(PRIM.sphereLow, C.green, { p: [X(px + W - 0.55 + ((i % 2) - 0.5) * 0.2), H + 0.6, bz - 1.75 + i * 0.18], s: [0.18, 0.16, 0.18] });
-            P(PRIM.sphereLow, fl[i % fl.length], { p: [X(px + W - 0.55 + ((i % 2) - 0.5) * 0.2), H + 0.7, bz - 1.75 + i * 0.18], s: 0.08 });
-          }
-          P(PRIM.cyl, C.green, { p: [X(px + W - 0.5), H + 0.4, bz + 1.4], s: [0.36, 0.8, 0.36] });
-          P(PRIM.cyl, C.gold, { p: [X(px + W - 0.5), H + 0.8, bz + 1.4], s: [0.38, 0.05, 0.38] });
-          P(PRIM.sphere, C.iron, { p: [X(px + W - 0.5), H + 0.86, bz + 1.4], s: [0.34, 0.1, 0.34] });
-        } else {
-          // ahşap bagaj arabası ve üstünde bavullar, yanında sefer tablosu
-          const ax = px + W - 1.3;
-          OB(ax, bz, 0.47, 0.82);
-          P(PRIM.box, C.wood, { p: [X(ax), H + 0.42, bz], s: [0.9, 0.06, 1.6] });
-          for (const dz of [-0.6, 0.6]) {
-            P(PRIM.cyl, C.iron, { p: [X(ax), H + 0.2, bz + dz], r: [0, 0, Math.PI / 2], s: [0.4, 0.95, 0.4] });
-            P(PRIM.cyl, C.iron2, { p: [X(ax), H + 0.2, bz + dz], r: [0, 0, Math.PI / 2], s: [0.1, 1.0, 0.1] });
-          }
-          P(PRIM.box, C.iron, { p: [X(ax), H + 0.75, bz - 0.85], s: [0.9, 0.7, 0.05] });
-          P(PRIM.box, 0x7a4a2a, { p: [X(ax - 0.1), H + 0.6, bz - 0.2], s: [0.55, 0.32, 0.7] });
-          P(PRIM.box, 0x2a4a7a, { p: [X(ax + 0.05), H + 0.88, bz - 0.25], s: [0.45, 0.24, 0.5] });
-          P(PRIM.cyl, 0xe8a0b8, { p: [X(ax), H + 0.58, bz + 0.45], s: [0.4, 0.28, 0.4] });
-          // sefer tablosu
-          const tx = px + W - 0.35;
-          OB(tx, bz + 2.2, 0.12, 0.62);
-          boards.push({ x: X(tx - 0.05), z: bz + 2.2, side: s });
-          for (const dz of [-0.55, 0.55]) P(PRIM.box, C.iron, { p: [X(tx), H + 0.9, bz + 2.2 + dz], s: [0.06, 1.8, 0.06] });
-          P(PRIM.box, C.woodD, { p: [X(tx), H + 1.45, bz + 2.2], s: [0.08, 0.9, 1.2] });
-          P(PRIM.box, C.cream, { p: [X(tx - 0.045), H + 1.42, bz + 2.2], s: [0.01, 0.72, 1.04] });
-          for (let i = 0; i < 6; i++) P(PRIM.box, 0x5a4a3a, { p: [X(tx - 0.052), H + 1.68 - i * 0.1, bz + 2.2 - 0.12 + (i % 2) * 0.06], s: [0.004, 0.025, 0.72 - (i % 3) * 0.12] });
-          P(PRIM.box, C.gold, { p: [X(tx - 0.03), H + 1.93, bz + 2.2], s: [0.04, 0.08, 1.24] });
-        }
-      });
+      // bölmelerin mobilyası (bank, saksı, bagaj arabası, sefer tablosu, posta kutusu, pınar, tartı) PlatformDecor.js'te üretilir:
+      // görsel ve çarpışma kutuları aynı döngüden çıkar
       // ---- çift yüzlü asma saat
       for (const z of [-28, 28]) {
         const sx = X(px + 1.4);
@@ -428,13 +373,140 @@ export class StopSystem {
       for (let z = 14.4; z <= 21.6; z += 1.2) P(PRIM.box, C.cream, { p: [face - 0.06, H + 1.6, z], s: [0.04, 1.25, 0.06] });
       P(PRIM.box, C.woodD, { p: [face - 0.2, H + 0.95, 18], s: [0.4, 0.08, 8] }); // tezgâh
       for (let i = 0; i < 12; i++) P(PRIM.box, i % 2 ? 0xc83a4a : C.cream, { p: [face - 0.55, H + 2.45, 14.25 + i * 0.68], r: [0, 0, 0.45], s: [1.2, 0.04, 0.68] }); // tente
-      for (let i = 0; i < 12; i++) P(PRIM.cone, i % 2 ? 0xc83a4a : C.cream, { p: [face - 1.08, H + 2.12, 14.25 + i * 0.68], r: [Math.PI, 0, 0], s: [0.5, 0.18, 0.05] }); // tente saçağı
       for (let i = 0; i < 5; i++) P(PRIM.box, [0xf4ecd8, 0xffe8a0, 0xd8e8ff, 0xf4ecd8, 0xffd0d8][i], { p: [face - 0.25, H + 1.03, 15.2 + i * 1.3], r: [0, 0, -0.5], s: [0.02, 0.3, 0.42] }); // gazeteler
     }
-    const lampGeo = kit.merge([part(PRIM.sphere, 0xffffff, { s: 0.3 })]);
-    this._shared = { body: kit.merge(parts), lampGeo, obstacles: obs, benches, boards, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }) };
-    this._shared.body.userData.shared = true;
+    const D = buildDecor({ part, PRIM, H, px, W, L, bays, C, obs }); // süsleme + mobilya (çarpışma kutuları obs'a eklenir)
+    const fin = (arr) => {
+      const geo = kit.merge(arr);
+      geo.userData.shared = true;
+      return geo;
+    };
+    this._shared = {
+      body: fin(parts), furn: fin(D.furn), glow: fin(D.glow), glass: fin(D.glass), red: fin(D.red), green: fin(D.green),
+      obstacles: obs, benches: D.benches, boards: D.boards, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }),
+      flowers: D.flowers, domeCount: D.domes.length, domeData: D.domes, decals: D.decals.length ? fin(D.decals.map((d) => d.geo)) : null,
+    };
     return this._shared;
+  }
+
+  // ------------------------------------------------------------------ süsleme meshleri (paylaşılan geometri + durak başına birkaç mesh)
+  /** Durak başına ek çizim: furn (LOD), instanced çiçek/nokta, yazı, cam, 2 sefer tablosu, sinyal, kedi; fener ışığı biyoma göre */
+  _attachDecor(g, sh, biomeId, catBench) {
+    const std = kit.std();
+    const decor = new THREE.Group();
+    decor.name = 'decor';
+    decor.add(new THREE.Mesh(sh.furn, std));
+    // biyom paletli çiçekler (instanced, örnek rengi)
+    const pal = flowerPalette(biomeId);
+    this._flowerG ??= kit.merge([part(PRIM.ico, 0xffffff, {})]);
+    this._flowerG.userData.shared = true;
+    const fm = new THREE.InstancedMesh(this._flowerG, std, Math.max(1, sh.flowers.length));
+    const m4 = new THREE.Matrix4();
+    const q0 = new THREE.Quaternion();
+    sh.flowers.forEach((f, i) => {
+      m4.compose(new THREE.Vector3(f.x, f.y, f.z), q0, new THREE.Vector3(f.sc, f.sc * 0.8, f.sc));
+      fm.setMatrixAt(i, m4);
+      fm.setColorAt(i, pal[f.ci % pal.length]);
+    });
+    fm.count = sh.flowers.length;
+    decor.add(fm);
+    // kabartmalı sarı hissedilebilir yüzey (instanced noktalar)
+    this._domeG ??= kit.merge([part(new THREE.ConeGeometry(0.5, 1, 4, 1, true), 0xe8b830, {})]);
+    this._domeG.userData.shared = true;
+    const dm = new THREE.InstancedMesh(this._domeG, std, sh.domeCount);
+    sh.domeData.forEach((d, i) => {
+      m4.compose(new THREE.Vector3(d[0], d[1] + 0.012, d[2]), q0, new THREE.Vector3(0.06, 0.04, 0.06));
+      dm.setMatrixAt(i, m4);
+    });
+    decor.add(dm);
+    // yer yazısı + gişe tabelası (atlas), peron uçlarında cam
+    this._decalMat ??= new THREE.MeshBasicMaterial({ map: decalAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    if (sh.decals) decor.add(new THREE.Mesh(sh.decals, this._decalMat));
+    this._glassMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.1, metalness: 0.2 });
+    decor.add(new THREE.Mesh(sh.glass, this._glassMat));
+    // sefer tabloları: her peronun kendi dokusu (Rıhtım 1 / 2)
+    const boards = [];
+    for (const s of [-1, 1]) {
+      const list = sh.boards.filter((b) => b.side === s);
+      if (!list.length) continue;
+      const geo = kit.merge(list.map((b) => part(PRIM.plane, 0xffffff, { p: [b.x, b.y, b.z], r: [0, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0], s: [1.04, 0.72, 1] })));
+      const tex = makeBoardTexture();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex }));
+      mesh.userData.own = true;
+      decor.add(mesh);
+      boards.push({ tex, side: s, list, rail: s < 0 ? 1 : 2 });
+    }
+    g.add(decor);
+    // sinyal: kırmızı / yeşil (tren durakta bekletirken kırmızı, kalkış izni gelince yeşil)
+    const sigMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    sigMat.color.setScalar(1.8);
+    const sigRed = new THREE.Mesh(sh.red, sigMat);
+    const sigGreen = new THREE.Mesh(sh.green, sigMat);
+    sigGreen.visible = false;
+    sigRed.userData.own = true;
+    g.add(sigRed, sigGreen);
+    // lambalar: gece/alacakaranlık biyomlarında belirgin, gündüz sönük
+    const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    glowMat.color.setScalar(1.05 + 1.95 * biomeNight(biomeId));
+    const glow = new THREE.Mesh(sh.glow, glowMat);
+    glow.userData.own = true;
+    g.add(glow);
+    // istasyon kedisi: bankta kıvrılmış uyur, ara sıra kuyruğunu sallar
+    let cat = null;
+    if (catBench) {
+      const col = Math.random() < 0.5 ? 0xd8913a : 0x8a8f9a;
+      const body = kit.mesh([
+        part(PRIM.sphere, col, { p: [0, 0.12, 0], s: [0.5, 0.26, 0.34] }),
+        part(PRIM.sphere, 0xf2e2c8, { p: [0.02, 0.06, 0.12], s: [0.3, 0.12, 0.2] }),
+        part(PRIM.sphere, col, { p: [0.22, 0.17, 0.1], s: 0.2 }),
+        part(PRIM.coneLow, col, { p: [0.27, 0.29, 0.03], s: [0.07, 0.1, 0.07] }),
+        part(PRIM.coneLow, col, { p: [0.27, 0.29, 0.17], s: [0.07, 0.1, 0.07] }),
+      ]);
+      const tail = kit.mesh([part(PRIM.capsule, col, { p: [-0.12, 0, 0], r: [0, 0, Math.PI / 2], s: [0.07, 0.18, 0.07] })]);
+      tail.position.set(-0.2, 0.1, 0.1);
+      const grp = new THREE.Group();
+      grp.add(body, tail);
+      grp.position.set(catBench.x - catBench.side * 0.1, PLATFORM_H + 0.47, catBench.z + 0.25);
+      grp.rotation.y = catBench.side > 0 ? 0.3 : Math.PI - 0.3;
+      decor.add(grp);
+      cat = { grp, tail, body };
+    }
+    return { decor, boards, sigRed, sigGreen, cat, _boardT: 99, _sig: null };
+  }
+
+  /** Süsleme: LOD (tren 120 m'den uzaktaysa gizli), sinyal rengi, kedi kuyruğu, sefer tablosu (oyuncu yakınken saniyede bir) */
+  _tickDecor(s, dt, trainD) {
+    if (!s.decor) return;
+    const gap = Math.max(0, Math.abs(-trainD - s.group.position.z) - STOP.length / 2);
+    const near = gap < 120;
+    if (s.decor.visible !== near) s.decor.visible = near;
+    const green = (s.state === 'stopped' && this.ready(s)) || s.state === 'gone';
+    if (s._sig !== green) {
+      s._sig = green;
+      s.sigRed.visible = !green;
+      s.sigGreen.visible = green;
+    }
+    if (!near) return;
+    if (s.cat) {
+      s._catT = (s._catT || 0) + dt;
+      s.cat.tail.rotation.y = Math.sin(s._catT * 1.6) * 0.55;
+      s.cat.body.scale.y = 1 + Math.sin(s._catT * 2.2) * 0.035;
+    }
+    if (s.player) {
+      s._boardT += dt;
+      if (s._boardT >= 1) {
+        s._boardT = 0;
+        const left = this.departLeft(s);
+        const mm = (x) => `${Math.floor(Math.abs(x) / 60)}:${String(Math.floor(Math.abs(x) % 60)).padStart(2, '0')}`;
+        const time = s.state === 'stopped' ? (s.first ? 'HAZIR OLUNCA' : left >= 0 ? mm(left) : `-${mm(left)}`) : s.state === 'gone' ? 'KALKTI' : 'YAKLAŞIYOR';
+        const next = this.nameFor(s.no + 1);
+        for (const b of s.boards) {
+          let dmin = Infinity;
+          for (const it of b.list) dmin = Math.min(dmin, Math.hypot(it.x - s.player.x, it.z - s.player.z));
+          if (dmin < 15) drawBoard(b.tex, { rail: b.rail, next, time, state: s.state === 'stopped' && left < 0 && !s.first ? 'late' : 'ok' });
+        }
+      }
+    }
   }
 
   _signFrameGeo() {
@@ -496,17 +568,15 @@ export class StopSystem {
     // durak noktası = trenin önünün duracağı yer; vagonlar onun arkasında (+z) uzanır
     g.position.set(0, 0, -d + STOP.length / 2 - 6);
     g.add(new THREE.Mesh(sh.body, kit.std()));
-    this._addHitboxes(g, sh);
-    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2) });
+    const biomeId = this.biomeAt(d);
+    const catBench = Math.random() < 0.4 ? sh.benches[Math.floor(Math.random() * sh.benches.length)] : null; // istasyon kedisi: her durakta değil (%40)
+    this._addHitboxes(g, sh, catBench);
+    const decor = this._attachDecor(g, sh, biomeId, catBench);
     for (const s of [-1, 1]) {
-      for (let z = -STOP.length / 2 + 8; z <= STOP.length / 2 - 4; z += 8) {
-        const l = new THREE.Mesh(sh.lampGeo, lampMat);
-        l.position.set(s * (STOP.platformX + 0.9), 3.56, z);
-        g.add(l);
-      }
       // istasyon tabelaları (iki yüzlü)
       for (const z of [-STOP.length / 2 + 14, 0, STOP.length / 2 - 14]) {
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.66), new THREE.MeshBasicMaterial({ map: this._signTexture(name), side: THREE.DoubleSide }));
+        sign.userData.own = true;
         sign.position.set(s * (STOP.platformX + 1.4), 3.9, z);
         sign.rotation.y = Math.PI / 2;
         g.add(sign);
@@ -516,7 +586,7 @@ export class StopSystem {
       }
     }
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, ...decor };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
@@ -540,7 +610,7 @@ export class StopSystem {
   }
 
   /** Peronda etkileşilen şeyler için görünmez kutular (bank, sefer tablosu): çizilmez, yalnızca ışın vurur */
-  _addHitboxes(g, sh) {
+  _addHitboxes(g, sh, skipBench = null) {
     this._hitMat ??= new THREE.MeshBasicMaterial({ visible: false });
     this._hitGeo ??= new THREE.BoxGeometry(1, 1, 1);
     this._hitGeo.userData.shared = true;
@@ -551,7 +621,7 @@ export class StopSystem {
       m.userData.interact = { kind, ...data };
       g.add(m);
     };
-    for (const b of sh.benches) mk('platformBench', { seat: b }, b.x, PLATFORM_H + 0.5, b.z, 0.7, 1.0, 1.9);
+    for (const b of sh.benches) if (b !== skipBench) mk('platformBench', { seat: b }, b.x, PLATFORM_H + 0.5, b.z, 0.7, 1.0, 1.9);
     for (const b of sh.boards) mk('platformBoard', { board: b }, b.x, PLATFORM_H + 1.45, b.z, 0.2, 0.9, 1.3);
   }
 
@@ -847,7 +917,12 @@ export class StopSystem {
   _dispose(s) {
     this.scene.remove(s.group);
     s.group.traverse((o) => {
-      if (o.isMesh && o.geometry && !o.geometry.userData.shared && o.geometry !== this._shared?.lampGeo) o.geometry.dispose();
+      if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
+      if (o.isMesh && o.userData.own) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
       if (o.isSprite) {
         o.material.map?.dispose();
         o.material.dispose();

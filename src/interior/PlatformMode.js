@@ -27,6 +27,8 @@ export class PlatformMode {
     this.doors = []; // peronda: [{ u, z }] (z: durak yerel uzayında)
     this.lockKey = null;
     this.left = null;
+    this._bird = 4;
+    this._chime = 25;
     this.game.stops?.locks?.releaseOwner(this.token);
   }
 
@@ -71,6 +73,15 @@ export class PlatformMode {
       return;
     }
     const stop = pl.stop;
+    // ortam sesi: uzak kuş, ara sıra istasyon anonsu
+    if ((this._bird -= dt) <= 0) {
+      this._bird = 6 + Math.random() * 12;
+      g.sfx.birdTweet?.();
+    }
+    if ((this._chime -= dt) <= 0) {
+      this._chime = 40 + Math.random() * 30;
+      g.sfx.stationChime?.();
+    }
     // güvenlik kancası: tren durakta değilken oyuncu peronda kalamaz; en yakın körük kapısının içine ışınlanır
     if (!fps.trans && (stop.state !== 'stopped' || !g.stops.stops.includes(stop))) {
       this._rescue(stop, pl);

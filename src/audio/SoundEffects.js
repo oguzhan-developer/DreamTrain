@@ -359,6 +359,22 @@ export class SoundEffects {
     this._noise(t + 0.01, 0.03, 'highpass', 3000, 0.7, v * 0.12); // tahta gıcırtısı
   }
 
+  /** Peron ortamı: uzak kuş cıvıltısı (kısa, yüksek perdeli 2-3 nota) */
+  birdTweet() {
+    if (!this._ok('bird', 3)) return;
+    const t = this.ctx.currentTime;
+    const base = 2300 + Math.random() * 900;
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) this._tone('sine', base * (1 + i * 0.1), base * (1.3 + i * 0.08), t + i * 0.13, 0.09, 0.02);
+  }
+
+  /** Peron anonsu: kısa "dıt-dıt-dıt" */
+  stationChime() {
+    if (!this._ok('chime', 20)) return;
+    const t = this.ctx.currentTime;
+    [0, 0.2, 0.4].forEach((d) => this._tone('sine', 880, 880, t + d, 0.1, 0.04));
+  }
+
   /** Kayar kapı: açılırken hava sesi + ray kızağı, kapanınca yumuşak çarpma */
   door({ open = true } = {}) {
     if (!this._ok(open ? 'doorOpen' : 'doorClose', 0.4)) return;
