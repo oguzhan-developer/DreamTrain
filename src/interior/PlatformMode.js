@@ -320,15 +320,15 @@ export class PlatformMode {
     const g = this.game;
     const left = g.stops.departLeft(stop);
     const next = g.stops.nameFor(stop.no + 1);
-    const t = stop.first || left === null ? 'kalkış şalteri kabinde' : left >= 0 ? `kalkışa ${mmss(left)}` : `gecikme ${mmss(left)}`;
-    this.ig.popup(`Sıradaki durak: ${next} · ${t}`, 'hint');
+    const t = stop.first || left === null ? '' : left >= 0 ? ` · kalkışa ${mmss(left)}` : ` · gecikme ${mmss(left)}`;
+    this.ig.popup(`Sıradaki durak: ${next}${t}`, 'hint');
   }
 
   /** HUD rozeti: peron modunda sol üstte */
   badge() {
     if (!this.game.fps.platform) return null;
     const l = this.left;
-    if (l === null) return { text: '🚉 Peron — kalkış şalteri kabinde', urgent: false };
+    if (l === null) return null; // kalkış saati yoksa rozet gösterilmez
     if (l < 0) return { text: `🚉 Peron — gecikme ${mmss(l)}`, urgent: true };
     return { text: l < WARN_AT ? `🚉 Kalkışa ${Math.ceil(l)} sn — trene dön!` : `🚉 Peron — kalkışa ${mmss(l)}`, urgent: l < WARN_AT };
   }
