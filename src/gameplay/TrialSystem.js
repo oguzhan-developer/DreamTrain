@@ -1,5 +1,6 @@
 // Perde Sonu Rüya Sınavları — zaman çizelgesi ve başarı koşulları (saf mantık, Three.js bağımsız).
 // update(dt, state) o karede tetiklenecek olayları döndürür; motor bunları sis/ışık/makas/yangın/karşılaşma olarak uygular.
+// Makaslar sınav bitmeden geçilebilecek şekilde zamanlanır (makas ~14 sn ileriye kurulur; son makas bitişten ≥ 20 sn önce).
 
 export const TRIALS = {
   nightmare_fog: {
@@ -11,9 +12,9 @@ export const TRIALS = {
       { t: 0, type: 'FOG_ON', color: 0x6a3a9a },
       { t: 0, type: 'DIM_LIGHTS' },
       { t: 6, type: 'SPAWN_GHOSTS', count: 2 },
-      { t: 10, type: 'SPAWN_SWITCH', kind: 'single' },
-      { t: 28, type: 'SPAWN_SWITCH', kind: 'single' },
-      { t: 46, type: 'SPAWN_SWITCH', kind: 'single' },
+      { t: 8, type: 'SPAWN_SWITCH', kind: 'single' },
+      { t: 22, type: 'SPAWN_SWITCH', kind: 'single' },
+      { t: 36, type: 'SPAWN_SWITCH', kind: 'single' },
     ],
     goal: { noHit: true, minSwitches: 2 },
   },
@@ -28,7 +29,7 @@ export const TRIALS = {
       { t: 8, type: 'BREAK_WINDOW' },
       { t: 14, type: 'SPAWN_SWITCH', kind: 'double' },
       { t: 30, type: 'SPAWN_ENCOUNTER', id: 'leviathan', bonus: 'goldenRelic' },
-      { t: 40, type: 'SPAWN_SWITCH', kind: 'double' },
+      { t: 42, type: 'SPAWN_SWITCH', kind: 'double' },
     ],
     goal: { alive: true, pressureNeverZero: true },
   },
@@ -45,7 +46,7 @@ export const TRIALS = {
       { t: 22, type: 'SPAWN_SWITCH', kind: 'flicker' },
       { t: 34, type: 'JAM_DOOR' },
       { t: 38, type: 'SPAWN_SWITCH', kind: 'fast' },
-      { t: 56, type: 'SPAWN_SWITCH', kind: 'flicker' },
+      { t: 52, type: 'SPAWN_SWITCH', kind: 'flicker' },
     ],
     goal: { resonance: 1 },
   },

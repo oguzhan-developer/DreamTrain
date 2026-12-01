@@ -103,13 +103,13 @@ Soğuma süreleri modül içinde tutulur (`tick(dt)`), böylece `brass_whistle_r
 
 Zaman çizelgesi saf: `update(dt, state)` o karede tetiklenecek olayları döndürür. Başarı koşulları `state` ile değerlendirilir.
 
-**Sınav 1 — `nightmare_fog` (60 sn):** 0 sn `FOG_ON(mor)`, `DIM_LIGHTS`; 6 sn `SPAWN_GHOSTS 2`; 10/28/46 sn `SPAWN_SWITCH`; 60 sn `TRIAL_COMPLETE`. Hedef: can kaybetmeden bitir + ≥2 makası doğru geç.
+**Sınav 1 — `nightmare_fog` (60 sn):** 0 sn `FOG_ON(mor)`, `DIM_LIGHTS`; 6 sn `SPAWN_GHOSTS 2`; 8/22/36 sn `SPAWN_SWITCH`; 60 sn `TRIAL_COMPLETE`. Hedef: can kaybetmeden bitir + ≥2 makası doğru geç.
 
-**Sınav 2 — `storm_leviathan` (70 sn):** 0 sn `STORM_ON`, `PRESSURE_DRAIN 1.8`; 8 sn `BREAK_WINDOW`; 14 ve 40 sn `SPAWN_SWITCH(double)`; 30 sn `SPAWN_ENCOUNTER leviathan` (fotoğraf = bonus Altın Yadigâr); 70 sn `TRIAL_COMPLETE`. Hedef: hayatta kal + kazan basıncı hiç sıfırlanmasın.
+**Sınav 2 — `storm_leviathan` (70 sn):** 0 sn `STORM_ON`, `PRESSURE_DRAIN 1.8`; 8 sn `BREAK_WINDOW`; 14 ve 42 sn `SPAWN_SWITCH(double)`; 30 sn `SPAWN_ENCOUNTER leviathan` (fotoğraf = bonus Altın Yadigâr); 70 sn `TRIAL_COMPLETE`. Hedef: hayatta kal + kazan basıncı hiç sıfırlanmasın.
 
-**Sınav 3 — `cosmic_finale` (75 sn):** 0 sn `SPEED 17`, `RESONANCE_ON`; 8/22/38/56 sn `SPAWN_SWITCH(fast|flicker)`; 18 sn `TRIGGER_FIRE`; 34 sn `JAM_DOOR`; rezonans basınç ≥ %55 iken saniyede %2.2 dolar; %100 olunca `GATE_OPEN`; 75 sn `TRIAL_COMPLETE`. Hedef: rezonans %100.
+**Sınav 3 — `cosmic_finale` (75 sn):** 0 sn `SPEED 17`, `RESONANCE_ON`; 8/22/38/52 sn `SPAWN_SWITCH(fast|flicker)`; 18 sn `TRIGGER_FIRE`; 34 sn `JAM_DOOR`; rezonans basınç ≥ %55 iken saniyede %2.2 dolar; %100 olunca `GATE_OPEN`; 75 sn `TRIAL_COMPLETE`. Hedef: rezonans %100.
 
-Koreografi motor tarafı: sis/ışık sönümü renderer'a, makaslar `PatternGenerator` yerine doğrudan `SwitchSystem`'e (adil: 300 m ileride, kaçınılabilir), yangın/kapı mevcut görev akışına bağlanır. Sınav sırasında HUD'da yalnızca ince bir gerilim çubuğu ve sınav ikonu.
+Koreografi motor tarafı: sınav başlarken ilerideki içerik temizlenir, desen üretimi ve durak planı sınav boyunca durur; makaslar ~14 sn ileriye kurulur ve trenin şeridini kapatan tek engel satırıyla gelir (kaçınılabilir). Tren makas bölgesini hasarsız geçerse 'doğru geçiş' sayılır. Son makas bitişten en az 20 sn önce kurulur. Yangın/kapı mevcut görev akışına bağlanır. Sınav sırasında HUD'da yalnızca ince bir gerilim çubuğu ve sınav ikonu.
 
 ## 6. Lokomotif sınıfları (`src/gameplay/TrainClassConfig.js`)
 

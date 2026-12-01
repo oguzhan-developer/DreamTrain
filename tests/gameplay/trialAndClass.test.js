@@ -128,3 +128,12 @@ describe('TrainClassConfig', () => {
     expect(m.relicsSeen).toEqual(['x']);
   });
 });
+
+describe('Sınav makas zamanlaması', () => {
+  it('son makas bitişten en az 20 sn önce kurulur (sınav bitmeden geçilebilir)', () => {
+    for (const t of Object.values(TRIALS)) {
+      const sw = t.timeline.filter((e) => e.type === 'SPAWN_SWITCH').map((e) => e.t);
+      expect(Math.max(...sw)).toBeLessThanOrEqual(t.duration - 20);
+    }
+  });
+});
