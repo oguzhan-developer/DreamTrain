@@ -73,4 +73,14 @@ describe('PlatformWalk', () => {
       expect(inside(a, p.x, p.z, R)).toBe(true);
     }
   });
+
+  it('hareketli engele (yolcu) çarpmaz, içindeyse çıkabilir', () => {
+    const a = { ...mk(), dyn: [{ x0: 3.9, x1: 4.3, z0: 4.8, z1: 5.2 }] };
+    const p = { x: 3.2, z: 5 };
+    walk(a, p, 0.03, 0, 60);
+    expect(p.x).toBeLessThanOrEqual(3.9 - R + 1e-9);
+    const q = { x: 4.1, z: 5 }; // içine düşmüş
+    walk(a, q, -0.03, 0, 40);
+    expect(q.x).toBeLessThan(4.1);
+  });
 });

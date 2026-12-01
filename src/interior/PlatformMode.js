@@ -1,0 +1,262 @@
+// Peron modu: oyuncu durakta körük kapısından perona iner, peronda gezer, banka oturur, trene geri biner.
+// Mantık InteriorGame'den ayrı tutuldu; InteriorGame yalnızca update / hover / interact kancalarını çağırır.
+// Peronda oyuncu koordinatı durak grubunun yerel uzayındadır (FirstPersonController.platform.pos = {x, z});
+// fps.pos (u, v) ise körük kapısında bırakılır, böylece tren içi sistemler (kapılar, harita) tutarlı kalır.
+import { CAR } from './TrainLayout.js';
+import { DoorLocks } from './WalkerQueue.js';
+import { doorPockets, nearestDoor, WALK } from './PlatformWalk.js';
+import { STOP } from '../gameplay/StopSystem.js';
+
+const HINT_ZONE = 0.85; // körük kapısı merkezine bu kadar yakınken iniş ipucu
+const WARN_AT = 20; // kalkışa bu kadar sn kala uyarı
+const FIG_HALF = 0.2; // perondaki figürün çarpışma yarı genişliği
+const mmss = (x) => `${Math.floor(Math.abs(x) / 60)}:${String(Math.floor(Math.abs(x) % 60)).padStart(2, '0')}`;
+
+export class PlatformMode {
+  constructor(game, ig) {
+    this.game = game;
+    this.ig = ig;
+    this.token = {}; // geçiş sırasında körük kapısı kilidinin sahibi
+    this.reset();
+  }
+
+  reset() {
+    this.hint = null; // { act: 'enter'|'board'|null, text, dim, u, side, stop }
+    this.act = null; // postCamera'nın seçtiği, E'ye bağlı eylem
+    this.doors = []; // peronda: [{ u, z }] (z: durak yerel uzayında)
+    this.lockKey = null;
+    this.left = null;
+    this.game.stops?.locks?.releaseOwner(this.token);
+  }
+
+  get active() {
+    return !!this.game.fps.platform;
+  }
+
+  /** 'train' | 'platform' | 'transition' */
+  get mode() {
+    const f = this.game.fps;
+    return f.trans ? 'transition' : f.platform ? 'platform' : 'train';
+  }
+
+  stopped() {
+    return this.game.stops.stops.find((s) => s.state === 'stopped' && s.area) || null;
+  }
+
+  trainDoors() {
+    return this.game.interior.layout.cars.slice(1).map((c) => c.uStart - CAR.gap / 2);
+  }
+
+  /** Perondaki etkileşim hedefleri (bank, sefer tablosu, bekleyen yolcular, satıcı) */
+  targets() {
+    const s = this.game.fps.platform?.stop;
+    if (!s) return [];
+    return s.group.children.filter((o) => o.userData.interact);
+  }
+
+  // ---------------------------------------------------------------- kare güncellemesi
+  update(dt) {
+    const g = this.game;
+    const fps = g.fps;
+    // geçiş bitince kapı kilidi bırakılır
+    if (this.lockKey != null && !fps.trans) {
+      g.stops.locks.release(this.lockKey, this.token);
+      this.lockKey = null;
+    }
+    const pl = fps.platform;
+    if (!pl) {
+      this.left = null;
+      this.hint = fps.trans ? null : this._trainHint();
+      return;
+    }
+    const stop = pl.stop;
+    // güvenlik kancası: tren durakta değilken oyuncu peronda kalamaz; en yakın körük kapısının içine ışınlanır
+    if (!fps.trans && (stop.state !== 'stopped' || !g.stops.stops.includes(stop))) {
+      this._rescue(stop, pl);
+      return;
+    }
+    const doors = this.trainDoors().map((u) => ({ u, z: -g.trainD + u - stop.group.position.z }));
+    this.doors = doors;
+    const area = doorPockets(stop.area, doors.map((d) => ({ z: d.z })));
+    area.dyn = this._dyn(stop);
+    pl.area = area;
+    stop.player = { x: pl.pos.x, z: pl.pos.z };
+    this.hint = fps.trans || fps.seated ? null : this._platformHint(area, pl);
+    // kalkış uyarısı
+    const left = g.stops.departLeft(stop);
+    this.left = stop.first ? null : left;
+    if (left !== null && !stop.first && left < WARN_AT && !stop._warned) {
+      stop._warned = true;
+      g.sfx.whistle?.();
+      this.ig.popup('Kalkışa 20 sn — trene dön!', 'warn');
+    }
+  }
+
+  _dyn(stop) {
+    const out = [];
+    for (const w of stop.waiting) if (w.fig.visible) out.push(box(w.fig.position));
+    for (const w of stop.walkers) if (w.fig.visible) out.push(box(w.fig.position));
+    return out;
+  }
+
+  _trainHint() {
+    const g = this.game;
+    const fps = g.fps;
+    const ig = this.ig;
+    if (fps.seated || ig.telescope || ig.dialog || g.deadTimer >= 0) return null;
+    let door = null;
+    for (const u of this.trainDoors()) if (Math.abs(fps.pos.u - u) < HINT_ZONE) door = u;
+    if (door == null) return null;
+    const stop = this.stopped();
+    if (!stop) return { act: null, text: 'Tren hareket hâlinde', dim: true, u: door };
+    if (g.stops.locks.busyFor(DoorLocks.key(door), this.token)) return { act: null, text: 'Yolcu iniyor…', dim: true, u: door };
+    const v = fps.pos.v;
+    const side = Math.abs(v) > 0.12 ? Math.sign(v) : -Math.sin(fps.yaw) >= 0 ? 1 : -1; // ortadaysa bakış yönü belirler
+    return { act: 'enter', text: 'E — Perona in', dim: false, u: door, side, stop };
+  }
+
+  _platformHint(area, pl) {
+    const d = nearestDoor(area, pl.pos, WALK.doorReach);
+    if (!d) return null;
+    const door = this.doors.find((x) => x.z === d.z);
+    if (!door) return null;
+    if (this.game.stops.locks.busyFor(DoorLocks.key(door.u), this.token)) return { act: null, text: 'Yolcu iniyor…', dim: true, u: door.u, side: d.side };
+    return { act: 'board', text: 'E — Trene bin', dim: false, u: door.u, side: d.side };
+  }
+
+  /** Yan kapıların açık kalması gereken dünya z'leri (oyuncu kapıdayken) */
+  openDoorZs(out) {
+    const g = this.game;
+    const fps = g.fps;
+    if (fps.platform) {
+      for (const d of this.doors) if (Math.abs(d.z - fps.platform.pos.z) < 2.4) out.push(-g.trainD + d.u);
+    } else if (fps.trans && this._doorU != null) out.push(-g.trainD + this._doorU);
+    else if (this.hint?.u != null && this.hint.act) out.push(-g.trainD + this.hint.u);
+  }
+
+  // ---------------------------------------------------------------- geçişler
+  enter(h) {
+    const g = this.game;
+    const fps = g.fps;
+    const stop = h.stop;
+    this.ig.closeDialog();
+    this._lock(h.u);
+    const z = -g.trainD + h.u - stop.group.position.z;
+    const x = h.side * (STOP.platformX + 0.9);
+    fps.pos.u = h.u;
+    fps.pos.v = 0;
+    fps.enterPlatform(stop, x, z);
+    stop.player = { x, z };
+    g.sfx.door?.({ open: true });
+    this._doorU = h.u;
+    this.hint = null;
+  }
+
+  board(h, { fade = false } = {}) {
+    const g = this.game;
+    const fps = g.fps;
+    const pl = fps.platform;
+    if (!pl) return;
+    if (fps.seated) fps.stand();
+    this._lock(h.u);
+    if (pl.stop) pl.stop.player = null;
+    fps.leavePlatform(h.u, 0, fade ? 0.05 : 0.6);
+    g.sfx.door?.({ open: true });
+    this._doorU = h.u;
+    this.hint = null;
+    if (fade) this._fade();
+  }
+
+  _lock(u) {
+    this.lockKey = DoorLocks.key(u);
+    this.game.stops.locks.tryAcquire(this.lockKey, this.token);
+  }
+
+  /** Beklenmedik: tren durakta değil ama oyuncu peronda — kısa kararmayla en yakın kapıya ışınla */
+  _rescue(stop, pl) {
+    const g = this.game;
+    const wz = stop.group.position.z + pl.pos.z; // oyuncunun dünya z'si
+    let best = null;
+    for (const u of this.trainDoors()) {
+      const d = Math.abs(-g.trainD + u - wz);
+      if (!best || d < best.d) best = { u, d };
+    }
+    best ??= { u: g.interior.layout.cars[0].uCenter };
+    this.board({ u: best.u }, { fade: true });
+    this.ig.popup('Tren hareket etti — kapıya ışınlandın', 'warn');
+  }
+
+  _fade() {
+    if (!this.fadeEl) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;';
+      document.body.appendChild(el);
+      this.fadeEl = el;
+    }
+    const el = this.fadeEl;
+    el.style.transition = 'none';
+    el.style.opacity = '1';
+    void el.offsetWidth;
+    setTimeout(() => {
+      el.style.transition = 'opacity .5s ease';
+      el.style.opacity = '0';
+    }, 140);
+  }
+
+  // ---------------------------------------------------------------- etkileşim
+  /** E / sol tık. true: tüketildi. hv: bakılan etkileşim hedefi (ya da null) */
+  interact(hv) {
+    const g = this.game;
+    const fps = g.fps;
+    if (fps.trans) return true; // geçişte girdi kilitli
+    if (fps.platform) {
+      const k = hv?.info.kind;
+      if (fps.seated && !hv) {
+        fps.stand();
+        return true;
+      }
+      if (k === 'platformBench') {
+        if (!fps.seated) fps.sit({ u: hv.info.seat.z, v: hv.info.seat.x, eye: 1.45, yaw: (hv.info.seat.side * Math.PI) / 2 });
+        g.sfx.ui({ kind: 'click' });
+        return true;
+      }
+      if (k === 'platformBoard') {
+        this.readBoard(fps.platform.stop);
+        return true;
+      }
+      if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi
+      if (!hv && this.act?.act === 'board') {
+        this.board(this.act);
+        return true;
+      }
+      return false;
+    }
+    if (!hv && this.act?.act === 'enter') {
+      this.enter(this.act);
+      return true;
+    }
+    return false;
+  }
+
+  /** Sefer tablosu: sıradaki durak ve kalkışa kalan süre */
+  readBoard(stop) {
+    const g = this.game;
+    const left = g.stops.departLeft(stop);
+    const next = g.stops.nameFor(stop.no + 1);
+    const t = stop.first || left === null ? 'kalkış şalteri kabinde' : left >= 0 ? `kalkışa ${mmss(left)}` : `gecikme ${mmss(left)}`;
+    this.ig.popup(`Sıradaki durak: ${next} · ${t}`, 'hint');
+  }
+
+  /** HUD rozeti: peron modunda sol üstte */
+  badge() {
+    if (!this.game.fps.platform) return null;
+    const l = this.left;
+    if (l === null) return { text: '🚉 Peron — kalkış şalteri kabinde', urgent: false };
+    if (l < 0) return { text: `🚉 Peron — gecikme ${mmss(l)}`, urgent: true };
+    return { text: l < WARN_AT ? `🚉 Kalkışa ${Math.ceil(l)} sn — trene dön!` : `🚉 Peron — kalkışa ${mmss(l)}`, urgent: l < WARN_AT };
+  }
+}
+
+function box(p) {
+  return { x0: p.x - FIG_HALF, x1: p.x + FIG_HALF, z0: p.z - FIG_HALF, z1: p.z + FIG_HALF };
+}

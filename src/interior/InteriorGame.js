@@ -17,6 +17,7 @@ import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { MaskSystem } from './MaskSystem.js';
+import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
 import { storyFor } from './stories/index.js';
 import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
@@ -147,6 +148,7 @@ export class InteriorGame {
     this.sprayT = 0;
     this.life = new PassengerLife(this);
     this.masks = new MaskSystem(this);
+    this.platform = new PlatformMode(game, this); // peronda gezinme: inme/binme, sınırlar, bank, sefer tablosu
     this.interior.onDoor = (open) => game.sfx.door({ open });
     this.interior.onLever = () => game.sfx.ui({ kind: 'click' }); // kol yuvasına oturunca mekanik "tak"
     this._stepPhase = 0;
@@ -169,6 +171,8 @@ export class InteriorGame {
     this.lever = null;
     this.hover = null;
     this.prompt = '';
+    this.promptDim = false;
+    this.platform?.reset();
     if (this.playerSeat) this.playerSeat.player = false;
     this.playerSeat = null;
     if (this.telescope) this._exitTelescope();
@@ -717,6 +721,12 @@ export class InteriorGame {
   }
 
   _vendorDist(v) {
+    const pl = this.game.fps.platform;
+    if (pl) {
+      // peronda: satıcı, perondaki (binmek için yürüyen) figürü
+      const w = pl.stop.waiting.find((x) => x.walk && x.walk === v.walk);
+      return w && w.fig.visible ? Math.hypot(pl.pos.x - w.fig.position.x, pl.pos.z - w.fig.position.z) : 99;
+    }
     const p = this.game.fps.pos;
     return Math.hypot(p.u - (v.view.car.uCenter + v.holder.position.z), p.v - v.holder.position.x);
   }
@@ -2731,6 +2741,11 @@ export class InteriorGame {
       seat: { z: seatZ, side: -1 }, voicePitch: 0.85, buys: {},
       stallPos: { x: target.x + (inPassenger ? 0.95 : -0.7), z: seatZ + (inPassenger ? 0.45 : 0) },
     };
+    if (wk) {
+      // peronda yürürken oyuncu perondan konuşup tezgâhı açabilir
+      const pw = stop.waiting.find((x) => x.walk === wk);
+      if (pw) pw.fig.userData.interact = { kind: 'vendor', v };
+    }
     if (!wk) {
       this._vendorReady(v);
       return;
@@ -3024,7 +3039,7 @@ export class InteriorGame {
     cam.updateMatrixWorld();
     this.raycaster.setFromCamera({ x: 0, y: 0 }, cam);
     this.raycaster.far = PLAYER.reach + (this.held?.type === 'extinguisher' ? 1.2 : 0);
-    const hits = this.raycaster.intersectObjects(this._targets(), true);
+    const hits = this.raycaster.intersectObjects(this.platform.active ? this.platform.targets() : this._targets(), true);
     const found = [];
     for (const h of hits) {
       let o = h.object;
@@ -3128,6 +3143,12 @@ export class InteriorGame {
         return 'Kaçak Yolcu';
       case 'gift':
         return 'Hediye Sandığı';
+      case 'platformBench':
+        return this.game.fps.seated ? null : 'Bank';
+      case 'platformBoard':
+        return 'Sefer Tablosu';
+      case 'platformNpc':
+        return info.w.name || null;
       case 'jamDoor':
         return 'Sıkışmış Kapı';
       case 'crowbarStand': {
@@ -3221,6 +3242,7 @@ export class InteriorGame {
       this._takePhoto();
       return;
     }
+    if (this.platform.interact(hv)) return; // peron: inme/binme, bank, sefer tablosu
     if (!hv) return;
     const info = hv.info;
     const h = this.held?.type;
@@ -3670,6 +3692,7 @@ export class InteriorGame {
       this.playerSeat = null;
     }
     this._walkBegin();
+    this.platform.update(dt);
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
     this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1));
@@ -3787,7 +3810,7 @@ export class InteriorGame {
       const far = n.vendor
         ? this._vendorDist(n) > (this._shopFar ?? 1.8)
         : n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
-      const gone = n.vendor ? this.vendor !== n : !this.npcs.includes(n);
+      const gone = n.vendor ? this.vendor !== n && this.vendorMove !== n : !this.npcs.includes(n);
       const strayed = !!this.dialog.story && !gone && this._npcDist(n) > (this._shopFar ?? STORY_FAR);
       if (this.dialog.left <= 0 || far || gone || strayed) this.closeDialog();
     }
@@ -3982,6 +4005,7 @@ export class InteriorGame {
 
     const walkerUs = this.life.walkerUs();
     const activeSideDoors = this.game.stops.activeDoorZs();
+    this.platform.openDoorZs(activeSideDoors); // oyuncu körük kapısındayken yan kapı açık
     for (const n of this.npcs) {
       if (n.boarding && n.view?.car) {
         walkerUs.push(n.view.car.uCenter + n.holder.position.z);
@@ -4206,6 +4230,16 @@ export class InteriorGame {
     const label = this.hover ? this.labelFor(this.hover.info) : null;
     if (!label) this.hover = null;
     this.prompt = label || '';
+    this.promptDim = false;
+    const pm = this.platform;
+    pm.act = null;
+    if (pm.hint && !this.telescope && !this.dialog && (!this.hover || this.hover.dist > 1.2)) {
+      // körük kapısında / peronda kapı önünde: inme-binme ipucu (yakındaki bir nesne yoksa)
+      this.hover = null;
+      this.prompt = pm.hint.text;
+      this.promptDim = !!pm.hint.dim;
+      pm.act = pm.hint.act ? pm.hint : null;
+    }
     if (this.telescope) {
       this.hover = null;
       this.prompt = 'E: Teleskoptan ayrıl · fareyle etrafa bak';

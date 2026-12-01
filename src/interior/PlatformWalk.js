@@ -1,6 +1,9 @@
 // Peron yürüme alanı (saf mantık, Three.js'e bağımlı değil): yürünebilir dikdörtgenler, engel kutuları, kapı cepleri.
 // Tüm sayılar yerel durak uzayındadır (x: şerit ekseninden yana, z: peron boyunca). Sol peron x<0, sağ peron x>0.
 
+/** Peron üst yüzeyi yüksekliği (StopSystem ile ortak) */
+export const PLATFORM_H = 0.9;
+
 /** Raya bakan iç kenar payı (sarı çizginin biraz gerisi), dış kenar payı (parmaklığın önü), uç payı */
 export const WALK = { inner: 0.75, outer: 0.35, end: 0.6, pocketX: 0.2, pocketHalf: 0.7, doorReach: 1.2, gapDepth: 0.55 };
 
@@ -20,7 +23,7 @@ export function buildPlatformArea({ platformX, width, length, gaps = [], obstacl
     const s = g.side < 0 ? -1 : 1;
     boxes.push(rect(s, platformX + width - WALK.gapDepth, platformX + width + 4, g.z0, g.z1));
   }
-  return { platformX, width, length, rects, obstacles: boxes, pockets: [], doors: [] };
+  return { platformX, width, length, rects, obstacles: boxes, pockets: [], doors: [], dyn: [] };
 }
 
 /** Körük kapılarının önüne cep açar (iç kenar platformX+0.2'ye iner). doors: [{z}] ya da [{z, side}] (side yoksa iki peron). Yeni alan döndürür. */
@@ -38,14 +41,18 @@ export function doorPockets(area, doors) {
 
 const within = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
 
-/** (x,z) merkezli yarıçaplı gövde yürünebilir mi? */
+const hits = (list, x, z, radius) => {
+  for (const b of list) if (x > b.x0 - radius && x < b.x1 + radius && z > b.z0 - radius && z < b.z1 + radius) return true;
+  return false;
+};
+
+/** (x,z) merkezli yarıçaplı gövde yürünebilir mi? (dyn: hareketli kutular — yolcular — dahil değildir, bkz. moveOnPlatform) */
 export function inside(area, x, z, radius = 0.28) {
   let ok = false;
   for (const r of area.rects) if (within(r, x, z)) ok = true;
   if (!ok) for (const r of area.pockets) if (within(r, x, z)) ok = true;
   if (!ok) return false;
-  for (const b of area.obstacles) if (x > b.x0 - radius && x < b.x1 + radius && z > b.z0 - radius && z < b.z1 + radius) return false;
-  return true;
+  return !hits(area.obstacles, x, z, radius);
 }
 
 /** Alan dışına düşmüş (kapı cebi kapandı, engel belirdi) konumu en yakın yürünebilir yere çeker */
@@ -75,9 +82,13 @@ export function moveOnPlatform(area, pos, delta, radius = 0.28) {
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(delta.dx), Math.abs(delta.dz)) / 0.05));
   const sx = delta.dx / n;
   const sz = delta.dz / n;
+  const dyn = area.dyn || [];
+  // hareketli engelin (yolcu) içindeyse onu yok say: kendi kendine çıkabilsin, sıkışıp kalmasın
+  const free = dyn.length === 0 || !hits(dyn, pos.x, pos.z, radius);
+  const ok = (x, z) => inside(area, x, z, radius) && (!free || !hits(dyn, x, z, radius));
   for (let i = 0; i < n; i++) {
-    if (sx && inside(area, pos.x + sx, pos.z, radius)) pos.x += sx;
-    if (sz && inside(area, pos.x, pos.z + sz, radius)) pos.z += sz;
+    if (sx && ok(pos.x + sx, pos.z)) pos.x += sx;
+    if (sz && ok(pos.x, pos.z + sz)) pos.z += sz;
   }
   return { x: pos.x, z: pos.z };
 }

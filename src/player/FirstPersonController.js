@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PLAYER } from '../config/gameConfig.js';
 import { CAR } from '../interior/TrainLayout.js';
+import { moveOnPlatform, PLATFORM_H } from '../interior/PlatformWalk.js';
 
 const _q = new THREE.Quaternion();
 const _qLook = new THREE.Quaternion();
@@ -49,20 +50,49 @@ export class FirstPersonController {
     this.velocity = { u: 0, v: 0 };
     this.seated = null; // { u, v, eye, standU, standV }
     this.seatBlend = 0;
+    this.platform = null; // peron modu: { stop, area, pos: {x, z} } (durak grubunun yerel uzayı)
+    this.trans = null; // inme/binme geçişi: { t, dur, from }
+  }
+
+  /** Kamera ~dur sn'de (smoothstep) yeni konuma süzülür; girdi o sürece kilitli */
+  beginTransition(dur = 0.6) {
+    this.trans = { t: 0, dur, from: this.camera.position.clone() };
+    this.velocity = { u: 0, v: 0 };
+    this.push = { u: 0, v: 0 };
+  }
+
+  /** Perona in: (x, z) durak yerel uzayında */
+  enterPlatform(stop, x, z) {
+    this.beginTransition();
+    this.platform = { stop, area: stop.area, pos: { x, z } };
+  }
+
+  /** Trene bin: tren koordinatında (u, v) */
+  leavePlatform(u, v, dur = 0.6) {
+    this.beginTransition(dur);
+    this.platform = null;
+    this.pos.u = u;
+    this.pos.v = v;
   }
 
   /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
   sit(seat) {
     // ışınlanmadan: ~0,5 sn'de koltuğa iner ve koltuğun yönüne döner
-    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: this.pos.u, standV: this.pos.v, fromYaw: this.yaw, yaw: seat.yaw ?? 0, fromPitch: this.pitch };
+    const base = this.platform ? { u: this.platform.pos.z, v: this.platform.pos.x } : this.pos; // peronda: (u, v) = (z, x)
+    this.seated = { u: seat.u, v: seat.v, eye: seat.eye ?? 1.72, standU: base.u, standV: base.v, fromYaw: this.yaw, yaw: seat.yaw ?? 0, fromPitch: this.pitch };
     this.unseat = null;
     this.velocity = { u: 0, v: 0 };
   }
 
   stand() {
     if (!this.seated) return;
-    this.pos.u = this.seated.standU;
-    this.pos.v = this.seated.standV;
+    if (this.platform) {
+      this.platform.pos.z = this.seated.standU;
+      this.platform.pos.x = this.seated.standV;
+    } else {
+      this.pos.u = this.seated.standU;
+      this.pos.v = this.seated.standV;
+    }
     this.unseat = this.seated; // kalkarken de yumuşakça ayağa kalkar
     this.seated = null;
   }
@@ -108,7 +138,7 @@ export class FirstPersonController {
     const inp = this.input;
     let f = 0;
     let s = 0;
-    if (o.canMove !== false && !this.lockedView) {
+    if (o.canMove !== false && !this.lockedView && !this.trans) {
       if (inp.isDown('forward')) f += 1;
       if (inp.isDown('back')) f -= 1;
       if (inp.isDown('right')) s += 1;
@@ -149,8 +179,11 @@ export class FirstPersonController {
     this.push.u *= Math.max(0, 1 - dt * 5);
     this.push.v *= Math.max(0, 1 - dt * 5);
     if (!this.seated) {
-      layout.move(this.pos, (this.velocity.u + this.push.u) * dt, (this.velocity.v + this.push.v) * dt, PLAYER.radius);
-      layout.rescue(this.pos, PLAYER.radius);
+      if (this.platform) moveOnPlatform(this.platform.area, this.platform.pos, { dx: (this.velocity.v + this.push.v) * dt, dz: (this.velocity.u + this.push.u) * dt }, PLAYER.radius);
+      else {
+        layout.move(this.pos, (this.velocity.u + this.push.u) * dt, (this.velocity.v + this.push.v) * dt, PLAYER.radius);
+        layout.rescue(this.pos, PLAYER.radius);
+      }
     }
     this.speedNow = Math.hypot(this.velocity.u, this.velocity.v);
 
@@ -167,16 +200,28 @@ export class FirstPersonController {
       _p.copy(this.lockedView.offset);
       this.lockedView.object.localToWorld(_p);
     } else {
-      const pu = seatRef ? this.pos.u + (seatRef.u - this.pos.u) * this.seatBlend : this.pos.u;
-      const pv = seatRef ? this.pos.v + (seatRef.v - this.pos.v) * this.seatBlend : this.pos.v;
-      interior.toWorld(pu, pv, CAR.floorY + eye + bob, _p);
+      const base = this.platform ? { u: this.platform.pos.z, v: this.platform.pos.x } : this.pos;
+      const pu = seatRef ? base.u + (seatRef.u - base.u) * this.seatBlend : base.u;
+      const pv = seatRef ? base.v + (seatRef.v - base.v) * this.seatBlend : base.v;
+      if (this.platform) {
+        const gp = this.platform.stop.group.position;
+        _p.set(gp.x + pv, PLATFORM_H + eye + bob, gp.z + pu);
+      } else interior.toWorld(pu, pv, CAR.floorY + eye + bob, _p);
+    }
+    if (this.trans) {
+      const tr = this.trans;
+      tr.t += dt;
+      const k = Math.min(1, tr.t / tr.dur);
+      _p.lerpVectors(tr.from, _p, k * k * (3 - 2 * k));
+      if (k >= 1) this.trans = null;
     }
     const shake = o.shake || 0;
     _p.x += (Math.random() - 0.5) * shake * 0.08;
     _p.y += (Math.random() - 0.5) * shake * 0.08;
     this.camera.position.copy(_p);
 
-    interior.carQuaternion(this.pos.u, _q);
+    if (this.platform) _q.identity();
+    else interior.carQuaternion(this.pos.u, _q);
     _e.set(this.pitch, this.yaw, (this.headBob === false ? 0 : Math.sin(this.bobT * 0.5) * 0.006 * Math.min(1, this.speedNow)) + this.stagger * 0.12 * Math.sin(this.stagger * 20));
     _qLook.setFromEuler(_e);
     this.camera.quaternion.copy(_q).multiply(_qLook);

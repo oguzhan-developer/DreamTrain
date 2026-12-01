@@ -50,6 +50,10 @@ export class HUD {
     game.bus.on('recipe:cardClose', () => this._closeCard());
     game.bus.on('run:start', () => this.el.journal && (this.el.journal.innerHTML = ''));
     this.el.lock.addEventListener('click', () => game.fps.requestLock(game.renderer.domElement));
+    // peron rozeti (sol üst): peron modunda kalkışa kalan süre; 20 sn altında kırmızı yanıp söner
+    this.el.badge = document.createElement('div');
+    this.el.badge.className = 'platform-badge hidden';
+    this.root.appendChild(this.el.badge);
   }
 
   /** Tarif notunu ekranda büyük göster: herhangi bir tık ya da nottan uzaklaşınca kapanır (InteriorGame) */
@@ -176,7 +180,10 @@ export class HUD {
       this.el.pFill.parentElement.classList.toggle('low', g.inside.pressure < BOILER.lowThreshold);
     }
     const carNow = g.interior.layout.nearestCar(g.fps.pos.u);
-    this._set('where', this.el.where, g.inside._carLabel(carNow));
+    this._set('where', this.el.where, g.inside.platform.active ? 'Peron' : g.inside._carLabel(carNow));
+    const pb = g.inside.platform.badge();
+    if (this._set('badge', this.el.badge, pb ? pb.text : '')) this.el.badge.classList.toggle('hidden', !pb);
+    if (this.cache.badgeUrgent !== !!pb?.urgent) this.el.badge.classList.toggle('urgent', (this.cache.badgeUrgent = !!pb?.urgent));
     if (this.cache.brake !== g.inside.brake) this.el.brake.classList.toggle('hidden', !(this.cache.brake = g.inside.brake));
     const stopping = g.inside.stopTimer > 0;
     if (this.cache.stop !== stopping) this.el.stop.classList.toggle('hidden', !(this.cache.stop = stopping));
@@ -188,6 +195,7 @@ export class HUD {
     // Etkileşim ipucu ve nişangâh
     const prompt = g.inside.prompt;
     if (this._set('prompt', this.el.prompt, prompt || '', 'textContent')) this.el.prompt.classList.toggle('show', !!prompt); // yalnızca nesnenin adı, kartsız
+    if (this.cache.promptDim !== !!g.inside.promptDim) this.el.prompt.classList.toggle('dim', (this.cache.promptDim = !!g.inside.promptDim));
     const hov = !!g.inside.hover;
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
     const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause && !g.inside.cursorMode;

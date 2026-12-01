@@ -7,8 +7,10 @@ import { buildPassengerFigure } from './PassengerManager.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
+import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 
 const { part, PRIM } = kit;
+const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu bekler, 4 sn sonra içinden geçer)
 
 /** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + körükler) */
 export function maxTrainLength() {
@@ -220,14 +222,19 @@ export class StopSystem {
     const L = STOP.length;
     const px = STOP.platformX;
     const W = 4.2; // peron genişliği
-    const H = 0.9; // peron üst yüzeyi
+    const H = PLATFORM_H; // peron üst yüzeyi
     const parts = [];
+    const obs = []; // yürüme engelleri (yerel x/z kutuları): mobilya yerleştirilirken aynı döngüden üretilir
+    const benches = [];
+    const boards = [];
+    const gaps = [];
     const P = (geo, col, t) => parts.push(part(geo, col, t));
     const C = { stone: 0xd8cfc0, coping: 0xeee6d8, brick: 0x9a5444, mortar: 0xc9b7a2, iron: 0x2e3440, iron2: 0x46506a, wood: 0x8a5a3a, woodD: 0x5e3a22, roof: 0x6a4a7a, roofD: 0x4e3660, cream: 0xf0e2c4, gold: 0xd9a441, glass: 0x2a3a5a, green: 0x3f7a4a };
     const bays = [];
     for (let z = -L / 2 + 4; z <= L / 2 - 8; z += 8) bays.push(z);
     for (const s of [-1, 1]) {
       const X = (x) => s * x; // perona göre (kenardan dışa) x
+      const OB = (cx, cz, hx, hz) => obs.push({ x0: Math.min(X(cx - hx), X(cx + hx)), x1: Math.max(X(cx - hx), X(cx + hx)), z0: cz - hz, z1: cz + hz });
       const cx = X(px + W / 2);
       // ---- peron: tuğla gövde, taş üst, taş kenar, sarı emniyet çizgisi, döşeme derzleri
       P(PRIM.box, C.brick, { p: [cx, (H - 0.12) / 2, 0], s: [W - 0.06, H - 0.12, L] });
@@ -247,6 +254,7 @@ export class StopSystem {
       }
       // ---- arka sınır: alçak tuğla duvar, taş başlık, dökme demir parmaklık (bina önünde açık)
       const gap = s < 0 ? [-10.2, 10.2] : [13.4, 22.6];
+      gaps.push({ side: s, z0: gap[0], z1: gap[1] });
       const backX = px + W - 0.1;
       const runs = [[-L / 2, gap[0]], [gap[1], L / 2]];
       for (const [z0, z1] of runs) {
@@ -264,6 +272,7 @@ export class StopSystem {
       // ---- kanopi: dökme demir sütunlar, konsollar, oluklu çatı, alt tavan, saçak dantelası
       const colX = px + W - 0.7;
       for (const z of bays) {
+        OB(colX, z, 0.22, 0.22);
         P(PRIM.box, C.iron2, { p: [X(colX), H + 0.15, z], s: [0.42, 0.3, 0.42] }); // kaide
         P(PRIM.box, C.iron, { p: [X(colX), H + 0.32, z], s: [0.32, 0.06, 0.32] });
         P(PRIM.cyl, C.iron, { p: [X(colX), 2.85, z], s: [0.2, 3.5, 0.2] }); // gövde
@@ -292,6 +301,7 @@ export class StopSystem {
       for (const z of bays) {
         const lz = z + 4;
         const lx = X(px + 0.9);
+        OB(px + 0.9, lz, 0.12, 0.12);
         P(PRIM.cyl, C.iron2, { p: [lx, H + 0.12, lz], s: [0.22, 0.24, 0.22] });
         P(PRIM.cyl, C.iron, { p: [lx, H + 0.3, lz], s: [0.15, 0.14, 0.15] });
         P(PRIM.cyl, C.iron, { p: [lx, 2.2, lz], s: [0.08, 2.6, 0.08] });
@@ -308,6 +318,8 @@ export class StopSystem {
         if (kind === 0 || kind === 2) {
           // dökme demir ayaklı ahşap bank
           const bx = px + W - 1.2;
+          OB(bx, bz, 0.28, 0.95);
+          benches.push({ x: X(bx), z: bz, side: s });
           for (const e of [-0.82, 0.82]) {
             P(PRIM.box, C.iron, { p: [X(bx), H + 0.22, bz + e], r: [0, 0, s * 0.15], s: [0.06, 0.45, 0.06] });
             P(PRIM.box, C.iron, { p: [X(bx + 0.18), H + 0.5, bz + e], s: [0.06, 1.0, 0.06] });
@@ -317,6 +329,8 @@ export class StopSystem {
           for (const y of [0.72, 0.9]) P(PRIM.box, C.wood, { p: [X(bx + 0.2), H + y, bz], r: [0, 0, s * -0.12], s: [0.04, 0.12, 1.85] });
         } else if (kind === 1) {
           // çiçek saksısı ve çöp kovası
+          OB(px + W - 0.55, bz - 1.2, 0.27, 0.72);
+          OB(px + W - 0.5, bz + 1.4, 0.2, 0.2);
           P(PRIM.box, C.woodD, { p: [X(px + W - 0.55), H + 0.25, bz - 1.2], s: [0.5, 0.5, 1.4] });
           P(PRIM.box, 0x4a3020, { p: [X(px + W - 0.55), H + 0.49, bz - 1.2], s: [0.44, 0.04, 1.34] });
           const fl = [0xff8aa8, 0xffd36b, 0xc8a0ff, 0xff6a6a, 0xffffff];
@@ -330,6 +344,7 @@ export class StopSystem {
         } else {
           // ahşap bagaj arabası ve üstünde bavullar, yanında sefer tablosu
           const ax = px + W - 1.3;
+          OB(ax, bz, 0.47, 0.82);
           P(PRIM.box, C.wood, { p: [X(ax), H + 0.42, bz], s: [0.9, 0.06, 1.6] });
           for (const dz of [-0.6, 0.6]) {
             P(PRIM.cyl, C.iron, { p: [X(ax), H + 0.2, bz + dz], r: [0, 0, Math.PI / 2], s: [0.4, 0.95, 0.4] });
@@ -341,6 +356,8 @@ export class StopSystem {
           P(PRIM.cyl, 0xe8a0b8, { p: [X(ax), H + 0.58, bz + 0.45], s: [0.4, 0.28, 0.4] });
           // sefer tablosu
           const tx = px + W - 0.35;
+          OB(tx, bz + 2.2, 0.12, 0.62);
+          boards.push({ x: X(tx - 0.05), z: bz + 2.2, side: s });
           for (const dz of [-0.55, 0.55]) P(PRIM.box, C.iron, { p: [X(tx), H + 0.9, bz + 2.2 + dz], s: [0.06, 1.8, 0.06] });
           P(PRIM.box, C.woodD, { p: [X(tx), H + 1.45, bz + 2.2], s: [0.08, 0.9, 1.2] });
           P(PRIM.box, C.cream, { p: [X(tx - 0.045), H + 1.42, bz + 2.2], s: [0.01, 0.72, 1.04] });
@@ -415,7 +432,7 @@ export class StopSystem {
       for (let i = 0; i < 5; i++) P(PRIM.box, [0xf4ecd8, 0xffe8a0, 0xd8e8ff, 0xf4ecd8, 0xffd0d8][i], { p: [face - 0.25, H + 1.03, 15.2 + i * 1.3], r: [0, 0, -0.5], s: [0.02, 0.3, 0.42] }); // gazeteler
     }
     const lampGeo = kit.merge([part(PRIM.sphere, 0xffffff, { s: 0.3 })]);
-    this._shared = { body: kit.merge(parts), lampGeo };
+    this._shared = { body: kit.merge(parts), lampGeo, obstacles: obs, benches, boards, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }) };
     this._shared.body.userData.shared = true;
     return this._shared;
   }
@@ -479,6 +496,7 @@ export class StopSystem {
     // durak noktası = trenin önünün duracağı yer; vagonlar onun arkasında (+z) uzanır
     g.position.set(0, 0, -d + STOP.length / 2 - 6);
     g.add(new THREE.Mesh(sh.body, kit.std()));
+    this._addHitboxes(g, sh);
     const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2) });
     for (const s of [-1, 1]) {
       for (let z = -STOP.length / 2 + 8; z <= STOP.length / 2 - 4; z += 8) {
@@ -498,7 +516,7 @@ export class StopSystem {
       }
     }
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null };
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
@@ -513,10 +531,28 @@ export class StopSystem {
       fig.position.set(side * (STOP.platformX + 1.4 + Math.random() * 1.2), 0.9, lz);
       fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // raya dönük
       g.add(fig);
-      stop.waiting.push({ fig, side, phase: Math.random() * 6, variant, lookId: look.id, biome });
+      const entry = { fig, side, phase: Math.random() * 6, variant, lookId: look.id, biome, name: look.name };
+      fig.userData.interact = { kind: 'platformNpc', w: entry };
+      stop.waiting.push(entry);
     }
     this.stops.push(stop);
     return stop;
+  }
+
+  /** Peronda etkileşilen şeyler için görünmez kutular (bank, sefer tablosu): çizilmez, yalnızca ışın vurur */
+  _addHitboxes(g, sh) {
+    this._hitMat ??= new THREE.MeshBasicMaterial({ visible: false });
+    this._hitGeo ??= new THREE.BoxGeometry(1, 1, 1);
+    this._hitGeo.userData.shared = true;
+    const mk = (kind, data, x, y, z, sx, sy, sz) => {
+      const m = new THREE.Mesh(this._hitGeo, this._hitMat);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      m.userData.interact = { kind, ...data };
+      g.add(m);
+    };
+    for (const b of sh.benches) mk('platformBench', { seat: b }, b.x, PLATFORM_H + 0.5, b.z, 0.7, 1.0, 1.9);
+    for (const b of sh.boards) mk('platformBoard', { board: b }, b.x, PLATFORM_H + 1.45, b.z, 0.2, 0.9, 1.3);
   }
 
   _figure(variant, biome = null) {
@@ -711,7 +747,7 @@ export class StopSystem {
               const mine = wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk; // kapı kilidi bende: yol hakkı benim
               // kapıda sırada bekleyenin ya da inenin arkasında beklemek kilitlenme değil: yalnızca gerçek tıkanma zamanlayıcıyı işletir
               wk.waitT = !mine && (ow?.doorIdle || !b.w) ? 0 : (wk.waitT || 0) + dt; // inen de sonlu sürede uzaklaşır
-              if (wk.waitT > (mine ? 2 : Q.ghostAfter)) {
+              if (wk.waitT > (mine ? 2 : b.w?.player ? 4 : Q.ghostAfter)) {
                 wk.ghostT = Q.ghostFor; // son çare: kısa süre içinden geçilir (kalıcı tıkanma olmasın)
                 wk.waitT = 0;
               }
@@ -762,6 +798,7 @@ export class StopSystem {
       out.push({ u: o.fig.position.z, v: o.fig.position.x, rank: s.waiting.indexOf(o), w: o });
     }
     for (const o of s.walkers) if (o.fig.visible) out.push({ u: o.fig.position.z, v: o.fig.position.x, w: null });
+    if (s.player) out.push({ u: s.player.z, v: s.player.x, w: PLAYER_W });
     return out;
   }
 
