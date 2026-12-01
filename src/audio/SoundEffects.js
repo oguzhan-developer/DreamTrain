@@ -347,6 +347,63 @@ export class SoundEffects {
     for (let i = 0; i < 6; i++) this._inst('glass', 88 + Math.floor(Math.random() * 12), t + i * 0.05, 0.4, 0.4);
   }
 
+  // ---------------------------------------------------------------- Yıldız Garı Seferi
+  /** Mühür kazanıldı: pirinç çan + yükselen kalimba */
+  seal({ n = 1 } = {}) {
+    if (!this._ok('seal', 0.3)) return;
+    const t = this.ctx.currentTime;
+    this._inst('bell', 72 + n * 2, t, 1.6, 0.7);
+    [79, 84, 88].forEach((m, i) => this._inst('kalimba', m, t + 0.12 + i * 0.09, 0.6, 0.6));
+  }
+
+  /** Yadigâr açıldı: müzik kutusu arpeji ve cam parıltısı */
+  relic() {
+    if (!this._ok('relic', 0.5)) return;
+    const t = this.ctx.currentTime;
+    [76, 79, 83, 88, 91].forEach((m, i) => this._inst('musicBox', m, t + i * 0.08, 1.2, 0.7));
+    for (let i = 0; i < 5; i++) this._inst('glass', 90 + i * 2, t + 0.45 + i * 0.04, 0.5, 0.35);
+  }
+
+  /** Kader Kavşağı seçimi: rotaya göre ton (calm yumuşak, discovery parlak, nightmare koyu) */
+  fork({ route = 'discovery' } = {}) {
+    if (!this._ok('fork', 0.15)) return;
+    const t = this.ctx.currentTime;
+    const notes = { calm: [67, 71, 74], discovery: [72, 76, 79], nightmare: [60, 63, 66] }[route] || [72, 76, 79];
+    const inst = route === 'nightmare' ? 'cello' : route === 'calm' ? 'harp' : 'bell';
+    notes.forEach((m, i) => this._inst(inst, m, t + i * 0.07, 0.9, 0.6));
+  }
+
+  /** Rüya Odağı: açılışta yükselen, kapanışta inen süpürme */
+  focus({ on = true } = {}) {
+    if (!this._ok('focus', 0.3)) return;
+    const t = this.ctx.currentTime;
+    const n = this._noise(t, 0.9, 'bandpass', on ? 300 : 2400, 2, 0.3, null, 0.05);
+    n.f.frequency.exponentialRampToValueAtTime(on ? 2400 : 300, t + 0.85);
+    this._inst('pad', on ? 72 : 60, t, 1.2, 0.5);
+  }
+
+  /** Sınav gerilimi: alçak davul + disonant yaylı */
+  trialSting({ end = false, passed = false } = {}) {
+    if (!this._ok('trial', 0.5)) return;
+    const t = this.ctx.currentTime;
+    if (end) {
+      (passed ? [72, 76, 79, 84] : [64, 63, 60]).forEach((m, i) => this._inst(passed ? 'bell' : 'cello', m, t + i * 0.18, 1.4, 0.7));
+      return;
+    }
+    this._inst('taiko', 36, t, 0.8, 1);
+    this._inst('taiko', 36, t + 0.35, 0.8, 0.8);
+    this._inst('strings', 49, t + 0.1, 2.2, 0.55);
+    this._inst('strings', 50, t + 0.1, 2.2, 0.45);
+  }
+
+  /** Yıldızlar Garı kutlaması */
+  fanfare() {
+    if (!this._ok('fanfare', 2)) return;
+    const t = this.ctx.currentTime;
+    [60, 64, 67, 72, 76, 79, 84].forEach((m, i) => this._inst('bell', m, t + i * 0.12, 2, 0.7));
+    [48, 55, 60].forEach((m) => this._inst('choir', m, t + 0.2, 3, 0.5));
+  }
+
   // ---------------------------------------------------------------- tren içi
   /** Ahşap zemine ayak sesi; koşarken daha sert, eğilirken daha yumuşak */
   footstep({ run = false, soft = false, alt = false } = {}) {

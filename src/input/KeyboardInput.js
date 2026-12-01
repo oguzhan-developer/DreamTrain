@@ -42,6 +42,11 @@ export class KeyboardInput {
     this._onMouseUp = (e) => {
       if (e.button === 0) this.mouseDown = false;
     };
+    // fare tekerleği: Kemer Askısı varken aktif eli değiştirir
+    this._onWheel = (e) => {
+      if (this.enabled && document.pointerLockElement && Math.abs(e.deltaY) > 0) this.bus.emit('input', { action: 'handNext', code: 'Wheel' });
+    };
+    window.addEventListener('wheel', this._onWheel, { passive: true });
     window.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('contextmenu', (e) => document.pointerLockElement && e.preventDefault());
     window.addEventListener('mouseup', this._onMouseUp);
@@ -107,5 +112,6 @@ export class KeyboardInput {
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
+    window.removeEventListener('wheel', this._onWheel);
   }
 }

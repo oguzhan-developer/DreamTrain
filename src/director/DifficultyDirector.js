@@ -58,6 +58,14 @@ export class DifficultyDirector {
     const loop = this.ctx.loop();
     if (loop > 0) st.behaviors.biome = (st.behaviors.biome || 1) + loop * 2;
     st.reaction = Math.max(0.95, st.reaction);
+    // Kader Kavşağı rota çarpanları (Huzur / Keşif / Kâbus)
+    const rm = this.ctx.routeMods?.();
+    if (rm) {
+      st.obstacleChance = Math.min(0.97, st.obstacleChance * rm.obstacle);
+      st.doubleBlockChance = Math.min(0.7, st.doubleBlockChance * rm.obstacle);
+      for (const k of ['chain', 'flicker']) if (st.switchTypes[k]) st.switchTypes[k] *= rm.chainFlicker;
+      if (rm.chainFlicker > 1.2 && !st.switchTypes.chain) st.switchTypes.chain = 0.6;
+    }
     return st;
   }
 

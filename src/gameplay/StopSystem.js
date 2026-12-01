@@ -142,6 +142,60 @@ export class StopSystem {
     return created;
   }
 
+  /**
+   * Yıldızlar Garı: seferin final istasyonu. Öndeki planlı duraklar kaldırılır, gar d mesafesinde kurulur,
+   * şalter kendiliğinden çekilmiş sayılır (tren yanaşır). Sonsuz Gece'ye geçilene kadar yeni durak planlanmaz.
+   */
+  spawnFinal(d) {
+    this.clearAfter(d - 900);
+    const st = this._create(d, 'Yıldızlar Garı');
+    st.final = true;
+    st.announced = true;
+    st.state = 'armed';
+    st.gift = null;
+    for (const w of st.waiting) st.group.remove(w.fig);
+    st.waiting = [];
+    if (!this.headless) this._finalDecor(st);
+    this.nextD = Infinity;
+    return st;
+  }
+
+  /** Sonsuz Gece: durak planı yeniden başlar */
+  resumePlanning(trainD) {
+    if (!isFinite(this.nextD)) this.nextD = trainD + STOP.gapMin;
+  }
+
+  /** Gar süslemesi: altın fenerler, yıldız tozu, kemer ve gökte yıldızlar */
+  _finalDecor(st) {
+    const g = st.group;
+    const L = STOP.length;
+    const px = STOP.platformX;
+    const gold = 0xffd36b;
+    const parts = [];
+    for (const sd of [-1, 1]) {
+      for (let z = -L / 2 + 6; z <= L / 2 - 6; z += 6) {
+        const x = sd * (px + 3.6);
+        parts.push(part(PRIM.cyl, 0x3a2a1a, { p: [x, 0.9 + 1.4, z], s: [0.08, 2.8, 0.08] }));
+        parts.push(part(PRIM.octa, gold, { p: [x, 0.9 + 3.0, z], s: [0.36, 0.5, 0.36] }));
+        const h = kit.halo(gold, 2.4, 0.75);
+        h.position.set(x, 0.9 + 3.0, z);
+        g.add(h);
+      }
+      // kemer: iki sütun + yay
+      const ax = sd * (px + 2.2);
+      parts.push(part(PRIM.cyl, 0xf0e2c4, { p: [ax, 0.9 + 3.2, -L / 2 + 2], s: [0.3, 6.4, 0.3] }));
+    }
+    parts.push(part(new THREE.TorusGeometry(px + 2.2, 0.18, 8, 32, Math.PI), gold, { p: [0, 0.9 + 6.4, -L / 2 + 2] }));
+    const m = kit.mesh(parts);
+    m.name = 'finalDecor';
+    g.add(m);
+    for (let i = 0; i < 60; i++) {
+      const sp = kit.halo(i % 3 ? 0xfff4c0 : 0xbfe8ff, 0.6 + Math.random() * 1.4, 0.9);
+      sp.position.set((Math.random() - 0.5) * 60, 9 + Math.random() * 22, -L / 2 + Math.random() * L);
+      g.add(sp);
+    }
+  }
+
   clearAfter(d) {
     this.stops = this.stops.filter((s) => {
       if (s.d > d && s.state === 'ahead') {
@@ -192,7 +246,7 @@ export class StopSystem {
   /** Kalkış saatine kalan süre (sn). Negatifse gecikme. Durakta değilse null. */
   departLeft(s) {
     if (!s || s.state !== 'stopped') return null;
-    return STOP.boardTime + STOP.departWindow - s.dwell;
+    return STOP.boardTime + STOP.departWindow + (s.extraWindow || 0) - s.dwell;
   }
 
   /** Durakta yolcuların inip binmesi bitti mi? */
@@ -563,7 +617,7 @@ export class StopSystem {
     x.fillStyle = '#f4e6c4';
     x.shadowColor = 'rgba(0,0,0,0.5)';
     x.shadowBlur = 6;
-    x.fillText(`${name} Durağı`, w / 2, h / 2 + 4);
+    x.fillText(/Garı$/.test(name) ? name : `${name} Durağı`, w / 2, h / 2 + 4);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;

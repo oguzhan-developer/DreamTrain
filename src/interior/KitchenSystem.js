@@ -73,11 +73,15 @@ export function heatFrom(pressure) {
   return Math.min(1, Math.max(0, (pressure - HEAT_MIN_PRESSURE) / (1 - HEAT_MIN_PRESSURE)));
 }
 
-/** Kıvam → 'raw' | 'perfect' | 'ok' | 'burnt' */
-export function grade(d) {
-  if (d < 0.85) return 'raw';
-  if (d <= 1.15) return 'perfect';
-  if (d <= 1.4) return 'ok';
+/**
+ * Kıvam → 'raw' | 'perfect' | 'ok' | 'burnt'.
+ * mods (Bakır Ocak Tavası): perfectWindow tam kıvam bandını (±0.15) genişletir, burn yanma eşiğini (1.4) uzaklaştırır.
+ */
+export function grade(d, { perfectWindow = 1, burn = 1 } = {}) {
+  const pw = 0.15 * perfectWindow;
+  if (d < 1 - pw) return 'raw';
+  if (d <= 1 + pw) return 'perfect';
+  if (d <= 1 + 0.4 * burn) return 'ok';
   return 'burnt';
 }
 
@@ -105,6 +109,8 @@ export function pickRecipe(biomeId, rng = Math.random) {
 export class Stove {
   constructor() {
     this.panOnStove = false;
+    // yükseltme çarpanları: perfectWindow (tam kıvam bandı), burn (yanma/yangın eşiği), minHeat (düşük basınçta asgari ısı)
+    this.mods = { perfectWindow: 1, burn: 1, minHeat: 0 };
     this.clear();
   }
 
@@ -175,15 +181,20 @@ export class Stove {
   }
 
   get grade() {
-    return grade(this.doneness);
+    return grade(this.doneness, this.mods);
+  }
+
+  /** Ocak ısısı: basınçtan gelen ısı, yükseltmeyle asgari ısıya kadar desteklenir */
+  heatAt(pressure01) {
+    return Math.max(heatFrom(pressure01), this.mods.minHeat || 0);
   }
 
   /** @returns {{fire?: boolean, heat: number}} */
   update(dt, pressure01) {
-    const heat = heatFrom(pressure01);
+    const heat = this.heatAt(pressure01);
     if (!this.panOnStove || !this.ready) return { heat: 0 };
     this.doneness += (dt * heat) / this.recipe.cookTime;
-    if (!this.fired && this.doneness > FIRE_AT) {
+    if (!this.fired && this.doneness > 1 + (FIRE_AT - 1) * (this.mods.burn || 1)) {
       this.fired = true;
       return { fire: true, heat };
     }

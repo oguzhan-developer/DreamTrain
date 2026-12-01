@@ -153,3 +153,33 @@ describe('Mutfak sistemi', () => {
     expect(fires).toBe(1);
   });
 });
+
+describe('Bakır Ocak Tavası ve Basınç Valfi çarpanları', () => {
+  it('varsayılan kıvam bantları değişmedi', async () => {
+    const { grade } = await import('../../src/interior/KitchenSystem.js');
+    expect([0.84, 0.85, 1.15, 1.16, 1.4, 1.41].map((d) => grade(d))).toEqual(['raw', 'perfect', 'perfect', 'ok', 'ok', 'burnt']);
+  });
+
+  it('tam kıvam penceresi ×1.6, yanma eşiği ×2', async () => {
+    const { grade } = await import('../../src/interior/KitchenSystem.js');
+    const m = { perfectWindow: 1.6, burn: 2 };
+    expect(grade(0.77, m)).toBe('perfect');
+    expect(grade(1.23, m)).toBe('perfect');
+    expect(grade(1.7, m)).toBe('ok');
+    expect(grade(1.81, m)).toBe('burnt');
+  });
+
+  it('asgari ısı düşük basınçta ocağı söndürmez; yangın eşiği uzar', async () => {
+    const { Stove, FIRE_AT } = await import('../../src/interior/KitchenSystem.js');
+    const s = new Stove();
+    expect(s.heatAt(0.1)).toBe(0);
+    s.mods.minHeat = 0.45;
+    expect(s.heatAt(0.1)).toBe(0.45);
+    s.mods.burn = 2;
+    s.placePan();
+    s.begin('clouds');
+    for (const i of s.recipe.ingredients) s.add(i);
+    s.doneness = FIRE_AT + 0.1;
+    expect(s.update(0.01, 1).fire).toBeUndefined();
+  });
+});
