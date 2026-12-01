@@ -198,6 +198,20 @@ function signalBoard(group, tex, z, faceDir = 1) {
   screen.position.z = 0.03;
   const g = new THREE.Group();
   g.add(frame, screen);
+  // Kabin Telgrafı: panonun üç bölgesi uzaktan makas çeker (yükseltme yoksa etiket çıkmaz); köşede pirinç soğuma lambası
+  const hitMat = (signalBoard._hit ??= new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  [['L', -0.4], ['S', 0], ['R', 0.4]].forEach(([dir, x]) => {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.06), hitMat);
+    h.position.set(x, 0, 0.05);
+    interactable(h, { kind: 'telegraph', dir: dir === 'S' ? null : dir });
+    g.add(h);
+  });
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0x2a2018 }));
+  lamp.position.set(0.56, 0.27, 0.04);
+  const bez = kit.mesh([part(new THREE.TorusGeometry(0.045, 0.012, 6, 14), BRASS, {})], { metal: true });
+  bez.position.copy(lamp.position);
+  g.add(lamp, bez);
+  g.userData.telegraphLamp = lamp;
   g.position.set(0, F + 2.6, z);
   if (faceDir < 0) g.rotation.y = Math.PI;
   group.add(g);
@@ -716,6 +730,25 @@ function buildCab(car, skin, tex) {
     group.add(g);
     interactable(g, { kind: 'lever', dir: dir === 'S' ? null : dir });
     levers[dir] = g;
+    // Kader Kavşağı rota lambası (kolun önünde): Mavi Huzur / Altın Keşif / Kızıl Kâbus
+    const rl = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), new THREE.MeshBasicMaterial({ color: 0x2a2018 }));
+    rl.position.set(x, F + 1.08, -len / 2 + 0.86);
+    const rb = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, -0.03, 0], s: [0.1, 0.03, 0.1] })], { metal: true });
+    rb.position.copy(rl.position);
+    group.add(rl, rb);
+    rl.userData.routeLamp = dir;
+    rl.userData.lamp = rl;
+  });
+  // Perde mühür yuvaları: konsolda üç pirinç yuva; kazanılan mühürde renkli ışıkla yanar
+  [-0.26, 0, 0.26].forEach((x, i) => {
+    const ring = kit.mesh([part(new THREE.TorusGeometry(0.07, 0.018, 8, 20), BRASS, { r: [Math.PI / 2, 0, 0] }), part(PRIM.cyl, DARK, { p: [0, -0.015, 0], s: [0.13, 0.02, 0.13] })], { metal: true });
+    ring.position.set(x, F + 1.1, -len / 2 + 0.5);
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), new THREE.MeshBasicMaterial({ color: 0x3a2a1a }));
+    gem.scale.y = 0.6;
+    gem.position.set(x, F + 1.12, -len / 2 + 0.5);
+    gem.userData.sealSocket = i;
+    gem.userData.lamp = gem;
+    group.add(ring, gem);
   });
   // Fren kolu
   const brake = new THREE.Group();
@@ -1445,6 +1478,17 @@ function buildCollection(car, skin, tex, ctx) {
     m.position.set(1.12, F + (i < 8 ? 0.6 : 1.2), -len / 2 + 1.0 + (i % 8) * 0.75);
     group.add(m);
   }
+  // yadigâr kaideleri: sol üst rafta 10 pirinç kaide (kazanılan yadigâr üstünde belirir)
+  const slots = [];
+  const pedParts = [];
+  const step = (len - 1.6) / 10;
+  for (let i = 0; i < 10; i++) {
+    const z = -len / 2 + 0.8 + step * (i + 0.5);
+    pedParts.push(part(PRIM.cyl, BRASS, { p: [-1.12, F + 1.2, z], s: [0.2, 0.06, 0.2] }), part(PRIM.cyl, WOOD_D, { p: [-1.12, F + 1.24, z], s: [0.16, 0.03, 0.16] }));
+    slots.push({ pos: new THREE.Vector3(-1.12, F + 1.25, z), group, mesh: null });
+  }
+  group.add(kit.mesh(pedParts, { metal: true }));
+  group.userData.relicSlots = slots;
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, -len / 2 + 0.5, car);
   pullCord(group, -1, car);

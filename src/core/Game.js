@@ -994,7 +994,7 @@ export class Game {
     if (playing) {
       let danger = 0;
       for (const ob of this.obstacles.list) if (!ob.resolved && ob.d - this.trainD < 70) danger++;
-      this.music.setIntensity(Math.min(1, (this.scoring.multiplier - 1) / 4), Math.min(1, danger / 3 + (this.encounters.active ? 0.5 : 0)));
+      this.music.setIntensity(Math.min(1, (this.scoring.multiplier - 1) / 4), Math.min(1, danger / 3 + (this.encounters.active ? 0.5 : 0) + (this.exp.trials.running ? 0.8 : 0))); // Rüya Sınavı: gerilim katmanı
     }
 
     // Periyodik başarım kontrolü

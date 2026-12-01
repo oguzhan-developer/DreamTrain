@@ -5,6 +5,8 @@ import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
 import { BOILER } from '../config/gameConfig.js';
 import { secondsToBrakePoint, STOP_GIFTS } from '../gameplay/StopSystem.js';
+import { ROUTES, LEVER_ROUTE } from '../gameplay/RouteChoiceSystem.js';
+import { ITEM_ICONS } from '../interior/itemIcons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,6 +56,73 @@ export class HUD {
     this.el.badge = document.createElement('div');
     this.el.badge.className = 'platform-badge hidden';
     this.root.appendChild(this.el.badge);
+    // Yıldız Garı Seferi: perde + mühürler, Rüya Odağı çubuğu, sınav çubuğu, kavşak, iki el yuvası
+    const mk = (cls, parent = this.root) => {
+      const e = document.createElement('div');
+      e.className = cls;
+      parent.appendChild(e);
+      return e;
+    };
+    this.el.act = mk('exp-act');
+    this.el.focus = mk('exp-focus');
+    this.el.focusFill = mk('exp-focus-fill', this.el.focus);
+    this.el.trial = mk('exp-trial hidden');
+    this.el.fork = mk('exp-fork hidden');
+    this.el.hands = mk('exp-hands hidden');
+  }
+
+  /** Sefer göstergeleri: yalnızca değer değişince DOM'a yazılır */
+  _updateExpedition() {
+    const g = this.game;
+    const x = g.exp?.hud();
+    if (!x) return;
+    const SEAL = { gonul: 'g', kesif: 'k', ustalik: 'u', bonus: 'b' };
+    const actKey = `${x.roman}|${x.seals.join(',')}`;
+    if (this.cache.act !== actKey) {
+      this.cache.act = actKey;
+      this.el.act.innerHTML = `<b>${x.roman}</b>` + x.seals.map((t) => `<i class="${t ? 'on ' + SEAL[t] : ''}"></i>`).join('');
+    }
+    const f = Math.round(x.focus * 100);
+    const fk = `${f}|${x.focusActive}`;
+    if (this.cache.focus !== fk) {
+      this.cache.focus = fk;
+      this.el.focusFill.style.width = `${f}%`;
+      this.el.focus.classList.toggle('full', x.focus >= 1 && !x.focusActive);
+      this.el.focus.classList.toggle('active', x.focusActive);
+    }
+    const tk = x.trial ? `${x.trial.icon}|${Math.round(x.trial.p * 100)}|${x.trial.resonance == null ? '' : Math.round(x.trial.resonance * 100)}` : '';
+    if (this.cache.trial !== tk) {
+      this.cache.trial = tk;
+      this.el.trial.classList.toggle('hidden', !x.trial);
+      if (x.trial) {
+        const res = x.trial.resonance == null ? '' : `<div class="et-res"><span style="width:${Math.round(x.trial.resonance * 100)}%"></span></div>`;
+        this.el.trial.innerHTML = `<b>${x.trial.icon}</b><div class="et-bar"><span style="width:${Math.round(x.trial.p * 100)}%"></span></div>${res}`;
+      }
+    }
+    const fo = x.fork ? `open|${x.fork.choice || ''}` : '';
+    if (this.cache.fork !== fo) {
+      this.cache.fork = fo;
+      this.el.fork.classList.toggle('hidden', !x.fork);
+      if (x.fork) {
+        this.el.fork.innerHTML = ['L', 'S', 'R']
+          .map((d) => {
+            const r = ROUTES[LEVER_ROUTE[d]];
+            return `<div class="ef ${x.fork.choice === r.id ? 'on' : ''}" style="--c:${r.css}"><b>${r.icon}</b><span>${r.name}</span></div>`;
+          })
+          .join('');
+      }
+    }
+    const ig = g.inside;
+    const hk = x.slots > 1 ? `${ig.handIdx}|${ig.held?.type || ''}|${ig.heldAlt?.type || ''}` : '';
+    if (this.cache.hands !== hk) {
+      this.cache.hands = hk;
+      this.el.hands.classList.toggle('hidden', x.slots < 2);
+      if (x.slots > 1) {
+        const a = ig.handIdx === 0 ? ig.held : ig.heldAlt;
+        const b = ig.handIdx === 1 ? ig.held : ig.heldAlt;
+        this.el.hands.innerHTML = [a, b].map((h, i) => `<div class="eh ${ig.handIdx === i ? 'on' : ''}"><small>${i + 1}</small>${h ? ITEM_ICONS[h.type] || '•' : ''}</div>`).join('');
+      }
+    }
   }
 
   /** Tarif notunu ekranda büyük göster: herhangi bir tık ya da nottan uzaklaşınca kapanır (InteriorGame) */
@@ -145,6 +214,7 @@ export class HUD {
   update(dt) {
     const g = this.game;
     const h = g.health;
+    this._updateExpedition();
     // Tren bütünlüğü + kalkan
     const livesKey = `${h.lives}/${h.maxLives}/${h.shield}`;
     if (this.cache.lives !== livesKey) {

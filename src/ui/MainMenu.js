@@ -1,6 +1,7 @@
 // Ana menü, "Nasıl Oynanır" ve "İstatistikler" ekranları.
 import { keyLabel } from '../input/KeyboardInput.js';
 import { MAIN_BIOME_IDS } from '../config/biomeConfig.js';
+import { TRAIN_CLASSES, CLASS_ORDER, normalizeMeta, unlockLabel } from '../gameplay/TrainClassConfig.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +23,37 @@ export class MainMenu {
       if (r) btn.innerHTML = `Yolculuğa devam et<small style="display:block;font-size:12px;opacity:.75;font-weight:600">${r.stopName} Durağı · ${Math.floor(r.dist).toLocaleString('tr-TR')} m</small>`;
       $('btn-start').textContent = r ? 'Yeni yolculuk' : 'Başla';
     }
+    this._renderClasses();
+  }
+
+  /** Lokomotif seçici: açık sınıflar seçilebilir, kilitliler açılım koşuluyla soluk durur */
+  _renderClasses() {
+    const g = this.game;
+    const d = g.save.data;
+    d.meta = normalizeMeta(d.meta);
+    const m = d.meta;
+    let box = $('class-picker');
+    if (!box) {
+      const anchor = $('btn-start')?.parentElement;
+      if (!anchor) return;
+      box = document.createElement('div');
+      box.id = 'class-picker';
+      box.className = 'class-picker';
+      anchor.parentElement.insertBefore(box, anchor.nextSibling);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-class]');
+        if (!b || b.classList.contains('locked')) return;
+        g.save.data.meta.selectedClass = b.dataset.class;
+        g.save.save();
+        g.sfx?.ui?.({ kind: 'click' });
+        this._renderClasses();
+      });
+    }
+    box.innerHTML = CLASS_ORDER.map((id) => {
+      const c = TRAIN_CLASSES[id];
+      const open = m.classes.includes(id);
+      return `<button data-class="${id}" class="cp ${open ? '' : 'locked'} ${m.selectedClass === id ? 'on' : ''}"><b>${open ? c.icon : '🔒'}</b><span>${c.name}</span>${open ? '' : `<small>${unlockLabel(id)}</small>`}</button>`;
+    }).join('');
   }
 
   renderHowto() {
