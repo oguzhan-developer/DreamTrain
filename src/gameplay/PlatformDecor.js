@@ -214,6 +214,7 @@ export function buildDecor(k) {
     const ORDER = [0, 1, 5, 2, 3, 4];
     bays.forEach((z, bi) => {
       const bz = z + 4;
+      if (s > 0 && Math.abs(bz - 18) < 4.5) return; // büfenin önü: servis camı ve fiyat tabelası mobilyayla kapanmasın
       const kind = ORDER[(bi + (s > 0 ? 3 : 0)) % 6];
       if (kind === 0 || kind === 3) {
         // dökme demir kıvrımlı ayaklı ahşap bank (5 çıta, arkalık, kolçak): oturulabilir
@@ -387,22 +388,22 @@ export function buildDecor(k) {
     const face = px + W;
     for (let i = 0; i < 12; i++) {
       const zc = 14.25 + i * 0.68;
-      F(g.halfDown, i % 2 ? 0xc83a4a : 0xf0e2c4, { p: [face - 1.09, H + 2.2, zc], r: [0, 0, PI / 2], s: [0.72, 0.04, 0.72] });
+      F(g.halfDown, i % 2 ? 0xc83a4a : 0xf0e2c4, { p: [face - 1.09, H + 2.5, zc], r: [0, 0, PI / 2], s: [0.72, 0.04, 0.72] });
     }
     const top = H + 0.99;
     const cx = face - 0.2;
-    for (const [z, n] of [[14.8, 5], [15.5, 3]]) {
+    for (const [z, n] of [[19.6, 5], [20.05, 3]]) { // gazete yığınları: servis camının sağındaki küçük rafta (solda fiyat tabelası var)
       for (let i = 0; i < n; i++) F(PRIM.box, i % 2 ? 0xf4ecd8 : 0xe8e0cc, { p: [cx, top + 0.015 + i * 0.03, z + (i % 2) * 0.01], s: [0.28, 0.026, 0.38] });
       F(PRIM.box, 0xc83a4a, { p: [cx, top + 0.03 + n * 0.015, z], s: [0.29, 0.012, 0.05] }); // ip
     }
-    for (let i = 0; i < 5; i++) {
-      const z = 16.6 + i * 0.38;
+    for (let i = 0; i < 3; i++) {
+      const z = 21.3 + i * 0.38;
       F(PRIM.cylLow, 0xcfe4ee, { p: [cx, top + 0.11, z], s: [0.17, 0.22, 0.17] });
       F(PRIM.cylLow, gold, { p: [cx, top + 0.235, z], s: [0.18, 0.03, 0.18] });
       for (let j = 0; j < 4; j++) F(PRIM.ico, [0xff6a8a, 0xffd23a, 0x6ad28a, 0xff9a3a][(i + j) % 4], { p: [cx + (j % 2) * 0.05 - 0.025, top + 0.06 + (j >> 1) * 0.07, z + (j % 2 ? 0.03 : -0.03)], s: 0.07 });
     }
     // semaver
-    const sz = 20.6;
+    const sz = 20.75;
     F(PRIM.cylLow, 0xb8703a, { p: [cx, top + 0.05, sz], s: [0.34, 0.1, 0.34] });
     F(PRIM.sphereLow, 0xc8803e, { p: [cx, top + 0.3, sz], s: [0.36, 0.42, 0.36] });
     F(PRIM.cylLow, 0xb8703a, { p: [cx, top + 0.56, sz], s: [0.14, 0.1, 0.14] });

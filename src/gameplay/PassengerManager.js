@@ -1074,6 +1074,7 @@ export function buildNpcFigure(variant, biome, lookId = null) {
     for (const f of faces) f.update(dt);
   };
   root.userData.updateWalk = makeWalker(root, stand.obj, stand.ctx.limbs || []);
+  root.userData.limbs = stand.ctx.limbs || []; // ayakta duruşun uzuvları (kol/bacak pivotları): dışarıdan oynatılabilir (büfe satıcısı)
   root.userData.pose = 'sit';
   root.userData.setPose = (p) => {
     root.userData.pose = p;

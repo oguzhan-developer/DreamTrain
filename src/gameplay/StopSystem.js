@@ -9,6 +9,7 @@ import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
+import { kioskParts, createKiosk } from './Kiosk.js';
 
 const { part, PRIM } = kit;
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
@@ -20,6 +21,8 @@ export function maxTrainLength() {
 }
 /** Peron boyu: en uzun tren + 16 m, 8 m'lik kanopi aralığına yuvarlanmış */
 export const PLATFORM_LEN = Math.max(64, Math.ceil((maxTrainLength() + 16) / 8) * 8);
+
+const PLATFORM_W = 4.2; // peron genişliği (büfe ve peron geometrisi ortak)
 
 export const STOP = {
   firstAt: 1200, // durak planı başlangıcı (yolculuk zaten bir durakta başlar; bkz. Game._startAtStop)
@@ -223,7 +226,7 @@ export class StopSystem {
     if (this._shared) return this._shared;
     const L = STOP.length;
     const px = STOP.platformX;
-    const W = 4.2; // peron genişliği
+    const W = PLATFORM_W; // peron genişliği
     const H = PLATFORM_H; // peron üst yüzeyi
     const parts = [];
     const obs = []; // yürüme engelleri (yerel x/z kutuları): mobilya PlatformDecor'da aynı döngüden üretilir
@@ -361,21 +364,17 @@ export class StopSystem {
       P(PRIM.box, C.brick, { p: [bx - 1.0, H + 5.0, 5], s: [0.6, 1.6, 0.6] });
       P(PRIM.box, C.stone, { p: [bx - 1.0, H + 5.85, 5], s: [0.75, 0.12, 0.75] });
     }
-    // ---- gazete büfesi (sağ peronun arkasında): camlı ön, çizgili tente, gazete rafı
+    // ---- gazete büfesi (sağ peronun arkasında): içi boş kabuk, açık servis camı, iç raflar, fiyat tabelası çerçevesi (bkz. Kiosk.js)
+    const K = kioskParts({ px, W, H, C });
+    parts.push(...K.body);
+    // tente: servis tezgâhının üstünde çizgili gölgelik
     {
-      const kx = px + W + 1.3;
       const face = px + W;
-      P(PRIM.box, C.brick, { p: [kx, (H - 0.12) / 2, 18], s: [2.8, H - 0.12, 9.4] }); // temel
-      P(PRIM.box, C.stone, { p: [kx, H - 0.06, 18], s: [2.8, 0.12, 9.4] });
-      P(PRIM.box, C.wood, { p: [kx, H + 1.35, 18], s: [2.6, 2.7, 9] });
-      P(PRIM.box, C.cream, { p: [kx, H + 2.8, 18], s: [2.8, 0.2, 9.2] });
-      P(PRIM.box, C.glass, { p: [face - 0.02, H + 1.6, 18], s: [0.06, 1.2, 7.6] });
-      for (let z = 14.4; z <= 21.6; z += 1.2) P(PRIM.box, C.cream, { p: [face - 0.06, H + 1.6, z], s: [0.04, 1.25, 0.06] });
-      P(PRIM.box, C.woodD, { p: [face - 0.2, H + 0.95, 18], s: [0.4, 0.08, 8] }); // tezgâh
-      for (let i = 0; i < 12; i++) P(PRIM.box, i % 2 ? 0xc83a4a : C.cream, { p: [face - 0.55, H + 2.45, 14.25 + i * 0.68], r: [0, 0, 0.45], s: [1.2, 0.04, 0.68] }); // tente
-      for (let i = 0; i < 5; i++) P(PRIM.box, [0xf4ecd8, 0xffe8a0, 0xd8e8ff, 0xf4ecd8, 0xffd0d8][i], { p: [face - 0.25, H + 1.03, 15.2 + i * 1.3], r: [0, 0, -0.5], s: [0.02, 0.3, 0.42] }); // gazeteler
+      for (let i = 0; i < 12; i++) P(PRIM.box, i % 2 ? 0xc83a4a : C.cream, { p: [face - 0.55, H + 2.75, 14.25 + i * 0.68], r: [0, 0, 0.45], s: [1.2, 0.04, 0.68] });
     }
     const D = buildDecor({ part, PRIM, H, px, W, L, bays, C, obs }); // süsleme + mobilya (çarpışma kutuları obs'a eklenir)
+    D.glass.push(...K.glass); // büfe camları yarı saydam: içerisi görünür
+    D.glow.push(...K.glow); // büfe iç lambaları ve fenerler
     const fin = (arr) => {
       const geo = kit.merge(arr);
       geo.userData.shared = true;
@@ -487,6 +486,7 @@ export class StopSystem {
       s.sigGreen.visible = green;
     }
     if (!near) return;
+    s.kiosk?.tick(dt);
     if (s.cat) {
       s._catT = (s._catT || 0) + dt;
       s.cat.tail.rotation.y = Math.sin(s._catT * 1.6) * 0.55;
@@ -663,6 +663,7 @@ export class StopSystem {
     }
     this.scene.add(g);
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
+    stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     // bekleyen yolcular: iki perona dağılmış
     const n = 2 + Math.floor(Math.random() * 3);
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
@@ -729,31 +730,6 @@ export class StopSystem {
       n++;
     }
     return n;
-  }
-
-  /** Seyyar satıcı: peronda belirir, en yakın kapıya yürür, yan kapıdan girer (yolcu biniş animasyonuyla aynı). `u`: kapının tren boyunca konumu */
-  addVendorWalker(stop, { u, side }) {
-    const biome = this.biomeAt(stop.d);
-    const { holder: fig, look } = this._figure('vip', biome);
-    const doorZ = -this._lastTrainD + u - stop.group.position.z;
-    const off = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 2);
-    const lz = Math.max(-STOP.length / 2 + 3, Math.min(STOP.length / 2 - 3, doorZ + off));
-    fig.position.set(side * (STOP.platformX + 2.6), 0.9, lz);
-    fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    stop.group.add(fig);
-    const walk = { phase: 0, edgeX: side * (STOP.platformX + 0.35), doorZ, entryU: u, t: 0, delay: 0.4, entered: false, side, variant: 'vip', lookId: look.id, biome, assigned: true, vendor: true };
-    stop.waiting.push({ fig, side, phase: Math.random() * 6, variant: 'vip', lookId: look.id, biome, walk, vendor: true });
-    return walk;
-  }
-
-  /** Perondaki satıcı figürünü kaldır (binemeden kalkış ya da sıfırlama) */
-  removeWaiting(stop, walk) {
-    const w = stop.waiting.find((x) => x.walk === walk);
-    if (!w) return;
-    this.locks.releaseOwner(walk);
-    w.fig.visible = false;
-    stop.group.remove(w.fig);
-    stop.waiting = stop.waiting.filter((x) => x !== w);
   }
 
   /** Henüz bir iç NPC ile eşleşmemiş, trene binmekte olan yolcular */
