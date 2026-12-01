@@ -12,6 +12,18 @@ import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, dr
 import { kioskParts, createKiosk } from './Kiosk.js';
 
 const { part, PRIM } = kit;
+
+/** Kırma çatı: taban ±a (x) × ±b (z), yükseklik h; mahya z ekseninde ±(b−a). Taban y=0. */
+function hipRoofGeo(a, b, h) {
+  const r = Math.max(0, b - a);
+  const A = [-a, 0, -b], B = [a, 0, -b], C2 = [a, 0, b], D = [-a, 0, b], R0 = [0, h, -r], R1 = [0, h, r];
+  const tri = [A, R0, B, B, R0, R1, B, R1, C2, C2, R1, D, D, R1, R0, D, R0, A];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tri.length * 2), 2)); // birleştirme için diğer parçalarla aynı öznitelikler
+  g.computeVertexNormals();
+  return g;
+}
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
 /** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + körükler) */
@@ -358,9 +370,9 @@ export class StopSystem {
       P(PRIM.box, C.woodD, { p: [face + 0.12, H + 3.0, 0], s: [0.06, 0.32, 1.6] });
       P(PRIM.box, C.gold, { p: [face + 0.155, H + 3.0, 0], s: [0.01, 0.24, 1.5] });
       // çatı (dört yana eğimli), mahya, baca
-      const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1);
-      P(roofGeo, C.roofD, { p: [bx, H + 4.3, 0], r: [0, Math.PI / 4, 0], s: [4.1, 1.9, 14.5] });
-      P(PRIM.box, C.gold, { p: [bx, H + 5.25, 0], s: [0.08, 0.08, 6] });
+      // kırma çatı: binanın tabanına hizalı (eski döndürülmüş piramit ölçekten sonra dönüp perona/dışarı taşıyordu)
+      P(hipRoofGeo(3.0, 10.6, 1.9), C.roofD, { p: [bx, H + 3.35, 0] });
+      P(PRIM.box, C.gold, { p: [bx, H + 3.35 + 1.9, 0], s: [0.08, 0.08, 2 * (10.6 - 3.0)] });
       P(PRIM.box, C.brick, { p: [bx - 1.0, H + 5.0, 5], s: [0.6, 1.6, 0.6] });
       P(PRIM.box, C.stone, { p: [bx - 1.0, H + 5.85, 5], s: [0.75, 0.12, 0.75] });
     }
