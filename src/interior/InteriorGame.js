@@ -668,7 +668,7 @@ export class InteriorGame {
         (d.picked
           ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b><span>${escHtml(o.detail)}</span></div><button class="dlg-buy" data-buy="1">Satın al</button></div>`
           : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
-        `<div class="shop-foot"><span>🪧 Fiyatlar duvardaki tabelada</span><span class="purse">◆ ${have}</span></div>`;
+        `<div class="shop-foot"><span class="purse">◆ ${have}</span></div>`;
       return;
     }
     if (d.story) {
@@ -2668,7 +2668,6 @@ export class InteriorGame {
   // ---------------------------------------------------------------------- satıcı (peron büfesi; bkz. gameplay/Kiosk.js)
   /** Büfe satıcısıyla konuş: menüde fiyat yok, fiyatlar büfenin duvar tabelasında */
   _talkToVendor(v, sel = 0, line = null) {
-    const have = this.game.run.prisms || 0;
     v.buys ??= {};
     const options = VENDOR_ITEMS.map((it, idx) => ({
       icon: it.icon,
@@ -2676,7 +2675,7 @@ export class InteriorGame {
       detail: it.effect,
       fn: () => this._vendorBuy(v, it, idx),
     }));
-    this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa. (Prizma: ${have} ◆)`, options, { catalog: true, sel });
+    this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
   }
 
   _vendorBuy(v, it, idx) {
