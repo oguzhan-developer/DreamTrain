@@ -18,7 +18,7 @@ describe('Yaşayan yolcular', () => {
     expect(canStand(ten, carA)).toBe(true);
     ten[0].act = { type: 'wander' };
     expect(canStand(ten, carA)).toBe(true);
-    ten[1].act = { type: 'shop' };
+    ten[1].act = { type: 'wander' };
     expect(canStand(ten, carA)).toBe(false); // vagonda 2 ayakta + toplam %20 doldu
     const many = [...Array.from({ length: 20 }, () => mk(carB)), mk(carA, 'wander'), mk(carA, 'wander')];
     expect(canStand(many, carA)).toBe(false); // vagon sınırı

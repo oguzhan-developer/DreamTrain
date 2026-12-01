@@ -16,6 +16,7 @@ import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
+import { recordBuy } from '../gameplay/Kiosk.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
@@ -186,9 +187,6 @@ export class InteriorGame {
     this.photoCooldown = 60 * PACE_SLOW; // ilk fotoğraf görevi en erken ~1,4 dk sonra (eski: 60)
     this.lostItems = [];
     this.standCoal = false;
-    if (this.vendor || this.vendorMove) this._removeVendor();
-    this.vendor = null;
-    this.vendorMove = null;
     if (this.gift) this._removeGift();
     this.gift = null;
     this.spareMedkit = 0;
@@ -656,17 +654,17 @@ export class InteriorGame {
       return;
     }
     if (d.catalog) {
+      // fiyatlar menüde yazmaz: büfenin duvar tabelasında okunur
       const have = this.game.run.prisms || 0;
       const o = d.options[d.sel];
       box.innerHTML =
         d.options
-          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}${o.price > have ? ' poor' : ''}" data-i="${i}"><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span><span class="cp">${o.price} ◆</span></div>`)
+          .map((o, i) => `<div class="dlg-opt cat${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="ci">${o.icon}</span><span class="ct">${escHtml(o.text)}</span></div>`)
           .join('') +
         (d.picked
-          ? `<div class="dlg-detail"><b>${escHtml(o.text)}</b> — ${escHtml(o.detail)}</div>` +
-            `<button class="dlg-buy" data-buy="1"${o.price > have ? ' disabled' : ''}>Satın al · ${o.price} ◆</button>`
+          ? `<div class="dlg-detail"><b>${escHtml(o.text)}</b> — ${escHtml(o.detail)}</div>` + `<button class="dlg-buy" data-buy="1">Satın al</button>`
           : `<div class="dlg-detail">Bir ürüne tıkla: özelliğini görürsün.</div>`) +
-        `<div class="dlg-hint"><span></span><span class="purse">◆ ${have}</span></div>`;
+        `<div class="dlg-hint"><span>Fiyatlar duvardaki tabelada.</span><span class="purse">◆ ${have}</span></div>`;
       return;
     }
     if (d.story) {
@@ -720,15 +718,9 @@ export class InteriorGame {
     return Math.hypot(p.u - (n.view.car.uCenter + n.holder.position.z), p.v - n.holder.position.x);
   }
 
+  /** Oyuncunun büfe satıcısının servis camına uzaklığı (peron yerel koordinatı); peronda değilse 99 */
   _vendorDist(v) {
-    const pl = this.game.fps.platform;
-    if (pl) {
-      // peronda: satıcı, perondaki (binmek için yürüyen) figürü
-      const w = pl.stop.waiting.find((x) => x.walk && x.walk === v.walk);
-      return w && w.fig.visible ? Math.hypot(pl.pos.x - w.fig.position.x, pl.pos.z - w.fig.position.z) : 99;
-    }
-    const p = this.game.fps.pos;
-    return Math.hypot(p.u - (v.view.car.uCenter + v.holder.position.z), p.v - v.holder.position.x);
+    return this.platform.vendorDist(v);
   }
 
   _closeShop(el) {
@@ -2067,7 +2059,7 @@ export class InteriorGame {
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
     }
     g._wagonProgress();
-    this._spawnVendor(stop);
+    if (stop.kiosk) this.popup('Satıcı Nuri büfede — perona inip alışveriş yapabilirsin', 'hint');
     if (stop.gift) this._spawnGift(stop);
   }
 
@@ -2082,7 +2074,7 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
-    this._vendorLeave(stop);
+    if (this.dialog?.npc?.vendor) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);
       this._removeGift();
@@ -2664,278 +2656,8 @@ export class InteriorGame {
     this._removeGift();
   }
 
-  // ---------------------------------------------------------------------- satıcı
-  /** Vagonun körük kapıları (yolcu biniş/inişle aynı konumlar) */
-  _vendorDoors(car) {
-    const cars = this.interior.layout.cars;
-    const idx = cars.indexOf(car);
-    const doors = [];
-    if (idx > 0) doors.push({ u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 });
-    if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
-    return doors;
-  }
-
-  /** Durağa varınca Nuri perondan en yakın kapıya yürür, içeri girer, koridordan tezgâhını kuracağı yere gider */
-  _spawnVendor(stop) {
-    if (this.vendor || this.vendorMove) return;
-    const g = this.game;
-    const L = this.interior.layout;
-    // en kalabalık yolcu vagonu; yolcu vagonu yoksa kazan dairesi
-    let car = null;
-    let best = -1;
-    for (const c of L.passengerCars) {
-      const cnt = this.npcs.filter((n) => n.view.car === c).length;
-      if (cnt > best) {
-        best = cnt;
-        car = c;
-      }
-    }
-    const inPassenger = !!car;
-    car ??= L.carOfType('boiler');
-    const view = this.interior.viewOf(car);
-    if (!view) return;
-    const len = car.len;
-    const hw = car.hw || CAR.halfWidth;
-    // tezgâhın yeri ve duruşu
-    let seatZ;
-    let target;
-    let blocker;
-    const cartPos = inPassenger ? [0, 0, 0.45] : [-0.6, 0, 0];
-    if (inPassenger) {
-      // sol duvarda, ön kapı ile ilk koltuk dizisi arasında; koridor açık kalır
-      seatZ = -len / 2 + 0.6;
-      target = { x: -(hw - 0.32), z: seatZ, facing: Math.PI / 2 }; // koridora (+x) dönük; figürler y=0'da +z'ye bakar
-      blocker = { u0: 0.15, u1: 1.05, v0: -hw - 0.1, v1: -(hw - 0.32) + 0.85 };
-    } else {
-      seatZ = len / 2 - 2.4; // kürek standından önde
-      target = { x: 1.0, z: seatZ, facing: -Math.PI / 2 }; // koridora (-x) dönük
-      blocker = { u0: len - 3.4, u1: len - 1.95, v0: 0.62, v1: 1.4 };
-    }
-    // kapı: tezgâha en yakın körük kapısı; yoksa (tek vagon) doğrudan tezgâhta belirir
-    const doors = this._vendorDoors(car);
-    const door = doors.sort((a, b) => Math.abs(a.entryZ - seatZ) - Math.abs(b.entryZ - seatZ))[0] || null;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const wk = door && stop?.group ? g.stops.addVendorWalker(stop, { u: door.u, side }) : null;
-    const { obj } = buildPassengerFigure('vip', wk?.biome, wk?.lookId);
-    const holder = new THREE.Group();
-    obj.scale.setScalar(FIG_SCALE);
-    holder.add(obj);
-    // seyyar tezgâh: sepetli küçük araba
-    const cart = kit.mesh([
-      part(PRIM.box, 0x8a5a3a, { p: [0, 0.45, 0], s: [0.5, 0.35, 0.7] }),
-      part(PRIM.box, 0x1a1a1e, { p: [0, 0.66, -0.15], s: [0.4, 0.08, 0.3] }),
-      part(PRIM.box, 0xf4f0e8, { p: [0, 0.68, 0.18], s: [0.22, 0.12, 0.18] }),
-      part(PRIM.box, 0xd82a2a, { p: [0.111, 0.68, 0.18], s: [0.005, 0.05, 0.1] }),
-      ...[-0.12, 0.0, 0.12].map((dz) => part(PRIM.cyl, 0xf4ecd8, { p: [-0.1, 0.7, dz + 0.02], s: [0.06, 0.07, 0.06] })), // çay bardakları
-      part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, -0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
-      part(PRIM.cyl, 0x2a2630, { p: [-0.2, 0.12, 0.25], r: [0, 0, Math.PI / 2], s: [0.22, 0.05, 0.22] }),
-    ]);
-    cart.position.set(...cartPos);
-    holder.add(cart);
-    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('🛒'), transparent: true }));
-    bubble.scale.set(0.45, 0.45, 1);
-    bubble.position.y = 1.95;
-    holder.add(bubble);
-    const v = {
-      name: 'Seyyar Satıcı Nuri', vendor: true, view, holder, obj, cart, bubble, blocker, target, side, door, stop, walk: wk,
-      seat: { z: seatZ, side: -1 }, voicePitch: 0.85, buys: {},
-      stallPos: { x: target.x + (inPassenger ? 0.95 : -0.7), z: seatZ + (inPassenger ? 0.45 : 0) },
-    };
-    if (wk) {
-      // peronda yürürken oyuncu perondan konuşup tezgâhı açabilir
-      const pw = stop.waiting.find((x) => x.walk === wk);
-      if (pw) pw.fig.userData.interact = { kind: 'vendor', v };
-    }
-    if (!wk) {
-      this._vendorReady(v);
-      return;
-    }
-    // tezgâh kurulana kadar gizli; Nuri peronda yürümeye başlar
-    v.mode = 'arrive';
-    cart.visible = false;
-    bubble.visible = false;
-    holder.visible = false;
-    this.vendorMove = v;
-    this.popup(`Seyyar satıcı Nuri trene biniyor 🛒`, 'hint');
-  }
-
-  /** Nuri tezgâhının başına vardı: tezgâh açılır, konuşulabilir */
-  _vendorReady(v) {
-    v.mode = null;
-    v.board = null;
-    this.vendorMove = null;
-    v.holder.position.set(v.target.x, F, v.target.z);
-    v.holder.rotation.y = v.target.facing;
-    v.holder.visible = true;
-    if (!v.holder.parent) v.view.group.add(v.holder);
-    v.cart.visible = true;
-    v.cart.scale.setScalar(1);
-    v.bubble.visible = true;
-    v.view.car.blockers.push(v.blocker);
-    v.holder.userData.interact = { kind: 'vendor', v };
-    this.vendor = v;
-    this.popup(`Seyyar satıcı ${this._carLabel(v.view.car).toLowerCase()} içinde tezgâh açtı 🛒`, 'hint');
-  }
-
-  /** Kalkışta Nuri tezgâhını toplar, koridordan kapıya yürür, perona çıkar ve uzaklaşır */
-  _vendorLeave(stop) {
-    const v = this.vendor;
-    if (!v) {
-      if (this.vendorMove?.mode === 'arrive') this._removeVendor(); // daha binemeden kalkış: perondan çekilir
-      return;
-    }
-    v.view.car.blockers = v.view.car.blockers.filter((b) => b !== v.blocker);
-    if (this.dialog?.npc === v) this.closeDialog();
-    this.game.sfx.voice({ pitch: v.voicePitch, syllables: 4 });
-    this.popup('Seyyar Satıcı Nuri: "İyi yolculuklar!"', 'hint');
-    this.vendor = null;
-    v.holder.userData.interact = null;
-    v.bubble.visible = false;
-    v.stop = stop || v.stop;
-    const z = v.holder.position.z;
-    v.door = this._vendorDoors(v.view.car).sort((a, b) => Math.abs(a.entryZ - z) - Math.abs(b.entryZ - z))[0] || null;
-    v.mode = 'leave';
-    v.board = { phase: -1, t: 0 }; // -1: tezgâhı toplar
-    this.vendorMove = v;
-  }
-
-  /** Nuri'nin biniş ve iniş yürüyüşü (yolcularla aynı çakışma kuralları: _walkers) */
-  _updateVendorMove(dt) {
-    const v = this.vendorMove;
-    if (!v) return;
-    const h = v.holder;
-    const p = h.position;
-    const stop = v.stop;
-    if (v.mode === 'arrive') {
-      const wk = v.walk;
-      if (!v.board) {
-        if (wk.entered) {
-          const startX = wk.enteredX != null ? wk.enteredX : wk.side * 0.45;
-          p.set(startX, F, v.door.entryZ);
-          h.rotation.y = wk.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-          h.visible = true;
-          v.view.group.add(h);
-          v.board = { phase: 0, t: 0, entryU: v.door.u, owner: wk, entryZ: v.door.entryZ };
-        } else {
-          if (stop?.state !== 'stopped') this._removeVendor(); // tren kalktı, binemedi
-          return;
-        }
-      }
-      const b = v.board;
-      if (b.owner && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > Q.doorZone))) {
-        this.game.stops.locks.releaseOwner(b.owner);
-        b.owner = null;
-      }
-      if (v._sep?.hold && b.phase < 3) {
-        p.y = F; // önü dolu: bekler
-        return;
-      }
-      b.t += dt;
-      p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
-      if (b.phase === 0) {
-        // kapıdan koridora: önce dön, sonra yürü
-        const off = turnToward(h, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
-        if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), 1.4 * dt);
-        if (Math.abs(p.x) < 0.03) {
-          p.x = 0;
-          b.phase = 1;
-        }
-      } else if (b.phase === 1) {
-        const dz = v.target.z - p.z;
-        const off = turnToward(h, dz > 0 ? 0 : Math.PI, dt);
-        if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), 1.6 * dt);
-        if (Math.abs(dz) < 0.04) {
-          p.z = v.target.z;
-          b.phase = 2;
-        }
-      } else if (b.phase === 2) {
-        const dx = v.target.x - p.x;
-        const off = turnToward(h, dx > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-        if (off < 0.25) p.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.4 * dt);
-        if (Math.abs(dx) < 0.03) {
-          p.x = v.target.x;
-          b.phase = 3;
-        }
-      } else {
-        // tezgâhın başında koridora dön, tezgâhı aç
-        p.y = F;
-        if (turnToward(h, v.target.facing, dt) < 0.06) this._vendorReady(v);
-      }
-      return;
-    }
-    // --- iniş
-    const b = v.board;
-    b.t += dt;
-    if (stop?.state !== 'stopped' && b.phase !== 3) {
-      this._removeVendor(); // tren kalktı: sahneden çekilir
-      return;
-    }
-    if (b.phase === -1) {
-      // tezgâhı toplar (küçülür), kapıya gidecekse hazırlanır
-      v.cart.scale.setScalar(Math.max(0.001, 1 - b.t / 0.7));
-      if (b.t >= 0.7) {
-        v.cart.visible = false;
-        if (!v.door || !stop?.group) {
-          this._removeVendor();
-          return;
-        }
-        b.phase = 0;
-      }
-      return;
-    }
-    p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
-    if (v._sep?.hold && (b.phase === 0 || b.phase === 1)) {
-      p.y = F; // önü dolu: bekler
-      return;
-    }
-    if (b.phase === 0) {
-      const off = turnToward(h, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
-      if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), 1.4 * dt);
-      if (Math.abs(p.x) < 0.03) {
-        p.x = 0;
-        b.phase = 1;
-      }
-    } else if (b.phase === 1) {
-      const dz = v.door.entryZ - p.z;
-      if (Math.abs(dz) <= Q.doorWait && !this.game.stops.locks.tryAcquire(DoorLocks.key(v.door.u), v)) {
-        p.y = F; // kapı dolu: sırada bekler
-        return;
-      }
-      const off = turnToward(h, dz > 0 ? 0 : Math.PI, dt);
-      if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), 1.6 * dt);
-      if (Math.abs(dz) < 0.04) {
-        p.z = v.door.entryZ;
-        b.phase = 2;
-      }
-    } else if (b.phase === 2) {
-      // yan kapıdan perona: eşiği geçince aynı figür peron sahnesine devredilir
-      const off = turnToward(h, v.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25) p.x += v.side * 1.4 * dt;
-      if (Math.abs(p.x) >= 0.55) {
-        h.remove(v.cart);
-        h.remove(v.bubble);
-        stop.group.attach(h);
-        const token = {};
-        this.game.stops.locks.reassign(DoorLocks.key(v.door.u), v, token);
-        this.game.stops.adoptLeaver(stop, h, v.obj, v.side, token);
-        this._releaseDoors(v);
-        this.vendorMove = null;
-      }
-    }
-  }
-
-  _removeVendor() {
-    const v = this.vendor || this.vendorMove;
-    if (!v) return;
-    this._releaseDoors(v);
-    v.holder.parent?.remove(v.holder);
-    v.view.car.blockers = v.view.car.blockers.filter((b) => b !== v.blocker);
-    if (v.walk && v.stop) this.game.stops.removeWaiting(v.stop, v.walk);
-    if (this.dialog?.npc === v) this.closeDialog();
-    this.vendor = null;
-    this.vendorMove = null;
-  }
-
+  // ---------------------------------------------------------------------- satıcı (peron büfesi; bkz. gameplay/Kiosk.js)
+  /** Büfe satıcısıyla konuş: menüde fiyat yok, fiyatlar büfenin duvar tabelasında */
   _talkToVendor(v, sel = 0, line = null) {
     const have = this.game.run.prisms || 0;
     v.buys ??= {};
@@ -2943,7 +2665,6 @@ export class InteriorGame {
       icon: it.icon,
       text: it.name,
       detail: it.effect,
-      price: vendorPrice(it, v.buys[it.id] || 0),
       fn: () => this._vendorBuy(v, it, idx),
     }));
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa. (Prizma: ${have} ◆)`, options, { catalog: true, sel });
@@ -2963,10 +2684,11 @@ export class InteriorGame {
     }
     if ((g.run.prisms || 0) < price) {
       g.sfx.invalid();
-      return again(`Prizma yetmiyor kaptan, ${price} ◆ lazım. Yolculara yardım edersen inerken bahşiş bırakırlar!`);
+      v.kiosk?.react('surprised', 1.5);
+      return again('Ona prizman yetmiyor, tabelaya bir bak.');
     }
     g.run.prisms -= price;
-    v.buys[it.id] = (v.buys[it.id] || 0) + 1;
+    recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
         this.pressure = BOILER.max;
@@ -3000,6 +2722,8 @@ export class InteriorGame {
         break;
     }
     g.sfx.ui({ kind: 'click' });
+    v.kiosk?.react('happy', 2);
+    v.kiosk?.redraw(); // fiyat artışı tabelada görünür
     this.journalNote('🛒', `${it.name} alındı (${price} ◆)`, false);
     again(it.thanks);
   }
@@ -3138,7 +2862,7 @@ export class InteriorGame {
       case 'stopSwitch':
         return 'Durak Şalteri';
       case 'vendor':
-        return this.dialog?.npc === info.v ? null : info.v.name;
+        return this.dialog?.npc === info.v || !this.platform.vendorReach(info.v) ? null : `E — ${info.v.name}`;
       case 'stowaway':
         return 'Kaçak Yolcu';
       case 'gift':
@@ -3467,9 +3191,6 @@ export class InteriorGame {
         if (h === 'crowbar') this._startPry(info.car);
         else this.popup('Kapı sıkıştı — kazan dairesindeki levye gerekli', 'hint');
         break;
-      case 'vendor':
-        this._talkToVendor(info.v);
-        break;
       case 'stove':
         this._useStove();
         break;
@@ -3616,14 +3337,8 @@ export class InteriorGame {
 
   // ====================================================================== güncelleme
   /** Yürüyen yolcunun kaymasız (u, v) konumu; yürümüyorsa null */
-  _walkers() {
-    const v = this.vendorMove;
-    return v?.board ? [...this.npcs, v] : this.npcs;
-  }
-
   _walkerPos(n) {
     if (n.ghost || !n.holder.visible) return null;
-    if (n.vendor) return n.board ? { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x } : null;
     const a = n.act;
     if (n.boarding) return n.boarding.phase >= 3 ? null : { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x }; // koltuk önünde dönüp oturan koridorda sayılmaz
     if (n.leaving && n.leaving.t >= 0) return { u: n.view.car.uCenter + n.holder.position.z, v: n.holder.position.x };
@@ -3633,7 +3348,7 @@ export class InteriorGame {
 
   /** Karenin başı: önceki karenin yan kaymasını geri al ve konumları kaydet */
   _walkBegin() {
-    for (const n of this._walkers()) {
+    for (const n of this.npcs) {
       if (n._sepOff) {
         n.holder.position.x -= n._sepOff;
         n._sepOff = 0;
@@ -3651,7 +3366,7 @@ export class InteriorGame {
   /** Karenin sonu: yürüyenleri ayır (kenara çek / gerekirse beklet) */
   _walkEnd(dt) {
     const ws = [];
-    this._walkers().forEach((n, i) => {
+    this.npcs.forEach((n, i) => {
       const s = n._ws;
       n._ws = null;
       if (!s) return;
@@ -3808,9 +3523,9 @@ export class InteriorGame {
       const n = this.dialog.npc;
       // satıcı tezgâhı: azıcık uzaklaşınca kapanır
       const far = n.vendor
-        ? this._vendorDist(n) > (this._shopFar ?? 1.8)
+        ? this._vendorDist(n) > (this._shopFar ?? 1.8) // büfe: peron koordinatında servis camından uzaklaşma
         : n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
-      const gone = n.vendor ? this.vendor !== n && this.vendorMove !== n : !this.npcs.includes(n);
+      const gone = !n.vendor && !this.npcs.includes(n); // büfe satıcısı durağın parçası: kaybolmaz
       const strayed = !!this.dialog.story && !gone && this._npcDist(n) > (this._shopFar ?? STORY_FAR);
       if (this.dialog.left <= 0 || far || gone || strayed) this.closeDialog();
     }
@@ -3935,8 +3650,6 @@ export class InteriorGame {
     this.life.update(dt);
     this._updateLeavers(dt);
     this._updateStopWait(dt);
-    this._updateVendorMove(dt);
-    (this.vendorMove || this.vendor)?.obj?.userData.updateWalk?.(dt);
     this.masks.update(dt);
     this._updateKitchen(dt);
     this._walkEnd(dt);
@@ -4020,15 +3733,6 @@ export class InteriorGame {
         }
       } else if (n.boardWalk?.walk.phase === 2 && n.boardWalk.entryU != null) {
         walkerUs.push(n.boardWalk.entryU);
-      }
-    }
-    const vm = this.vendorMove;
-    if (vm?.board && vm.view?.car) {
-      // satıcı kapıya yaklaşırken vagon sonu ve yan kapı açılır
-      walkerUs.push(vm.view.car.uCenter + vm.holder.position.z);
-      const b = vm.board;
-      if (vm.mode === 'arrive' ? b.phase === 0 && Math.abs(vm.holder.position.x) > 0.15 : b.phase >= 1 && vm.door && Math.abs(vm.door.entryZ - vm.holder.position.z) < 1.4) {
-        activeSideDoors.push(-this.game.trainD + vm.door.u);
       }
     }
     this.interior.update(dt, this.game.fps.pos.u, walkerUs, activeSideDoors);

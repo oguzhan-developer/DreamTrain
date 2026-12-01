@@ -7,6 +7,7 @@ import { CAR } from './TrainLayout.js';
 import { DoorLocks } from './WalkerQueue.js';
 import { doorPockets, nearestDoor, WALK } from './PlatformWalk.js';
 import { STOP } from '../gameplay/StopSystem.js';
+import { KIOSK } from '../gameplay/Kiosk.js';
 
 const HINT_ZONE = 0.85; // körük kapısı merkezine bu kadar yakınken iniş ipucu
 const WARN_AT = 20; // kalkışa bu kadar sn kala uyarı
@@ -108,31 +109,46 @@ export class PlatformMode {
 
   /** Bekleyen yolcuların (ve satıcının) başında ad/ikon balonu: yalnızca yakındayken (≤ 9 m) görünür */
   _tags(stop, pl) {
-    for (const w of stop.waiting) {
-      if (!w.tag && w.fig.visible) {
-        const label = w.vendor ? '🛒 Satıcı Nuri' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
-        const c = document.createElement('canvas');
-        c.width = 320;
-        c.height = 64;
-        const x = c.getContext('2d');
-        x.fillStyle = 'rgba(30,20,44,0.78)';
-        x.beginPath();
-        x.roundRect(4, 4, 312, 56, 18);
-        x.fill();
-        x.font = 'bold 30px sans-serif';
-        x.textAlign = 'center';
-        x.textBaseline = 'middle';
-        x.fillStyle = '#fff3d6';
-        x.fillText(label, 160, 34, 296);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        w.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-        w.tag.scale.set(1.25, 0.25, 1);
-        w.tag.position.y = 2.05;
-        w.fig.add(w.tag);
-      }
-      if (w.tag) w.tag.visible = w.fig.visible && Math.hypot(w.fig.position.x - pl.pos.x, w.fig.position.z - pl.pos.z) < 9;
+    for (const w of stop.waiting) this._tag(w, pl);
+    if (stop.kiosk) this._tag(stop.kiosk.entry, pl); // büfedeki satıcı Nuri
+  }
+
+  _tag(w, pl) {
+    if (!w.tag && w.fig.visible) {
+      const label = w.vendor ? '🛒 Satıcı Nuri' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 64;
+      const x = c.getContext('2d');
+      x.fillStyle = 'rgba(30,20,44,0.78)';
+      x.beginPath();
+      x.roundRect(4, 4, 312, 56, 18);
+      x.fill();
+      x.font = 'bold 30px sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillStyle = '#fff3d6';
+      x.fillText(label, 160, 34, 296);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      w.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      w.tag.scale.set(1.25, 0.25, 1);
+      w.tag.position.y = 2.05;
+      w.fig.add(w.tag);
     }
+    if (w.tag) w.tag.visible = w.fig.visible && Math.hypot(w.fig.position.x - pl.pos.x, w.fig.position.z - pl.pos.z) < 9;
+  }
+
+  /** Oyuncunun büfe satıcısının servis camına uzaklığı (durak yerel koordinatında); bu durakta değilse 99 */
+  vendorDist(v) {
+    const pl = this.game.fps.platform;
+    if (!pl || pl.stop.kiosk?.vendor !== v) return 99;
+    return Math.hypot(pl.pos.x - v.window.x, pl.pos.z - v.window.z);
+  }
+
+  /** Satıcıyla konuşulabilir mi: peronda, ayakta ve servis camının önünde (≤ 1,6 m) */
+  vendorReach(v) {
+    return !this.game.fps.seated && this.vendorDist(v) <= KIOSK.reach;
   }
 
   _dyn(stop) {
@@ -184,6 +200,7 @@ export class PlatformMode {
     fps.pos.u = h.u;
     fps.pos.v = 0;
     fps.enterPlatform(stop, x, z);
+    stop.kiosk?.redraw(); // yazı tipleri yüklendikten sonra fiyat tabelası yeniden çizilir
     stop.player = { x, z };
     g.sfx.door?.({ open: true });
     this._doorU = h.u;
@@ -265,6 +282,10 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi
+      if (k === 'vendor') {
+        if (this.vendorReach(hv.info.v)) this.ig._talkToVendor(hv.info.v); // büfe menüsü (fiyatsız; fiyatlar tabelada)
+        return true;
+      }
       if (!hv && this.act?.act === 'board') {
         this.board(this.act);
         return true;

@@ -115,7 +115,7 @@ export class HUD {
         const clock = st.first ? '<div class="sp-clock ok">Hazır olunca kalk</div>' : left >= 0 ? `<div class="sp-clock ${left > 10 ? 'ok' : 'soon'}">Kalkış saati: ${mm(left)}</div>` : `<div class="sp-clock late">Gecikme: ${mm(left)}</div>`;
         if (ready && left < 0 && !st.first) cls = 'stopped urgent';
         html = ready
-          ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${g.inside.vendor ? ` · satıcı: ${g.inside._carLabel(g.inside.vendor.view.car).toLowerCase()}` : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
+          ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${st.kiosk ? ' · satıcı büfede' : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
           : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular iniyor ve biniyor…</div><div class="sp-time small">Bekle</div>`;
       }
     }
@@ -279,7 +279,6 @@ export class HUD {
     }
     for (const it of ig.lostItems) if (!it.carried) add(it.view.car, 'find', '<b title="Kayıp eşyanın yeri">📍</b>');
     for (const su of ig.suitcases) if (!su.carried && su.owner?.request === 'bag' && su.owner.task?.data.accepted) add(su.rack.v.car, 'find', '<b title="Bavulun yeri">📍</b>');
-    if (ig.vendor) add(ig.vendor.view.car, 'find', '<b title="Seyyar satıcı">🛒</b>');
     if (ig.gift) add(ig.gift.view.car, 'find', '<b title="Hediye sandığı">🎁</b>');
     for (const car of layout.cars) {
       const v = g.interior.viewOf(car);
@@ -302,7 +301,7 @@ export class HUD {
     }
     html += '</div>';
     const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya', blanket: 'Battaniye', mask: `Maske ×${ig.masks?.hand || 0}` }[held];
-    html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🛒 satıcı · 🎭 maskesiz yolcu · 🧯✚🧾😷⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
+    html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🎭 maskesiz yolcu · 🧯✚🧾😷⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
     const z = g.switches.activeZone();
     if (z && z.windowOpen) {
       const sec = (z.d - g.trainD) / Math.max(1, g.speed);

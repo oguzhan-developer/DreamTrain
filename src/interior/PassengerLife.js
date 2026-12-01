@@ -1,5 +1,5 @@
 // YAŞAYAN YOLCULAR — yolcuların boş zaman davranışları: pencereden bakma, uyuklama,
-// koridorda gezinme, satıcıya gitme ve karşılıklı sohbet. Görevli/inen/hayalet yolcular katılmaz.
+// koridorda gezinme ve karşılıklı sohbet. Görevli/inen/hayalet yolcular katılmaz.
 // Yolcu figürleri vagon grubunun yerel uzayında (x = yanal v, z = u - vagon merkezi) hareket eder.
 import * as THREE from 'three';
 import { CAR } from './TrainLayout.js';
@@ -22,7 +22,7 @@ export function weightedPick(items, r = Math.random()) {
 
 /** Ayakta (gezinen/alışveriş yapan) yolcu sınırı: vagon başına 2, toplam yolcuların ~%20'si (en az 1) */
 export function canStand(npcs, car) {
-  const standing = npcs.filter((n) => n.act && (n.act.type === 'wander' || n.act.type === 'shop'));
+  const standing = npcs.filter((n) => n.act && (n.act.type === 'wander'));
   const inCar = standing.filter((n) => n.view.car === car).length;
   return inCar < 2 && standing.length < Math.max(1, Math.ceil(npcs.length * 0.2));
 }
@@ -70,7 +70,7 @@ export class PassengerLife {
    */
   scold(n) {
     const a = n.act;
-    if (!a || (a.type !== 'wander' && a.type !== 'shop') || a.phase === 'sit' || a.scolded) return !!a?.scolded;
+    if (!a || a.type !== 'wander' || a.phase === 'sit' || a.scolded) return !!a?.scolded;
     const ig = this.ig;
     const now = this.game.runTime || 0;
     n.scoldCount = now - (n.scoldAt ?? -999) < 60 ? (n.scoldCount || 0) + 1 : 1; // art arda azarlanma birikir
@@ -221,7 +221,6 @@ export class PassengerLife {
 
   _choose(n) {
     const ig = this.ig;
-    const vendorHere = ig.vendor && ig.vendor.view === n.view;
     const partner = this._partner(n);
     const standOk = canStand(ig.npcs, n.view.car);
     const big = this.bigEventT > 0;
@@ -229,7 +228,6 @@ export class PassengerLife {
       ['window', big ? 5 : 2],
       ['sleep', big ? 0.5 : 2.5],
       ['wander', standOk ? 2 : 0],
-      ['shop', standOk && vendorHere ? 4 : 0],
       ['chat', partner ? 2.5 : 0],
       ['sit', 2],
     ]);
@@ -264,33 +262,26 @@ export class PassengerLife {
         partner.act = { type, t: 0, dur: n.act.dur, partner: n, follower: true };
         ig.moodBubble(n, '💬', 2.5);
         break;
-      case 'wander':
-      case 'shop': {
+      case 'wander': {
         const L = this._layout();
         const car = n.view.car;
         let tu;
-        let tx = 0;
         let visit = false;
-        if (type === 'shop' && ig.vendor) {
-          tu = ig.vendor.view.car.uCenter + ig.vendor.stallPos.z;
-          tx = ig.vendor.stallPos.x;
+        // nadiren (~%15) komşu vagona kadar gider; aynı anda yalnızca bir yolcu
+        const idx = L.cars.indexOf(car);
+        const neighbors = [L.cars[idx - 1], L.cars[idx + 1]].filter((c) => c && c.type !== 'cab' && c.type !== 'boiler'); // yolcular kabine/kazan dairesine girmez
+        const someoneVisiting = ig.npcs.some((m) => m.act?.visit);
+        if (neighbors.length && !someoneVisiting && Math.random() < VISIT_CHANCE) {
+          const nb = neighbors[Math.floor(Math.random() * neighbors.length)];
+          tu = nb.uCenter + (Math.random() - 0.5) * (nb.len - 3);
+          visit = true;
         } else {
-          // nadiren (~%15) komşu vagona kadar gider; aynı anda yalnızca bir yolcu
-          const idx = L.cars.indexOf(car);
-          const neighbors = [L.cars[idx - 1], L.cars[idx + 1]].filter((c) => c && c.type !== 'cab' && c.type !== 'boiler'); // yolcular kabine/kazan dairesine girmez
-          const someoneVisiting = ig.npcs.some((m) => m.act?.visit);
-          if (neighbors.length && !someoneVisiting && Math.random() < VISIT_CHANCE) {
-            const nb = neighbors[Math.floor(Math.random() * neighbors.length)];
-            tu = nb.uCenter + (Math.random() - 0.5) * (nb.len - 3);
-            visit = true;
-          } else {
-            tu = THREE.MathUtils.clamp(car.uCenter + n.seat.z + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5), car.uStart + 0.9, car.uEnd - 0.9);
-          }
+          tu = THREE.MathUtils.clamp(car.uCenter + n.seat.z + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5), car.uStart + 0.9, car.uEnd - 0.9);
         }
         const blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
         L.dyn.push(blocker);
         n.figure.userData.setPose?.('stand');
-        n.act = { type, phase: 'stand', t: 0, u: car.uCenter + n.seat.z, v: n.seat.x, tu, tx, visit, pause: type === 'shop' ? 4 : 2 + Math.random() * 3, blocker, stepT: 0 };
+        n.act = { type, phase: 'stand', t: 0, u: car.uCenter + n.seat.z, v: n.seat.x, tu, visit, pause: 2 + Math.random() * 3, blocker, stepT: 0 };
         break;
       }
       default:
@@ -352,7 +343,6 @@ export class PassengerLife {
         break;
       }
       case 'wander':
-      case 'shop':
       case 'dine':
         this._walk(n, a, dt);
         break;
@@ -431,14 +421,8 @@ export class PassengerLife {
         break;
       }
       case 'pause': {
-        const aisle = a.type === 'shop' ? a.tx * 0.55 : 0;
-        a.v += (aisle - a.v) * Math.min(1, dt * 2);
-        a.look = a.type === 'shop' ? Math.sign(a.tx) || -1 : n.seat.side;
-        if (a.type === 'shop' && a.t > 0.5 && !a.talked && this._near(n, 7)) {
-          a.talked = true;
-          g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
-          this.ig.moodBubble(n, '🛍', 3);
-        }
+        a.v += (0 - a.v) * Math.min(1, dt * 2);
+        a.look = n.seat.side;
         if (a.t > a.pause) {
           a.phase = 'back';
           a.t = 0;
