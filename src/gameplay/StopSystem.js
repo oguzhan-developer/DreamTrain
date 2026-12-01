@@ -11,7 +11,7 @@ import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 
 const { part, PRIM } = kit;
-const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu bekler, 4 sn sonra içinden geçer)
+const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
 /** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + körükler) */
 export function maxTrainLength() {
@@ -809,7 +809,10 @@ export class StopSystem {
           let blocked = false;
           let leaverAhead = null;
           if (dx || dz) {
-            const b = (wk.ghostT = (wk.ghostT || 0) - dt) > 0 ? null : blockerAhead({ u: pz, v: px, du: dz, dv: dx, rank: s.waiting.indexOf(w) }, this._platformOthers(s, w));
+            const ghosting = (wk.ghostT = (wk.ghostT || 0) - dt) > 0;
+            // oyuncunun içinden asla geçilmez: kısa "içinden geçme" süresinde bile oyuncu engel sayılır
+            const others = this._platformOthers(s, w);
+            const b = blockerAhead({ u: pz, v: px, du: dz, dv: dx, rank: s.waiting.indexOf(w) }, ghosting ? others.filter((o) => o.w === PLAYER_W) : others);
             if (b) {
               blocked = true;
               if (!b.w) leaverAhead = b; // inen biri (iç yürüyen değil, perondaki): yolundan çekilmek gerekir
@@ -817,7 +820,7 @@ export class StopSystem {
               const mine = wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk; // kapı kilidi bende: yol hakkı benim
               // kapıda sırada bekleyenin ya da inenin arkasında beklemek kilitlenme değil: yalnızca gerçek tıkanma zamanlayıcıyı işletir
               wk.waitT = !mine && (ow?.doorIdle || !b.w) ? 0 : (wk.waitT || 0) + dt; // inen de sonlu sürede uzaklaşır
-              if (wk.waitT > (mine ? 2 : b.w?.player ? 4 : Q.ghostAfter)) {
+              if (!b.w?.player && wk.waitT > (mine ? 2 : Q.ghostAfter)) {
                 wk.ghostT = Q.ghostFor; // son çare: kısa süre içinden geçilir (kalıcı tıkanma olmasın)
                 wk.waitT = 0;
               }
@@ -839,7 +842,7 @@ export class StopSystem {
     for (const w of s.walkers) {
       w.fig.userData.updateWalk?.(dt);
       if (w.adopt) {
-        this._animateAdopted(w, dt);
+        this._animateAdopted(w, dt, s);
         continue;
       }
       w.t += dt;
@@ -872,9 +875,12 @@ export class StopSystem {
     return out;
   }
 
-  _animateAdopted(w, dt) {
+  _animateAdopted(w, dt, s = null) {
     const a = w.adopt;
     const f = w.fig.position;
+    // inen yolcu, yolunda (dışa doğru 0,8 m içinde) duran oyuncunun içinden geçmez: çekilene kadar bekler
+    const pl = s?.player;
+    const held = !!pl && Math.abs(pl.z - f.z) < 0.55 && (pl.x - f.x) * w.side > -0.1 && (pl.x - f.x) * w.side < 0.8;
     const body = w.body || w.fig.children[0];
     const edge = STOP.platformX + 0.35;
     w.t += dt;
@@ -882,7 +888,7 @@ export class StopSystem {
     if (a.phase === 0) {
       // eşikten peron kenarına: basamaktan aşağı iner
       const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
+      if (off < 0.25 && !held) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
       const k = Math.min(1, Math.max(0, (Math.abs(f.x) - 0.5) / 0.6));
       f.y += (0.9 + 0.15 * (1 - k) - f.y) * Math.min(1, dt * 8);
       body.rotation.z = Math.sin(w.t * 9) * 0.05;
@@ -903,8 +909,9 @@ export class StopSystem {
       // peronda uzaklaşır
       f.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
       const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25) f.x += w.side * dt * 0.9;
+      if (off < 0.25 && !held) f.x += w.side * dt * 0.9;
       body.rotation.z = Math.sin(w.t * 6) * 0.05;
+      if (held) a.t = Math.min(a.t, 2.5); // beklerken kaybolmaz
       if (a.t > 3) w.fig.visible = false;
     }
     // kapı kilidi: inen kenardan açılıp uzaklaşınca (ya da kaybolunca) sıradaki girip çıkabilir
