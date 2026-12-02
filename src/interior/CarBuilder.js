@@ -987,14 +987,6 @@ function cabDecor(group, len) {
     P.push(part(PRIM.box, MAHOG, { p: [0, F + H - 0.05, z0 + z], s: [HW * 2, 0.1, 0.14] }));
     P.push(part(PRIM.box, BRASS, { p: [0, F + H - 0.105, z0 + z], s: [HW * 2, 0.012, 0.16] }));
   }
-  // sol duvar: haritalık pano (ahşap çerçeve, krem harita, rota çizgisi, raptiyeler) ve ceket askısı
-  const mx = -HW + 0.03, mz = z0 + 0.55;
-  P.push(part(PRIM.box, WOOD_D, { p: [mx, F + 2.0, mz], s: [0.04, 0.58, 0.8] }));
-  P.push(part(PRIM.box, CREAM_W, { p: [mx + 0.014, F + 2.0, mz], s: [0.02, 0.5, 0.72] }));
-  P.push(part(PRIM.box, 0x4a8a6a, { p: [mx + 0.026, F + 1.92, mz - 0.15], s: [0.005, 0.18, 0.26] }));
-  P.push(part(PRIM.box, 0x6aa8c8, { p: [mx + 0.026, F + 2.1, mz + 0.18], s: [0.005, 0.14, 0.24] }));
-  P.push(part(PRIM.box, 0xc83a2a, { p: [mx + 0.03, F + 2.0, mz], r: [0.5, 0, 0], s: [0.004, 0.012, 0.6] }));
-  for (const [dy, dz] of [[0.2, 0.3], [-0.2, -0.3], [0.05, 0.1]]) P.push(part(PRIM.sphere, 0xd82a2a, { p: [mx + 0.034, F + 2.0 + dy, mz + dz], s: 0.018 }));
   // makinist koltuğu: pirinç perçinli yastık kenarı ve kırmızı armatür şeridi
   P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 0.78, z0 + 2.3 + 0.285], s: [0.6, 0.025, 0.02] }));
   P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 1.4, z0 + 2.6], s: [0.6, 0.025, 0.02] }));
