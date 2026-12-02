@@ -26,6 +26,7 @@ export class BoardGate {
     this.max = max;
     this.pending = null;
     this.t = 0;
+    this.last = null;
   }
 
   /** Aynı durak zaten bekliyorsa süre sıfırlanmaz */
@@ -38,10 +39,15 @@ export class BoardGate {
   clear() {
     this.pending = null;
     this.t = 0;
+    this.last = null;
   }
 
+  /** alighting: kalan inen sayısı (ya da bool). Süre iniş ilerledikçe sıfırlanır: yalnız takılan iniş zaman aşımına düşer */
   tick(dt, alighting) {
     if (!this.pending) return null;
+    const n = +alighting;
+    if (this.last != null && n < this.last) this.t = 0;
+    this.last = n;
     this.t += dt;
     if (alighting && this.t < this.max) return null;
     const s = this.pending;

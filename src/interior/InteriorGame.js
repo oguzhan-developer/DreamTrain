@@ -2091,7 +2091,7 @@ export class InteriorGame {
   /** Trende inmek isteyen (kapıya varmamış) yolcu ya da kapı kilidini tutan peron inen var mı */
   _alighting() {
     const st = this.stopStation;
-    return this.npcs.some((n) => n.leaving) || (!!st && this.game.stops.platformAlighting(st));
+    return this.npcs.filter((n) => n.leaving).length + (st && this.game.stops.platformAlighting(st) ? 1 : 0); // sayı: bekçi ilerlemeyi izler
   }
 
   /** Durak kapı evresi (hata ayıklama): inenler inerken 'alighting', binenler yürürken 'boarding', yoksa 'idle' */
@@ -3379,6 +3379,11 @@ export class InteriorGame {
         const fp = this.game.fps.pos;
         if (st.npc || st.player || h.distance > 1.5 || Math.abs(fp.u - (st.car.uCenter + st.z)) > 0.6) continue;
       } // dolu koltuk: arkasındaki yolcu seçilsin
+      if (o.userData.interact.kind === 'npc') {
+        // geniş figürler (cin dumanı, kuşak, kanat) yanındaki koltuğa taşar: yalnız gövde ekseni çevresindeki isabet sayılır
+        o.getWorldPosition(this._hoverTmp ??= new THREE.Vector3());
+        if (Math.hypot(h.point.x - this._hoverTmp.x, h.point.z - this._hoverTmp.z) > 0.34) continue;
+      }
       found.push({ obj: o, info: o.userData.interact, dist: h.distance, point: h.point });
     }
     if (!found.length) return null;
