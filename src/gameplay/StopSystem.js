@@ -8,6 +8,7 @@ import { PlatformLocals, LOCAL } from './PlatformLocals.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
+import { Progress } from '../interior/DoorCoordinator.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
@@ -105,7 +106,8 @@ export class StopSystem {
     this.biomeAt = () => null; // Game bağlar: durak mesafesindeki biyom id'si
     this._lastTrainD = 0;
     this._shared = null;
-    this.locks = new DoorLocks(); // körük kapıları tek kişilik: biniş/iniş sırası (InteriorGame da kullanır)
+    this.locks = new DoorLocks(); // körük kapıları: tek yetkili sıra (inen önce, sonra binen), eşikte tek kişi (InteriorGame da kullanır)
+    this.interiorBusy = () => false; // InteriorGame bağlar: iç mekânda yarım kalan biniş/iniş var mı
     this.reset();
   }
 
@@ -210,7 +212,32 @@ export class StopSystem {
 
   /** Durakta yolcuların inip binmesi bitti mi? */
   ready(s) {
-    return s.state === 'stopped' && s.dwell >= STOP.boardTime;
+    return s.state === 'stopped' && s.dwell >= STOP.boardTime && !this.doorBusy(s);
+  }
+
+  /** Kapılarda yarım kalan biniş/iniş var mı? (peronda yürüyen binen, kapı kilidini tutan inen, içerideki biniş/iniş) */
+  doorBusy(s) {
+    return s.waiting.some((w) => w.walk && !w.walk.entered) || s.walkers.some((w) => w.lock) || this.interiorBusy();
+  }
+
+  /** Binmekte olan peron yolcusunu kapıya varmış sayar: iç mekân onu doğrudan koltuğuna yerleştirir */
+  _forceBoard(w) {
+    const wk = w.walk;
+    wk.entered = true;
+    wk.forced = true;
+    wk.enteredX = w.side * 0.45;
+    w.fig.visible = false;
+    this.locks.releaseOwner(wk);
+  }
+
+  /** Kalkışta yarım kalan her şey kesinleşir: binenler içeridedir, inenler peronda kaybolur, kapı kilitleri bırakılır */
+  finalizeDeparture(s) {
+    for (const w of s.waiting) if (w.walk && !w.walk.entered) this._forceBoard(w);
+    for (const w of s.walkers) {
+      if (w.lock) this.locks.releaseOwner(w.lock);
+      w.lock = null;
+      w.fig.visible = false;
+    }
   }
 
   /**
@@ -223,6 +250,7 @@ export class StopSystem {
     if (s.state === 'stopped') {
       if (!this.ready(s)) return { result: 'busy', stop: s };
       s.state = 'gone';
+      this.finalizeDeparture(s);
       return { result: 'depart', stop: s };
     }
     if (s.state === 'armed') {
@@ -919,9 +947,15 @@ export class StopSystem {
       w.fig.userData.updateWalk?.(dt);
       if (w.walk) {
         const wk = w.walk;
-        if ((wk.delay -= dt) > 0) continue;
-        if (wk.entryU != null) wk.doorZ = -this._lastTrainD + wk.entryU - s.group.position.z;
+        if ((wk.delay -= dt) > 0 || wk.entered) continue;
         const f = w.fig.position;
+        wk.prog ??= new Progress();
+        if (wk.prog.step(dt, f.x, f.z, !!wk.waitFlag)) {
+          this._forceBoard(w); // bekçi: sınırlı sürede ilerlemedi → kapıya varmış sayılır
+          continue;
+        }
+        wk.waitFlag = false;
+        if (wk.entryU != null) wk.doorZ = -this._lastTrainD + wk.entryU - s.group.position.z;
         const step = 1.3 * dt;
         const px = f.x;
         const pz = f.z;
@@ -931,6 +965,7 @@ export class StopSystem {
           const me = { rank: s.waiting.indexOf(w) };
           const ov = this._platformOthers(s, w).find((o) => o.rank !== undefined && Math.hypot(o.u - f.z, o.v - f.x) < Q.overlap && yieldsTo(me, o));
           if (ov) {
+            wk.waitFlag = true;
             f.z += (Math.abs(f.z - ov.u) > 0.005 ? Math.sign(f.z - ov.u) : ov.rank < me.rank ? 1 : -1) * step;
             f.y = 0.9;
             continue;
@@ -948,9 +983,9 @@ export class StopSystem {
           const d = wk.doorZ - f.z;
           const off = turnToward(w.fig, d > 0 ? 0 : Math.PI, dt);
           const near = Math.abs(d) <= Q.queueGap + step;
-          const have = wk.entryU == null || (near && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk));
+          const have = wk.entryU == null || (near && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk, 'board'));
           wk.doorIdle = false;
-          if (near && (!have || this._leaverAtDoor(s, wk))) {
+          if (near && !have) {
             idle = true;
             wk.doorIdle = true;
             // kapı önünde duruyorsa sıra yerine geri çekilir (kapıdan inenin yolunu kapatmasın)
@@ -996,6 +1031,7 @@ export class StopSystem {
               }
             }
           } else if (idle) blocked = true;
+          if (blocked || idle) wk.waitFlag = !(wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk); // sırada/önü dolu beklemek meşru; kapı kilidini tutan ise beklemez
           if (blocked) {
             f.x = px;
             f.z = pz;
@@ -1023,16 +1059,6 @@ export class StopSystem {
     }
   }
 
-  /** Kapının önünde (kapı ile peron kenarı arasında) inen biri var mı? Binen, o geçene kadar içeri adım atmaz */
-  _leaverAtDoor(s, wk) {
-    const edge = Math.abs(wk.edgeX) + 0.5; // inen kenardan bu kadar açılana kadar kapı önü onun
-    for (const o of s.walkers) {
-      if (!o.fig.visible) continue;
-      if (Math.abs(o.fig.position.z - wk.doorZ) < 0.8 && Math.abs(o.fig.position.x) < edge) return true;
-    }
-    return false;
-  }
-
   /** Perondaki yürüyen yolcunun yolunu kesebilecek diğer figürler (bekleyenler, inenler); u = z, v = x */
   _platformOthers(s, self) {
     const out = [];
@@ -1053,6 +1079,11 @@ export class StopSystem {
     const held = !!pl && Math.abs(pl.z - f.z) < 0.55 && (pl.x - f.x) * w.side > -0.1 && (pl.x - f.x) * w.side < 0.8;
     const body = w.body || w.fig.children[0];
     const edge = STOP.platformX + 0.35;
+    w.prog ??= new Progress({ hard: 30 });
+    if (w.fig.visible && w.prog.step(dt, f.x, f.z, held || a.phase === 1)) {
+      w.fig.visible = false; // bekçi: inen ilerlemedi → kaybolur, kapı serbest
+      a.phase = 2;
+    }
     w.t += dt;
     a.t += dt;
     if (a.phase === 0) {

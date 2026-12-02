@@ -4,6 +4,10 @@
 //  - çok uzun beklemede (≈4 sn) düşük öncelikli olan koltuk sırasının boşluğuna çekilir (refugeOffset)
 // Koordinatlar: u = trenin boyuna konumu, v = yanal (koridor ortası 0, koltuk sıraları ±0,8 civarı).
 
+import { DOOR } from './DoorCoordinator.js';
+
+export { DoorLocks } from './DoorCoordinator.js'; // kapı kilidi/sırası artık DoorCoordinator.js'te
+
 export const Q = {
   ahead: 0.75, // yolun önünde bu kadar yakında biri varsa dur
   body: 0.42, // yanal olarak bundan yakınsa "aynı yolda" sayılır
@@ -14,8 +18,8 @@ export const Q = {
   refuge: 0.85, // koltuk sırası boşluğunun yanal konumu (|v|)
   doorZone: 1.9, // biniş yapan, kapı merkezinden bu kadar (≈ inenin bekleme noktasının ötesine) uzaklaşınca kilidi bırakır
   queueGap: 0.9, // peronda sıradaki, kapı doluyken kapının bu kadar önünde bekler
-  doorWait: 1.7, // inen, kapı merkezine bu kadar yaklaşınca kilit ister (doluysa burada bekler)
-  lockMax: 14, // sahipsiz/takılı kilit en çok bu kadar sn tutulur
+  doorWait: 2.2, // inen, kapı merkezine bu kadar yaklaşınca kilit ister (doluysa burada, biniş bölgesinin (doorZone) dışında bekler)
+  lockMax: DOOR.holdMax, // sahipsiz/takılı kilit en çok bu kadar sn tutulur
 };
 
 /**
@@ -58,71 +62,4 @@ export function yieldsTo(a, b) {
  */
 export function refugeOffset(side, v) {
   return (side >= 0 ? 1 : -1) * Q.refuge - v;
-}
-
-/**
- * Kapı/körük kilidi: aynı anda tek kişi. key → sahip (kimlik nesnesi). Sahip değişmez; bırakmazsa lockMax sn sonra düşer.
- */
-export class DoorLocks {
-  constructor() {
-    this.map = new Map(); // key → { owner, t }
-  }
-
-  holder(key) {
-    return this.map.get(key)?.owner ?? null;
-  }
-
-  /** Kilidi alır (boşsa ya da zaten sahibiyse). Alamazsa false. */
-  tryAcquire(key, owner) {
-    const e = this.map.get(key);
-    if (e && e.owner !== owner) return false;
-    if (!e) this.map.set(key, { owner, t: 0 });
-    return true;
-  }
-
-  /** Bu sahip herhangi bir kilidi tutuyor mu? */
-  owns(owner) {
-    if (!owner) return false;
-    for (const e of this.map.values()) if (e.owner === owner) return true;
-    return false;
-  }
-
-  /** Başkası tutuyor mu? (sahibi sen değilsen ve dolu ise true) */
-  busyFor(key, owner) {
-    const e = this.map.get(key);
-    return !!e && e.owner !== owner;
-  }
-
-  release(key, owner) {
-    const e = this.map.get(key);
-    if (e && e.owner === owner) this.map.delete(key);
-  }
-
-  /** Kilidin sahibini devret (iç yürüyenden perondaki figüre vb.) */
-  reassign(key, from, to) {
-    const e = this.map.get(key);
-    if (e && e.owner === from) e.owner = to;
-  }
-
-  releaseOwner(owner) {
-    if (!owner) return;
-    for (const [k, e] of this.map) if (e.owner === owner) this.map.delete(k);
-  }
-
-  /** Zaman ilerler; çok uzun tutulan kilit düşer (kilitlenme güvencesi) */
-  tick(dt) {
-    for (const [k, e] of this.map) {
-      e.t += dt;
-      if (e.t > Q.lockMax) this.map.delete(k);
-    }
-  }
-
-  clear() {
-    this.map.clear();
-  }
-
-  /** Kapı anahtarı: aynı körük kapısı için hep aynı sayı (iki yan kapı da aynı kilidi paylaşır) */
-  static key(u) {
-    return Math.round(u * 10);
-  }
 }

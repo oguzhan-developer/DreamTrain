@@ -187,6 +187,21 @@ export class DebugSystem {
         game.persistBusiness();
         return { ...game.biz.buffet };
       },
+      /** Test (stres): mevcut (yoksa sıradaki) durağa n ek bekleyen yolcu koyar; durakta duruluyorsa boş koltuk kadarı hemen biner. Örn. __RT.crowd(12) */
+      crowd: (n = 6) => {
+        const st = game.inside.stopStation || game.stops.current();
+        if (!st) return { added: 0 };
+        const before = st.waiting.length;
+        game.stops._spawnWaiting(st, Math.max(0, Math.floor(+n) || 0));
+        if (game.inside.stopStation === st) game.inside._boardPlatform(st);
+        return { stop: st.name, added: st.waiting.length - before, waiting: game.stops.waitingCount(st), freeSeats: game.inside.freeSeats() };
+      },
+      /** Test: kapı koordinatörü — kapı → { holder, queue, claimed }, yarım kalan biniş/iniş var mı */
+      doors: () => {
+        const st = game.inside.stopStation || game.stops.current();
+        const label = (o) => o?.name || (o?.lookId ? `peron:${o.lookId}` : o?.uid) || 'jeton';
+        return { busy: st ? game.stops.doorBusy(st) : false, doors: game.stops.locks.snapshot(label), boarding: game.inside.npcs.filter((x) => x.boardWalk || x.boarding).length, leaving: game.inside.npcs.filter((x) => x.leaving).length };
+      },
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),

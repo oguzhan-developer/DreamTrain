@@ -15,6 +15,7 @@ import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
+import { Progress } from './DoorCoordinator.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
@@ -2058,6 +2059,7 @@ export class InteriorGame {
     const g = this.game;
     this.stopTimer = Infinity; // şalter kaldırılana kadar
     this.stopStation = stop;
+    g.stops.interiorBusy = () => this._doorsBusy();
     g.sfx.station();
     if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
     if (first) this.popup(`${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor`, 'big');
@@ -2107,11 +2109,10 @@ export class InteriorGame {
         if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
         let chosen = doors[0] || { u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 };
         if (doors.length > 1) {
+          // yük dengeli: yakın kapı, ama sırası kısa olan tercih edilir
           const curWorldZ = stop.group.position.z + wk.doorZ;
-          const d0 = Math.abs(-g.trainD + doors[0].u - curWorldZ);
-          const d1 = Math.abs(-g.trainD + doors[1].u - curWorldZ);
-          if (d1 < d0) chosen = doors[1];
-        }
+          chosen = g.stops.locks.pickDoor(doors.map((d) => ({ ...d, key: DoorLocks.key(d.u), cost: Math.abs(-g.trainD + d.u - curWorldZ) })), wk) || chosen;
+        } else g.stops.locks.pickDoor([{ key: DoorLocks.key(chosen.u), cost: 0 }], wk);
         wk.entryU = chosen.u;
         wk.doorZ = -g.trainD + chosen.u - stop.group.position.z;
         npc.boardWalk = { walk: wk, stop, entryZ: chosen.entryZ, entryU: chosen.u };
@@ -2135,6 +2136,48 @@ export class InteriorGame {
     }
   }
 
+  /** Kapılarda yarım kalan biniş/iniş var mı? (StopSystem.ready bunu bekler) */
+  _doorsBusy() {
+    return this.npcs.some((n) => n.leaving || n.boardWalk || n.boarding?.owner);
+  }
+
+  /** Kalkışta yarım kalan biniş/inişler kesinleşir: binen koltuğunda (bilet turu listesinde kalır), inen perona geçmiş sayılır; kapı kilitleri bırakılır */
+  _settleDoors() {
+    for (const n of this.npcs.slice()) {
+      if (n.boardWalk) {
+        n.boardWalk = null;
+        this._snapBoarder(n, true);
+      } else if (n.boarding) this._snapBoarder(n);
+      else if (n.leaving) this._forceLeave(n);
+    }
+    this.game.stops.locks.clear();
+  }
+
+  /** Binen yolcuyu doğrudan koltuğuna oturtur (bekçi / kalkış güvencesi): görünür, hafifçe büyüyerek belirir */
+  _snapBoarder(n, reveal = false) {
+    this._releaseDoors(n);
+    n.boarding = null;
+    n._sep = null;
+    n.holder.position.set(n.seat.x, F, n.seat.z);
+    n.holder.rotation.y = n.seat.facing;
+    n.figure.userData.setPose?.('sit');
+    if (reveal || !n.holder.visible) {
+      n.holder.visible = true;
+      n.holder.scale.setScalar(0.01);
+      n.grow = 0;
+    }
+  }
+
+  /** İnen yolcuyu kapıdan çıkmış sayar (bekçi / kalkış güvencesi): kapı eşiğinde perona devredilir; kapıya varamadıysa yan kapısız çıkar */
+  _forceLeave(n) {
+    const L = n.leaving;
+    if (L.init && L.door && !L.door.fallback) {
+      n.holder.position.x = (n.seat.side || 1) * 0.55;
+      n.holder.position.z = L.door.entryZ;
+    } else L.door = { fallback: true };
+    this._farewell(n);
+  }
+
   stopDepart(stop) {
     const g = this.game;
     // kalkış saati içinde kalkılırsa yolcular memnun
@@ -2144,6 +2187,7 @@ export class InteriorGame {
       if (!stop.first) g.biz.addReputation('onTime'); // zamanında kalkış
       this.journalNote('⏱', `${stop.name} Durağı'ndan tam vaktinde kalkış`, false);
     }
+    this._settleDoors();
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
@@ -2311,6 +2355,14 @@ export class InteriorGame {
   _updateBoarder(n, dt) {
     const b = n.boarding;
     const p = n.holder.position;
+    // bekçi: sınırlı sürede ilerlemeyen yolcu (koridor sıkışması, kapıda karşılaşma) doğrudan koltuğuna oturtulur
+    b.wd ??= new Progress();
+    const waiting = !!b.wait;
+    b.wait = false;
+    if (b.wd.step(dt, p.x, p.z, waiting)) {
+      this._snapBoarder(n);
+      return;
+    }
     // kapıdan ≈1 m içeri girince kapı kilidi bırakılır: sıradaki yolcu girebilir
     if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > Q.doorZone))) {
       this.game.stops.locks.releaseOwner(b.owner);
@@ -2327,6 +2379,7 @@ export class InteriorGame {
       const dv = fp.v - p.x;
       const ahead = b.phase === 1 ? Math.sign(du) === Math.sign(this._legroomZ(n.seat) - p.z) : true;
       if (ahead && Math.hypot(du, dv) < 0.75) {
+        b.wait = true; // oyuncu yolda: meşru bekleme
         p.y = F;
         return;
       }
@@ -2352,6 +2405,7 @@ export class InteriorGame {
         p.z = this._legroomZ(n.seat);
         // aynı diz boşluğunu paylaşan karşılıklı iki koltuk: aynı anda tek kişi girer, diğeri koridorda bekler
         if (!this.game.stops.locks.tryAcquire(this._rowKey(n.seat), n)) {
+          b.wait = true; // diz boşluğu dolu: meşru bekleme
           p.y = F;
           return;
         }
@@ -2418,7 +2472,8 @@ export class InteriorGame {
     if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
     if (!doors.length) return { u: car.uEnd, entryZ: car.len / 2 - 0.4, fallback: true };
     const z = n.holder.position.z;
-    return doors.sort((a, b) => Math.abs(a.entryZ - z) - Math.abs(b.entryZ - z))[0];
+    // yük dengeli: yakın kapı, ama sırası kısa olan tercih edilir
+    return this.game.stops.locks.pickDoor(doors.map((d) => ({ ...d, key: DoorLocks.key(d.u), cost: Math.abs(d.entryZ - z) })), n);
   }
 
   /** İnen yolcu: koltuktan kalkar, koridordan en yakın körük kapısına yürür, yan kapıdan perona adım atar (aynı figür) */
@@ -2430,8 +2485,18 @@ export class InteriorGame {
       if (L.t < 0) continue;
       const h = n.holder;
       const p = h.position;
+      L.wd ??= new Progress();
+      const waiting = !!L.wait;
+      L.wait = false;
+      if (L.wd.step(dt, p.x, p.z, waiting)) {
+        this._forceLeave(n); // bekçi: ilerlemedi → kapıdan çıkmış sayılır
+        continue;
+      }
       if (!L.init) {
-        if (!this.game.stops.locks.tryAcquire(this._rowKey(n.seat), n)) continue; // diz boşluğu doluysa (başka biri oturuyor/kalkıyor) koltukta bekler
+        if (!this.game.stops.locks.tryAcquire(this._rowKey(n.seat), n)) {
+          L.wait = true;
+          continue; // diz boşluğu doluysa (başka biri oturuyor/kalkıyor) koltukta bekler
+        }
         L.init = true;
         L.phase = 0;
         L.door = this._leaverDoor(n);
@@ -2464,7 +2529,8 @@ export class InteriorGame {
       } else if (L.phase === 1) {
         // koridor boyunca kapıya; kapı tek kişilik: yaklaşırken kilidi ister, doluysa koridorda sırada bekler
         const dz = L.door.entryZ - p.z;
-        if (!L.door.fallback && Math.abs(dz) <= Q.doorWait && !this.game.stops.locks.tryAcquire(DoorLocks.key(L.door.u), n)) {
+        if (!L.door.fallback && Math.abs(dz) <= Q.doorWait && !this.game.stops.locks.tryAcquire(DoorLocks.key(L.door.u), n, 'leave')) {
+          L.wait = true; // kapı sırası: koridorda meşru bekleme
           p.y = F;
           continue;
         }
@@ -4073,7 +4139,10 @@ export class InteriorGame {
       n.phase += dt;
       if (n.boardWalk) {
         const bw = n.boardWalk;
-        if (bw.walk.entered || bw.stop.state !== 'stopped') {
+        if (bw.walk.forced) {
+          n.boardWalk = null; // peron bekçisi: kapıya varmış sayıldı → doğrudan koltuğunda
+          this._snapBoarder(n, true);
+        } else if (bw.walk.entered || bw.stop.state !== 'stopped') {
           const side = bw.walk.side || 1;
           const startX = bw.walk.enteredX != null ? bw.walk.enteredX : side * 0.45;
           n.holder.position.set(startX, F, bw.entryZ);
