@@ -940,8 +940,8 @@ function buildBoiler(car, skin, tex) {
   // Ortada kapıdan kapıya en az ~0.75 m'lik kesintisiz bir koridor kalır.
   const BX = -0.86; // kazan ekseni
   const BR = 0.45; // kazan yarıçapı
-  const bz0 = -len / 2 + 0.6;
-  const bz1 = len / 2 - 2.3;
+  const bz0 = -len / 2 + 0.05; // kazan ön ucu vagon sonu duvarına dayalı (boşluk yok)
+  const bz1 = len / 2 - 2.85;
   parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
   for (let z = bz0 + 0.4; z < bz1; z += 0.9) parts.push(part(new THREE.TorusGeometry(BR + 0.01, 0.03, 6, 22), BRASS, { p: [BX, F + 0.95, z] }));
   parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [0.9, 0.44, bz1 - bz0] }));
@@ -960,7 +960,7 @@ function buildBoiler(car, skin, tex) {
   for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 1.2], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
   group.add(kit.mesh(parts));
   group.add(coalPile);
-  car.blockers.push({ u0: 0.5, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
+  car.blockers.push({ u0: 0, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
   car.blockers.push({ u0: cz + len / 2 - 0.45, u1: cz + len / 2 + 0.45, v0: -1.4, v1: -0.5 }); // kömür
   car.blockers.push({ u0: 0.45, u1: 1.95, v0: 0.98, v1: 1.4 }); // tahtalar
 
@@ -1060,7 +1060,7 @@ function buildBoiler(car, skin, tex) {
   shovelOnStand.userData.empty = standEmpty;
   shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
-  stand.position.set(HW - 0.22, F, len / 2 - 1.15); // kapıdan uzakta: geçerken ayağa takılmaz
+  stand.position.set(HW - 0.2, F, len / 2 - 0.85); // kapıdan uzakta: geçerken ayağa takılmaz
   stand.rotation.y = -Math.PI / 2;
   stand.userData.shovel = shovelOnStand;
   // görünmez tıklama kutusu: kürek ve stand kolay hedeflensin
@@ -1069,7 +1069,7 @@ function buildBoiler(car, skin, tex) {
   stand.add(standHit);
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
-  car.blockers.push({ u0: len - 1.4, u1: len - 0.9, v0: HW - 0.78, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
+  car.blockers.push({ u0: len - 1.1, u1: len - 0.6, v0: HW - 0.76, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
   // BİDON STANDI: sağ duvarda, maske kolisi ile su deposu arasında; ahşap raf, bidon rafın üstünde durur
   const bz = 0.9; // vagon yereli z
   const bucketStand = new THREE.Group();
@@ -1132,7 +1132,6 @@ function buildBoiler(car, skin, tex) {
   waterGauge.group.scale.setScalar(1.6);
   group.add(waterGauge.group);
   signalBoard(group, tex, -len / 2 + 0.08, 1);
-  extinguisher(group, HW - 0.12, 0.2, car);
   pullCord(group, 0.6, car);
   return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, waterTank: { level: tankLevel }, coalPile, seats: [] };
 }
