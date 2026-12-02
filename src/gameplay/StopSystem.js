@@ -689,17 +689,32 @@ export class StopSystem {
       }
     }
     const lounge = this.stationLevel(name);
-    if (lounge > 0) this._addLounge(g, lounge);
+    const loungeMesh = lounge > 0 ? this._addLounge(g, lounge) : null;
     this.scene.add(g);
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     // bekleyen yolcular: iki perona dağılmış
     const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars(), stationMul: loungeMul(lounge) }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
+    const biome = this.biomeAt(d);
+    stop.biome = biome;
+    stop.lounge = lounge;
+    stop.loungeMesh = loungeMesh;
+    stop.baseWaiting = n / loungeMul(lounge); // salonsuz talep: yatırım anında ek yolcu hesabı için
+    this._spawnWaiting(stop, n);
+    this._spawnLocals(stop, sh, biome);
+    this.stops.push(stop);
+    return stop;
+  }
+
+  /** Perona `count` bekleyen yolcu koyar (iki perona dağılır, vagon hizalarında). */
+  _spawnWaiting(stop, count) {
+    const g = stop.group;
+    const biome = stop.biome;
     const front = -STOP.length / 2 + 6;
     const span = Math.max(10, Math.min(STOP.length - 24, this.trainLen() - 18));
-    const biome = this.biomeAt(d);
-    for (let i = 0; i < n; i++) {
+    const start = stop.waiting.length;
+    for (let i = start; i < start + count; i++) {
       const side = i % 2 ? 1 : -1;
       const variant = Math.random() < 0.2 ? 'vip' : Math.random() < 0.45 ? 'biome' : 'normal';
       const { holder: fig, look } = this._figure(variant, biome);
@@ -711,9 +726,25 @@ export class StopSystem {
       fig.userData.interact = { kind: 'platformNpc', w: entry };
       stop.waiting.push(entry);
     }
-    this._spawnLocals(stop, sh, biome);
-    this.stops.push(stop);
-    return stop;
+  }
+
+  /**
+   * Bekleme salonu yatırımı o an bulunulan durakta hemen işler: kulübe yenilenir, artan talep kadar yolcu perona gelir.
+   * Döndürür: eklenen yolcu sayısı.
+   */
+  applyLounge(stop) {
+    const lvl = this.stationLevel(stop.name);
+    if (!(lvl > (stop.lounge || 0))) return 0;
+    if (stop.loungeMesh) {
+      stop.group.remove(stop.loungeMesh);
+      stop.loungeMesh.geometry?.dispose?.();
+    }
+    stop.loungeMesh = this._addLounge(stop.group, lvl);
+    const base = stop.baseWaiting ?? stop.waiting.length;
+    const extra = Math.max(1, Math.round(base * loungeMul(lvl)) - Math.round(base * loungeMul(stop.lounge || 0)));
+    stop.lounge = lvl;
+    this._spawnWaiting(stop, extra);
+    return extra;
   }
 
   /** Bekleme salonu yatırımı: peronda küçük kulübe (seviye 2'de ek bank). Yalnızca görsel ipucu. */
@@ -735,6 +766,7 @@ export class StopSystem {
     const m = kit.mesh(parts);
     m.userData.own = true;
     g.add(m);
+    return m;
   }
 
   /** Peron sakinleri: trene binmeyen 4-7 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */

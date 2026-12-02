@@ -2075,6 +2075,13 @@ export class InteriorGame {
       n.bubble.visible = false;
       n.seat.npc = null; // koltuk boşalıyor: binen yolcu oturabilir
     });
+    this._boardPlatform(stop);
+    if (stop.gift) this._spawnGift(stop);
+  }
+
+  /** Peronda bekleyenlerden boş koltuk kadarı trene biner (varışta ve bekleme salonu yatırımıyla gelen ek yolcular için). */
+  _boardPlatform(stop) {
+    const g = this.game;
     // Binenler: yalnızca boş koltuk kadar yolcu trene yürür, sığmayanlar peronda kalır
     const waiting = g.stops.waitingCount(stop);
     const free = this.freeSeats(); // vagon otomatik açılmaz (satın alınır): sığmayanlar peronda kalır
@@ -2126,7 +2133,6 @@ export class InteriorGame {
       this.popup(`Tren dolu! ${left} yolcu peronda kaldı`, 'warn');
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
     }
-    if (stop.gift) this._spawnGift(stop);
   }
 
   stopDepart(stop) {
@@ -3083,6 +3089,7 @@ export class InteriorGame {
     g.sfx.chime();
     v.kiosk?.react('happy', 2);
     this.journalNote('🪑', `${name}: bekleme salonu ${g.biz.stationLevel(name)}`, false);
+    if (g.stops.applyLounge(this.stopStation)) this._boardPlatform(this.stopStation); // hemen etkili: ek yolcular gelip biner
     this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
