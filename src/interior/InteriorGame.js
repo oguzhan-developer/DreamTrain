@@ -2863,7 +2863,7 @@ export class InteriorGame {
         const fp = this.game.fps.pos;
         if (st.npc || st.player || h.distance > 1.5 || Math.abs(fp.u - (st.car.uCenter + st.z)) > 0.6) continue;
       } // dolu koltuk: arkasındaki yolcu seçilsin
-      found.push({ obj: o, info: o.userData.interact, dist: h.distance });
+      found.push({ obj: o, info: o.userData.interact, dist: h.distance, point: h.point });
     }
     if (!found.length) return null;
     // Öncelik: kristal > (kristalı/isteği olan) pencere > diğerleri. Yolcunun gövdesi pencerenin önünü kapatmasın.
@@ -3070,8 +3070,7 @@ export class InteriorGame {
         this.toggleBrake();
         break;
       case 'throttle':
-        // kademe noktasına tık: o kademeye; koldaki topuza tık: bir kademe aç (tamdan sonra sıfıra döner)
-        this.setThrottle(info.level ?? (this.throttle + 1) % NOTCH_COUNT);
+        this.setThrottle(info.angles ? this._throttleNotchAt(hv) : (info.level ?? (this.throttle + 1) % NOTCH_COUNT));
         break;
       case 'cord':
         g.blowWhistle();
@@ -4089,6 +4088,23 @@ export class InteriorGame {
   }
 
   /** Gaz kolu: kademe 0..3. silent: ses yok (kayıttan yükleme) */
+  /** Bakış ışınının gaz kolu düzlemini kestiği noktanın yaydaki açısına en yakın kademe. */
+  _throttleNotchAt(hv) {
+    const lev = hv.obj.parent;
+    const ray = this.raycaster.ray;
+    const o = lev.worldToLocal(ray.origin.clone());
+    const p = lev.worldToLocal(hv.point.clone());
+    const d = p.clone().sub(o);
+    // kolun salındığı düzlem (yerel x = 0); ışın düzleme neredeyse paralelse isabet noktası kullanılır
+    const q = Math.abs(d.x) > 1e-3 && Math.abs(o.x / d.x) < 3 ? o.clone().addScaledVector(d, -o.x / d.x) : p;
+    const a = Math.atan2(q.z, Math.max(q.y, 0.01));
+    let best = 0;
+    hv.info.angles.forEach((x, i) => {
+      if (Math.abs(x - a) < Math.abs(hv.info.angles[best] - a)) best = i;
+    });
+    return best;
+  }
+
   setThrottle(n, { silent = false, instant = false } = {}) {
     const k = clampNotch(n);
     if (k === this.throttle && !instant) return;

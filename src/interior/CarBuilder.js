@@ -727,14 +727,14 @@ function buildCab(car, skin, tex) {
   group.add(brake);
   interactable(brake, { kind: 'brake' });
   // GAZ KOLU (regülatör): konsolun üstünde, fren ile makas kollarının arasında; 4 kademe 0 / ¼ / ½ / tam.
-  // Kademe noktalarına tık: o kademeye; koldaki topuza tık: bir kademe aç. Kol arka (0) ile ön (tam) arasında yatar.
+  // Kolun yayında bakılan yere tık: en yakın kademeye. Kol arka (0) ile ön (tam) arasında yatar.
   const thr = new THREE.Group();
   const THR_A = [0.55, 0.18, -0.19, -0.56]; // kademe başına kol eğimi (rad); 0 = oyuncuya yatık
-  const THR_L = 0.44; // kol boyu
+  const THR_L = 0.56; // kol boyu
   thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0, 0.015, 0], s: [0.2, 0.03, 0.62] }), part(PRIM.box, BRASS, { p: [0, 0.035, 0], s: [0.03, 0.012, 0.5] })], { metal: true }));
   const tPivot = new THREE.Group();
   tPivot.add(kit.mesh([part(PRIM.cyl, BRASS, { p: [0, THR_L / 2, 0], s: [0.05, THR_L, 0.05] })], { metal: true }));
-  const tKnob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3d7aff).multiplyScalar(1.4) }));
+  const tKnob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3d7aff).multiplyScalar(1.4) }));
   tKnob.position.y = THR_L + 0.02;
   tPivot.add(tKnob);
   thr.add(tPivot);
@@ -742,20 +742,21 @@ function buildCab(car, skin, tex) {
     const d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5a4a30 }));
     d.position.set(0.07, 0.04, THR_L * Math.sin(a));
     thr.add(d);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.13), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.set(0, 0.06, THR_L * Math.sin(a));
-    thr.add(hit);
-    interactable(hit, { kind: 'throttle', level: i });
     return d;
   });
-  thr.position.set(0.78, F + 1.07, -len / 2 + 0.55);
+  // Tek isabet hacmi kolun tüm yayını kaplar; kademe, bakılan noktanın yaydaki açısından seçilir (InteriorGame).
+  // Ayrı kademe kutuları eğik bakışta birbirini örtüyordu.
+  const tHit = new THREE.Mesh(new THREE.BoxGeometry(0.2, THR_L + 0.06, THR_L * 1.25), new THREE.MeshBasicMaterial({ visible: false }));
+  tHit.position.set(0, (THR_L + 0.06) / 2 + 0.03, 0);
+  thr.add(tHit);
+  interactable(tHit, { kind: 'throttle', angles: THR_A });
+  thr.position.set(0.82, F + 1.07, -len / 2 + 0.98);
   thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;
   thr.userData.dots = tDots;
   thr.userData.angles = THR_A;
   tPivot.rotation.x = THR_A[2]; // varsayılan ½
   group.add(thr);
-  interactable(tKnob, { kind: 'throttle' });
   // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında; turkuaz (peron) temalı, frenden ayrışır
   const stopLever = new THREE.Group();
   const SLz = -len / 2 + 3.05; // koltuğun yanında-arkasında: oturunca önü kapatmaz
