@@ -2,8 +2,8 @@
 // business.staff = { stoker, conductor, waiter, technician } boolean; maaş her varışta düşer (defter: 'staff').
 
 export const STAFF = {
-  stoker: { id: 'stoker', icon: '🔥', name: 'Ateşçi', wage: 1.5, reputation: 15, requires: null },
-  conductor: { id: 'conductor', icon: '🎫', name: 'Kondüktör', wage: 2, reputation: 25, requires: null },
+  stoker: { id: 'stoker', icon: '🔥', name: 'Ateşçi', wage: 1, reputation: 15, requires: null },
+  conductor: { id: 'conductor', icon: '🎫', name: 'Kondüktör', wage: 1.5, reputation: 25, requires: null },
   waiter: { id: 'waiter', icon: '🍽', name: 'Garson', wage: 1.5, reputation: 0, requires: 'dining' },
   technician: { id: 'technician', icon: '🔧', name: 'Teknisyen', wage: 1, reputation: 20, requires: null },
 };

@@ -12,11 +12,11 @@ export const BUSINESS = {
   firstWagonPrice: 90, // ilk ek yolcu vagonu (tasarım §5)
   startCars: ['passenger'], // başlangıç dizilimi (kabin + kazan hep önde; onlar listede yazmaz)
 
-  // Durakta bekleyen yolcu sayısı: 3–6, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla `cap` (bkz. PassengerDemand.js)
-  demand: { min: 3, max: 6, cap: 8 },
+  // Durakta bekleyen yolcu sayısı: 2–5, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla `cap` (bkz. PassengerDemand.js)
+  demand: { min: 2, max: 5, cap: 5 },
 
   // Hasar gideri (◆): çarpma ve yangın hasarı can götürmez, onarım gideri olarak bakiyeden düşer
-  repair: { crash: 6, fire: 3 },
+  repair: { crash: 3, fire: 2 },
 
   // Gelir/gider kategorileri (sefer defteri satırları)
   incomeCats: ['tickets', 'tips', 'food', 'contract', 'other'],
@@ -28,19 +28,15 @@ export const BUSINESS = {
   // Yemekli vagon: elle hazırlanan yemeğin satış ücreti (◆) ve malzeme maliyeti (bkz. FoodSales.js)
   food: { sale: { min: 8, max: 12 }, cost: { min: 2, max: 4 } },
   // Büfe: Nuri'den paket alınır (pack adet), yolcuya verilince satış ücreti ödenir
-  buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 3, sandwich: 5 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
+  buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 4, sandwich: 6 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
 
   // Posta sözleşmeleri (bkz. Contracts.js): durakta 2 teklif, ödül = base + perStop·k ◆ (k = hedefe durak sayısı)
-  contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 6, perStop: 4 },
+  contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 3, perStop: 2 },
 
-  // Simülasyon: kısa hat (3 durak), durakta bekleyen yolcu aralığı ve yolculuk uzunluğu (1–3 durak)
+  // Ekonomi modeli (src/business/EconomyModel.js) için: yolculuk uzunluğu (1–3 durak) ve bahşiş olasılığı
   sim: {
-    stopsPerTrip: 3,
     maxRide: 3,
-    wagons: 1,
     tipChance: 0.25, // yolcunun memnun inip 1 ◆ bahşiş bırakma olasılığı
-    demand: { low: [3, 4], avg: [3, 6], high: [5, 6] },
-    trips: 10,
   },
 };
 

@@ -1,10 +1,12 @@
 // Seyyar satıcı Nuri'nin ürün tablosu: fiyat (prizma) ve etki tek yerde.
 // Fiyat o ziyarette aynı ürünün her alışında artar; yeni ziyarette sayaç sıfırlanır.
 
+import { BUSINESS } from '../business/BusinessConfig.js';
+
 export const PRICE_STEP = 0.5;
 
 export const VENDOR_ITEMS = [
-  { id: 'coal', icon: '⛏', name: 'Kömür çuvalı', base: 5, flat: true, effect: 'Kömür deposuna +10 kürek.', thanks: 'On kürek kömür depoda, yolunuz açık olsun!' },
+  { id: 'coal', icon: '⛏', name: 'Kömür çuvalı', base: BUSINESS.costs.coalSack, flat: true, effect: 'Kömür deposuna +10 kürek.', thanks: 'On kürek kömür depoda, yolunuz açık olsun!' },
   { id: 'medkit', icon: '💊', name: 'Yedek ilk yardım', base: 2, effect: 'Hasta yolcuyu çantaya koşmadan iyileştirir (1 kullanım).', thanks: 'Buyurun, cebinizde dursun. Hasta yolcu olursa çantaya koşmanıza gerek yok.' },
   { id: 'tea', icon: '☕', name: 'Çay', base: 1, effect: 'Bir yolcuya ikram et: morali yükselir, kızgınlığı geçer.', thanks: 'Taze demlendi! Kime götürürseniz gönlü olur.' },
   { id: 'blanket', icon: '🧣', name: 'Battaniye', base: 2, effect: 'Üşüyen ya da hasta yolcuyu hızla iyileştirir, moralini yükseltir.', thanks: 'Yumuşacık, kalın bir battaniye. Hasta yolcu çok sever.' },

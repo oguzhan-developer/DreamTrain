@@ -1,4 +1,4 @@
-// Durakta bekleyen yolcu sayısı (saf mantık): 3–6, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla 8.
+// Durakta bekleyen yolcu sayısı (saf mantık): 2–5, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla 5.
 // demandMul: rota talep çarpanı (Routes.js).
 import { BUSINESS } from './BusinessConfig.js';
 

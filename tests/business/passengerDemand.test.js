@@ -6,36 +6,42 @@ import { Business } from '../../src/business/Business.js';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
 import { SaveSystem, SAVE_KEY } from '../../src/systems/SaveSystem.js';
 
+const D = BUSINESS.demand;
+const hiAt = (rep, mul = 1) => Math.min(D.cap, Math.max(D.min, Math.ceil(D.max * (0.8 + rep / 100) * mul - 1e-9)));
+
 describe('PassengerDemand', () => {
-  it('düşük itibarda 3–6 yolcu; uçlar sınır değerleri verir', () => {
-    expect(demandRange(10)).toEqual({ min: 3, max: 6 }); // 6 x 0,9 = 5,4 -> 6
-    expect(waitingPassengers({ reputation: 10, rand: () => 0 })).toBe(3);
-    expect(waitingPassengers({ reputation: 10, rand: () => 0.999 })).toBe(6);
+  it('düşük itibarda config aralığı; uçlar sınır değerleri verir', () => {
+    expect(demandRange(10)).toEqual({ min: D.min, max: hiAt(10) });
+    expect(waitingPassengers({ reputation: 10, rand: () => 0 })).toBe(D.min);
+    expect(waitingPassengers({ reputation: 10, rand: () => 0.999 })).toBe(hiAt(10));
     for (let i = 0; i < 200; i++) {
       const n = waitingPassengers({ reputation: 10 });
-      expect(n).toBeGreaterThanOrEqual(3);
-      expect(n).toBeLessThanOrEqual(6);
+      expect(n).toBeGreaterThanOrEqual(D.min);
+      expect(n).toBeLessThanOrEqual(hiAt(10));
     }
   });
 
   it('itibar tavanı hafifçe yükseltir, 100 itibarda sınırlı kalır; geçersiz itibar 0 sayılır', () => {
-    expect(demandRange(0).max).toBe(5); // 6 x 0,8 = 4,8
-    expect(demandRange(50).max).toBe(8); // 6 x 1,3 = 7,8
-    expect(demandRange(100).max).toBe(8); // tavan
-    expect(demandRange(9999).max).toBe(8);
-    expect(demandRange(NaN)).toEqual({ min: 3, max: 5 });
-    expect(waitingPassengers({ reputation: 100, rand: () => 0.999 })).toBe(8);
-    expect(waitingPassengers({ reputation: 100, rand: () => 1 })).toBe(8); // rand 1'e dayansa da taşmaz
+    expect(demandRange(0).max).toBe(hiAt(0));
+    expect(demandRange(0).max).toBeLessThanOrEqual(demandRange(50).max);
+    expect(demandRange(50).max).toBeLessThanOrEqual(demandRange(100).max);
+    expect(demandRange(100).max).toBe(D.cap); // tavan
+    expect(demandRange(9999).max).toBe(D.cap);
+    expect(demandRange(NaN)).toEqual({ min: D.min, max: hiAt(0) });
+    expect(waitingPassengers({ reputation: 100, rand: () => 0.999 })).toBe(D.cap);
+    expect(waitingPassengers({ reputation: 100, rand: () => 1 })).toBe(D.cap); // rand bire dayansa da taşmaz
   });
 });
 
 describe('Rota talep carpani', () => {
-  it('carpan araligi olcekler, en fazla 8', () => {
-    expect(demandRange(10, 1.2)).toEqual({ min: 4, max: 7 });
-    expect(demandRange(10, 0.9)).toEqual({ min: 3, max: 5 });
-    expect(demandRange(40, 1.4)).toEqual({ min: 4, max: 8 });
-    expect(demandRange(10, 0)).toEqual({ min: 3, max: 6 });
-    expect(waitingPassengers({ reputation: 100, demandMul: 1.4, rand: () => 0.999 })).toBe(8);
+  it('carpan araligi olcekler, en fazla cap', () => {
+    expect(demandRange(10, 1.2).max).toBe(hiAt(10, 1.2));
+    expect(demandRange(10, 1.2).max).toBeGreaterThanOrEqual(demandRange(10, 1).max);
+    expect(demandRange(10, 0.9).max).toBeLessThanOrEqual(demandRange(10, 1).max);
+    expect(demandRange(10, 3).min).toBe(Math.min(demandRange(10, 3).max, Math.round(D.min * 3)));
+    expect(demandRange(40, 1.4).max).toBe(hiAt(40, 1.4));
+    expect(demandRange(10, 0)).toEqual(demandRange(10, 1));
+    expect(waitingPassengers({ reputation: 100, demandMul: 1.4, rand: () => 0.999 })).toBe(D.cap);
   });
 });
 
@@ -70,13 +76,13 @@ describe('Can bitmeyen hasar (işletme modu)', () => {
 describe('Onarım gideri', () => {
   it('bakiye yetmezse ne kadar varsa o kadar düşer, eksiye inmez; repair satırına yazılır', () => {
     const b = new Business();
-    b.economy.balance = 4;
+    b.economy.balance = BUSINESS.repair.crash - 1; // hasarı karşılamaya yetmez
     const paid = Math.min(BUSINESS.repair.crash, b.balance);
     expect(b.spend(paid, 'repair')).toBe(true);
     expect(b.balance).toBe(0);
-    expect(b.economy.ledger.expense.repair).toBe(4);
+    expect(b.economy.ledger.expense.repair).toBe(BUSINESS.repair.crash - 1);
     expect(b.spend(0.5, 'repair')).toBe(false); // bakiye boş
-    expect(BUSINESS.repair).toEqual({ crash: 6, fire: 3 });
+    expect(BUSINESS.repair.crash).toBeGreaterThan(BUSINESS.repair.fire);
   });
 });
 

@@ -7,10 +7,15 @@ import { BUSINESS } from '../../src/business/BusinessConfig.js';
 describe('Routes', () => {
   it('tablo değerleri', () => {
     expect(ROUTE_ORDER).toEqual(['short', 'long', 'scenic', 'storm']);
-    expect(ROUTES.short).toMatchObject({ stops: 3, gap: 1000, demand: 1, fare: 1, obstacle: 1 });
-    expect(ROUTES.long).toMatchObject({ stops: 5, gap: 1500, demand: 1.2, fare: 1.25, obstacle: 1.5 });
-    expect(ROUTES.scenic).toMatchObject({ stops: 4, gap: 1300, demand: 0.9, fare: 1.6, obstacle: 1 });
-    expect(ROUTES.storm).toMatchObject({ stops: 4, gap: 1400, demand: 1.4, fare: 1.5, obstacle: 3, reputation: 40 });
+    expect(ROUTES.short).toMatchObject({ stops: 3, demand: 1, fare: 1, obstacle: 1 });
+    expect(ROUTES.long).toMatchObject({ stops: 5, obstacle: 1.5 });
+    expect(ROUTES.scenic).toMatchObject({ stops: 4, obstacle: 1 });
+    expect(ROUTES.storm).toMatchObject({ stops: 4, obstacle: 3, reputation: 40 });
+    for (const id of ROUTE_ORDER) {
+      expect(ROUTES[id].fare).toBeGreaterThanOrEqual(1); // kısa hattan ucuz rota olmaz
+      expect(ROUTES[id].demand).toBeGreaterThan(0);
+      expect(ROUTES[id].gap).toBeGreaterThanOrEqual(1000); // durak duyurusu 520 m
+    }
   });
 
   it('kilitler: vagon ve itibar', () => {
@@ -40,12 +45,10 @@ describe('Routes', () => {
 
 describe('Reputation', () => {
   it('olay deltaları', () => {
-    expect(repDelta('onTime')).toBe(1);
-    expect(repDelta('happy')).toBe(0.5);
-    expect(repDelta('angry')).toBe(-1);
-    expect(repDelta('missed')).toBe(-2);
-    expect(repDelta('damage')).toBe(-1);
-    expect(repDelta('routeDone')).toBe(2);
+    for (const [k, v] of Object.entries(REP.events)) expect(repDelta(k)).toBe(v);
+    for (const k of ['onTime', 'happy', 'routeDone', 'contractDone']) expect(repDelta(k)).toBeGreaterThan(0);
+    for (const k of ['angry', 'missed', 'damage', 'contractFail']) expect(repDelta(k)).toBeLessThan(0);
+    expect(repDelta('missed')).toBeLessThan(repDelta('angry')); // durak kaçırmak kızgın yolcudan ağır
     expect(repDelta('?')).toBe(0);
   });
 
@@ -90,12 +93,13 @@ describe('Business rota', () => {
     const b = new Business({ reputation: 10 });
     b.selectRoute('scenic', [], { force: true });
     const t = b.issueTicket({ npcId: 1, fromNo: 0, toNo: 1, fareMul: 1.3 });
-    expect(t.fare).toBe(4.16); // 2 × 1 × 1,3 × 1,6
+    const want = Math.round(BUSINESS.fare.economy * 1.3 * ROUTES.scenic.fare * 100) / 100; // sınıf × durak × gözlem × rota
+    expect(t.fare).toBe(want);
     b.selectRoute('short', [], { force: true });
-    expect(b.tickets.get(t.id).fare).toBe(4.16);
+    expect(b.tickets.get(t.id).fare).toBe(want);
   });
 
-  it('seçim kuralları, ilerleme, hat tamamlanınca +2 itibar', () => {
+  it('seçim kuralları, ilerleme, hat tamamlanınca routeDone itibarı', () => {
     const b = new Business({ reputation: 10 });
     expect(b.route).toBe('short');
     expect(b.selectRoute('storm', ['passenger'])).toBe(false);
@@ -107,7 +111,7 @@ describe('Business rota', () => {
     expect(b.advanceRoute()).toBe(true);
     expect(b.routeLeg).toBe(0);
     expect(b.route).toBe('long');
-    expect(b.reputation).toBe(12);
+    expect(b.reputation).toBeCloseTo(10 + repDelta('routeDone'), 5);
   });
 
   it('kayıt: rota, ilerleme ve seferlik itibar korunur; bozuk değer onarılır', () => {
@@ -118,8 +122,8 @@ describe('Business rota', () => {
     const again = new Business(b.toSave());
     expect(again.route).toBe('scenic');
     expect(again.routeLeg).toBe(1);
-    expect(again.repTrip).toBe(0.5);
-    expect(again.reputation).toBe(20.5);
+    expect(again.repTrip).toBeCloseTo(repDelta('happy'), 5);
+    expect(again.reputation).toBeCloseTo(20 + repDelta('happy'), 5);
     const bad = new Business({ route: 'zzz', routeLeg: 'x', reputation: 500, repTrip: 'a' });
     expect(bad.route).toBe('short');
     expect(bad.routeLeg).toBe(0);
@@ -133,11 +137,12 @@ describe('Business rota', () => {
     b.addReputation('onTime');
     b.addReputation('happy');
     b.addReputation('missed');
-    expect(b.preview().rep).toBe(-0.5);
+    const sum = repDelta('onTime') + repDelta('happy') + repDelta('missed');
+    expect(b.preview().rep).toBeCloseTo(sum, 5);
     b.disembark(t.id);
     const rep = b.settle();
-    expect(rep.rep).toBe(-0.5);
-    expect(b.lastTrip.rep).toBe(-0.5);
+    expect(rep.rep).toBeCloseTo(sum, 5);
+    expect(b.lastTrip.rep).toBeCloseTo(sum, 5);
     expect(b.repTrip).toBe(0);
   });
 });

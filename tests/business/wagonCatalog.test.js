@@ -2,15 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, sanitizeCars, capacityOf, fareMultiplier, MAX_PASSENGER_CARS } from '../../src/business/WagonCatalog.js';
 import { MAX_PASSENGER_CARS as LAYOUT_MAX } from '../../src/interior/TrainLayout.js';
 import { Business } from '../../src/business/Business.js';
+import { BUSINESS } from '../../src/business/BusinessConfig.js';
 
 const base = ['cab', 'boiler', 'passenger'];
 
 describe('WagonCatalog', () => {
   it('tasarım §5 tablosu', () => {
-    expect(WAGONS.passenger).toMatchObject({ price: 90, upkeep: 0.5, seats: 16, max: 5 });
-    expect(WAGONS.dining).toMatchObject({ price: 220, upkeep: 1, tables: 3 });
-    expect(WAGONS.observation).toMatchObject({ price: 160, upkeep: 0.7, reputation: 30 });
-    expect(WAGONS.collection).toMatchObject({ price: 120, upkeep: 0.3, reputation: 20 });
+    expect(WAGONS.passenger).toMatchObject({ price: BUSINESS.firstWagonPrice, seats: 16, max: 5 });
+    expect(WAGONS.dining).toMatchObject({ tables: 3 });
+    expect(WAGONS.observation).toMatchObject({ reputation: 30 });
+    expect(WAGONS.collection).toMatchObject({ reputation: 20 });
+    for (const t of CATALOG_ORDER) {
+      expect(WAGONS[t].price).toBeGreaterThan(0);
+      expect(WAGONS[t].upkeep).toBeGreaterThan(0);
+    }
+    expect(WAGONS.passenger.price).toBeLessThan(WAGONS.dining.price); // ilk ek vagon en ucuz
     expect(CATALOG_ORDER).toEqual(['passenger', 'dining', 'observation', 'collection']);
     expect(MAX_PASSENGER_CARS).toBe(LAYOUT_MAX);
   });
@@ -79,7 +85,8 @@ describe('WagonCatalog', () => {
 
   it('bakım: WAGONS.upkeep kullanılır, bilinmeyen tür 0,5', async () => {
     const { maintenanceCost } = await import('../../src/business/OperatingCosts.js');
-    expect(maintenanceCost(['passenger', 'dining', 'observation', 'collection'])).toBeCloseTo(1 + 0.5 + 1 + 0.7 + 0.3, 5);
-    expect(maintenanceCost(['mystery'])).toBe(1.5);
+    const sum = ['passenger', 'dining', 'observation', 'collection'].reduce((s, t) => s + WAGONS[t].upkeep, BUSINESS.costs.maintLoco);
+    expect(maintenanceCost(['passenger', 'dining', 'observation', 'collection'])).toBeCloseTo(sum, 5);
+    expect(maintenanceCost(['mystery'])).toBeCloseTo(BUSINESS.costs.maintLoco + BUSINESS.costs.maintWagon, 5);
   });
 });

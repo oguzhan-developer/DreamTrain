@@ -61,13 +61,14 @@ describe('büfe', () => {
     expect(b2.buffet).toEqual({ tea: 4, sandwich: 0 });
   });
 
-  it('satış: çay 3 ◆, sandviç 5 ◆ (food geliri)', () => {
-    expect(buffetPackPrice('tea')).toBe(5);
-    expect(buffetSale('tea')).toBe(3);
-    expect(buffetSale('sandwich')).toBe(5);
+  it('satış: config fiyatları; satış paketin birim maliyetinden fazla (food geliri)', () => {
+    expect(buffetPackPrice('tea')).toBe(BUSINESS.buffet.price.tea);
+    expect(buffetSale('tea')).toBe(BUSINESS.buffet.sale.tea);
+    expect(buffetSale('sandwich')).toBe(BUSINESS.buffet.sale.sandwich);
+    for (const k of ['tea', 'sandwich']) expect(buffetSale(k)).toBeGreaterThan(buffetPackPrice(k) / BUSINESS.buffet.pack);
     const b = new Business({ balance: 0 });
     b.earn(buffetSale('sandwich'), 'food');
-    expect(b.economy.ledger.income.food).toBe(5);
+    expect(b.economy.ledger.income.food).toBe(BUSINESS.buffet.sale.sandwich);
   });
 
   it('istek temposu: 90–180 sn, en fazla 2 aynı anda, yemekli vagon şart', () => {

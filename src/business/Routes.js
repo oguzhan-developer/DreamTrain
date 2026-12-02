@@ -8,9 +8,9 @@
  */
 export const ROUTES = {
   short: { id: 'short', name: 'Kısa Hat', icon: '🚉', stops: 3, gap: 1000, demand: 1, fare: 1, obstacle: 1, requires: null, reputation: 0 },
-  long: { id: 'long', name: 'Uzun Hat', icon: '🛤️', stops: 5, gap: 1500, demand: 1.2, fare: 1.25, obstacle: 1.5, requires: { passenger: 2 }, reputation: 0 },
-  scenic: { id: 'scenic', name: 'Manzara Hattı', icon: '🏞️', stops: 4, gap: 1300, demand: 0.9, fare: 1.6, obstacle: 1, requires: { observation: 1 }, reputation: 0 },
-  storm: { id: 'storm', name: 'Fırtına Geçidi', icon: '⛈️', stops: 4, gap: 1400, demand: 1.4, fare: 1.5, obstacle: 3, requires: null, reputation: 40 },
+  long: { id: 'long', name: 'Uzun Hat', icon: '🛤️', stops: 5, gap: 1100, demand: 1, fare: 1, obstacle: 1.5, requires: { passenger: 2 }, reputation: 0 },
+  scenic: { id: 'scenic', name: 'Manzara Hattı', icon: '🏞️', stops: 4, gap: 1000, demand: 0.9, fare: 1.1, obstacle: 1, requires: { observation: 1 }, reputation: 0 },
+  storm: { id: 'storm', name: 'Fırtına Geçidi', icon: '⛈️', stops: 4, gap: 1100, demand: 1.2, fare: 1.05, obstacle: 3, requires: null, reputation: 40 },
 };
 export const ROUTE_ORDER = ['short', 'long', 'scenic', 'storm'];
 export const DEFAULT_ROUTE = 'short';

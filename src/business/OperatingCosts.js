@@ -43,9 +43,18 @@ export function waterAfter(water, meters) {
 /** Basınç artırılabilir mi (su yeterli mi) */
 export const canRaisePressure = (water) => water >= WATER.blockBelow;
 
-/** Pınardan doldurma bedeli (◆); depo zaten doluysa null */
-export function waterFillCost(water) {
-  return water >= WATER.fullAt ? null : BUSINESS.costs.waterFill;
+/**
+ * Pınardan doldurma bedeli (◆); depo zaten doluysa null.
+ * Bakiye verilmişse ve su fiyatından azsa vinç bedava (0): bakiye 0'da bile yolculuk sürer.
+ */
+export function waterFillCost(water, balance = Infinity) {
+  if (water >= WATER.fullAt) return null;
+  return balance < BUSINESS.costs.waterFill ? 0 : BUSINESS.costs.waterFill;
+}
+
+/** Bedava kömür çuvalı: stok bitti (0 kürek) ve bakiye çuval fiyatından az. Nuri durak başına en çok bir kez verir (çağıran sayar). */
+export function freeCoalSack(stock, balance) {
+  return !(stock >= 1) && (balance ?? 0) < coalSackPrice();
 }
 
 /** Durağa varışta bakım gideri: lokomotif + her vagonun bakım değeri. types: kabin/kazan hariç vagon türleri */

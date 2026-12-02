@@ -1,81 +1,165 @@
 import { describe, it, expect } from 'vitest';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
-import { Business } from '../../src/business/Business.js';
+import { WAGONS } from '../../src/business/WagonCatalog.js';
+import { STAFF } from '../../src/business/Staff.js';
+import { ROUTES } from '../../src/business/Routes.js';
+import { PLAYERS, careerStats, simulateCareer, simulateTrip, initialState, rng } from '../../src/business/EconomyModel.js';
 
-// Ekonomi simülasyonu (saf hesap): kısa hat seferleri, BusinessConfig sayılarıyla.
-// Her kariyer: 10 sefer; sefer = durak başına bekleyen yolcu binişi, 1–3 durak yolculuk (hat sonunda iner), bilet kesme,
-// iniş, bahşiş, giderler (kömür çuvalı, durak başına su + bakım) ve Nuri'de hesaplaşma.
+// Ekonomi dengesi (bkz. docs/isletme-tasarim.md §11): EconomyModel gerçek modüllerin fonksiyonlarıyla seferleri ve oyuncu
+// ilerlemesini (para yettikçe vagon, rota, personel) simüle eder. Sayılar config'ten gelir; testte kopyalanmaz.
 
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const N = 30;
+const S = { weak: careerStats('weak', { n: N }), mid: careerStats('mid', { n: N }), good: careerStats('good', { n: N }) };
+const med = S.mid.med;
+const firstNet = (s) => med(s.runs.map((r) => r.rows[0].net));
+const between = (x, lo, hi) => {
+  expect(x).toBeGreaterThanOrEqual(lo);
+  expect(x).toBeLessThanOrEqual(hi);
+};
 
-function career(seed, [lo, hi], trips = BUSINESS.sim.trips) {
-  const rand = rng(seed);
-  const { stopsPerTrip: S, maxRide, wagons, tipChance } = BUSINESS.sim;
-  const { coalSack, waterFill, maintLoco, maintWagon } = BUSINESS.costs;
-  const b = new Business(null);
-  const balances = [];
-  let stopNo = 1;
-  for (let trip = 0; trip < trips; trip++) {
-    b.newRun();
-    b.spend(coalSack, 'fuel');
-    for (let i = 0; i < S; i++) {
-      const board = lo + Math.floor(rand() * (hi - lo + 1));
-      for (let k = 0; k < board; k++) {
-        const ride = Math.min(1 + Math.floor(rand() * maxRide), S - i);
-        const t = b.issueTicket({ npcId: `s${seed}-${trip}-${i}-${k}`, name: 'Yolcu', fromNo: stopNo + i, fromName: '', toNo: stopNo + i + ride, toName: '' });
-        b.disembark(t.id);
-        if (rand() < tipChance) b.earn(1, 'tips');
-      }
-      b.spend(waterFill, 'water');
-      b.spend(maintLoco + maintWagon * wagons, 'maintenance');
-    }
-    stopNo += S;
-    b.settle();
-    balances.push(b.balance);
+/** Sabit durumdan ortalama sefer (kontrollü karşılaştırma için) */
+function avgTrip(start, route, player, n = 300) {
+  let net = 0;
+  let gross = 0;
+  for (let s = 0; s < n; s++) {
+    const r = simulateTrip(initialState(start), route, PLAYERS[player], rng(5000 + s));
+    net += r.net;
+    gross += r.gross;
   }
-  return balances;
+  return { net: net / n, gross: gross / n };
 }
 
-/** Yüzlerce kariyerin sefer başına ortalama bakiyesi; ilk yolcu vagonu fiyatına ulaşılan sefer (1 tabanlı) */
-function tripsToWagon(range, n = 400) {
-  const sum = Array(BUSINESS.sim.trips).fill(0);
-  for (let s = 1; s <= n; s++) career(s, range).forEach((v, i) => (sum[i] += v / n));
-  const idx = sum.findIndex((v) => v >= BUSINESS.firstWagonPrice);
-  return { trips: idx < 0 ? Infinity : idx + 1, curve: sum.map((v) => Math.round(v)) };
-}
-
-const LOW = tripsToWagon(BUSINESS.sim.demand.low);
-const AVG = tripsToWagon(BUSINESS.sim.demand.avg);
-const HIGH = tripsToWagon(BUSINESS.sim.demand.high);
-
-describe(`ekonomi simülasyonu: ilk yolcu vagonu (${BUSINESS.firstWagonPrice} ◆) — düşük talep ${LOW.trips}, ortalama ${AVG.trips}, yüksek talep ${HIGH.trips} seferde`, () => {
-  it(`ortalama talepte ${AVG.trips}. seferde ulaşılır (hedef 3–6)`, () => {
-    expect(AVG.trips).toBeGreaterThanOrEqual(3);
-    expect(AVG.trips).toBeLessThanOrEqual(6);
+describe('ekonomi simülasyonu: ilerleme hedefleri', () => {
+  it('ilk kısa sefer net kârı küçük ama hissedilir (orta +12…+25 ◆)', () => {
+    between(firstNet(S.mid), 12, 25);
+    between(firstNet(S.good), 12, 32);
+    between(firstNet(S.weak), 3, 25);
   });
 
-  it('talep arttıkça vagona daha erken ulaşılır; düşük talepte de ulaşılır', () => {
-    expect(HIGH.trips).toBeLessThanOrEqual(AVG.trips);
-    expect(AVG.trips).toBeLessThanOrEqual(LOW.trips);
-    expect(LOW.trips).toBeLessThanOrEqual(BUSINESS.sim.trips);
+  it('2. yolcu vagonu: orta 3–5 seferde (iyi 2–6, zayıf ≤ 18)', () => {
+    between(S.mid.miles.passenger2, 3, 5);
+    between(S.good.miles.passenger2, 2, 6);
+    expect(S.weak.miles.passenger2).toBeLessThanOrEqual(18);
   });
 
-  it('her sefer net kâr: bakiye seferden seferden artar, hiçbir senaryoda eksiye düşmez', () => {
-    for (const range of Object.values(BUSINESS.sim.demand)) {
-      for (let s = 1; s <= 50; s++) {
-        const c = career(s, range);
-        expect(Math.min(...c)).toBeGreaterThanOrEqual(0);
-        expect(c[c.length - 1]).toBeGreaterThan(BUSINESS.startBalance);
+  it('yemekli vagon: orta 8–14. seferde alınır (iyi 6–16)', () => {
+    between(S.mid.miles.dining, 8, 14);
+    between(S.good.miles.dining, 6, 16);
+  });
+
+  it('yemekli vagon aldıktan sonra iyi oyuncunun sefer net geliri en az %40 artar', () => {
+    const base = { rep: 30, cars: { passenger: 2 }, balance: 100 };
+    const a = avgTrip(base, 'short', 'good');
+    const b = avgTrip({ ...base, cars: { passenger: 2, dining: 1 } }, 'short', 'good');
+    expect(b.net / a.net).toBeGreaterThanOrEqual(1.4);
+  });
+
+  it('tüm vagonlar + tüm rotalar açık: orta 25–45 sefer (iyi 15–45)', () => {
+    between(S.mid.miles.all, 25, 45);
+    between(S.good.miles.all, 15, 45);
+  });
+
+  it('sefer süresi (dk): orta oyuncu için ilk sefer ve ortalama makul', () => {
+    const first = med(S.mid.runs.map((r) => r.rows[0].minutes));
+    between(first, 5, 12);
+    const avg = med(S.mid.runs.map((r) => r.rows.slice(0, 25).reduce((a, x) => a + x.minutes, 0) / 25));
+    between(avg, 6, 20);
+    const hours = med(S.mid.runs.map((r) => r.rows.slice(0, r.miles.all).reduce((a, x) => a + x.minutes, 0) / 60));
+    between(hours, 2, 6); // rapor: yaklaşık 4–5 saat
+  });
+
+  it('giderler orta oyuncuda brüt gelirin %35–55’i (ilk 30 sefer)', () => {
+    const ratios = S.mid.runs.map((r) => {
+      const rows = r.rows.slice(0, 30);
+      return rows.reduce((a, x) => a + x.cost, 0) / rows.reduce((a, x) => a + x.gross, 0);
+    });
+    between(med(ratios), 0.35, 0.55);
+  });
+
+  it('oyuncu tipleri sıralı: iyi ≥ orta ≥ zayıf (ilk sefer ve 2. vagon)', () => {
+    expect(firstNet(S.good)).toBeGreaterThanOrEqual(firstNet(S.mid));
+    expect(firstNet(S.mid)).toBeGreaterThan(firstNet(S.weak));
+    expect(S.good.miles.passenger2).toBeLessThanOrEqual(S.mid.miles.passenger2);
+    expect(S.mid.miles.passenger2).toBeLessThanOrEqual(S.weak.miles.passenger2);
+  });
+});
+
+describe('ekonomi simülasyonu: personel', () => {
+  const stage = {
+    stoker: { rep: STAFF.stoker.reputation, cars: { passenger: 2 } },
+    conductor: { rep: STAFF.conductor.reputation, cars: { passenger: 2 } },
+    waiter: { rep: 30, cars: { passenger: 2, dining: 1 } },
+    technician: { rep: STAFF.technician.reputation, cars: { passenger: 3 } },
+  };
+
+  it('her personel kilidinin açıldığı aşamada maaş, sefer başına brüt gelirin ≤ %12’si (orta)', () => {
+    for (const role of Object.keys(stage)) {
+      const st = { ...stage[role], balance: 200 };
+      const { gross } = avgTrip(st, 'short', 'mid');
+      const wage = STAFF[role].wage * ROUTES.short.stops;
+      expect(wage / gross, role).toBeLessThanOrEqual(0.12);
+    }
+  });
+
+  it('teknisyen 3+ yolcu vagonunda kendini amorti eder (orta ve zayıf)', () => {
+    for (const p of ['mid', 'weak']) {
+      const st = { ...stage.technician, balance: 200 };
+      const a = avgTrip(st, 'short', p);
+      const b = avgTrip({ ...st, staff: { technician: true } }, 'short', p);
+      expect(b.net - a.net, p).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('ateşçi / kondüktör / garson: maaş ek gelir ya da kurtarılan kayıpla yaklaşık başa baş ya da kârlı (orta, zayıf)', () => {
+    for (const p of ['mid', 'weak']) {
+      for (const role of ['stoker', 'conductor', 'waiter']) {
+        const st = { ...stage[role], balance: 200 };
+        const a = avgTrip(st, 'short', p);
+        const b = avgTrip({ ...st, staff: { [role]: true } }, 'short', p);
+        expect(b.net - a.net, `${p}/${role}`).toBeGreaterThanOrEqual(-1.5);
       }
     }
+  });
+
+  it('kariyerde orta oyuncu dört personeli de alır', () => {
+    for (const role of Object.keys(stage)) expect(S.mid.staff[role], role).not.toBeNull();
+  });
+});
+
+describe('ekonomi simülasyonu: zayıf oyuncu kilitlenmez', () => {
+  it('bakiye, kömür ve su 0’dan başlasa da bakiye eksiye düşmez ve ilerler (bedava çuval / su vinci)', () => {
+    for (const player of ['weak', 'mid']) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const c = simulateCareer({ player, seed, trips: 20, start: { balance: 0, coal: 0, water: 0 } });
+        expect(Math.min(...c.rows.map((r) => r.balance)), `${player}${seed}`).toBeGreaterThanOrEqual(0);
+        expect(c.rows[c.rows.length - 1].balance, `${player}${seed}`).toBeGreaterThan(0);
+        expect(c.rows.reduce((a, r) => a + r.gross, 0)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('zayıf oyuncunun bakiyesi 40 seferde artar ve ikinci yolcu vagonunu alır', () => {
+    const w = S.weak.runs;
+    expect(med(w.map((r) => r.rows[39].balance))).toBeGreaterThan(BUSINESS.startBalance);
+    expect(med(w.map((r) => r.rows[39].cars.passenger))).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('ekonomi simülasyonu: tutarlılık', () => {
+  it('bakiye eksiye düşmez, vagon sınırları korunur', () => {
+    for (const player of Object.keys(PLAYERS)) {
+      const c = simulateCareer({ player, seed: 7, trips: 40 });
+      for (const r of c.rows) {
+        expect(r.balance).toBeGreaterThanOrEqual(0);
+        expect(r.cars.passenger).toBeLessThanOrEqual(WAGONS.passenger.max);
+        for (const t of ['dining', 'observation', 'collection']) expect(r.cars[t]).toBeLessThanOrEqual(WAGONS[t].max);
+      }
+    }
+  });
+
+  it('aynı seed aynı kariyeri üretir (deterministik)', () => {
+    const a = simulateCareer({ player: 'mid', seed: 3, trips: 15 });
+    const b = simulateCareer({ player: 'mid', seed: 3, trips: 15 });
+    expect(a.rows.map((r) => r.balance)).toEqual(b.rows.map((r) => r.balance));
   });
 });

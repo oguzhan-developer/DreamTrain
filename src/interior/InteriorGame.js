@@ -25,7 +25,7 @@ import { ROUTES, ROUTE_ORDER, canSelect, lockIcon } from '../business/Routes.js'
 import { disembarkEvent } from '../business/Reputation.js';
 import { offersFor, canAccept } from '../business/Contracts.js';
 import { STAFF, STAFF_ORDER, STAFF_WORK, canHire, staffLockIcon, stokerShouldShovel } from '../business/Staff.js';
-import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
+import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost, freeCoalSack } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
@@ -2802,6 +2802,7 @@ export class InteriorGame {
       icon: it.icon,
       text: it.name,
       detail: it.effect,
+      sub: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) ? '0 ◆' : undefined, // bakiye yok + stok yok: durak başına bir çuval bedava
       fn: () => this._vendorBuy(v, it, idx),
     }));
     // Hesaplaşma: son kart. Tahsil edilecek koçan yoksa pasif (son sefer tablosu görünür)
@@ -3023,7 +3024,8 @@ export class InteriorGame {
 
   _vendorBuy(v, it, idx) {
     const g = this.game;
-    const price = vendorPrice(it, v.buys[it.id] || 0);
+    const freeCoal = it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, g.biz.balance); // takılıp kalmasın: durak başına bir çuval bedava
+    const price = freeCoal ? 0 : vendorPrice(it, v.buys[it.id] || 0);
     const again = (line) => this._talkToVendor(v, idx, line);
     if (['tea', 'blanket', 'plank'].includes(it.id) && this.held) {
       g.sfx.invalid();
@@ -3038,7 +3040,8 @@ export class InteriorGame {
       v.kiosk?.react('surprised', 1.5);
       return again('Ona prizman yetmiyor, tabelaya bir bak.');
     }
-    if (!g.biz.spend(price, it.id === 'coal' ? 'fuel' : 'supplies')) return again('Ona prizman yetmiyor, tabelaya bir bak.'); // bakiye eksiye düşmez
+    if (freeCoal) v.freeCoal = true;
+    else if (!g.biz.spend(price, it.id === 'coal' ? 'fuel' : 'supplies')) return again('Ona prizman yetmiyor, tabelaya bir bak.'); // bakiye eksiye düşmez
     g.persistBusiness(); // her harcamada kalıcı kayıt
     recordBuy(v.buys, it.id);
     switch (it.id) {
@@ -3156,7 +3159,10 @@ export class InteriorGame {
       case 'throttle':
         return 'Gaz Kolu';
       case 'platformWater':
-        return waterFillCost(this.water) === null ? 'Su Vinci · depo dolu' : 'E — Su Vinci · 2 ◆';
+        {
+          const wc = waterFillCost(this.water, this.game.biz.balance);
+          return wc === null ? 'Su Vinci · depo dolu' : `E — Su Vinci · ${wc} ◆`;
+        }
       case 'cord':
         return 'Düdük İpi';
       case 'cabSeat':
@@ -4439,8 +4445,8 @@ export class InteriorGame {
   /** Perondaki su vincinden kazan suyunu doldur: 2 ◆ (spend 'water') */
   fillWater() {
     const g = this.game;
-    const cost = waterFillCost(this.water);
-    if (cost === null || g.biz.balance < cost || !g.biz.spend(cost, 'water')) {
+    const cost = waterFillCost(this.water, g.biz.balance);
+    if (cost === null || g.biz.balance < cost || (cost > 0 && !g.biz.spend(cost, 'water'))) {
       g.sfx.invalid();
       return false;
     }

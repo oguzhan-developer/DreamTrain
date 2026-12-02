@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { offersFor, canAccept, sanitizeContracts, resolveArrival, resolveMiss, contractReward } from '../../src/business/Contracts.js';
 import { STAFF, STAFF_ORDER, canHire, totalWage, payWages, sanitizeStaff, maintenanceWithStaff, repairWithStaff, stokerShouldShovel, staffLockIcon } from '../../src/business/Staff.js';
 import { Business } from '../../src/business/Business.js';
+import { BUSINESS } from '../../src/business/BusinessConfig.js';
 
 describe('Contracts', () => {
-  it('teklifler deterministik, 2 adet, farklı k, ödül 6 + 4k', () => {
+  it('teklifler deterministik, 2 adet, farklı k, ödül base + perStop·k', () => {
     for (let no = 0; no < 40; no++) {
       const a = offersFor(no);
       expect(a).toEqual(offersFor(no));
@@ -17,7 +18,7 @@ describe('Contracts', () => {
         expect(o.reward).toBe(contractReward(o.k));
       }
     }
-    expect(contractReward(2)).toBe(14);
+    expect(contractReward(2)).toBe(BUSINESS.contracts.base + 2 * BUSINESS.contracts.perStop);
   });
 
   it('kabul kuralları: itibar 15, en fazla 2 aktif, aynı teklif iki kez olmaz', () => {
@@ -72,10 +73,11 @@ describe('Contracts', () => {
 describe('Staff', () => {
   it('tablo ve kilitler', () => {
     expect(STAFF_ORDER).toEqual(['stoker', 'conductor', 'waiter', 'technician']);
-    expect(STAFF.stoker).toMatchObject({ wage: 1.5, reputation: 15 });
-    expect(STAFF.conductor).toMatchObject({ wage: 2, reputation: 25 });
-    expect(STAFF.waiter).toMatchObject({ wage: 1.5, requires: 'dining' });
-    expect(STAFF.technician).toMatchObject({ wage: 1, reputation: 20 });
+    expect(STAFF.stoker).toMatchObject({ reputation: 15 });
+    expect(STAFF.conductor).toMatchObject({ reputation: 25 });
+    expect(STAFF.waiter).toMatchObject({ requires: 'dining' });
+    expect(STAFF.technician).toMatchObject({ reputation: 20 });
+    for (const r of STAFF_ORDER) expect(STAFF[r].wage).toBeGreaterThan(0);
     expect(canHire('stoker', { reputation: 14 })).toMatchObject({ ok: false, reason: 'reputation', need: 15 });
     expect(canHire('stoker', { reputation: 15 }).ok).toBe(true);
     expect(canHire('waiter', { reputation: 0 }, ['cab', 'boiler', 'passenger'])).toMatchObject({ ok: false, reason: 'requires' });
@@ -86,10 +88,10 @@ describe('Staff', () => {
 
   it('maaş: yetmeyen ayrılır; toplam', () => {
     const staff = { stoker: true, conductor: true, waiter: false, technician: true };
-    expect(totalWage(staff)).toBe(4.5);
-    let bal = 3.5;
+    expect(totalWage(staff)).toBeCloseTo(STAFF.stoker.wage + STAFF.conductor.wage + STAFF.technician.wage, 5);
+    let bal = STAFF.stoker.wage + STAFF.conductor.wage;
     const r = payWages(staff, (w) => (w <= bal + 1e-9 ? ((bal -= w), true) : false));
-    expect(r.quit).toEqual(['technician']); // 1,5 + 2 ödenir, kalan 0: teknisyen (1) ayrılır
+    expect(r.quit).toEqual(['technician']); // ateşçi + kondüktör ödenir, kalan 0: teknisyen ayrılır
   });
 
   it('indirimler ve ateşçi koşulu', () => {
@@ -111,10 +113,11 @@ describe('Staff', () => {
     expect(b2.staff).toEqual(b.staff);
     const bal = b.balance;
     const r = b.payStaff();
-    expect(r.paid).toBe(3.5);
-    expect(b.balance).toBe(bal - 3.5);
-    expect(b.economy.ledger.expense.staff).toBe(3.5);
-    b.economy.balance = 1.5;
+    const wages = STAFF.stoker.wage + STAFF.conductor.wage;
+    expect(r.paid).toBeCloseTo(wages, 5);
+    expect(b.balance).toBeCloseTo(bal - wages, 5);
+    expect(b.economy.ledger.expense.staff).toBeCloseTo(wages, 5);
+    b.economy.balance = STAFF.stoker.wage; // ateşçiye yeter, kondüktöre yetmez
     const r2 = b.payStaff();
     expect(r2.quit).toEqual(['conductor']);
     expect(b.staff.conductor).toBe(false);
