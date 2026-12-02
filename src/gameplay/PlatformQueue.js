@@ -45,7 +45,9 @@ export function balanceDoors(entries, doors, caps = null) {
     let bs = Infinity;
     for (let d = 0; d < doors.length; d++) {
       const cap = caps ? Math.max(0.25, caps[d] ?? 1) : 1;
-      const s = (l[d] + 1) / cap + (e.prefer != null ? Math.abs(doors[d] - e.prefer) * 0.002 : 0);
+      // kapasite (komşu vagonlardaki boş koltuk) dolmuş kapı, boşu olan varken seçilmez: binenin koltuğu kapısına komşu kalır
+      const full = caps && l[d] >= (caps[d] ?? 1) ? 1000 : 0;
+      const s = (l[d] + 1) / cap + full + (e.prefer != null ? Math.abs(doors[d] - e.prefer) * 0.002 : 0);
       if (s < bs) {
         bs = s;
         best = d;
@@ -105,4 +107,27 @@ export function planQueues({ entries, doors, length, platformX, area = null, blo
     }
   }
   return res;
+}
+
+/**
+ * Binenleri koltuklara kapıya komşu vagonlardan paylaştırır (zincir: kapı k, cars[k] ve cars[k+1] arasındadır; solda kalan koltuk önce kullanılır).
+ * demand[k]: k. kapının kuyruğundaki binen sayısı; free[c]: c. vagonda boş koltuk sayısı.
+ * @returns {{ seats: Array<Array<number>>, over: number[] }} seats[k] = o kapıya düşen vagon indeksleri (her biri bir koltuk); over[k] = karşılanamayan sayı
+ */
+export function allocateDoorSeats(demand, free) {
+  const left = free.slice();
+  const seats = demand.map(() => []);
+  const over = demand.map(() => 0);
+  demand.forEach((n, k) => {
+    for (let i = 0; i < n; i++) {
+      const c = left[k] > 0 ? k : left[k + 1] > 0 ? k + 1 : -1; // k: solda kalan vagon, k+1: sağ komşu
+      if (c < 0) {
+        over[k]++;
+        continue;
+      }
+      left[c]--;
+      seats[k].push(c);
+    }
+  });
+  return { seats, over, left };
 }

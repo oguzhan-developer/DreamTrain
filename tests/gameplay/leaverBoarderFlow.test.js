@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { StopSystem, STOP } from '../../src/gameplay/StopSystem.js';
 import { InteriorGame } from '../../src/interior/InteriorGame.js';
+import { CAR } from '../../src/interior/TrainLayout.js';
 import { DoorLocks } from '../../src/interior/DoorCoordinator.js';
 
 const bus = { emit() {} };
@@ -223,4 +224,95 @@ describe('Peron kenarı kapıya yaklaşma: deterministik öncelik (karşılıkl�
       }
     });
   }
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('Kuyruk kapısı = biniş kapısı (gerçek _spawnWaiting + kuyruk planı + boardWaiting + koltuk paylaştırma)', () => {
+  const gap = CAR.gap;
+  const doorU = [-36, -24, -12, 0];
+
+  function scenario(seed, freePer, waiters) {
+    let a = seed >>> 0;
+    const r = () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
+    vi.spyOn(Math, 'random').mockImplementation(r); // yerleşim/seçimler tohumlu: test tekrarlanabilir
+    const ss = new StopSystem(new THREE.Scene(), bus, { headless: true });
+    ss.doorZs = () => doorU;
+    ss.trainLen = () => 60;
+    ss.passengerCars = () => 4;
+    const cars = [{ uStart: doorU[0] + gap / 2 - 11 }, ...doorU.map((u) => ({ uStart: u + gap / 2 }))]; // cars[k+1].uStart - gap/2 = doorU[k]
+    const views = cars.map((c, i) => ({ seats: Array.from({ length: i === 0 ? 0 : freePer[i - 1] }, () => ({})) }));
+    const free = (i) => views[i].seats.length;
+    const share = (i) => (i < 0 || i >= cars.length ? 0 : free(i) / ((i > 0 ? 1 : 0) + (i < cars.length - 1 ? 1 : 0) || 1));
+    ss.doorCaps = () => cars.slice(1).map((c, i) => Math.round(share(i) + share(i + 1)));
+    const st = ss.plan(STOP.firstAt);
+    st.group.position.set(0, 0, 0);
+    st.state = 'stopped';
+    st.announced = true;
+    st.d = 1;
+    st.biome = null;
+    ss._lastTrainD = 0;
+    ss._spawnWaiting(st, waiters);
+    ss._planQueue(st);
+    const total = views.reduce((n, v) => n + v.seats.length, 0);
+    const count = ss.boardWaiting(st, total);
+    const walkers = ss.claimBoarders(st);
+    const queueDoor = walkers.map((wk) => wk.queueU);
+    const ctx = { interior: { layout: { cars }, viewOf: (c) => views[cars.indexOf(c)] } };
+    const alloc = InteriorGame.prototype._allocBoardSeats.call(ctx, walkers.slice(0, count));
+    // InteriorGame._boardNow'ın kapı seçimi: koltuğun vagonunun, kuyruk kapısı olan kapısı
+    const entry = walkers.map((wk, i) => {
+      const c = alloc[i]?.carIdx;
+      if (c === undefined) return null;
+      const ds = [];
+      if (c > 0) ds.push(cars[c].uStart - gap / 2);
+      if (c < cars.length - 1) ds.push(cars[c + 1].uStart - gap / 2);
+      return ds.find((u) => Math.abs(u - wk.queueU) < 0.05) ?? null;
+    });
+    return { ss, st, walkers, queueDoor, alloc, entry, count, r };
+  }
+
+  it('her binenin biniş kapısı kuyruk kapısıdır; peronda < 4 m yürür, ışınlanma yok, hepsi <60 sn biner', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const o = scenario(seed, [5, 4, 5, 4], 18);
+      const { ss, st, walkers } = o;
+      expect(o.count, `seed ${seed}`).toBeGreaterThan(10);
+      o.entry.forEach((u, i) => {
+        expect(u, `seed ${seed} #${i}`).not.toBeNull();
+        expect(u, `seed ${seed} #${i}`).toBe(o.queueDoor[i]);
+      });
+      const items = st.waiting.filter((w) => w.walk);
+      items.forEach((w, n) => {
+        w.walk.entryU = w.walk.queueU;
+        w.walk.doorZ = w.walk.queueU;
+        ss.locks.pickDoor([{ key: DoorLocks.key(w.walk.queueU), cost: 0 }], w.walk);
+        w.pathStart = w.fig.position.clone();
+        w.path = 0;
+        w.lastP = w.fig.position.clone();
+      });
+      const dt = 0.05;
+      let t = 0;
+      for (; t < 60; t += dt) {
+        ss.update(dt, 0, 0, []);
+        st.state = 'stopped';
+        for (const w of items) {
+          const wk = w.walk;
+          w.path += w.fig.position.distanceTo(w.lastP);
+          w.lastP.copy(w.fig.position);
+          if (wk.entered && !wk.done) {
+            wk.inT = (wk.inT || 0) + dt;
+            if (wk.inT > 1.2) {
+              ss.locks.releaseOwner(wk);
+              wk.done = true;
+            }
+          }
+        }
+        if (items.every((w) => w.walk.entered)) break;
+      }
+      expect(items.every((w) => w.walk.entered), `seed ${seed}`).toBe(true);
+      expect(items.filter((w) => w.walk.forced).length, `seed ${seed}`).toBe(0);
+      expect(t, `seed ${seed}`).toBeLessThan(60);
+      for (const w of items) expect(Math.abs(w.pathStart.z - w.walk.doorZ), `seed ${seed}`).toBeLessThan(4);
+    }
+  });
 });

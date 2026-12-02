@@ -15,6 +15,7 @@ import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
+import { allocateDoorSeats } from '../gameplay/PlatformQueue.js';
 import { Progress, BoardGate } from './DoorCoordinator.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
@@ -2123,13 +2124,14 @@ export class InteriorGame {
     const cars = this.interior.layout.cars;
     let boarded = 0;
     const newcomers = [];
+    const alloc = this._allocBoardSeats(walkers.slice(0, count)); // kuyruğun kapısına komşu vagonda koltuk: peronda/içeride kapıdan kapıya yürüme olmaz
     for (let i = 0; i < count; i++) {
       // Perondaki yolcunun aynı kılık ve varyantını koru
       const wk = walkers[i];
       const r = Math.random();
       const variant = wk?.variant || (r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip');
       const biome = wk?.biome || g.world.currentId;
-      const npc = this.addPassenger(variant, biome, { ...(wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {}), doorU: wk?.queueU ?? null });
+      const npc = this.addPassenger(variant, biome, { ...(wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {}), doorU: wk?.queueU ?? null, ...(alloc[i] || {}) });
       if (!npc) continue;
       if (wk) {
         // Yolcuyu oturacağı vagonun en yakın körük kapısına yönlendir (içeri girince ışınlanmasın)
@@ -2169,6 +2171,48 @@ export class InteriorGame {
       this.popup(`Tren dolu! ${left} yolcu peronda kaldı`, 'warn');
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
     }
+  }
+
+  /**
+   * Binenlere kuyruk kapılarına komşu vagonlardan koltuk ayırır (zincir paylaştırma, bkz. allocateDoorSeats). Dönüş: her binen için { carIdx, seatIdx } ya da null.
+   * Komşu koltuğu kalmayan (nadir) binen en yakın boş koltuğa atanır ve kuyruk kapısı o koltuğun kapısına çevrilir.
+   */
+  _allocBoardSeats(walkers) {
+    const cars = this.interior.layout.cars;
+    const out = walkers.map(() => null);
+    if (cars.length < 2) return out;
+    const doorU = (k) => cars[k + 1].uStart - CAR.gap / 2;
+    const views = cars.map((c) => this.interior.viewOf(c));
+    const freeSeats = views.map((v) => (v?.seats || []).map((s, i) => (!s.npc && !s.player ? i : -1)).filter((i) => i >= 0));
+    const demand = cars.slice(1).map(() => 0);
+    const door = walkers.map((wk) => {
+      if (wk?.queueU == null) return -1;
+      for (let k = 0; k < demand.length; k++) if (Math.abs(doorU(k) - wk.queueU) < 0.05) return k;
+      return -1;
+    });
+    door.forEach((k) => {
+      if (k >= 0) demand[k]++;
+    });
+    const { seats, left } = allocateDoorSeats(demand, freeSeats.map((f) => f.length));
+    const take = (c) => freeSeats[c].splice(Math.floor(Math.random() * freeSeats[c].length), 1)[0];
+    walkers.forEach((wk, i) => {
+      const k = door[i];
+      if (k < 0) return;
+      let c = seats[k].shift();
+      if (c === undefined) {
+        // komşu vagonlar doldu: en yakın boş koltuğun vagonu; kuyruk kapısı o vagonun (k'ya yakın) kapısı olur
+        let bc = -1;
+        for (let j = 0; j < left.length; j++) if (left[j] > 0 && (bc < 0 || Math.abs(j - k - 0.5) < Math.abs(bc - k - 0.5))) bc = j;
+        if (bc < 0) return;
+        left[bc]--;
+        c = bc;
+        const cand = [c - 1, c].filter((d) => d >= 0 && d < demand.length);
+        const nd = cand.reduce((a, d) => (Math.abs(d - k) < Math.abs(a - k) ? d : a), cand[0]);
+        wk.queueU = doorU(nd);
+      }
+      if (freeSeats[c]?.length) out[i] = { carIdx: c, seatIdx: take(c) };
+    });
+    return out;
   }
 
   /** Kapılarda yarım kalan biniş/iniş var mı? (StopSystem.ready bunu bekler) */

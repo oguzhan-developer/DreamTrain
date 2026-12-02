@@ -110,7 +110,9 @@ export class Game {
     this.stops.doorCaps = () => {
       const cars = this.interior.layout.cars;
       const free = (c) => (this.interior.viewOf(c)?.seats || []).filter((s) => !s.npc && !s.player).length;
-      return cars.slice(1).map((c, i) => free(cars[i]) + free(c));
+      // vagonun boş koltukları komşu kapılara eşit paylaştırılır (iki kapı aynı koltuğu iki kez saymaz)
+      const share = (i) => (i < 0 || i >= cars.length ? 0 : free(cars[i]) / ((i > 0 ? 1 : 0) + (i < cars.length - 1 ? 1 : 0) || 1));
+      return cars.slice(1).map((c, i) => Math.round(share(i) + share(i + 1)));
     };
     this.stops.biomeAt = (d) => this.world.plan.segmentAt(d).id;
     this.risk = new RiskRewardSystem(this.scene, this.bus);

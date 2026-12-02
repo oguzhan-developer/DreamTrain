@@ -1147,7 +1147,7 @@ export class StopSystem {
             }
           } else if (idle) blocked = true;
           // meşru bekleme: yalnızca gerçekten kapı kilidi/sırası dolu (kapıda sırada) ya da önündeki kapıda sırada bekliyorsa; yürüyen birini beklemek (ya da kapı boşken beklemek) bekçiyi durdurmaz
-          if (blocked || idle) wk.waitFlag = !(wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk) && ((idle && this._lockBusy(wk)) || !!blocker?.w?.walk?.doorIdle);
+          if (blocked || idle) wk.waitFlag = !(wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk) && ((idle && this._lockBusy(wk)) || !!blocker?.w?.walk?.doorIdle || !!blocker?.w?.walk?.waitFlag); // kapıda sırada bekleyenin (ya da onu bekleyenin) arkasında beklemek de meşru: öncelik toplam sıralı olduğu için zincir döngüsüz biter
           if (blocked) {
             f.x = px;
             f.z = pz;
