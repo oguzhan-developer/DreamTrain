@@ -13,6 +13,43 @@ export const DOOR = {
   loadPenalty: 3, // kapıdaki her kişi için ek maliyet (m)
 };
 
+export const BOARD = {
+  alightMax: 25, // inenlerin bitmesi en çok bu kadar beklenir; sonra biniş yine de başlar (kilitlenme güvencesi)
+};
+
+/**
+ * Biniş kapısı: bir durakta önce inenler iner, sonra binenler biner. arm(stop) ile biniş beklemeye alınır;
+ * tick(dt, alighting) her karede çağrılır: inen kalmadıysa ya da alightMax dolduysa bekleyen durağı döndürür (biniş başlar).
+ */
+export class BoardGate {
+  constructor(max = BOARD.alightMax) {
+    this.max = max;
+    this.pending = null;
+    this.t = 0;
+  }
+
+  /** Aynı durak zaten bekliyorsa süre sıfırlanmaz */
+  arm(stop) {
+    if (this.pending === stop) return;
+    this.pending = stop;
+    this.t = 0;
+  }
+
+  clear() {
+    this.pending = null;
+    this.t = 0;
+  }
+
+  tick(dt, alighting) {
+    if (!this.pending) return null;
+    this.t += dt;
+    if (alighting && this.t < this.max) return null;
+    const s = this.pending;
+    this.clear();
+    return s;
+  }
+}
+
 export class DoorLocks {
   constructor() {
     this.map = new Map(); // key → { owner, t }

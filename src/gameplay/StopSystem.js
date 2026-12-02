@@ -10,7 +10,7 @@ import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
 import { Progress } from '../interior/DoorCoordinator.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
-import { planQueues } from './PlatformQueue.js';
+import { planQueues, QUEUE } from './PlatformQueue.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
@@ -110,6 +110,7 @@ export class StopSystem {
     this._shared = null;
     this.locks = new DoorLocks(); // körük kapıları: tek yetkili sıra (inen önce, sonra binen), eşikte tek kişi (InteriorGame da kullanır)
     this.interiorBusy = () => false; // InteriorGame bağlar: iç mekânda yarım kalan biniş/iniş var mı
+    this.interiorAlighting = () => false; // InteriorGame bağlar: iç mekânda inecek (henüz inmemiş) yolcu ya da bekleyen biniş var mı
     this.reset();
   }
 
@@ -220,6 +221,16 @@ export class StopSystem {
   /** Kapılarda yarım kalan biniş/iniş var mı? (peronda yürüyen binen, kapı kilidini tutan inen, içerideki biniş/iniş) */
   doorBusy(s) {
     return s.waiting.some((w) => w.walk && !w.walk.entered) || s.walkers.some((w) => w.lock) || this.interiorBusy();
+  }
+
+  /** Perondaki bir inen hâlâ kapı kilidini tutuyor mu? (kapıdan yeni çıktı, henüz uzaklaşmadı) */
+  platformAlighting(s) {
+    return s.walkers.some((w) => w.lock && w.fig.visible);
+  }
+
+  /** Bu durakta iniş sürüyor mu? (içeride inecek yolcu, bekleyen biniş ya da perondaki inen): kuyruktakiler kapı koridorundan uzak durur, binenler beklemede */
+  alighting(s) {
+    return s.state === 'stopped' && (this.interiorAlighting() || this.platformAlighting(s));
   }
 
   /** Binmekte olan peron yolcusunu kapıya varmış sayar: iç mekân onu doğrudan koltuğuna yerleştirir */
@@ -811,7 +822,7 @@ export class StopSystem {
   }
 
   /** Kuyruk noktasına yürür (öndeki biniş yapınca kayan kuyruk), varınca kapıya döner */
-  _queueStep(w, dt) {
+  _queueStep(w, dt, bands = null) {
     const f = w.fig.position;
     const q = w.q;
     const dx = q.x + q.jx - f.x;
@@ -819,8 +830,26 @@ export class StopSystem {
     const d = Math.hypot(dx, dz);
     if (d > 0.03) {
       const st = Math.min(d, 1.1 * dt);
-      f.x += (dx / d) * st;
-      f.z += (dz / d) * st;
+      let mx = (dx / d) * st;
+      let mz = (dz / d) * st;
+      if (bands) {
+        // iniş sürerken kapı koridoruna (kapı ekseni ± doorClear) girilmez; içindeyse koridordan dışarı çıkılır
+        const half = QUEUE.doorClear - 0.1;
+        for (const bz of bands) {
+          if (Math.abs(f.z - bz) < half) {
+            mx = 0;
+            mz = (f.z >= bz ? 1 : -1) * st;
+            break;
+          }
+          if (Math.abs(f.z + mz - bz) < half) {
+            mx = 0;
+            mz = 0;
+            break;
+          }
+        }
+      }
+      f.x += mx;
+      f.z += mz;
       f.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.04;
       turnToward(w.fig, Math.atan2(dx, dz), dt);
     } else {
@@ -1025,6 +1054,8 @@ export class StopSystem {
       }
     }
     if (s.d - this._lastTrainD < 300) this._planQueue(s);
+    const hold = this.alighting(s);
+    const bands = hold ? this.doorZs().map((z) => z - s.group.position.z) : null; // inenlerin koridorları (kapı ekseni)
     for (const w of s.waiting) {
       w.phase += dt;
       w.fig.userData.updateWalk?.(dt);
@@ -1123,7 +1154,7 @@ export class StopSystem {
           } else wk.waitT = 0;
         }
       } else {
-        if (w.q) this._queueStep(w, dt);
+        if (w.q) this._queueStep(w, dt, bands);
         w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
         // kaçırılan durakta yolcular boynunu büker
         if (s.state === 'missed' || s.state === 'gone') w.fig.children[0].rotation.x = 0.25;

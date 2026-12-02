@@ -15,7 +15,7 @@ import { PassengerLife } from './PassengerLife.js';
 import { turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
-import { Progress } from './DoorCoordinator.js';
+import { Progress, BoardGate } from './DoorCoordinator.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
@@ -197,6 +197,7 @@ export class InteriorGame {
     this.telescope = null;
     this.stopTimer = 0;
     this.stopStation = null;
+    this.boardGate = new BoardGate(); // iniş bitmeden biniş başlamaz (bkz. _boardPlatform)
     this.taskUid = 1;
     this.leverZone = null;
     for (const k of Object.keys(this.itemModels)) this.itemModels[k].visible = false;
@@ -2065,6 +2066,7 @@ export class InteriorGame {
     this.stopTimer = Infinity; // şalter kaldırılana kadar
     this.stopStation = stop;
     g.stops.interiorBusy = () => this._doorsBusy();
+    g.stops.interiorAlighting = () => this._alighting();
     g.sfx.station();
     if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
     if (first) this.popup(`${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor`, 'big');
@@ -2086,8 +2088,32 @@ export class InteriorGame {
     if (stop.gift) this._spawnGift(stop);
   }
 
-  /** Peronda bekleyenlerden boş koltuk kadarı trene biner (varışta ve bekleme salonu yatırımıyla gelen ek yolcular için). */
+  /** Trende inmek isteyen (kapıya varmamış) yolcu ya da kapı kilidini tutan peron inen var mı */
+  _alighting() {
+    const st = this.stopStation;
+    return this.npcs.some((n) => n.leaving) || (!!st && this.game.stops.platformAlighting(st));
+  }
+
+  /** Durak kapı evresi (hata ayıklama): inenler inerken 'alighting', binenler yürürken 'boarding', yoksa 'idle' */
+  doorPhase() {
+    if (this.boardGate.pending || this._alighting()) return 'alighting';
+    const st = this.stopStation;
+    if (this.npcs.some((n) => n.boardWalk || n.boarding) || (st && st.waiting.some((w) => w.walk && !w.walk.entered))) return 'boarding';
+    return 'idle';
+  }
+
+  /** Peronda bekleyenlerden boş koltuk kadarı trene biner (varışta ve bekleme salonu yatırımıyla gelen ek yolcular için).
+   *  Trenden inen varsa önce inişin bitmesi beklenir (en çok BOARD.alightMax sn); inen yoksa biniş hemen başlar. */
   _boardPlatform(stop) {
+    if (this._alighting()) {
+      this.boardGate.arm(stop);
+      return;
+    }
+    this.boardGate.clear();
+    this._boardNow(stop);
+  }
+
+  _boardNow(stop) {
     const g = this.game;
     // Binenler: yalnızca boş koltuk kadar yolcu trene yürür, sığmayanlar peronda kalır
     const waiting = g.stops.waitingCount(stop);
@@ -2147,11 +2173,12 @@ export class InteriorGame {
 
   /** Kapılarda yarım kalan biniş/iniş var mı? (StopSystem.ready bunu bekler) */
   _doorsBusy() {
-    return this.npcs.some((n) => n.leaving || n.boardWalk || n.boarding?.owner);
+    return !!this.boardGate.pending || this.npcs.some((n) => n.leaving || n.boardWalk || n.boarding?.owner);
   }
 
   /** Kalkışta yarım kalan biniş/inişler kesinleşir: binen koltuğunda (bilet turu listesinde kalır), inen perona geçmiş sayılır; kapı kilitleri bırakılır */
   _settleDoors() {
+    this.boardGate.clear();
     for (const n of this.npcs.slice()) {
       if (n.boardWalk) {
         n.boardWalk = null;
@@ -4250,6 +4277,10 @@ export class InteriorGame {
     this._updatePry(dt);
     this.life.update(dt);
     this._updateLeavers(dt);
+    if (this.boardGate.pending) {
+      const bs = this.boardGate.tick(dt, this._alighting());
+      if (bs && bs === this.stopStation) this._boardNow(bs);
+    }
     this._updateStopWait(dt);
     this.masks.update(dt);
     this._updateKitchen(dt);

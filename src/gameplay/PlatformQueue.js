@@ -10,7 +10,7 @@ export const QUEUE = {
   rows: 4,
   perRow: 7, // bir sırada en çok kişi (daha fazlası arkaya uzar: aday sayısı kadar)
   spacing: 0.72, // sıradakiler arası (peron boyunca)
-  doorClear: 1.0, // kapı ekseninden ilk kuyruk noktasına uzaklık; bu bant (inenlerin koridoru) boş kalır
+  doorClear: 1.5, // kapı ekseninden ilk kuyruk noktasına uzaklık; bu bant (inenlerin kapıdan peron içine düz yürüdüğü koridor, gövde payıyla) boş kalır
   minGap: 0.62, // iki kuyruk noktası arası en az
   radius: 0.3, // gövde yarıçapı (engel payı)
   endPad: 1.0, // peron uçlarından pay

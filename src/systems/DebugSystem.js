@@ -200,7 +200,7 @@ export class DebugSystem {
       doors: () => {
         const st = game.inside.stopStation || game.stops.current();
         const label = (o) => o?.name || (o?.lookId ? `peron:${o.lookId}` : o?.uid) || 'jeton';
-        return { busy: st ? game.stops.doorBusy(st) : false, doors: game.stops.locks.snapshot(label), boarding: game.inside.npcs.filter((x) => x.boardWalk || x.boarding).length, leaving: game.inside.npcs.filter((x) => x.leaving).length };
+        return { busy: st ? game.stops.doorBusy(st) : false, doors: game.stops.locks.snapshot(label), boarding: game.inside.npcs.filter((x) => x.boardWalk || x.boarding).length, leaving: game.inside.npcs.filter((x) => x.leaving).length, phase: game.inside.doorPhase() };
       },
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
