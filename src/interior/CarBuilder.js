@@ -914,9 +914,110 @@ function buildCab(car, skin, tex) {
   medStand.userData.empty = false;
   group.add(medStand);
   interactable(medStand, { kind: 'medkit' });
+  cabDecor(group, len);
   const panes = glassPanes(group, len, windows, 1.8, car);
   const lampList = lamps(group, len);
   return { group, levers, throttle: thr, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
+}
+
+/** Kabin süsleri: ahşap-pirinç kaplama, perçin, pervaz, borular, vana, saat, harita, ceviz kirişler, sıcak ışık (oyun mantığına dokunmaz) */
+function cabDecor(group, len) {
+  const z0 = -len / 2;
+  const P = [];
+  const CREAM_W = 0xf4e6c4;
+  const MAHOG = 0x7a3f22;
+  const RED_C = 0x8a2a3a;
+  // konsol ön yüzü: pirinç çerçeveli ahşap dolgu panelleri + alt süpürgelik + perçinler
+  P.push(part(PRIM.box, BRASS, { p: [0, F + 0.06, z0 + 1.008], s: [HW * 2, 0.07, 0.03] }));
+  P.push(part(PRIM.box, BRASS, { p: [0, F + 0.93, z0 + 1.008], s: [HW * 2, 0.04, 0.03] }));
+  for (let i = 0; i < 5; i++) {
+    const cx = -HW + 0.28 + i * ((HW * 2 - 0.56) / 4);
+    P.push(part(PRIM.box, MAHOG, { p: [cx, F + 0.5, z0 + 1.012], s: [0.4, 0.7, 0.02] }));
+    P.push(part(PRIM.box, WOOD, { p: [cx, F + 0.5, z0 + 1.024], s: [0.32, 0.6, 0.01] }));
+    for (const [dx, dy] of [[-0.17, 0.3], [0.17, 0.3], [-0.17, -0.3], [0.17, -0.3]]) {
+      P.push(part(PRIM.sphere, BRASS, { p: [cx + dx, F + 0.5 + dy, z0 + 1.03], s: 0.025 }));
+    }
+  }
+  // konsol yan pervazları (pirinç köşe şeritleri)
+  for (const sx of [-1, 1]) {
+    P.push(part(PRIM.box, BRASS, { p: [sx * (HW - 0.015), F + 0.5, z0 + 1.0], s: [0.03, 1.02, 0.04] }));
+  }
+  // üst eğik panelin arka kenarına perçin sırası
+  for (let i = 0; i < 14; i++) P.push(part(PRIM.sphere, BRASS, { p: [-HW + 0.12 + i * ((HW * 2 - 0.24) / 13), F + 1.075, z0 + 0.22], s: 0.022 }));
+  // ön cam çerçevesi: yan sütunlar + üst kiriş (görüşü kapatmayacak kadar ince) ve pirinç pervaz
+  P.push(part(PRIM.box, WOOD_D, { p: [0, F + 2.55, z0 + 0.05], s: [HW * 2, 0.1, 0.08] }));
+  P.push(part(PRIM.box, BRASS, { p: [0, F + 2.495, z0 + 0.06], s: [HW * 2, 0.02, 0.05] }));
+  for (const sx of [-1, 1]) {
+    P.push(part(PRIM.box, WOOD_D, { p: [sx * (HW - 0.04), F + 1.78, z0 + 0.05], s: [0.08, 1.5, 0.08] }));
+    P.push(part(PRIM.box, BRASS, { p: [sx * (HW - 0.095), F + 1.78, z0 + 0.06], s: [0.02, 1.5, 0.05] }));
+  }
+  // ön duvarda cam üstü kaplama şeridi
+  P.push(part(PRIM.box, MAHOG, { p: [0, F + 2.95, z0 + 0.04], s: [HW * 2, 0.5, 0.05] }));
+  // saat: pirinç çerçeveli, krem yüzlü, akrep-yelkovan (cam üstü kaplamada, sağda)
+  const cx = 0.75, cy = F + 2.95, cz = z0 + 0.075;
+  P.push(part(PRIM.cyl, BRASS, { p: [cx, cy, cz], r: [Math.PI / 2, 0, 0], s: [0.34, 0.03, 0.34] }));
+  P.push(part(PRIM.cyl, CREAM_W, { p: [cx, cy, cz + 0.012], r: [Math.PI / 2, 0, 0], s: [0.29, 0.03, 0.29] }));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    P.push(part(PRIM.box, DARK, { p: [cx + Math.sin(a) * 0.12, cy + Math.cos(a) * 0.12, cz + 0.032], r: [0, 0, -a], s: [0.012, i % 3 ? 0.02 : 0.035, 0.006] }));
+  }
+  P.push(part(PRIM.box, DARK, { p: [cx + 0.02, cy + 0.03, cz + 0.034], r: [0, 0, -0.9], s: [0.012, 0.1, 0.006] }));
+  P.push(part(PRIM.box, DARK, { p: [cx - 0.01, cy + 0.04, cz + 0.036], r: [0, 0, 0.5], s: [0.01, 0.14, 0.006] }));
+  P.push(part(PRIM.sphere, BRASS, { p: [cx, cy, cz + 0.04], s: 0.02 }));
+  // pirinç borular: iki yan duvar boyunca tavan altında + ön köşede dikey boru
+  for (const sx of [-1, 1]) {
+    const x = sx * (HW - 0.09);
+    P.push(part(PRIM.cyl, BRASS, { p: [x, F + 3.0, z0 + 1.8], r: [Math.PI / 2, 0, 0], s: [0.07, 3.2, 0.07] }));
+    for (const z of [0.4, 1.4, 2.4, 3.2]) P.push(part(PRIM.cyl, DARK, { p: [x, F + 3.0, z0 + z], r: [Math.PI / 2, 0, 0], s: [0.1, 0.06, 0.1] }));
+    P.push(part(PRIM.box, DARK, { p: [x + sx * 0.04, F + 3.0, z0 + 0.4], s: [0.04, 0.16, 0.06] }));
+  }
+  const vx = HW - 0.1, vz = z0 + 0.2;
+  P.push(part(PRIM.cyl, BRASS, { p: [vx, F + 1.9, vz], s: [0.07, 2.2, 0.07] }));
+  P.push(part(PRIM.cyl, DARK, { p: [vx, F + 1.06, vz], s: [0.12, 0.06, 0.12] }));
+  P.push(part(PRIM.cyl, DARK, { p: [vx, F + 2.98, vz], s: [0.12, 0.06, 0.12] }));
+  // vana tekerleri (kırmızı) + gövde
+  for (const vy of [1.5, 2.15]) {
+    P.push(part(PRIM.cyl, BRASS, { p: [vx - 0.1, F + vy, vz + 0.04], r: [0, 0, Math.PI / 2], s: [0.05, 0.12, 0.05] }));
+    P.push(part(PRIM.cyl, 0xc83a2a, { p: [vx - 0.17, F + vy, vz + 0.04], r: [0, 0, Math.PI / 2], s: [0.16, 0.025, 0.16] }));
+    P.push(part(PRIM.box, 0xc83a2a, { p: [vx - 0.17, F + vy, vz + 0.04], s: [0.02, 0.16, 0.02] }));
+    P.push(part(PRIM.box, 0xc83a2a, { p: [vx - 0.17, F + vy, vz + 0.04], s: [0.02, 0.02, 0.16] }));
+  }
+  // tavan: ceviz kirişler + pirinç pervaz ve tavan rozeti
+  for (const z of [0.5, 1.6, 2.7, 3.8]) {
+    P.push(part(PRIM.box, MAHOG, { p: [0, F + H - 0.05, z0 + z], s: [HW * 2, 0.1, 0.14] }));
+    P.push(part(PRIM.box, BRASS, { p: [0, F + H - 0.105, z0 + z], s: [HW * 2, 0.012, 0.16] }));
+  }
+  // sol duvar: haritalık pano (ahşap çerçeve, krem harita, rota çizgisi, raptiyeler) ve ceket askısı
+  const mx = -HW + 0.03, mz = z0 + 0.55;
+  P.push(part(PRIM.box, WOOD_D, { p: [mx, F + 2.0, mz], s: [0.04, 0.58, 0.8] }));
+  P.push(part(PRIM.box, CREAM_W, { p: [mx + 0.014, F + 2.0, mz], s: [0.02, 0.5, 0.72] }));
+  P.push(part(PRIM.box, 0x4a8a6a, { p: [mx + 0.026, F + 1.92, mz - 0.15], s: [0.005, 0.18, 0.26] }));
+  P.push(part(PRIM.box, 0x6aa8c8, { p: [mx + 0.026, F + 2.1, mz + 0.18], s: [0.005, 0.14, 0.24] }));
+  P.push(part(PRIM.box, 0xc83a2a, { p: [mx + 0.03, F + 2.0, mz], r: [0.5, 0, 0], s: [0.004, 0.012, 0.6] }));
+  for (const [dy, dz] of [[0.2, 0.3], [-0.2, -0.3], [0.05, 0.1]]) P.push(part(PRIM.sphere, 0xd82a2a, { p: [mx + 0.034, F + 2.0 + dy, mz + dz], s: 0.018 }));
+  // makinist koltuğu: pirinç perçinli yastık kenarı ve kırmızı armatür şeridi
+  P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 0.78, z0 + 2.3 + 0.285], s: [0.6, 0.025, 0.02] }));
+  P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 1.4, z0 + 2.6], s: [0.6, 0.025, 0.02] }));
+  // zemin: kırmızı halı şeridi, krem kenarlıklı (z-fighting'e karşı hafif yüksek)
+  P.push(part(PRIM.box, CREAM_W, { p: [-0.1, F + 0.008, z0 + 2.3], s: [1.5, 0.012, 3.1] }));
+  P.push(part(PRIM.box, RED_C, { p: [-0.1, F + 0.014, z0 + 2.3], s: [1.38, 0.012, 2.98] }));
+  P.push(part(PRIM.box, BRASS, { p: [-0.1, F + 0.02, z0 + 2.3], s: [0.9, 0.012, 2.5] }));
+  P.push(part(PRIM.box, RED_C, { p: [-0.1, F + 0.026, z0 + 2.3], s: [0.84, 0.012, 2.44] }));
+  group.add(kit.mesh(P, { metal: true }));
+  // sıcak parlayan parçalar: konsol köşe ışık mücevherleri + tavandan sarkan fener
+  const G = [];
+  for (const sx of [-1, 1]) G.push(part(PRIM.sphere, 0xffb347, { p: [sx * (HW - 0.12), F + 1.085, z0 + 0.98], s: 0.035 }));
+  G.push(part(PRIM.cyl, 0xffd9a0, { p: [0.15, F + 2.88, z0 + 0.9], s: [0.12, 0.16, 0.12] }));
+  group.add(kit.glowMesh(G, 1.8));
+  group.add(kit.mesh([
+    part(PRIM.cyl, BRASS, { p: [0.15, F + 3.09, z0 + 0.9], s: [0.02, 0.2, 0.02] }),
+    part(PRIM.cyl, BRASS, { p: [0.15, F + 2.79, z0 + 0.9], s: [0.15, 0.03, 0.15] }),
+    part(PRIM.cyl, BRASS, { p: [0.15, F + 2.97, z0 + 0.9], s: [0.14, 0.02, 0.14] }),
+  ], { metal: true }));
+  // tek sıcak ışık: konsol ve cam üstünü hafif amber aydınlatır
+  const warm = new THREE.PointLight(0xffb866, 0.9, 4.5, 1.8);
+  warm.position.set(0.15, F + 2.7, z0 + 0.9);
+  group.add(warm);
 }
 
 /** Basınç göstergesi (ibre) */
