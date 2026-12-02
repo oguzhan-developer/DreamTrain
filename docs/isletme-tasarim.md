@@ -96,3 +96,20 @@ Zamanında kalkış +1, yolcu memnun iner +0,5, kızgın iner −1, durak kaçı
 ## 9. Kayıt
 
 `SAVE_VERSION` 3; `business = { balance, reputation, cars, stats, lastTrip, ledger }`. Eski kayıt: `business` yoksa varsayılan oluşturulur (eski vagonlar taşınmaz, herkes küçük trenle başlar). Devam kaydına `tickets` ve sefer defteri eklenir.
+
+## 10. Sözleşmeler ve personel (Faz 7)
+
+Nuri'nin menüsünde iki yeni grup: **Sözleşme** ve **Personel**. Sayılar `BusinessConfig.contracts` ve `Staff.js` içindedir.
+
+| Öğe | Kural | Değer |
+|---|---|---|
+| 📮 Posta sözleşmesi | Durakta 2 teklif (durak no'suna göre sabit), hedef k = 1–3 durak ileri | ödül 6 + 4·k ◆ |
+| Kilit / sınır | itibar ≥ 15; en fazla 2 aktif | `business.contracts` |
+| Teslim | hedef durağa varış | ödül ('Sözleşme' geliri) + itibar +1 |
+| Kaçırma | hedef durak kaçarsa | itibar −1, gelir yok |
+| 🔥 Ateşçi | itibar 15, 1,5 ◆/varış | basınç < %35 iken ~6 sn'de bir kürek (stoktan) |
+| 🎫 Kondüktör | itibar 25, 2 ◆/varış | bileti kesilmemiş yolcuya ~20 sn'de bir bilet |
+| 🍽 Garson | yemekli vagon, 1,5 ◆/varış | atıştırmalık isteyene ~25 sn'de bir büfe stoğundan satış |
+| 🔧 Teknisyen | itibar 20, 1 ◆/varış | bakım −%40, onarım −%30 |
+
+Maaş her varışta bakımla birlikte sessizce düşer (defter satırı 'Personel'); bakiye yetmezse o personel ayrılır. Yeni yolculukta açık sözleşmeler düşer (durak numaraları sıfırlanır). Kayıt: `business.staff`, `business.contracts`.

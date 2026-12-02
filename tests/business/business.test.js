@@ -171,8 +171,8 @@ describe('sefer gelir/gider', () => {
     b.disembark(null); // biletsiz
     const prev = b.preview();
     const r = b.settle();
-    expect(r.income).toEqual({ tickets: 10, tips: 3, food: 5, other: 2 });
-    expect(r.expense).toEqual({ fuel: 4, water: 1, supplies: 2, maintenance: 1, repair: 3, refund: 3 });
+    expect(r.income).toEqual({ tickets: 10, tips: 3, food: 5, contract: 0, other: 2 });
+    expect(r.expense).toEqual({ fuel: 4, water: 1, supplies: 2, maintenance: 1, repair: 3, staff: 0, refund: 3 });
     expect(r.totalIncome).toBe(20);
     expect(r.totalExpense).toBe(14);
     expect(r.net).toBe(6);

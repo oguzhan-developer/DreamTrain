@@ -168,7 +168,7 @@ export class HUD {
     }
     this._set('pass', this.el.passengers, `${usedN}/${seatsN}`);
     this._set('rep', this.el.rep, String(Math.floor(g.biz.reputation)));
-    this._set('route', this.el.route, `${routeOf(g.biz.route).name} ${g.biz.routeLeg}/${routeOf(g.biz.route).stops}`);
+    this._set('route', this.el.route, `${routeOf(g.biz.route).name} ${g.biz.routeLeg}/${routeOf(g.biz.route).stops}${g.biz.contracts.length ? ` · 📮 ${g.biz.contracts.length}` : ''}`);
     this._set('prisms', this.el.prisms, String(Math.floor(g.biz.balance))); // bakiye: tek para kaynağı
     const coupon = Math.floor(g.biz.collectible); // Nuri'de tahsil edilecek koçan tutarı
     if (this._set('pending', this.el.pending, String(coupon)) && this.el.pendingBox) this.el.pendingBox.classList.toggle('hidden', coupon <= 0);

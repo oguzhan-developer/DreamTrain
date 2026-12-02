@@ -6,6 +6,8 @@ import { EconomySystem } from './EconomySystem.js';
 import { sanitizeCars } from './Cars.js';
 import { ROUTES, routeOf, sanitizeRoute, sanitizeLeg, canSelect } from './Routes.js';
 import { clampRep, repDelta, pickFareClass } from './Reputation.js';
+import { sanitizeContracts, canAccept, resolveArrival, resolveMiss } from './Contracts.js';
+import { STAFF, sanitizeStaff, canHire, payWages } from './Staff.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
@@ -24,6 +26,8 @@ export function sanitizeBusiness(b) {
     ledger: emptyLedger(),
     tripNo: Math.floor(num(b.tripNo, 0)),
     ticketSeq: Math.floor(num(b.ticketSeq, 0)),
+    staff: sanitizeStaff(b.staff),
+    contracts: sanitizeContracts(b.contracts),
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
   for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);
@@ -55,6 +59,8 @@ export class Business {
     this.cars = b.cars; // kalıcı tren dizilimi (kabin + kazan hariç)
     this.stats = b.stats;
     this.buffet = b.buffet; // { tea, sandwich }
+    this.staff = b.staff; // { stoker, conductor, waiter, technician } boolean
+    this.contracts = b.contracts; // aktif posta sözleşmeleri [{ id, toNo, dueNo, reward }]
     this.voidedThisTrip = 0;
   }
 
@@ -106,6 +112,53 @@ export class Business {
     return true;
   }
 
+  /** Sözleşme kabul et (itibar kilidi, azami aktif sayı, aynı teklif iki kez olmaz). Başarıda true. */
+  acceptContract(offer) {
+    if (!canAccept(offer, this).ok) return false;
+    this.contracts.push({ id: offer.id, toNo: offer.toNo, dueNo: offer.dueNo, reward: offer.reward });
+    return true;
+  }
+
+  /** Durağa varıldı: hedefi bu durak olan sözleşmeler teslim edilir (ödül 'contract' geliri + itibar). Teslim edilenleri döner. */
+  deliverContracts(stopNo) {
+    const { delivered, rest } = resolveArrival(this.contracts, stopNo);
+    this.contracts = rest;
+    for (const c of delivered) {
+      this.earn(c.reward, 'contract');
+      this.addReputation('contractDone');
+    }
+    return delivered;
+  }
+
+  /** Durak kaçırıldı: hedefi bu durak olan sözleşmeler düşer (itibar −1, gelir yok). Düşenleri döner. */
+  failContracts(stopNo) {
+    const { failed, rest } = resolveMiss(this.contracts, stopNo);
+    this.contracts = rest;
+    for (let i = 0; i < failed.length; i++) this.addReputation('contractFail');
+    return failed;
+  }
+
+  /** İşe al (kurallar uyarsa) */
+  hire(role, layoutTypes = [], { force = false } = {}) {
+    if (!STAFF[role]) return false;
+    if (!force && !canHire(role, this, layoutTypes).ok) return false;
+    this.staff[role] = true;
+    return true;
+  }
+
+  fire(role) {
+    if (!this.staff[role]) return false;
+    this.staff[role] = false;
+    return true;
+  }
+
+  /** Varışta maaşlar: bakiye yetmeyen personel ayrılır. { paid, quit: [rol] } */
+  payStaff() {
+    const r = payWages(this.staff, (w) => this.spend(w, 'staff'));
+    for (const role of r.quit) this.staff[role] = false;
+    return r;
+  }
+
   /** Tren dizilimi değişti (vagon eklendi): kabin/kazan çıkarılır, geçersizler ayıklanır */
   setCars(types) {
     this.cars = sanitizeCars((types || []).filter((t) => t !== 'cab' && t !== 'boiler'));
@@ -147,6 +200,7 @@ export class Business {
     this.tickets.list = [];
     this.voidedThisTrip = 0;
     this.routeLeg = 0; // yeni yolculuk rotanın başından
+    this.contracts = []; // durak numaraları sıfırlanır: açık sözleşmeler düşer
   }
 
   /** Bilet kesildi (pending artar, bakiye değişmez). Geçersiz/çift ise null.
@@ -204,6 +258,8 @@ export class Business {
       lastTrip: e.lastTrip,
       cars: this.cars.slice(),
       buffet: { ...this.buffet },
+      staff: { ...this.staff },
+      contracts: this.contracts.map((c) => ({ ...c })),
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,

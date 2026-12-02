@@ -23,6 +23,8 @@ import { saleFor, dishCost, BUFFET_KINDS, BUFFET_ICON, BUFFET_NAME, buffetPackPr
 import { BUSINESS } from '../business/BusinessConfig.js';
 import { ROUTES, ROUTE_ORDER, canSelect, lockIcon } from '../business/Routes.js';
 import { disembarkEvent } from '../business/Reputation.js';
+import { offersFor, canAccept } from '../business/Contracts.js';
+import { STAFF, STAFF_ORDER, STAFF_WORK, canHire, staffLockIcon, stokerShouldShovel } from '../business/Staff.js';
 import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
@@ -2169,10 +2171,10 @@ export class InteriorGame {
   }
 
   /** İstenen çay / sandviç yolcuya verildi: satış ücreti ('food' geliri) */
-  _serveSnack(n, kind) {
+  _serveSnack(n, kind, { auto = false } = {}) {
     const g = this.game;
     const price = buffetSale(kind);
-    this.setHeld(null);
+    if (!auto) this.setHeld(null);
     n.snack = null;
     n.snackIn = nextSnackDelay();
     g.sfx.plateClink?.();
@@ -2182,6 +2184,7 @@ export class InteriorGame {
     }
     n.happy = Math.min(1.2, (n.happy ?? 1) + 0.15);
     this.moodBubble(n, kind === 'tea' ? '☕' : '😋', 4);
+    if (auto) return undefined; // garson: diyalog açılmaz
     this.openDialog(n, kind === 'tea' ? pick(['Eline sağlık kaptan, tam istediğim!', 'Sıcacık çay, bir tanesiniz!']) : pick(['Ellerinize sağlık, tam zamanında!', 'Sandviç harika görünüyor, sağ olun.']), []);
     return undefined;
   }
@@ -2682,12 +2685,17 @@ export class InteriorGame {
     this._usePad();
     this._issueTicket(n);
     this._handOverTicket(n);
+    this.game.sfx.ticketPunch?.();
+    this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun kaptan.']), []);
+    this._finishTourTicket(n);
+  }
+
+  /** Bilet turundaki bir yolcunun bileti kesildi: tur sayacı ilerler, bitince görev tamamlanır */
+  _finishTourTicket(n) {
     const t = this.tour;
     n.ticketPending = false;
     n.ticketChecked = true;
     if (!n.request) n.bubble.visible = false;
-    this.game.sfx.ticketPunch?.();
-    this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun kaptan.']), []);
     if (!t) return;
     t.data.done++;
     if (t.data.done >= t.data.total) {
@@ -2872,6 +2880,49 @@ export class InteriorGame {
         });
       });
     }
+    // Sözleşme: durakta 2 posta teklifi (itibar kilidi; en fazla 2 aktif)
+    const stopNo = this.stopStation?.no;
+    if (stopNo != null) {
+      offersFor(stopNo).forEach((o, i) => {
+        const chk = canAccept(o, biz);
+        const idx = options.length;
+        const lock = chk.reason === 'reputation' ? `🔒 ⭐ ${chk.need}` : '';
+        const name = this.game.stops.nameFor(o.toNo);
+        options.push({
+          icon: '📮',
+          text: name,
+          group: i === 0 ? 'Sözleşme' : null,
+          sub: chk.reason === 'taken' ? `✔ ${o.k} durak` : `${o.k} durak`,
+          sub2: lock || `${o.reward} ◆`,
+          detail: '',
+          html: `<span>${chk.reason === 'taken' ? '✔ ' : ''}${o.k} 🚉 · <b class="wg-price">${o.reward} ◆</b></span>${lock ? `<span>${lock}</span>` : ''}`,
+          cta: 'Kabul',
+          disabled: !chk.ok,
+          fn: () => this._vendorAcceptContract(v, o, idx),
+        });
+      });
+    }
+    // Personel: işe al / işten çıkar (maaş her varışta düşer)
+    STAFF_ORDER.forEach((role, i) => {
+      const s = STAFF[role];
+      const hired = !!biz.staff[role];
+      const chk = canHire(role, biz, types);
+      const idx = options.length;
+      const wage = String(s.wage).replace('.', ',');
+      const lock = staffLockIcon(chk) ? `🔒 ${staffLockIcon(chk)}` : '';
+      options.push({
+        icon: s.icon,
+        text: s.name,
+        group: i === 0 ? 'Personel' : null,
+        sub: hired ? `✔ ${wage} ◆` : `${wage} ◆`,
+        sub2: lock || '/ varış',
+        detail: '',
+        html: `<span>${hired ? '✔ ' : ''}<b class="wg-price">${wage} ◆</b></span>${lock ? `<span>${lock}</span>` : ''}`,
+        cta: hired ? 'İşten çıkar' : 'İşe al',
+        disabled: !hired && !chk.ok,
+        fn: () => this._vendorStaff(v, role, idx),
+      });
+    });
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
   }
 
@@ -2904,6 +2955,32 @@ export class InteriorGame {
     this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
+  /** Sözleşme kabul: kalıcı kayıt hemen yazılır */
+  _vendorAcceptContract(v, o, idx) {
+    const g = this.game;
+    if (!this.stopStation || !g.biz.acceptContract(o)) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    this._talkToVendor(v, idx, 'Postayı emanet ettim kaptan.');
+  }
+
+  /** Personel: işe al ya da işten çıkar (kalıcı kayıt hemen yazılır) */
+  _vendorStaff(v, role, idx) {
+    const g = this.game;
+    const types = this.interior.layout.cars.map((c) => c.type);
+    const ok = g.biz.staff[role] ? g.biz.fire(role) : g.biz.hire(role, types);
+    if (!ok) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    this._talkToVendor(v, idx, g.biz.staff[role] ? 'Hayırlı olsun kaptan.' : 'Anlaştık kaptan.');
+  }
+
   /** Büfe paketi (5 adet çay / sandviç): bakiyeden malzeme gideri olarak düşer, stok kalıcı kayda yazılır */
   _vendorBuyBuffet(v, kind, idx) {
     const g = this.game;
@@ -2919,7 +2996,7 @@ export class InteriorGame {
   /** Sefer tablosu (metin yok, sayı var): yalnızca dolu satırlar + net. */
   _tripTableHtml(t, open) {
     if (!t) return '<span>—</span>';
-    const NAMES = { tickets: 'Bilet', tips: 'Bahşiş', food: 'Yemek', other: 'Diğer', fuel: 'Yakıt', water: 'Su', supplies: 'Malzeme', maintenance: 'Bakım', repair: 'Onarım', refund: 'İade' };
+    const NAMES = { tickets: 'Bilet', tips: 'Bahşiş', food: 'Yemek', contract: 'Sözleşme', other: 'Diğer', fuel: 'Yakıt', water: 'Su', supplies: 'Malzeme', maintenance: 'Bakım', repair: 'Onarım', staff: 'Personel', refund: 'İade' };
     const fmt = (x) => String(Math.round(x * 100) / 100);
     const rows = [];
     for (const [k, v] of Object.entries(t.income)) if (v) rows.push(`<tr><td>${NAMES[k]}</td><td class="pos">+${fmt(v)}</td></tr>`);
@@ -3704,6 +3781,7 @@ export class InteriorGame {
       this.addTask('boiler', {}, 9999);
       this.popup('Basınç düşüyor! Kazanı besle', 'warn');
     }
+    this._updateStaff(dt);
     this.interior.setPressure(this.pressure / BOILER.max);
     this.interior.setFuel(this.water / WATER.max, this.coal / COAL.start);
 
@@ -4136,6 +4214,47 @@ export class InteriorGame {
       this.game.sfx.ui({ kind: 'click' });
       if (this.jamTask) this.completeTask(this.jamTask, 300, { text: 'Sıkışan kapı açıldı' });
       this.jamTask = null;
+    }
+  }
+
+  /** Personel işleri (business.staff): ateşçi düşük basınçta kürek atar, kondüktör bilet keser, garson atıştırmalık verir */
+  _updateStaff(dt) {
+    const g = this.game;
+    const s = g.biz.staff;
+    if (g.attract || !(s.stoker || s.conductor || s.waiter)) return;
+    const T = (this._staffT ??= { stoker: 0, conductor: 0, waiter: 0 });
+    if (s.stoker && stokerShouldShovel(this.pressure, this.coal) && canRaisePressure(this.water)) {
+      T.stoker -= dt;
+      if (T.stoker <= 0) {
+        T.stoker = STAFF_WORK.stoker.every;
+        const r = takeCoal(this.coal);
+        if (r.ok) {
+          this.coal = r.stock;
+          this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+          g.sfx.coal({ throwIn: true });
+        }
+      }
+    } else T.stoker = Math.min(T.stoker, 1); // basınç normale dönünce ilk kürek kısa gecikmeyle
+    if (s.conductor) {
+      T.conductor -= dt;
+      if (T.conductor <= 0) {
+        T.conductor = STAFF_WORK.conductor.every;
+        const n = this.npcs.find((x) => x.ticketPending && !x.ghost && !x.leaving && !x.boarding && x.holder.visible);
+        if (n) {
+          this._issueTicket(n);
+          this._handOverTicket(n);
+          g.sfx.ticketPunch?.();
+          this._finishTourTicket(n);
+        }
+      }
+    }
+    if (s.waiter && this.interior.layout.has('dining')) {
+      T.waiter -= dt;
+      if (T.waiter <= 0) {
+        T.waiter = STAFF_WORK.waiter.every;
+        const n = this.npcs.find((x) => x.snack && !x.ghost && !x.leaving && x.holder.visible && g.biz.buffet[x.snack.kind] > 0);
+        if (n && g.biz.takeBuffet(n.snack.kind)) this._serveSnack(n, n.snack.kind, { auto: true });
+      }
     }
   }
 

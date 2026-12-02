@@ -9,6 +9,8 @@ export const REP = {
     missed: -2, // durak kaçırıldı
     damage: -1, // çarpma / yangın onarımı
     routeDone: 2, // hat tamamlandı
+    contractDone: 1, // posta teslim edildi
+    contractFail: -1, // teslim durağı kaçırıldı
   },
   happyAt: 0.8, // bu memnuniyet ve üstü: memnun iner
   angryAt: 0.3, // bunun altı: kızgın iner

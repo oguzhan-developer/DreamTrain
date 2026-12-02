@@ -2,6 +2,7 @@
 import { EVENTS } from '../director/EventCatalog.js';
 import { BIOMES, MICRO_BIOMES } from '../config/biomeConfig.js';
 import { STATE } from '../core/GameState.js';
+import { offersFor } from '../business/Contracts.js';
 
 export class DebugSystem {
   constructor(game) {
@@ -69,6 +70,8 @@ export class DebugSystem {
         reputation: game.biz.reputation,
         route: game.biz.route,
         routeLeg: game.biz.routeLeg,
+        staff: { ...game.biz.staff },
+        contracts: game.biz.contracts.map((c) => ({ ...c })),
         ledger: structuredClone(game.biz.economy.ledger),
         pressure: +game.inside.pressure.toFixed(1),
         water: +game.inside.water.toFixed(1),
@@ -135,6 +138,19 @@ export class DebugSystem {
       route: (id) => {
         if (id !== undefined && game.biz.selectRoute(id, [], { force: true })) game.persistBusiness();
         return { route: game.biz.route, routeLeg: game.biz.routeLeg };
+      },
+      /** Test: personel işe al / çıkar (kurallar atlanır; kayıt yazılır). Örn. __RT.hire('stoker'); __RT.hire('stoker', false) */
+      hire: (role, on = true) => {
+        const ok = on ? game.biz.hire(role, [], { force: true }) : game.biz.fire(role);
+        if (ok) game.persistBusiness();
+        return { ...game.biz.staff };
+      },
+      /** Test: aktif posta sözleşmeleri */
+      contracts: () => game.biz.contracts.map((c) => ({ ...c })),
+      /** Test: mevcut durağın sözleşme teklifleri (durak yoksa boş liste) */
+      offerContracts: () => {
+        const st = game.inside.stopStation;
+        return st ? offersFor(st.no) : [];
       },
       /** Test: vagon satın al (kurallar ve bakiye atlanır; kayıt yazılır). Örn. __RT.buyCar('dining') */
       buyCar: (type) => {

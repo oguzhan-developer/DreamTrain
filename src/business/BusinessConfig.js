@@ -19,8 +19,8 @@ export const BUSINESS = {
   repair: { crash: 6, fire: 3 },
 
   // Gelir/gider kategorileri (sefer defteri satırları)
-  incomeCats: ['tickets', 'tips', 'food', 'other'],
-  expenseCats: ['fuel', 'water', 'supplies', 'maintenance', 'repair', 'refund'],
+  incomeCats: ['tickets', 'tips', 'food', 'contract', 'other'],
+  expenseCats: ['fuel', 'water', 'supplies', 'maintenance', 'repair', 'staff', 'refund'],
 
   // Faz 3'te işlenecek gider değerleri (simülasyon beklenen değer olarak kullanır)
   costs: { coalSack: 5, waterFill: 2, maintLoco: 1, maintWagon: 0.5 },
@@ -29,6 +29,9 @@ export const BUSINESS = {
   food: { sale: { min: 8, max: 12 }, cost: { min: 2, max: 4 } },
   // Büfe: Nuri'den paket alınır (pack adet), yolcuya verilince satış ücreti ödenir
   buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 3, sandwich: 5 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
+
+  // Posta sözleşmeleri (bkz. Contracts.js): durakta 2 teklif, ödül = base + perStop·k ◆ (k = hedefe durak sayısı)
+  contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 6, perStop: 4 },
 
   // Simülasyon: kısa hat (3 durak), durakta bekleyen yolcu aralığı ve yolculuk uzunluğu (1–3 durak)
   sim: {
@@ -68,5 +71,7 @@ export function defaultBusiness() {
     tripNo: 0, // yapılan hesaplaşma sayısı
     ticketSeq: 0, // bilet kimliği sayacı (yolculuklar arası tekil)
     settledIds: [],
+    staff: { stoker: false, conductor: false, waiter: false, technician: false },
+    contracts: [],
   };
 }

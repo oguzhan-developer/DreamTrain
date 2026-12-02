@@ -54,6 +54,7 @@ import { routeOf, gapRange } from '../business/Routes.js';
 import { repDelta } from '../business/Reputation.js';
 import { driveTarget, stepSpeed, NOTCH_COUNT } from '../business/TrainPhysics.js';
 import { maintenanceCost, affordable, COAL, WATER } from '../business/OperatingCosts.js';
+import { STAFF, maintenanceWithStaff, repairWithStaff } from '../business/Staff.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
 
 const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
@@ -609,12 +610,15 @@ export class Game {
           this.sfx.fail();
           this.run.stopsMissed = (this.run.stopsMissed || 0) + 1;
           this.biz.addReputation('missed');
+          this.failContracts(st);
           this.inside.journalNote('🚉', `${st.name} Durağı'nı kaçırdın`, false);
           this.inside.onStopMissed(st, this.stops.waitingCount(st));
           break;
         case 'arrive':
           this.inside.stopArrive(st);
           this.chargeMaintenance();
+          this.chargeStaff();
+          this.deliverContracts(st);
           if (this.biz.advanceRoute()) this.bus.emit('popup', { text: `+${repDelta('routeDone')} ⭐`, kind: 'gold' }); // hat tamamlandı
           this.saveResume(st);
           break;
@@ -852,12 +856,39 @@ export class Game {
   /** Hasar = onarım gideri. Kısa popup: -6 ◆ */
   chargeRepair(amount) {
     this.biz.addReputation('damage');
-    return this.chargeExpense(amount, 'repair', { popup: true });
+    return this.chargeExpense(repairWithStaff(amount, this.biz.staff), 'repair', { popup: true }); // teknisyen: −%30
   }
 
   /** Durağa varışta bakım: lokomotif + her vagon (bakiye yetmezse kalanı ödenir) */
   chargeMaintenance() {
-    return this.chargeExpense(maintenanceCost(this.interior.layout.extraTypes()), 'maintenance');
+    return this.chargeExpense(maintenanceWithStaff(maintenanceCost(this.interior.layout.extraTypes()), this.biz.staff), 'maintenance'); // teknisyen: −%40
+  }
+
+  /** Varışta personel maaşı (sessiz); bakiye yetmeyen personel ayrılır */
+  chargeStaff() {
+    if (this.attract) return;
+    const r = this.biz.payStaff();
+    if (r.paid > 0 || r.quit.length) this.persistBusiness();
+    for (const role of r.quit) this.bus.emit('popup', { text: `${STAFF[role].icon} ayrıldı`, kind: 'warn' });
+  }
+
+  /** Hedef durağa varış: posta teslim (ödül + itibar). Küçük altın popup. */
+  deliverContracts(stop) {
+    const done = this.biz.deliverContracts(stop.no);
+    if (!done.length) return;
+    for (const c of done) {
+      this.run.prisms += c.reward;
+      this.bus.emit('popup', { text: `+${c.reward} ◆ 📮`, kind: 'gold' });
+    }
+    this.persistBusiness();
+  }
+
+  /** Hedef durak kaçtı: sözleşme düşer (itibar −1; Business.failContracts uygular) */
+  failContracts(stop) {
+    const failed = this.biz.failContracts(stop.no);
+    if (!failed.length) return;
+    this.bus.emit('popup', { text: '📮 ✖', kind: 'warn' });
+    this.persistBusiness();
   }
 
   /** İç tehlikelerden (yangın) gelen hasar */
