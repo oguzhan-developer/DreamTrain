@@ -17,6 +17,7 @@ import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
+import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf } from '../business/WagonCatalog.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
@@ -652,7 +653,7 @@ export class InteriorGame {
         `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
         `<div class="shop-grid">` +
         d.options
-          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span></div>`)
+          .map((o, i) => `${o.group ? `<div class="shop-sec">${escHtml(o.group)}</div>` : ''}<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span>${o.sub ? `<span class="sc-sub">${escHtml(o.sub)}</span>` : ''}${o.sub2 ? `<span class="sc-sub">${escHtml(o.sub2)}</span>` : ''}</div>`)
           .join('') +
         `</div>` +
         (d.picked
@@ -2682,7 +2683,44 @@ export class InteriorGame {
       disabled: !can,
       fn: () => this._vendorSettle(v, settleIdx),
     });
+    // Vagon Deposu: katalogdaki vagonlar (yalnızca satın alınabilenler aktif; diğerleri soluk kart + fiyat)
+    const types = this.interior.layout.cars.map((c) => c.type);
+    CATALOG_ORDER.forEach((type, i) => {
+      const w = WAGONS[type];
+      const chk = canBuy(type, biz, types);
+      const idx = options.length;
+      const cap = capacityOf(type);
+      const fmt = (x) => String(x).replace('.', ',');
+      options.push({
+        icon: w.icon,
+        text: w.name,
+        group: i === 0 ? 'Vagon Deposu' : null,
+        sub: `${w.price} ◆`,
+        sub2: `${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)}`,
+        detail: '',
+        html: `<span><b class="wg-price">${w.price} ◆</b></span><span>${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)} ◆</span>`,
+        cta: 'Satın al',
+        disabled: !chk.ok,
+        fn: () => this._vendorBuyWagon(v, type, idx),
+      });
+    });
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
+  }
+
+  /** Vagon Deposu: yolcu vagonu satın al. Trene fiziksel eklenir, business.cars güncellenir, bakiye düşer, kalıcı kayıt hemen yazılır. */
+  _vendorBuyWagon(v, type, idx) {
+    const g = this.game;
+    const types = this.interior.layout.cars.map((c) => c.type);
+    const r = this.stopStation ? buy(type, g.biz, types, () => !!g.unlockCar(type)) : { ok: false }; // yalnızca durakta
+    if (!r.ok) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    v.kiosk?.react('happy', 2);
+    this.journalNote('🚃', `${WAGONS[type].name} alındı (${r.price} ◆)`, false);
+    this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
   /** Sefer tablosu (metin yok, sayı var): yalnızca dolu satırlar + net. */

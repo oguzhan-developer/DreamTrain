@@ -72,6 +72,14 @@ export class Business {
     this.cars = sanitizeCars((types || []).filter((t) => t !== 'cab' && t !== 'boiler'));
   }
 
+  /** Vagon satın alma bedeli: bakiyeden düşer, sefer defterine yazılmaz (yatırım). Yetmezse false. */
+  purchase(price) {
+    if (!this.economy.invest(price)) return false;
+    this.stats.invested = Math.round((this.stats.invested + price) * 100) / 100;
+    this.stats.carsBought++;
+    return true;
+  }
+
   /** Yeni yolculuk: yolcular sıfırlanır, açık biletler (inmemiş) düşer. Bakiye, defter ve tahsil kimlikleri kalır. */
   newRun() {
     this.tickets.list = [];

@@ -39,6 +39,13 @@ export class EconomySystem {
     return true;
   }
 
+  /** Yatırım (vagon satın alma): bakiyeden düşer, sefer defterine yazılmaz. Yetmezse false, hiçbir şey değişmez. */
+  invest(amount) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > this.balance + 1e-9) return false;
+    this.balance = r2(this.balance - amount);
+    return true;
+  }
+
   /** Açık defterin anlık özeti (sefer raporu biçiminde); `extra` tahsil edilecek koçan satırlarını ekler */
   snapshot(extra = null) {
     const income = { ...this.ledger.income };

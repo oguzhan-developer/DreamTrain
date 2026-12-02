@@ -96,4 +96,17 @@ describe('business.cars kalıcılığı', () => {
     expect(new Business({ cars: [] }).cars).toEqual(['passenger']);
     expect(new Business({ cars: 'abc' }).cars).toEqual(['passenger']);
   });
+
+  it('satın alma bakiyeyi düşürür, sefer defterine yazmaz, istatistik tutar', () => {
+    const b = new Business({ balance: 100 });
+    expect(b.purchase(90)).toBe(true);
+    expect(b.balance).toBe(10);
+    expect(Object.values(b.economy.ledger.expense).every((x) => x === 0)).toBe(true);
+    expect(b.stats.carsBought).toBe(1);
+    expect(b.stats.invested).toBe(90);
+    expect(b.purchase(90)).toBe(false);
+    expect(b.balance).toBe(10);
+    const again = new Business(b.toSave());
+    expect(again.stats.invested).toBe(90);
+  });
 });

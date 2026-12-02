@@ -45,7 +45,8 @@ export function emptyLedger() {
 }
 
 export function defaultStats() {
-  return { tripsSettled: 0, ticketsSettled: 0, lateTickets: 0, voidTickets: 0, missedRevenue: 0 };
+  // invested/carsBought: vagon satın alımları (yatırım; sefer defterine yazılmaz, sefer kârını bozmaz)
+  return { tripsSettled: 0, ticketsSettled: 0, lateTickets: 0, voidTickets: 0, missedRevenue: 0, invested: 0, carsBought: 0 };
 }
 
 /** Kayıttaki `business` bloğunun varsayılanı */
