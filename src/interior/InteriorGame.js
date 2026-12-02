@@ -194,11 +194,9 @@ export class InteriorGame {
     this.ghosts = [];
     this.suitcases = [];
     this.pressure = 85;
-    this.brake = false;
     this.throttle = DEFAULT_NOTCH; // gaz kolu kademesi (0 / ¼ / ½ / tam)
     this.coal = COAL.start; // kömür deposu: kürek sayısı
     this.water = WATER.start; // kazan suyu 0–100
-    this.interior?.setBrakeVisual?.(false, true);
     this.interior?.setThrottleVisual?.(this.throttle, true);
     this.lever = null;
     this.hover = null;
@@ -2289,7 +2287,6 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
-    if (this.brake) this.toggleBrake(); // kalkışta fren bırakılır: tren seçili gaz kademesine hızlanır
     if (this.dialog?.npc?.vendor) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);
@@ -3478,8 +3475,6 @@ export class InteriorGame {
     switch (info.kind) {
       case 'lever':
         return `Makas Kolu · ${info.dir === 'L' ? 'Sol' : info.dir === 'R' ? 'Sağ' : 'Düz'}`;
-      case 'brake':
-        return 'Fren Şalteri';
       case 'throttle':
         return 'Gaz Kolu';
       case 'platformWater':
@@ -3666,9 +3661,6 @@ export class InteriorGame {
     switch (info.kind) {
       case 'lever':
         this.setLever(info.dir);
-        break;
-      case 'brake':
-        this.toggleBrake();
         break;
       case 'throttle':
         this.setThrottle(info.angles ? this._throttleNotchAt(hv) : (info.level ?? (this.throttle + 1) % NOTCH_COUNT));
@@ -4118,8 +4110,8 @@ export class InteriorGame {
     this.platform.update(dt);
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
-    // tüketim: gaz kademesi × vagon sayısı; durakta beklerken ve frendeyken rölanti
-    const idle = this.stopTimer > 0 || this.brake;
+    // tüketim: gaz kademesi × vagon sayısı; durakta beklerken rölanti
+    const idle = this.stopTimer > 0;
     this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle, mul: g.drainMul() }));
     this.water = waterAfter(this.water, g.speed * dt); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
@@ -4759,20 +4751,25 @@ export class InteriorGame {
     return 0.4 + 0.6 * p;
   }
 
-  /** Gaz kolu: kademe 0..3. silent: ses yok (kayıttan yükleme) */
-  /** Bakış ışınının gaz kolu düzlemini kestiği noktanın yaydaki açısına en yakın kademe. */
+  /** Bakışın işaret ettiği gaz kolu kademesi. */
   _throttleNotchAt(hv) {
+    // her kademenin iki işareti: tabandaki nokta ve kolun o kademedeki topuzu; bakış ışınına en yakın işaretin kademesi
+    // seçilir (tabana da topuza da bakınca doğru sonuç)
     const lev = hv.obj.parent;
     const ray = this.raycaster.ray;
     const o = lev.worldToLocal(ray.origin.clone());
-    const p = lev.worldToLocal(hv.point.clone());
-    const d = p.clone().sub(o);
-    // kolun salındığı düzlem (yerel x = 0); ışın düzleme neredeyse paralelse isabet noktası kullanılır
-    const q = Math.abs(d.x) > 1e-3 && Math.abs(o.x / d.x) < 3 ? o.clone().addScaledVector(d, -o.x / d.x) : p;
-    const a = Math.atan2(q.z, Math.max(q.y, 0.01));
+    const dir = lev.worldToLocal(ray.origin.clone().add(ray.direction)).sub(o).normalize();
+    const L = hv.info.len ?? 0.56;
+    const local = new THREE.Ray(o, dir);
+    const A = new THREE.Vector3();
+    const B = new THREE.Vector3();
     let best = 0;
-    hv.info.angles.forEach((x, i) => {
-      if (Math.abs(x - a) < Math.abs(hv.info.angles[best] - a)) best = i;
+    let bestD = Infinity;
+    hv.info.angles.forEach((a, i) => {
+      A.set(0, 0.04, L * Math.sin(a));
+      B.set(0, L * Math.cos(a), L * Math.sin(a));
+      const d = Math.min(local.distanceSqToPoint(A), local.distanceSqToPoint(B));
+      if (d < bestD) (bestD = d), (best = i);
     });
     return best;
   }
@@ -4783,14 +4780,6 @@ export class InteriorGame {
     this.throttle = k;
     this.interior.setThrottleVisual(k, instant);
     if (!silent) this.game.sfx.switch({ type: 'delayed' });
-  }
-
-  /** Fren: tren durur (durak şalteri çekiliyse otomatik fren devreye girer, bu fren yok sayılır) */
-  toggleBrake() {
-    const g = this.game;
-    this.brake = !this.brake;
-    this.interior.setBrakeVisual(this.brake);
-    g.sfx.switch({ type: 'delayed' });
   }
 
   /** Bidon durumuna göre eldeki eşyayı ve standdaki görünümü eşitle */

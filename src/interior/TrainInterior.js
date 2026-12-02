@@ -342,13 +342,6 @@ export class TrainInterior {
     }, { instant, dur: 0.5 });
   }
 
-  setBrakeVisual(on, instant = false) {
-    const cab = this.viewOf(this.layout.carOfType('cab'));
-    if (!cab) return;
-    const stick = cab.brake.userData.stick;
-    this._setPose(stick, on ? 1 : 0, (a) => (stick.rotation.x = -0.2 + a * 0.9), { instant, dur: 0.4 });
-  }
-
   setPressure(p01) {
     for (const v of this.views.values()) for (const g of v.gauges || []) g.set(p01);
     const b = this.viewOf(this.layout.carOfType('boiler'));

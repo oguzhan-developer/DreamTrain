@@ -98,7 +98,6 @@ export const DEFAULT_KEYS = {
   debug: ['F3'],
   throttleUp: ['KeyR'],
   throttleDown: ['KeyF'],
-  brake: ['KeyB'],
 };
 
 export const ACTION_LABELS = {
@@ -116,7 +115,6 @@ export const ACTION_LABELS = {
   debug: 'Debug paneli',
   throttleUp: 'Gaz kolunu aç',
   throttleDown: 'Gaz kolunu kıs',
-  brake: 'Fren',
 };
 
 // Tren içi (FPS) sabitleri

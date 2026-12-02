@@ -20,7 +20,7 @@ export class HUD {
       bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), 
       whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'),
-      pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), wFill: $('hud-water-fill'), wVal: $('hud-water-val'), tPips: $('hud-tpips'), tVal: $('hud-throttle-val'), coal: $('hud-coal'), next: $('hud-next'), nextDist: $('hud-next-dist'), nextEta: $('hud-next-eta'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
+      pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), wFill: $('hud-water-fill'), wVal: $('hud-water-val'), tPips: $('hud-tpips'), tVal: $('hud-throttle-val'), coal: $('hud-coal'), next: $('hud-next'), nextDist: $('hud-next-dist'), nextEta: $('hud-next-eta'), where: $('hud-where'), stop: $('hud-stop'),
       tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), stop: $('stop-panel'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
     this.cache = {};
@@ -232,7 +232,6 @@ export class HUD {
     const pb = g.inside.platform.badge();
     if (this._set('badge', this.el.badge, pb ? pb.text : '')) this.el.badge.classList.toggle('hidden', !pb);
     if (this.cache.badgeUrgent !== !!pb?.urgent) this.el.badge.classList.toggle('urgent', (this.cache.badgeUrgent = !!pb?.urgent));
-    if (this.cache.brake !== g.inside.brake) this.el.brake.classList.toggle('hidden', !(this.cache.brake = g.inside.brake));
     const stopping = g.inside.stopTimer > 0;
     if (this.cache.stop !== stopping) this.el.stop.classList.toggle('hidden', !(this.cache.stop = stopping));
     const wp = `${Math.round(g.whistle.progress * 100)}%`;

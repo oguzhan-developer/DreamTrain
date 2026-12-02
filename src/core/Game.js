@@ -572,9 +572,6 @@ export class Game {
       case 'throttleDown':
         this.inside.setThrottle(this.inside.throttle - 1);
         break;
-      case 'brake':
-        this.inside.toggleBrake();
-        break;
       default:
         break;
     }
@@ -831,7 +828,7 @@ export class Game {
     // Hız artık gaz kolundan gelir (zorluk süreyle hızı artırmaz). Olay hız çarpanı (hız tüneli) yalnızca geçici etkidir.
     const armed = this.stops.stops.some((s) => s.state === 'armed');
     const notch = this.autopilot ? NOTCH_COUNT - 1 : this.inside.throttle;
-    let v = driveTarget(notch, { brake: this.inside.brake && !armed, pressureFactor: this.inside.speedFactor(), topBonus: topSpeedBonus(this.biz.upgrades) }) * this.difficulty.speedMultiplier;
+    let v = driveTarget(notch, { pressureFactor: this.inside.speedFactor(), topBonus: topSpeedBonus(this.biz.upgrades) }) * this.difficulty.speedMultiplier;
     // Durak şalteri çekiliyse tren durağa otomatik yanaşır (gaz 0 olsa da sürünerek varır; fren eğrisi frenlemeyi yönetir)
     if (armed) v = Math.max(v, 4);
     v = Math.min(v, this.stops.speedLimit(this.trainD));

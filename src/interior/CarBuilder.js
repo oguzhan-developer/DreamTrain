@@ -754,15 +754,6 @@ function buildCab(car, skin, tex) {
     interactable(g, { kind: 'lever', dir: dir === 'S' ? null : dir });
     levers[dir] = g;
   });
-  // Fren kolu
-  const brake = new THREE.Group();
-  const bstick = kit.mesh([part(PRIM.cyl, 0x8a8a9a, { p: [0, 0.3, 0], s: [0.05, 0.6, 0.05] }), part(PRIM.box, 0xd82a2a, { p: [0, 0.62, 0], s: [0.18, 0.08, 0.08] })], { metal: true });
-  brake.add(bstick);
-  brake.position.set(1.05, F + 1.0, -len / 2 + 1.0);
-  brake.userData.stick = bstick;
-  bstick.rotation.x = -0.2; // dinlenme konumu (setBrakeVisual(false) ile aynı)
-  group.add(brake);
-  interactable(brake, { kind: 'brake' });
   // GAZ KOLU (regülatör): konsolun üstünde, fren ile makas kollarının arasında; 4 kademe 0 / ¼ / ½ / tam.
   // Kolun yayında bakılan yere tık: en yakın kademeye. Kol arka (0) ile ön (tam) arasında yatar.
   const thr = new THREE.Group();
@@ -786,7 +777,7 @@ function buildCab(car, skin, tex) {
   const tHit = new THREE.Mesh(new THREE.BoxGeometry(0.2, THR_L + 0.06, THR_L * 1.25), new THREE.MeshBasicMaterial({ visible: false }));
   tHit.position.set(0, (THR_L + 0.06) / 2 + 0.03, 0);
   thr.add(tHit);
-  interactable(tHit, { kind: 'throttle', angles: THR_A });
+  interactable(tHit, { kind: 'throttle', angles: THR_A, len: THR_L });
   thr.position.set(0.82, F + 1.07, -len / 2 + 0.98);
   thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;
@@ -928,7 +919,7 @@ function buildCab(car, skin, tex) {
   interactable(medStand, { kind: 'medkit' });
   const panes = glassPanes(group, len, windows, 1.8, car);
   const lampList = lamps(group, len);
-  return { group, levers, brake, throttle: thr, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
+  return { group, levers, throttle: thr, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
 }
 
 /** Basınç göstergesi (ibre) */
