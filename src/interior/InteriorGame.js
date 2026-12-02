@@ -2371,7 +2371,6 @@ export class InteriorGame {
     const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to) });
     if (!t) return null;
     n.ticketId = t.id;
-    this.popup(`🎫 ${t.fare} ◆`, 'hint');
     return t;
   }
 
