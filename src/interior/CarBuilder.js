@@ -739,7 +739,7 @@ function buildCab(car, skin, tex) {
 
   // Makas kolları: Sol / Düz / Sağ
   const levers = {};
-  const labels = { L: 'SOL', S: 'DÜZ', R: 'SAĞ' };
+  const labels = { L: '←', S: '↑', R: '→' };
   const colors = { L: 0x5fe8ff, S: 0xffd36b, R: 0xff9ad8 };
   [['L', -0.55], ['S', 0], ['R', 0.55]].forEach(([dir, x]) => {
     const g = new THREE.Group();
@@ -747,10 +747,12 @@ function buildCab(car, skin, tex) {
     const stick = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, 0.3, 0], s: [0.05, 0.6, 0.05] })], { metal: true });
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(colors[dir]).multiplyScalar(1.4) }));
     knob.position.y = 0.62;
-    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.12), new THREE.MeshBasicMaterial({ map: kit.textTexture(labels[dir], { w: 256, h: 80, font: 'bold 56px Nunito, sans-serif', color: '#fff8ee', bg: '#2a1c14' }) }));
-    lbl.position.set(0, -0.18, 0.2);
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.12), new THREE.MeshBasicMaterial({ map: kit.textTexture(labels[dir], { w: 256, h: 80, font: 'bold 72px Nunito, "Segoe UI Symbol", sans-serif', color: '#fff8ee', bg: '#2a1c14' }) }));
+    lbl.position.set(0, -0.036, 0.24); // panelin üstünde, kolun önünde yatık ok
+    lbl.rotation.x = -Math.PI / 2;
     g.add(base, stick, knob, lbl);
-    g.position.set(x, F + 1.06, -len / 2 + 1.12);
+    g.position.set(x, F + 1.104, -len / 2 + 0.748); // eğik panelin üstüne oturur
+    g.rotation.x = -0.18;
     g.scale.setScalar(0.7); // daha zarif makas kolları
     g.userData.stick = stick;
     g.userData.knob = knob;
