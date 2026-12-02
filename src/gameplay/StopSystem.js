@@ -11,6 +11,7 @@ import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
+import { waitingPassengers } from '../business/PassengerDemand.js';
 
 const { part, PRIM } = kit;
 
@@ -94,6 +95,7 @@ export class StopSystem {
     this.stops = [];
     this.nameBase = Math.floor(Math.random() * STOP_NAMES.length);
     this.trainLen = () => 30; // Game bağlar: trenin o anki uzunluğu
+    this.reputation = () => 0; // Game bağlar: işletme itibarı (bekleyen yolcu sayısını hafifçe artırır)
     this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
     this.biomeAt = () => null; // Game bağlar: durak mesafesindeki biyom id'si
     this._lastTrainD = 0;
@@ -679,7 +681,7 @@ export class StopSystem {
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     // bekleyen yolcular: iki perona dağılmış
-    const n = 2 + Math.floor(Math.random() * 3);
+    const n = waitingPassengers({ reputation: this.reputation() }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
     const front = -STOP.length / 2 + 6;
     const span = Math.max(10, Math.min(STOP.length - 24, this.trainLen() - 18));

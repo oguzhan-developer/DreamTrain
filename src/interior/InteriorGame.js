@@ -467,8 +467,6 @@ export class InteriorGame {
   // ====================================================================== NPC'ler
   /** Yolcu trene bindi: boş koltuğa yerleşir. */
   addPassenger(variant, biome, opts = {}) {
-    // Henüz yolcu vagonu yoksa ilk yolcu onu açar
-    if (!this.interior.layout.passengerCars.length && variant !== 'ghost') this.game.unlockCar('passenger');
     // vagonlar sırayla dolar: boş koltuğu olan ilk yolcu vagonuna (içinde rastgele) oturur
     let seats = [];
     // kayıttan: belirli vagon ve koltuk
@@ -1910,7 +1908,7 @@ export class InteriorGame {
         this.crystalTask = this.addTask('crystal', {}, 30);
         break;
       case 'secretPassage':
-        this.scopeTask = this.addTask('telescope', {}, 40);
+        if (this.interior.layout.has('observation')) this.scopeTask = this.addTask('telescope', {}, 40); // teleskop gözlem vagonundadır
         break;
       default:
         break;
@@ -1995,9 +1993,7 @@ export class InteriorGame {
     });
     // Binenler: yalnızca boş koltuk kadar yolcu trene yürür, sığmayanlar peronda kalır
     const waiting = g.stops.waitingCount(stop);
-    let free = this.freeSeats();
-    // yer yetmiyorsa ve vagon sınırı izin veriyorsa yeni yolcu vagonu açılır
-    while (free < waiting && g.unlockCar('passenger')) free = this.freeSeats();
+    const free = this.freeSeats(); // vagon otomatik açılmaz (satın alınır): sığmayanlar peronda kalır
     const count = g.stops.boardWaiting(stop, free);
     const walkers = g.stops.claimBoarders(stop);
     const cars = this.interior.layout.cars;
@@ -2046,7 +2042,6 @@ export class InteriorGame {
       this.popup(`Tren dolu! ${left} yolcu peronda kaldı`, 'warn');
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
     }
-    g._wagonProgress();
     if (stop.gift) this._spawnGift(stop);
   }
 
@@ -2791,7 +2786,6 @@ export class InteriorGame {
         g.sinceWagon++;
       }
     }
-    g._wagonProgress();
   }
 
   // ====================================================================== etkileşim

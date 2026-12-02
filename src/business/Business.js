@@ -3,6 +3,7 @@
 import { BUSINESS, defaultBusiness, defaultStats, emptyLedger } from './BusinessConfig.js';
 import { TicketSystem, TICKET } from './TicketSystem.js';
 import { EconomySystem } from './EconomySystem.js';
+import { sanitizeCars } from './Cars.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
@@ -14,6 +15,7 @@ export function sanitizeBusiness(b) {
     reputation: Math.min(100, num(b.reputation, d.reputation)),
     stats: { ...defaultStats() },
     lastTrip: b.lastTrip && typeof b.lastTrip === 'object' ? b.lastTrip : null,
+    cars: sanitizeCars(b.cars),
     ledger: emptyLedger(),
     tripNo: Math.floor(num(b.tripNo, 0)),
     ticketSeq: Math.floor(num(b.ticketSeq, 0)),
@@ -39,6 +41,7 @@ export class Business {
     this.economy = new EconomySystem({ tickets: this.tickets, balance: b.balance });
     this.economy.deserialize({ balance: b.balance, ledger: b.ledger, tripNo: b.tripNo, lastTrip: b.lastTrip });
     this.reputation = b.reputation;
+    this.cars = b.cars; // kalıcı tren dizilimi (kabin + kazan hariç)
     this.stats = b.stats;
     this.voidedThisTrip = 0;
   }
@@ -62,6 +65,11 @@ export class Business {
   }
   spend(amount, cat = 'supplies') {
     return this.economy.spend(amount, cat);
+  }
+
+  /** Tren dizilimi değişti (vagon eklendi): kabin/kazan çıkarılır, geçersizler ayıklanır */
+  setCars(types) {
+    this.cars = sanitizeCars((types || []).filter((t) => t !== 'cab' && t !== 'boiler'));
   }
 
   /** Yeni yolculuk: yolcular sıfırlanır, açık biletler (inmemiş) düşer. Bakiye, defter ve tahsil kimlikleri kalır. */
@@ -116,6 +124,7 @@ export class Business {
       reputation: this.reputation,
       stats: { ...this.stats },
       lastTrip: e.lastTrip,
+      cars: this.cars.slice(),
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,

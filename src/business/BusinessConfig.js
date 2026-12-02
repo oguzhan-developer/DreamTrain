@@ -9,6 +9,13 @@ export const BUSINESS = {
   lateRate: 0.5, // durak kaçınca bir sonraki durakta inen yolcudan tahsil edilen oran
   settledIdsMax: 500, // kalıcı tahsil edilmiş bilet kimlikleri (devam kaydıyla çift ödemeyi engeller)
   firstWagonPrice: 90, // ilk ek yolcu vagonu (tasarım §5)
+  startCars: ['passenger'], // başlangıç dizilimi (kabin + kazan hep önde; onlar listede yazmaz)
+
+  // Durakta bekleyen yolcu sayısı: 3–6, itibar her `repStep` puanda tavanı bir artırır (bkz. PassengerDemand.js)
+  demand: { min: 3, max: 6, repStep: 50 },
+
+  // Hasar gideri (◆): çarpma ve yangın hasarı can götürmez, onarım gideri olarak bakiyeden düşer
+  repair: { crash: 6, fire: 3 },
 
   // Gelir/gider kategorileri (sefer defteri satırları)
   incomeCats: ['tickets', 'tips', 'food', 'other'],
@@ -48,6 +55,7 @@ export function defaultBusiness() {
     reputation: BUSINESS.startReputation,
     stats: defaultStats(),
     lastTrip: null,
+    cars: BUSINESS.startCars.slice(), // kalıcı tren dizilimi (kabin + kazan hariç, önden arkaya)
     ledger: emptyLedger(),
     tripNo: 0, // yapılan hesaplaşma sayısı
     ticketSeq: 0, // bilet kimliği sayacı (yolculuklar arası tekil)

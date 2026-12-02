@@ -14,6 +14,8 @@ export class HealthSystem {
     this.shield = 0; // engellenebilecek çarpışma sayısı
     this.dead = false;
     this.godMode = false;
+    // lethal=false (işletme modu): hasar can götürmez, oyun bitmez; dönüş 'hit'. Gideri çağıran (Game) keser.
+    if (this.lethal === undefined) this.lethal = true;
   }
 
   update(dt) {
@@ -35,9 +37,9 @@ export class HealthSystem {
       this.bus?.emit('health:shielded', { source });
       return 'shielded';
     }
-    if (this.godMode) {
+    if (this.godMode || !this.lethal) {
       this.invulnerable = GAME.invulnerableTime;
-      this.bus?.emit('health:hit', { lives: this.lives, source, god: true });
+      this.bus?.emit('health:hit', { lives: this.lives, source, god: this.godMode });
       return 'hit';
     }
     this.lives--;

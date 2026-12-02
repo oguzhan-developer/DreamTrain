@@ -1,9 +1,9 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
 import { StopSystem, STOP } from '../gameplay/StopSystem.js';
 import { CAR } from '../interior/TrainLayout.js';
+import { BUSINESS } from '../business/BusinessConfig.js';
 import { normalizeResume, RESUME_VERSION } from '../systems/ResumeState.js';
 const CAR_GAP = CAR.gap;
-const WAGON_FILL = 0.9; // yeni yolcu vagonu için doluluk eşiği
 import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
 import { EventBus } from './EventBus.js';
@@ -85,6 +85,7 @@ export class Game {
     // Oynanış
     this.scoring = new ScoringSystem(this.bus);
     this.health = new HealthSystem(this.bus);
+    this.health.lethal = false; // işletme: can bitmez, hasar onarım gideridir (bkz. chargeRepair)
     this.whistle = new WhistleSystem(this.bus);
     this.obstacles = new ObstacleManager(this.scene, this.bus, this.particles);
     this.passengers = new PassengerManager(this.scene, this.bus, this.particles);
@@ -92,6 +93,7 @@ export class Game {
     this.stations = new StationSystem(this.scene, this.bus);
     this.stops = new StopSystem(this.scene, this.bus);
     this.stops.trainLen = () => this.interior.layout.length;
+    this.stops.reputation = () => this.biz.reputation;
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
     this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
     this.stops.biomeAt = (d) => this.world.plan.segmentAt(d).id;
@@ -423,9 +425,8 @@ export class Game {
     this.train.setVisible(attract);
     this.interior.setSkin(this.save.data.selected.train);
     this.interior.setContext({ unlockedTrains: this.save.data.unlocked.trains, achievements: Object.keys(this.save.data.achievements).length });
-    // Oyun yalnızca kabin ve kazan dairesiyle başlar; diğer vagonlar ilerledikçe açılır
-    this.interior.rebuild(0, { observation: false, collection: false });
-    this._unlockT = 0;
+    // Tren dizilimi kalıcı işletmeden gelir: kabin + kazan + business.cars (varsayılan: 1 yolcu vagonu). Vagonlar otomatik açılmaz, satın alınır.
+    this.interior.rebuildTypes(['cab', 'boiler', ...this.biz.cars]);
     this.interior.setVisible(!attract);
     this.inside.reset();
     this.fps.reset();
@@ -665,8 +666,9 @@ export class Game {
 
   /** Kayıtlı duraktan yolculuğa devam et (v2: aynı dünya tohumu ve mesafe, aynı yolcular/koltuklar/görevler) */
   continueRun() {
-    const d = normalizeResume(this.save.data.resume);
-    if (!d) return this.startRun();
+    const saved = normalizeResume(this.save.data.resume);
+    if (!saved) return this.startRun();
+    const d = { ...saved };
     this.unlockAudio();
     this.forcedBiome = d.biome;
     this.resetWorld({ attract: false, seed: d.seed });
@@ -688,7 +690,15 @@ export class Game {
     this.health.lives = d.lives;
     this.health.shield = d.shield || 0;
     this.sinceWagon = d.sinceWagon || 0;
-    this.interior.rebuildTypes(d.cars);
+    // Kalıcı business.cars esastır (devam kaydındaki dizilimle çelişirse business kazanır: satın alınan vagon kaybolmaz).
+    // Kayıttaki dizilim yeni dizilimin başı değilse vagon/koltuk indisleri geçersizdir: koltuklar yeniden atanır, vagona bağlı görevler düşer.
+    const types = ['cab', 'boiler', ...this.biz.cars];
+    const same = Array.isArray(d.cars) && d.cars.every((t, i) => types[i] === t);
+    if (!same) {
+      d.npcs = (d.npcs || []).map((n) => ({ ...n, carIdx: null, seatIdx: null }));
+      d.tasks = (d.tasks || []).filter((t) => !t.suit && !t.item);
+    }
+    this.interior.rebuildTypes(types);
     const ig = this.inside;
     ig.reset();
     ig.pressure = d.pressure;
@@ -797,6 +807,16 @@ export class Game {
     }
   }
 
+  /** Hasar = onarım gideri: bakiye yetmezse ne kadar varsa o kadar düşer (eksiye inmez). Kısa popup: -6 ◆ */
+  chargeRepair(amount) {
+    if (this.attract) return 0;
+    const paid = Math.floor(Math.min(amount, this.biz.balance) * 100) / 100;
+    if (paid <= 0 || !this.biz.spend(paid, 'repair')) return 0;
+    this.persistBusiness();
+    this.bus.emit('popup', { text: `-${paid} ◆`, kind: 'warn' });
+    return paid;
+  }
+
   /** İç tehlikelerden (yangın) gelen hasar */
   damageFromInside(source) {
     const res = this.health.hit(source);
@@ -808,7 +828,7 @@ export class Game {
     this.fps.hitStagger(0.5);
     this.run.hits++;
     this.run.timeSinceHit = 0;
-    this.bus.emit('popup', { text: 'Yangın treni yaktı!', kind: 'warn' });
+    this.chargeRepair(BUSINESS.repair.fire);
     if (res === 'dead') this.deadTimer = 0;
   }
 
@@ -894,7 +914,6 @@ export class Game {
       this.interior.drawSignal(this.inside.signalInfo(), dt);
       if (playing) {
         this._checkStationStop();
-        this._checkUnlocks(dt);
         this._updateStops(gdt, playing);
         this.inside.update(gdt);
         this._tutorialTick(dt);
@@ -1038,6 +1057,7 @@ export class Game {
     r.perfectStreak = 0;
     // Toparlanma: hemen öndeki engeller erir
     this.obstacles.dissolveRange(this.trainD + 1, this.trainD + this.speed * 1.8);
+    this.chargeRepair(BUSINESS.repair.crash);
     if (res === 'dead') {
       this.deadTimer = 0;
       this.input.enabled = true;
@@ -1070,10 +1090,9 @@ export class Game {
     this.particles.sparkle(p.x, 1.6, -p.d, PASSENGER_INFO[p.variant]?.color ?? 0xffffff, 18);
     this.bus.emit('popup', { text, kind: p.variant === 'normal' ? 'small' : 'gold' });
     this.inside.addPassenger(p.variant === 'normal' ? (Math.random() < 0.5 ? 'biome' : 'normal') : p.variant, this.world.currentId);
-    this._wagonProgress();
   }
 
-  /** Yeni vagon aç (yolcu / gözlem / koleksiyon) */
+  /** Trene yeni vagon ekle (yolcu / gözlem / koleksiyon). Yalnızca satın alma çağırır; kalıcı dizilim (biz.cars) güncellenir, kaydı çağıran yazar. */
   unlockCar(type) {
     const L = this.interior.layout;
     const before = new Map(L.cars.map((c) => [c.id, c.uStart]));
@@ -1082,33 +1101,12 @@ export class Game {
     // ilk yolcu vagonu yemekli vagonun önüne girer: arkasında kalan oyuncu (ve yemekli vagon) aynı vagonda kalacak şekilde kayar
     const shifted = L.cars.find((c) => before.has(c.id) && Math.abs(c.uStart - before.get(c.id)) > 0.001);
     if (shifted && this.fps.pos.u >= before.get(shifted.id) - 0.5) this.fps.pos.u += shifted.uStart - before.get(shifted.id);
+    this.biz.setCars(L.extraTypes());
     const names = { passenger: 'Yolcu Vagonu', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
-    this.bus.emit('popup', { text: `Yeni vagon açıldı: ${names[type]}`, kind: 'big' });
+    this.bus.emit('popup', { text: `+ ${names[type]}`, kind: 'big' });
     this.sfx.station();
     this.run.carsUnlocked = (this.run.carsUnlocked || 0) + 1;
     return view;
-  }
-
-  /** İlerlemeye bağlı vagon açılımları: gözlem (1. biyom kapısı ya da 2 dk), koleksiyon (2. kapı ya da 5 dk) */
-  _checkUnlocks(dt) {
-    this._unlockT = (this._unlockT || 0) + dt;
-    if (this._unlockT < 1) return;
-    this._unlockT = 0;
-    const L = this.interior.layout;
-    const passed = this.run.biomesPassed;
-    if (!L.has('observation') && (passed >= 1 || this.runTime >= 120)) this.unlockCar('observation');
-    else if (L.has('observation') && !L.has('collection') && (passed >= 2 || this.runTime >= 300)) this.unlockCar('collection');
-  }
-
-  /** Her 5 yolcuda bir yeni yolcu vagonu */
-  /** Yeni yolcu vagonu yalnızca mevcut yolcu vagonları neredeyse dolunca açılır (koltukların %90'ı) */
-  _wagonProgress() {
-    this.sinceWagon = 0;
-    const seats = [];
-    for (const car of this.interior.layout.passengerCars) seats.push(...(this.interior.viewOf(car)?.seats || []));
-    if (!seats.length) return;
-    const used = seats.filter((s) => s.npc).length;
-    if (used / seats.length >= WAGON_FILL) this.unlockCar('passenger');
   }
 
   _onCollectible(c) {

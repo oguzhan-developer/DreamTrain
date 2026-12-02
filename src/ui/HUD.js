@@ -145,18 +145,25 @@ export class HUD {
   update(dt) {
     const g = this.game;
     const h = g.health;
-    // Tren bütünlüğü + kalkan
-    const livesKey = `${h.lives}/${h.maxLives}/${h.shield}`;
+    // Kalkan (kalpler yok: işletme modunda can bitmez, hasar onarım gideridir)
+    const livesKey = `${h.shield}`;
     if (this.cache.lives !== livesKey) {
-      const lost = this.cache.livesN !== undefined && h.lives < this.cache.livesN;
       let html = '';
-      for (let i = 0; i < Math.max(3, h.lives); i++) html += `<span class="heart ${i < h.lives ? '' : 'empty'} ${lost && i === h.lives ? 'lost' : ''}">♥</span>`;
       for (let i = 0; i < h.shield; i++) html += '<span class="shield">⬢</span>';
       this.el.lives.innerHTML = html;
+      this.el.lives.style.display = h.shield ? '' : 'none';
       this.cache.lives = livesKey;
-      this.cache.livesN = h.lives;
     }
-    this._set('pass', this.el.passengers, String(g.run.passengers));
+    // Yolcu / kapasite: kapasite = yolcu vagonlarındaki gerçek koltuk sayısı, yolcu = oturan (binmekte olanlar dâhil)
+    let seatsN = 0;
+    let usedN = 0;
+    for (const car of g.interior.layout.passengerCars) {
+      for (const s of g.interior.viewOf(car)?.seats || []) {
+        seatsN++;
+        if (s.npc && !s.npc.ghost) usedN++;
+      }
+    }
+    this._set('pass', this.el.passengers, `${usedN}/${seatsN}`);
     this._set('prisms', this.el.prisms, String(Math.floor(g.biz.balance))); // bakiye: tek para kaynağı
     const coupon = Math.floor(g.biz.collectible); // Nuri'de tahsil edilecek koçan tutarı
     if (this._set('pending', this.el.pending, String(coupon)) && this.el.pendingBox) this.el.pendingBox.classList.toggle('hidden', coupon <= 0);

@@ -34,7 +34,7 @@ function reachable(layout, from, to, step = 0.1) {
 describe('Tren içi geçiş', () => {
   for (const type of ['boiler', 'passenger', 'dining', 'observation']) {
     it(`${type}: ön kapıdan arka kapıya yürünebilir`, () => {
-      const layout = new TrainLayout(1);
+      const layout = new TrainLayout(1, { dining: true, observation: true, collection: true });
       const car = layout.carOfType(type);
       buildCar(car, TRAIN_SKINS.brass, fakeTex, {});
       const from = { u: car.uStart + 0.4, v: 0 };
@@ -46,7 +46,7 @@ describe('Tren içi geçiş', () => {
   }
 
   it('yemekli vagon: ortada ≥ 0,75 m koridor, ocağa, dolaba ve masalara ulaşılır', () => {
-    const layout = new TrainLayout(1);
+    const layout = new TrainLayout(1, { dining: true, observation: true, collection: true });
     const car = layout.carOfType('dining');
     const view = buildCar(car, TRAIN_SKINS.brass, fakeTex, {});
     // her kesitte kesintisiz yürünebilir genişlik (yarıçapsız) en az 0,75 m
@@ -87,7 +87,7 @@ describe('Tren içi geçiş', () => {
   });
 
   it('kazan dairesinde kazan kapağına ve kömüre ulaşılabilir', () => {
-    const layout = new TrainLayout(1);
+    const layout = new TrainLayout(1, { dining: true, observation: true, collection: true });
     const car = layout.carOfType('boiler');
     buildCar(car, TRAIN_SKINS.brass, fakeTex, {});
     const start = { u: car.uStart + 0.4, v: 0 };

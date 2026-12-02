@@ -36,10 +36,10 @@ export class TrainLayout {
   }
 
   /**
-   * Kabin + kazan her zaman vardır; diğer vagonlar seçeneğe göre (oyun ilerledikçe açılır).
-   * Sıra: Kabin → Kazan → Yolcu 1 → Yemekli → Yolcu 2… → (Gözlem) → (Koleksiyon)
+   * Kabin + kazan her zaman vardır; yemekli, gözlem ve koleksiyon vagonları yalnızca istenirse (satın alınınca) eklenir.
+   * Sıra: Kabin → Kazan → Yolcu 1 → (Yemekli) → Yolcu 2… → (Gözlem) → (Koleksiyon)
    */
-  build(passengerCars, { observation = true, collection = true, dining = true } = {}) {
+  build(passengerCars, { observation = false, collection = false, dining = false } = {}) {
     this.cars = [];
     this.jammed = new Set();
     this.dyn = [];
@@ -57,17 +57,35 @@ export class TrainLayout {
     return { id: this.uid++, type, len: CAR_TYPES[type].len, hw: CAR_TYPES[type].hw || CAR.halfWidth, blockers: [] };
   }
 
-  /** Kayıttan: vagon türleri sırasıyla (ör. ['cab','boiler','passenger','observation','passenger']) */
+  /**
+   * Vagon türleri sırasıyla (ör. ['cab','boiler','passenger','dining','passenger']). Kabin ve kazan eksikse öne eklenir;
+   * yemekli vagon yalnızca listede varsa vardır (en fazla bir tane; varsa 1. yolcu vagonunun hemen arkasına çekilir).
+   */
   buildTypes(types) {
     this.cars = [];
     this.jammed = new Set();
     this.dyn = [];
-    for (const t of types) if (CAR_TYPES[t] && t !== 'dining') this.cars.push(this._make(t));
-    // yemekli vagon her zaman 1. yolcu vagonunun hemen arkasındadır (eski kayıtta yoksa ya da yanlış yerdeyse düzeltilir)
-    const pi = this.cars.findIndex((c) => c.type === 'passenger');
-    const bi = this.cars.findIndex((c) => c.type === 'boiler');
-    this.cars.splice(pi >= 0 ? pi + 1 : bi + 1, 0, this._make('dining'));
+    const list = (types || []).filter((t) => CAR_TYPES[t] && t !== 'cab' && t !== 'boiler');
+    let hasDining = false;
+    for (const t of ['cab', 'boiler', ...list]) {
+      if (t === 'dining') {
+        if (hasDining) continue;
+        hasDining = true;
+      }
+      this.cars.push(this._make(t));
+    }
+    if (hasDining) {
+      const di = this.cars.findIndex((c) => c.type === 'dining');
+      const [dining] = this.cars.splice(di, 1);
+      const pi = this.cars.findIndex((c) => c.type === 'passenger');
+      this.cars.splice(pi >= 0 ? pi + 1 : 2, 0, dining);
+    }
     this.recompute();
+  }
+
+  /** Kabin ve kazan hariç vagon türleri (kalıcı kayıt: business.cars) */
+  extraTypes() {
+    return this.cars.filter((c) => c.type !== 'cab' && c.type !== 'boiler').map((c) => c.type);
   }
 
   recompute() {

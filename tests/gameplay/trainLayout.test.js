@@ -3,7 +3,7 @@ import { TrainLayout, CAR, MAX_PASSENGER_CARS } from '../../src/interior/TrainLa
 
 describe('Tren iç düzeni', () => {
   it('vagonlar kabinden koleksiyon vagonuna sıralı ve körüklerle ayrılmış', () => {
-    const l = new TrainLayout(2);
+    const l = new TrainLayout(2, { dining: true, observation: true, collection: true });
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'passenger', 'observation', 'collection']);
     for (let i = 1; i < l.cars.length; i++) expect(l.cars[i].uStart).toBeCloseTo(l.cars[i - 1].uEnd + CAR.gap);
   });
@@ -41,7 +41,7 @@ describe('Tren iç düzeni', () => {
   });
 
   it('yemekli vagon 1. yolcu vagonunun hemen arkasında; yeni yolcu vagonları onun arkasına, gözlemin önüne eklenir', () => {
-    const l = new TrainLayout(1);
+    const l = new TrainLayout(1, { dining: true, observation: true, collection: true });
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'observation', 'collection']);
     const first = l.cars[2];
     const dining = l.cars[3];
@@ -55,7 +55,7 @@ describe('Tren iç düzeni', () => {
   });
 
   it('yemekli vagon ve 1. yolcu vagonu vagon kaybında asla kaybolmaz; kaybolan en sondaki yolcu vagonu', () => {
-    const l = new TrainLayout(1);
+    const l = new TrainLayout(1, { dining: true, observation: true, collection: true });
     for (let i = 0; i < 6; i++) l.addPassengerCar();
     const first = l.passengerCars[0];
     const lastP = l.passengerCars[l.passengerCars.length - 1];
@@ -68,7 +68,7 @@ describe('Tren iç düzeni', () => {
   });
 
   it('ilk yolcu vagonu, yolcusuz başlayan trende yemekli vagonun önüne girer', () => {
-    const l = new TrainLayout(0, { observation: false, collection: false });
+    const l = new TrainLayout(0, { dining: true });
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'dining']);
     l.addPassengerCar();
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining']);
@@ -76,18 +76,36 @@ describe('Tren iç düzeni', () => {
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'passenger']);
   });
 
-  it('eski kayıtta yemekli vagon yoksa ya da yanlış yerdeyse 1. yolcu vagonunun hemen arkasına konur', () => {
+  it('yemekli vagon yalnızca dizilimde varsa olur; varsa 1. yolcu vagonunun hemen arkasına çekilir, yinelenmez', () => {
     const l = new TrainLayout(0);
     l.buildTypes(['cab', 'boiler', 'passenger', 'observation']);
-    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'observation']);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'observation']);
+    expect(l.has('dining')).toBe(false);
     l.buildTypes(['cab', 'boiler', 'passenger']);
-    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining']);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger']);
     l.buildTypes(['cab', 'boiler', 'dining', 'passenger']);
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining']);
     l.buildTypes(['cab', 'boiler', 'passenger', 'passenger', 'dining', 'observation']);
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'passenger', 'observation']);
+    l.buildTypes(['cab', 'boiler', 'passenger', 'dining', 'dining']);
+    expect(l.cars.filter((c) => c.type === 'dining').length).toBe(1);
     l.buildTypes(['cab', 'boiler']);
-    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'dining']);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler']);
+  });
+
+  it('kabin ve kazan listede yoksa öne eklenir; extraTypes onları saymaz', () => {
+    const l = new TrainLayout(0);
+    l.buildTypes(['passenger']);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger']);
+    expect(l.extraTypes()).toEqual(['passenger']);
+    l.addPassengerCar();
+    expect(l.extraTypes()).toEqual(['passenger', 'passenger']);
+  });
+
+  it('başlangıç dizilimi kabin + kazan + 1 yolcu vagonudur (yemekli, gözlem, koleksiyon yok)', () => {
+    const l = new TrainLayout(1);
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger']);
+    expect(l.has('dining') || l.has('observation') || l.has('collection')).toBe(false);
   });
 
   it('silinen vagondaki oyuncu güvenli noktaya taşınır', () => {
@@ -107,8 +125,8 @@ describe('Tren iç düzeni', () => {
     expect(l.walkable(l.cars[0].uCenter + 1, CAR.halfWidth)).toBe(false);
   });
 
-  it('oyun kabin, kazan ve yemekli vagonla başlar, açılan her vagon en arkaya eklenir', () => {
-    const l = new TrainLayout(0, { observation: false, collection: false });
+  it('açılan her vagon yerine eklenir; yemekli vagon yalnızca bir tane', () => {
+    const l = new TrainLayout(0, { dining: true });
     expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'dining']);
     l.addPassengerCar();
     l.addCar('collection');
@@ -144,7 +162,7 @@ describe('Tren iç düzeni', () => {
   });
 
   it('gezinen yolcunun hareketli engeli tren boyunca (körükte de) geçerlidir', () => {
-    const l = new TrainLayout(2);
+    const l = new TrainLayout(2, { dining: true });
     const gapU = l.cars[2].uEnd + CAR.gap / 2;
     expect(l.walkable(gapU, 0)).toBe(true);
     l.dyn.push({ u0: gapU - 0.2, u1: gapU + 0.2, v0: -0.2, v1: 0.2 });
