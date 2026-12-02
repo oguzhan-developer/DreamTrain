@@ -358,7 +358,7 @@ export class TrainInterior {
         const gu = car.uEnd + CAR.gap / 2;
         let du = playerU == null ? Infinity : Math.abs(playerU - gu);
         for (const u of otherUs) du = Math.min(du, Math.abs(u - gu) + 0.6);
-        const target = !d.locked && !d.jammed && du < 2.4 * (this.doorSense || 1) ? 1 : 0; // Buhar Çizmeleri: kapı daha erken açılır
+        const target = !d.locked && !d.jammed && du < 2.4 ? 1 : 0;
         if (d.jamLights) for (const l of d.jamLights) l.visible = d.jammed && Math.sin(this.time * 8) > 0;
         if (d.target !== undefined && d.target !== target && du < 6) this.onDoor?.(target === 1);
         d.target = target;

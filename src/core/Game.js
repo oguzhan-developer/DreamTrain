@@ -49,7 +49,6 @@ import { PASSENGER_INFO } from '../gameplay/PassengerManager.js';
 import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
 import { TrainInterior } from '../interior/TrainInterior.js';
 import { InteriorGame } from '../interior/InteriorGame.js';
-import { ExpeditionBridge } from '../interior/ExpeditionBridge.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
 
 const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
@@ -100,7 +99,7 @@ export class Game {
 
     // Yönetmenler
     this.difficulty = new DifficultyDirector({
-      ctx: { time: () => this.runTime, loop: () => this.world.plan.loop, mood: () => this.director.mood, relief: () => this.director.relief, biomesPassed: () => this.world.biomesPassed, routeMods: () => (this.attract ? null : this.exp?.routeMods()) },
+      ctx: { time: () => this.runTime, loop: () => this.world.plan.loop, mood: () => this.director.mood, relief: () => this.director.relief, biomesPassed: () => this.world.biomesPassed },
     });
     this.director = new DreamDirector({
       bus: this.bus,
@@ -114,7 +113,6 @@ export class Game {
         isTransitioning: () => this.world.isTransitioning(),
         distToGate: (d) => this.world.plan.distToGate(d),
         isSafeAt: (d) => this.world.plan.isSafe(d),
-        routeMods: () => (this.attract ? null : this.exp?.routeMods()),
       },
     });
     this.generator = new PatternGenerator({
@@ -158,7 +156,6 @@ export class Game {
       if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause && !this.inside?.cursorMode) this.pause(); // imleç serbest (satıcı tezgâhı, yolcu sohbeti): duraklatma yok
     };
     this.inside = new InteriorGame(this);
-    this.exp = new ExpeditionBridge(this); // Yıldız Garı Seferi: perde, rota, yükseltme, yadigâr, sınav
     this.tutorial = new Tutorial(this.save);
     this.achievements = new AchievementSystem(this.save, this.bus);
     this.perf = new PerformanceMonitor();
@@ -202,14 +199,10 @@ export class Game {
           r.perfectSwitches++;
           r.perfectStreak++;
           r.bestPerfectStreak = Math.max(r.bestPerfectStreak, r.perfectStreak);
-          this.scoring.add(SCORE.perfectSwitch * this.exp.perfectSwitchMult(), { reason: 'perfect' });
+          this.scoring.add(SCORE.perfectSwitch, { reason: 'perfect' });
           this.director.record('perfect');
           this.bus.emit('popup', { text: 'MÜKEMMEL', kind: 'perfect' });
-          this.exp.on('switch:perfect');
-        } else {
-          r.perfectStreak = 0;
-          this.exp.on('switch:normal');
-        }
+        } else r.perfectStreak = 0;
       },
       onFail: () => {
         this.sfx.fail();
@@ -217,7 +210,6 @@ export class Game {
           this.director.record('fail');
           this.run.perfectStreak = 0;
           this.bus.emit('popup', { text: 'Mekanizma yetişmedi!', kind: 'warn' });
-          this.exp.on('switch:fail');
         }
       },
       onInvalid: () => this.sfx.invalid(),
@@ -232,10 +224,6 @@ export class Game {
       case 'switch': {
         // durak bölgesinde makas açılmaz: tren perona hep aynı şeritten yanaşır
         if (!this.attract && this.stops.blocks(s.zone.d)) break;
-        if (!this.attract && this.exp.switchEarly > 0) {
-          s.zone.windowTime += this.exp.switchEarly; // makas uyarısı daha erken gelir
-          this.exp.switchEarly = 0;
-        }
         this.switches.add(s.zone);
         const seg = this.world.plan.segmentAt(s.zone.d);
         this.world.track.addZone(s.zone, this._trackStyle(seg.id));
@@ -438,7 +426,6 @@ export class Game {
     this._unlockT = 0;
     this.interior.setVisible(!attract);
     this.inside.reset();
-    this.exp.reset(seed);
     this.fps.reset();
     this.fps.enabled = !attract;
     this.camera.fov = attract ? 62 : this.fps.baseFov || 74;
@@ -456,10 +443,8 @@ export class Game {
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
     this.fps.requestLock(this.renderer.domElement);
-    this.exp.startRun(this.save.data.meta?.selectedClass);
     this.bus.emit('run:start', {});
     this._startAtStop();
-    this.exp.openClassCars();
   }
 
   /** Yolculuk bir durakta başlar: tren peronda durur, ilk yolcular biner; kalkmak için durak şalteri kaldırılır */
@@ -558,18 +543,6 @@ export class Game {
       case 'map':
         this.bus.emit('map:toggle', {});
         break;
-      case 'focus':
-        this.exp.activateFocus();
-        break;
-      case 'hand1':
-        this.inside.selectHand(0);
-        break;
-      case 'hand2':
-        this.inside.selectHand(1);
-        break;
-      case 'handNext':
-        this.inside.selectHand(1 - (this.inside.handIdx || 0));
-        break;
       default:
         break;
     }
@@ -622,8 +595,7 @@ export class Game {
           break;
         case 'arrive':
           this.inside.stopArrive(st);
-          if (st.final) this.exp.onVictoryArrive(st);
-          else this.saveResume(st);
+          this.saveResume(st);
           break;
         default:
           break;
@@ -662,7 +634,6 @@ export class Game {
       pressure: ig.pressure,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır
-      expedition: this.exp.serialize(),
     };
     this.save.save();
     this.bus.emit('popup', { text: 'Yolculuk kaydedildi', kind: 'hint' });
@@ -725,8 +696,6 @@ export class Game {
     if (d.legacy) for (const n of d.npcs) n.destNo = (S.made || 0) + (n.destIn || 1);
     ig.unpackState(d, this.world.currentId);
     ig._syncHomes();
-    this.exp.deserialize(d.expedition, this.trainD);
-    this.exp.onStopArrive(st, true);
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
     this.fps.requestLock(this.renderer.domElement);
@@ -776,7 +745,6 @@ export class Game {
     if (!r) return null;
     this.sfx.whistle();
     this.inside.onWhistle();
-    this.exp.on('whistle');
     const p = this.train.chimneyWorld(new THREE.Vector3());
     this.particles.soft.emit({ x: p.x, y: p.y, z: p.z, count: 14, speed: 4, dir: [0, 2, 0], color: 0xffffff, life: 1.2, size: 1.2, sizeEnd: 4, alpha: 0.7, gravity: -1 });
     return r;
@@ -786,7 +754,7 @@ export class Game {
   speedTarget() {
     if (this.attract) return 12;
     if (this.inside.shouldStop()) return 0;
-    let v = this.exp.speed(this.difficulty.speed) * this.inside.speedFactor();
+    let v = this.difficulty.speed * this.inside.speedFactor();
     // Durak şalteri çekiliyse durağa tam yanaşacak şekilde fren
     v = Math.min(v, this.stops.speedLimit(this.trainD));
     // Rüya Durağı: tren yavaşlayıp durur, yolcular biner
@@ -816,8 +784,7 @@ export class Game {
     if (res === 'ignored' || res === 'shielded') return;
     this.sfx.crash();
     this.damagePulse = 1;
-    if (this.exp.shouldResetCombo()) this.scoring.comboReset();
-    this.exp.on('hit');
+    this.scoring.comboReset();
     this.director.record('hit');
     this.fps.hitStagger(0.5);
     this.run.hits++;
@@ -830,7 +797,7 @@ export class Game {
     const st = this.state.state;
     const running = st === STATE.PLAYING || st === STATE.MENU || st === STATE.GAMEOVER;
     if (!running) return;
-    const gdt = dt * (st === STATE.PLAYING ? this.exp.timeScale : 1); // Rüya Odağı: dünya yavaşlar
+    const gdt = dt;
     this.gameTime += gdt;
     if (st === STATE.PLAYING && this.deadTimer < 0) {
       this.runTime += gdt;
@@ -889,12 +856,12 @@ export class Game {
       this.ui?.update(dt);
       return;
     }
+    const gdt = dt;
     const playing = st === STATE.PLAYING;
-    const gdt = dt * (playing ? this.exp.timeScale : 1);
 
-    // İçerik üretimi: hız arttıkça ufuk uzar (Rüya Sınavı kendi koreografisini kurarken durur)
+    // İçerik üretimi: hız arttıkça ufuk uzar
     const horizon = this.trainD + Math.max(GAME.contentHorizonMin, this.speed * GAME.contentHorizonTime);
-    if (!this.exp.trialHold || this.attract) this.generator.generateUntil(horizon);
+    this.generator.generateUntil(horizon);
 
     // Görünüm bağlamı
     const v = this.view;
@@ -911,7 +878,6 @@ export class Game {
         this._checkUnlocks(dt);
         this._updateStops(gdt, playing);
         this.inside.update(gdt);
-        this.exp.update(gdt);
         this._tutorialTick(dt);
       } else {
         this._updateStops(gdt, playing);
@@ -1044,8 +1010,7 @@ export class Game {
     this.train.hitEffect();
     this.inside.onHit();
     this.damagePulse = 1;
-    if (this.exp.shouldResetCombo()) this.scoring.comboReset();
-    this.exp.on('hit');
+    this.scoring.comboReset();
     this.director.record('hit');
     const r = this.run;
     r.hits++;

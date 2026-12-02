@@ -21,9 +21,7 @@ import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
 import { storyFor } from './stories/index.js';
-import { ROUTES, LEVER_ROUTE } from '../gameplay/RouteChoiceSystem.js';
-import { TRAIN_UPGRADES, RELICS } from '../gameplay/UpgradeRelicSystem.js';
-import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES } from './KitchenSystem.js';
+import { Stove, pickRecipe, recipeById, ingredientById, VESSEL, tipFor, moodFor, RECIPES, heatFrom } from './KitchenSystem.js';
 
 const DOOR_OPEN = 1.75; // mutfak dolabı kanat açısı (~100°)
 const RESPAWN = 4; // alınan malzeme rafında bu kadar sn sonra yeniden belirir
@@ -163,8 +161,6 @@ export class InteriorGame {
 
   reset() {
     this.held = null; // { type, data }
-    this.heldAlt = null; // Kemer Askısı: ikinci eldeki eşya (pasif)
-    this.handIdx = 0;
     this.tasks = [];
     this.npcs = [];
     this.fires = [];
@@ -332,29 +328,6 @@ export class InteriorGame {
     const npcTask = !!t.data.npc && !t.data.npc.ghost;
     if (npcTask) g.run.happyPassengers = (g.run.happyPassengers || 0) + 1;
     this.journalNote(TASK_INFO[t.type]?.icon || '✓', text || TASK_INFO[t.type]?.name || 'Görev', npcTask);
-    g.exp?.on('task:done', { type: t.type });
-  }
-
-  /** Söndürücü gazının üst sınırı (Süper Söndürücü durakta doldurur) */
-  get extMax() {
-    return EXT_MAX;
-  }
-
-  /** Kemer Askısı: aktif eli değiştir (1/2 tuşu, fare tekerleği). Pasif eldeki eşya cepte durur. */
-  selectHand(i) {
-    if ((this.game.exp?.stats.carrySlots || 1) < 2) return;
-    if (i === this.handIdx || this.dialog) return;
-    const cur = this.held;
-    const alt = this.heldAlt;
-    this.handIdx = i;
-    this.heldAlt = cur;
-    this.setHeld(alt?.type || null, alt?.data ?? null);
-    this.game.sfx.ui({ kind: 'click' });
-  }
-
-  /** Eşya elde ya da ikinci elde mi */
-  _holding(type) {
-    return this.held?.type === type || this.heldAlt?.type === type;
   }
 
   /** Yolculuk Defteri'ne not düş ve sağ altta kart göster */
@@ -423,10 +396,10 @@ export class InteriorGame {
       v.group.traverse((o) => {
         const it = o.userData.interact;
         if (it?.kind === 'extinguisher' || it?.kind === 'medkit' || it?.kind === 'ticketPad' || it?.kind === 'crowbarStand' || it?.kind === 'maskCrate') o.userData.item.visible = !o.userData.empty; // stand yerinde kalır
-        if (it?.kind === 'cameraPickup') o.userData.item.visible = !this._holding('camera'); // masa yerinde kalır
+        if (it?.kind === 'cameraPickup') o.userData.item.visible = this.held?.type !== 'camera'; // masa yerinde kalır
         if (it?.kind === 'shovelStand') {
           const sh = o.userData.shovel;
-          sh.visible = !this._holding('shovel') && !this._holding('shovelCoal');
+          sh.visible = this.held?.type !== 'shovel' && this.held?.type !== 'shovelCoal';
           sh.userData.full.visible = !!this.standCoal; // standa dolu bırakılan kürekte kömür kalır
           sh.userData.empty.visible = !this.standCoal;
         }
@@ -453,7 +426,10 @@ export class InteriorGame {
     if (this.held.type === 'crowbar') {
       return;
     }
-    if (this.held.type === 'camera') return;
+    if (this.held.type === 'camera') {
+      this.popup('Fotoğraf makinesini gözlem vagonundaki masasına koy', 'hint');
+      return;
+    }
     if (this.held.type === 'ingredient') {
       return;
     }
@@ -563,7 +539,7 @@ export class InteriorGame {
     const o = [];
     if (!npc.ticketChecked && !npc.ticketPending) o.push(['ticket', 3]);
     if (!npc.bagAsked && this._freeRack()) o.push(['bag', 2]);
-    if (!npc.mealAsked && this._freeTable() && this.tasks.filter((t) => t.type === 'meal').length < MAX_DINERS) o.push(['meal', 2 * (this.game.exp?.routeMods().meal ?? 1)]);
+    if (!npc.mealAsked && this._freeTable() && this.tasks.filter((t) => t.type === 'meal').length < MAX_DINERS) o.push(['meal', 2]);
     if (!npc.extraDone) {
       o.push(['lost', 1], ['sick', 1]);
       if (this._windowFor(npc)) o.push(['windowReq', 1]);
@@ -672,15 +648,12 @@ export class InteriorGame {
       const have = this.game.run.prisms || 0;
       const o = d.options[d.sel];
       // vitrin: ürün kartları ızgarası, seçilen ürünün ayrıntı paneli, kese ve kapatma (X)
-      const tabs = this.game.exp && d.npc?.vendor ? `<div class="shop-tabs"><button data-tab="items" class="${d.tab !== 'shop' ? 'on' : ''}">Malzeme</button><button data-tab="shop" class="${d.tab === 'shop' ? 'on' : ''}">Atölye</button></div>` : '';
       box.innerHTML =
         `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
-        tabs +
         `<div class="shop-grid">` +
         d.options
-          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span>${o.price != null ? `<span class="sc-pr">◆ ${o.price}</span>` : ''}</div>`)
+          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span></div>`)
           .join('') +
-        (d.options.length ? '' : '<div class="shop-empty">—</div>') +
         `</div>` +
         (d.picked
           ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b><span>${escHtml(o.detail)}</span></div><button class="dlg-buy" data-buy="1">Satın al</button></div>`
@@ -715,12 +688,6 @@ export class InteriorGame {
       if (e.target.closest('[data-close]')) {
         this.game.sfx.ui({ kind: 'click' });
         this.closeDialog();
-        return;
-      }
-      const tab = e.target.closest('[data-tab]');
-      if (tab && d.npc?.vendor) {
-        this.game.sfx.ui({ kind: 'click' });
-        this._talkToVendor(d.npc, 0, null, tab.dataset.tab);
         return;
       }
       if (d.story) {
@@ -1086,7 +1053,6 @@ export class InteriorGame {
     const r = storyChoose(story, n.story, nodeId, i, this._storyCtx(n));
     if (!r) return;
     this._applyStoryOutcome(n, r.outcome);
-    if (r.view?.done || (!r.view && n.story?.done)) this.game.exp?.on('story:end', { npc: n, happy: (n.happy ?? 1) >= 1 || r.view?.face === 'happy' });
     if (r.view) this._storyShow(n, story, r.view);
     else this.closeDialog();
   }
@@ -1096,14 +1062,12 @@ export class InteriorGame {
     if (!o) return;
     const g = this.game;
     if (o.happy) {
-      const hm = o.happy > 0 ? (g.exp?.routeMods().story ?? 1) : 1; // Huzur Hattı: hikâyeler daha çok iyileştirir
-      n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + o.happy * hm));
+      n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + o.happy));
       if (o.happy > 0) n.angry = false;
     }
     if (o.prisms) {
-      const p = g.exp ? g.exp.prisms(o.prisms) : o.prisms;
-      g.run.prisms += p;
-      this.popup(`+${p} prizma bahşiş`, 'gold');
+      g.run.prisms += o.prisms;
+      this.popup(`+${o.prisms} prizma bahşiş`, 'gold');
       g.sfx.chime();
     }
     if (o.score) g.scoring.add(o.score);
@@ -1449,7 +1413,7 @@ export class InteriorGame {
         return;
       }
       g.sfx.ui({ kind: 'click' });
-      if (s.ready) this.popup(this.stove.heatAt(this.pressure / BOILER.max) > 0 ? `${s.recipe.name} pişmeye başladı` : 'Ocak soğuk — kazanı besle!', 'hint');
+      if (s.ready) this.popup(heatFrom(this.pressure / BOILER.max) > 0 ? `${s.recipe.name} pişmeye başladı` : 'Ocak soğuk — kazanı besle!', 'hint');
       return;
     }
     if (h) {
@@ -1623,9 +1587,7 @@ export class InteriorGame {
     const gradeTr = { perfect: 'tam kıvamında', ok: 'idare eder', raw: 'çiğ', burnt: 'yanık' }[grade];
     this.setHeld(null);
     g.sfx.plateClink?.();
-    const tip0 = tipFor(grade, d.biome);
-    const tip = g.exp ? g.exp.prisms(tip0, 'dish') : tip0;
-    g.exp?.on('dish:served', { grade });
+    const tip = tipFor(grade, d.biome);
     n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + moodFor(grade)));
     n.eatT = MEAL_EAT;
     const line = { perfect: 'Muhteşem! Ellerinize sağlık kaptan!', ok: 'Fena değil, teşekkürler kaptan.', raw: 'Bu yenmez ki… daha çiğ!', burnt: 'Bu yenmez ki… yanmış!' }[grade];
@@ -1757,7 +1719,7 @@ export class InteriorGame {
     }
     // tepsi: koşarken tren sarsılırsa dökülebilir
     const stg = g.fps.stagger;
-    if (this.held?.type === 'dish' && stg > this._prevStagger + 0.2 && g.fps.speedNow > PLAYER.walkSpeed + 0.4 && Math.random() < (this.game.exp?.stats.traySpillChance ?? SPILL_CHANCE)) this._spillDish();
+    if (this.held?.type === 'dish' && stg > this._prevStagger + 0.2 && g.fps.speedNow > PLAYER.walkSpeed + 0.4 && Math.random() < SPILL_CHANCE) this._spillDish();
     this._prevStagger = stg;
 
     const view = this._diningView();
@@ -1771,7 +1733,7 @@ export class InteriorGame {
       heat = r.heat;
       if (r.fire) this._stoveFire(view);
     }
-    const glow = s.panOnStove && s.busy && s.ready ? heat : this.stove.heatAt(p01) * 0.25; // ocak parıltısı ısıyla artar
+    const glow = s.panOnStove && s.busy && s.ready ? heat : heatFrom(p01) * 0.25; // ocak parıltısı ısıyla artar
     k.hob.material.color.setRGB(0.16 + glow * 2.6, 0.08 + glow * 0.9, 0.06 + glow * 0.2);
     this._syncKitchen();
     this._updateNote(k);
@@ -1858,7 +1820,7 @@ export class InteriorGame {
       ctx.fillText('Sipariş yok', W / 2, H / 2 + 14);
     } else {
       ctx.textAlign = 'left';
-      const cold = this.stove.busy && this.stove.ready && this.stove.heatAt(this.pressure / BOILER.max) <= 0 ? this.stoveOrder : null;
+      const cold = this.stove.busy && this.stove.ready && heatFrom(this.pressure / BOILER.max) <= 0 ? this.stoveOrder : null;
       orders.slice(0, MAX_DINERS).forEach((t, i) => {
         const left = Math.max(0, Math.ceil(t.left));
         const mm = Math.floor(left / 60);
@@ -1875,8 +1837,7 @@ export class InteriorGame {
   onHit() {
     const g = this.game;
     g.fps.hitStagger(1);
-    const fireP = Math.min(0.9, 0.55 * (g.exp?.routeMods().fire ?? 1)); // Kâbus Hattı: yangın daha sık
-    if (Math.random() < fireP) this.spawnFire();
+    if (Math.random() < 0.55) this.spawnFire();
     else this.breakWindow();
     if (g.health.lives <= 1 && this.interior.layout.passengerCars.length) this.heavyDamage();
   }
@@ -2015,7 +1976,6 @@ export class InteriorGame {
     g.sfx.station();
     if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
     if (first) this.popup(`${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor`, 'big');
-    g.exp?.onStopArrive(stop, first);
     // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
     const now = g.runTime || 0;
     void now;
@@ -2046,7 +2006,6 @@ export class InteriorGame {
       const variant = wk?.variant || (r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip');
       const biome = wk?.biome || g.world.currentId;
       const npc = this.addPassenger(variant, biome, wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {});
-      if (npc) g.exp?.onBoard(npc);
       if (!npc) continue;
       if (wk) {
         // Yolcuyu oturacağı vagonun en yakın körük kapısına yönlendir (içeri girince ışınlanmasın)
@@ -2098,7 +2057,6 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
-    g.exp?.onStopDepart(stop);
     if (this.dialog?.npc?.vendor) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);
@@ -2568,7 +2526,6 @@ export class InteriorGame {
 
   /** Elde adisyon kağıdı yoksa yedek rulodan bir bilet harcanır */
   _usePad() {
-    this.game.exp?.on('ticket:punched');
     if (this.held?.type === 'ticketPad' || !(this.spareTickets > 0)) return;
     this.spareTickets--;
     if (!this.spareTickets) this.popup('Yedek adisyon rulosu bitti', 'hint');
@@ -2683,61 +2640,20 @@ export class InteriorGame {
 
   // ---------------------------------------------------------------------- satıcı (peron büfesi; bkz. gameplay/Kiosk.js)
   /** Büfe satıcısıyla konuş: menüde fiyat yok, fiyatlar büfenin duvar tabelasında */
-  _talkToVendor(v, sel = 0, line = null, tab = v.tab || 'items') {
+  _talkToVendor(v, sel = 0, line = null) {
     v.buys ??= {};
-    v.tab = tab;
-    const ex = this.game.exp;
-    let options;
-    if (tab === 'shop' && ex) {
-      // Atölye: bu durağa özel tren yükseltmeleri (+ Huzur Hattı sonrası tamir)
-      options = ex.ur.stock.map((id, idx) => {
-        const u = TRAIN_UPGRADES[id];
-        return { icon: u.icon, text: u.name, detail: u.short, price: ex.ur.applyShopDiscount(ex.ur.upgradePrice(id)), fn: () => this._workshopBuy(v, id, idx) };
-      });
-      if (ex.repairOffer) {
-        const ri = options.length;
-        options.push({ icon: '❤️', text: 'Tamir', detail: '+1 ♥', price: ex.ur.applyShopDiscount(15), fn: () => this._workshopRepair(v, ri) });
-      }
-    } else {
-      options = VENDOR_ITEMS.map((it, idx) => ({
-        icon: it.icon,
-        text: it.name,
-        detail: it.effect,
-        fn: () => this._vendorBuy(v, it, idx),
-      }));
-    }
+    const options = VENDOR_ITEMS.map((it, idx) => ({
+      icon: it.icon,
+      text: it.name,
+      detail: it.effect,
+      fn: () => this._vendorBuy(v, it, idx),
+    }));
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
-    if (this.dialog) this.dialog.tab = tab;
-    this._renderDlgOpts();
-  }
-
-  _workshopBuy(v, id, idx) {
-    const g = this.game;
-    const r = g.exp.buyUpgrade(id);
-    if (!r.ok) {
-      g.sfx.invalid();
-      if (r.reason === 'prisms') v.kiosk?.react('surprised', 1.5);
-      return this._talkToVendor(v, idx, r.reason === 'prisms' ? 'Ona prizman yetmiyor.' : null, 'shop');
-    }
-    v.kiosk?.react('happy', 2);
-    this._talkToVendor(v, 0, `${TRAIN_UPGRADES[id].name} trene takıldı. Hayırlı yolculuklar!`, 'shop');
-  }
-
-  _workshopRepair(v, idx) {
-    const g = this.game;
-    const r = g.exp.buyRepair();
-    if (!r.ok) {
-      g.sfx.invalid();
-      return this._talkToVendor(v, idx, r.reason === 'prisms' ? 'Ona prizman yetmiyor.' : r.reason === 'full' ? 'Trenin sapasağlam kaptan.' : null, 'shop');
-    }
-    v.kiosk?.react('happy', 2);
-    this._talkToVendor(v, 0, 'Perçinler sıkıldı, tren yeniden sağlam.', 'shop');
   }
 
   _vendorBuy(v, it, idx) {
     const g = this.game;
-    const base = vendorPrice(it, v.buys[it.id] || 0);
-    const price = g.exp ? g.exp.ur.applyShopDiscount(base) : base; // Çaydanlık Tılsımı: duraktaki ilk alış indirimli
+    const price = vendorPrice(it, v.buys[it.id] || 0);
     const again = (line) => this._talkToVendor(v, idx, line);
     if (['tea', 'blanket', 'plank'].includes(it.id) && this.held) {
       g.sfx.invalid();
@@ -2753,7 +2669,6 @@ export class InteriorGame {
       return again('Ona prizman yetmiyor, tabelaya bir bak.');
     }
     g.run.prisms -= price;
-    g.exp?.ur.markBought();
     recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
@@ -2865,17 +2780,7 @@ export class InteriorGame {
     const h = this.held?.type;
     switch (info.kind) {
       case 'lever':
-        if (this.game.exp?.routes.isOpen) {
-          const r = ROUTES[LEVER_ROUTE[info.dir || 'S']];
-          return `${r.icon} ${r.name}`;
-        }
         return `Makas Kolu · ${info.dir === 'L' ? 'Sol' : info.dir === 'R' ? 'Sağ' : 'Düz'}`;
-      case 'telegraph':
-        return this.game.exp?.telegraphReady() ? `Telgraf · ${info.dir === 'L' ? 'Sol' : info.dir === 'R' ? 'Sağ' : 'Düz'}` : null;
-      case 'relic': {
-        const r = RELICS[info.id];
-        return r ? `${r.icon} ${r.name} · ${r.short}` : null;
-      }
       case 'brake':
         return 'Fren Şalteri';
       case 'cord':
@@ -2965,7 +2870,7 @@ export class InteriorGame {
         if (!s.panOnStove) return h === 'pan' ? 'Ocak · tavayı koy' : 'Ocak';
         if (!s.busy) return h === 'ingredient' ? 'Tava · malzemeyi koy' : 'Tava';
         if (!s.ready) return `Tava · ${s.added.length}/${s.recipe.ingredients.length} malzeme`;
-        if (this.stove.heatAt(this.pressure / BOILER.max) <= 0) return 'Tava · ocak soğuk — kazanı besle!';
+        if (heatFrom(this.pressure / BOILER.max) <= 0) return 'Tava · ocak soğuk — kazanı besle!';
         return `Tava · ${s.recipe.name} %${Math.round(s.doneness * 100)} — E: tabağı al`;
       }
       case 'stoveCabinet':
@@ -3049,11 +2954,6 @@ export class InteriorGame {
     switch (info.kind) {
       case 'lever':
         this.setLever(info.dir);
-        break;
-      case 'telegraph':
-        g.exp?.telegraph(info.dir);
-        break;
-      case 'relic':
         break;
       case 'brake':
         this.brake = !this.brake;
@@ -3172,7 +3072,6 @@ export class InteriorGame {
       case 'gramophone': {
         const id = g.music.playForBiome(g.world.currentId, 2);
         g.run.gramophone = (g.run.gramophone || 0) + 1;
-        g.exp?.onGramophone();
         this.popup(`♫ ${TRACKS[id]?.name || 'Plak değişti'}`, 'hint');
         break;
       }
@@ -3315,7 +3214,6 @@ export class InteriorGame {
     n.helped = (n.helped || 0) + 1;
     const pointsMul = n.variant === 'vip' ? 2 : n.variant === 'rare' ? 3 : 1;
     this.completeTask(n.task, pts * pointsMul, { text });
-    this.game.exp?.on('request:done', { npc: n });
     n.request = null;
     n.task = null;
     n.bubble.visible = false;
@@ -3338,12 +3236,6 @@ export class InteriorGame {
 
   setLever(dir) {
     const g = this.game;
-    if (g.exp?.onLever(dir)) {
-      // Kader Kavşağı: kol rotayı seçer
-      this.lever = dir;
-      this.interior.setLeverVisual(dir);
-      return;
-    }
     const zone = g.switches.activeZone();
     if (!zone || !zone.windowOpen || zone.resolved) {
       this.lever = dir;
@@ -3410,7 +3302,6 @@ export class InteriorGame {
       const photos = (g.save.data.photos ||= []);
       if (!photos.includes(this.photoTask.data.event)) photos.push(this.photoTask.data.event);
       g.run.photos = (g.run.photos || 0) + 1;
-      g.exp?.on('photo:encounter', { event: this.photoTask.data.event });
       this.completeTask(this.photoTask, 500, { text: `Fotoğraf: ${name}` });
       this.photoTask = null;
       this.photoCooldown = 120 * PACE_SLOW; // eski: 120
@@ -3494,7 +3385,7 @@ export class InteriorGame {
     this.platform.update(dt);
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
-    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1) * (this.game.exp?.drainMult() ?? 1));
+    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1));
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
       this.popup('Basınç düşüyor! Kazanı besle', 'warn');
@@ -3719,7 +3610,7 @@ export class InteriorGame {
         const to = _v2.sub(_v);
         const dist = to.length();
         if (dist < 4 && to.normalize().dot(_dir) > 0.85) {
-          f.hp -= dt * 0.7 * (this.game.exp?.stats.extinguish ?? 1);
+          f.hp -= dt * 0.7;
           f.obj.scale.setScalar(Math.max(0.2, f.hp));
           if (f.hp <= 0) this._extinguish(f);
         }
@@ -3785,7 +3676,6 @@ export class InteriorGame {
         if (_v.dot(_dir) > 0.994) {
           p.open = true;
           g.bus.emit('portal:open', { p });
-          g.exp?.on('telescope:portal');
           this.popup(`Gizli portal ${p.lane === 0 ? 'SOL' : 'SAĞ'} şeritte! Makası ayarla`, 'big');
           if (this.scopeTask) {
             this.completeTask(this.scopeTask, 500, { text: 'Gizli portal bulundu' });

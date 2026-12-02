@@ -74,7 +74,6 @@ export function selectEvent(candidates, ctx, rng) {
     if (ev.perf && ev.perf[ctx.mood]) w *= ev.perf[ctx.mood];
     if (ctx.mood === 'excelling' && (ev.rarity === 'rare' || ev.rarity === 'veryRare')) w *= 1.35;
     if (ctx.boost && ctx.boost[ev.id]) w *= ctx.boost[ev.id];
-    if (ctx.encounterMult && (ev.category === 'encounter' || ev.encounter)) w *= ctx.encounterMult; // Keşif Hattı: dev karşılaşmalar sık
     if (w > 0) pool.push({ ev, w });
   }
   if (!pool.length) return null;
@@ -191,7 +190,6 @@ export class DreamDirector {
           majorActive: this.majorActive(),
           isMicro: this.ctx.isMicroAt ? this.ctx.isMicroAt(d) : false,
           boost: this.boost,
-          encounterMult: this.ctx.routeMods?.()?.encounter ?? 1,
         },
         this.rng,
       );

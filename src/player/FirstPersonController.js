@@ -164,8 +164,8 @@ export class FirstPersonController {
     this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
     const wantRun = inp.isDown('run') && f > 0 && !crouching && this.stamina > 0.1;
     if (wantRun) this.stamina = Math.max(0, this.stamina - dt);
-    else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen * (this.regenMul || 1));
-    let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed * (this.runMul || 1) : PLAYER.walkSpeed;
+    else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen);
+    let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed : PLAYER.walkSpeed;
     const len = Math.hypot(f, s) || 1;
     // ileri = -z yerel = u azalır
     const sin = Math.sin(this.yaw);

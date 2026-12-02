@@ -93,9 +93,6 @@ export const DEFAULT_KEYS = {
   interact: ['KeyE'],
   drop: ['KeyQ'],
   map: ['Tab'],
-  focus: ['Space'],
-  hand1: ['Digit1'],
-  hand2: ['Digit2'],
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
   debug: ['F3'],
@@ -113,9 +110,6 @@ export const ACTION_LABELS = {
   map: 'Tren haritası',
   pause: 'Duraklat',
   mute: 'Ses aç/kapat',
-  focus: 'Rüya Odağı',
-  hand1: '1. el',
-  hand2: '2. el',
   debug: 'Debug paneli',
 };
 
