@@ -970,6 +970,12 @@ function cabDecor(group, len) {
     P.push(part(PRIM.cyl, BRASS, { p: [x, F + 3.0, z0 + 1.8], r: [Math.PI / 2, 0, 0], s: [0.07, 3.2, 0.07] }));
     for (const z of [0.4, 1.4, 2.4, 3.2]) P.push(part(PRIM.cyl, DARK, { p: [x, F + 3.0, z0 + z], r: [Math.PI / 2, 0, 0], s: [0.1, 0.06, 0.1] }));
     P.push(part(PRIM.box, DARK, { p: [x + sx * 0.04, F + 3.0, z0 + 0.4], s: [0.04, 0.16, 0.06] }));
+    // iki uçta dirsekle tavana çıkar, tavanda flanşla bağlanır
+    for (const ez of [0.2, 3.4]) {
+      P.push(part(PRIM.sphere, BRASS, { p: [x, F + 3.0, z0 + ez], s: 0.05 }));
+      P.push(part(PRIM.cyl, BRASS, { p: [x, F + (3.0 + H) / 2, z0 + ez], s: [0.07, H - 3.0, 0.07] }));
+      P.push(part(PRIM.cyl, DARK, { p: [x, F + H - 0.015, z0 + ez], s: [0.13, 0.03, 0.13] }));
+    }
   }
   const vx = HW - 0.1, vz = z0 + 0.2;
   P.push(part(PRIM.cyl, BRASS, { p: [vx, F + 1.9, vz], s: [0.07, 2.2, 0.07] }));
