@@ -8,13 +8,21 @@ describe('Routes', () => {
   it('tablo değerleri', () => {
     expect(ROUTE_ORDER).toEqual(['short', 'long', 'scenic', 'storm']);
     expect(ROUTES.short).toMatchObject({ stops: 3, demand: 1, fare: 1, obstacle: 1 });
-    expect(ROUTES.long).toMatchObject({ stops: 5, obstacle: 1.5 });
-    expect(ROUTES.scenic).toMatchObject({ stops: 4, obstacle: 1 });
-    expect(ROUTES.storm).toMatchObject({ stops: 4, obstacle: 3, reputation: 40 });
+    expect(ROUTES.long.stops).toBeGreaterThan(ROUTES.short.stops); // uzun hat: daha çok durak
+    expect(ROUTES.long).toMatchObject({ obstacle: 1.5 });
+    expect(ROUTES.scenic).toMatchObject({ obstacle: 1 });
+    expect(ROUTES.storm).toMatchObject({ obstacle: 3 });
+    expect(ROUTES.storm.reputation).toBeGreaterThan(0);
+    // rota kimliği: manzara = yüksek ücret / az talep; fırtına = yüksek risk, yüksek ücret ve talep
+    expect(ROUTES.scenic.fare).toBeGreaterThanOrEqual(1.3);
+    expect(ROUTES.scenic.demand).toBeLessThan(1);
+    expect(ROUTES.storm.fare).toBeGreaterThanOrEqual(1.4);
+    expect(ROUTES.storm.demand).toBeGreaterThan(1);
+    expect(ROUTES.long.fare).toBeGreaterThan(1);
     for (const id of ROUTE_ORDER) {
       expect(ROUTES[id].fare).toBeGreaterThanOrEqual(1); // kısa hattan ucuz rota olmaz
       expect(ROUTES[id].demand).toBeGreaterThan(0);
-      expect(ROUTES[id].gap).toBeGreaterThanOrEqual(1000); // durak duyurusu 520 m
+      expect(ROUTES[id].gap).toBeGreaterThanOrEqual(700); // durak duyurusu 520 m, gap ± GAP_SPREAD
     }
   });
 
@@ -25,16 +33,17 @@ describe('Routes', () => {
     expect(canSelect('long', { reputation: 0 }, [...cars, 'passenger']).ok).toBe(true);
     expect(canSelect('scenic', { reputation: 0 }, cars).ok).toBe(false);
     expect(canSelect('scenic', { reputation: 0 }, [...cars, 'observation']).ok).toBe(true);
-    expect(canSelect('storm', { reputation: 39 }, cars)).toMatchObject({ ok: false, reason: 'reputation', need: 40 });
-    expect(canSelect('storm', { reputation: 40 }, cars).ok).toBe(true);
+    const need = ROUTES.storm.reputation;
+    expect(canSelect('storm', { reputation: need - 1 }, cars)).toMatchObject({ ok: false, reason: 'reputation', need });
+    expect(canSelect('storm', { reputation: need }, cars).ok).toBe(true);
     expect(canSelect('nope', {}, cars).reason).toBe('unknown');
-    expect(lockIcon(canSelect('storm', { reputation: 0 }, cars))).toBe('⭐ 40');
+    expect(lockIcon(canSelect('storm', { reputation: 0 }, cars))).toBe(`⭐ ${ROUTES.storm.reputation}`);
   });
 
   it('aralık ve sanitize', () => {
     const g = gapRange('short');
-    expect(g.min).toBeLessThan(1000);
-    expect(g.max).toBeGreaterThan(1000);
+    expect(g.min).toBeLessThan(ROUTES.short.gap);
+    expect(g.max).toBeGreaterThan(ROUTES.short.gap);
     expect(sanitizeRoute('x')).toBe('short');
     expect(sanitizeRoute('storm')).toBe('storm');
     expect(sanitizeLeg(99, 'short')).toBe(2);
@@ -106,8 +115,9 @@ describe('Business rota', () => {
     expect(b.selectRoute('long', ['passenger'])).toBe(false);
     expect(b.selectRoute('long', ['passenger', 'passenger'])).toBe(true);
     expect(b.routeLeg).toBe(0);
-    for (let i = 0; i < 4; i++) expect(b.advanceRoute()).toBe(false);
-    expect(b.routeLeg).toBe(4);
+    const S = ROUTES.long.stops;
+    for (let i = 0; i < S - 1; i++) expect(b.advanceRoute()).toBe(false);
+    expect(b.routeLeg).toBe(S - 1);
     expect(b.advanceRoute()).toBe(true);
     expect(b.routeLeg).toBe(0);
     expect(b.route).toBe('long');

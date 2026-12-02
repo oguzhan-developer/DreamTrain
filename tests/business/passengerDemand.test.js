@@ -4,10 +4,13 @@ import { HealthSystem } from '../../src/gameplay/HealthSystem.js';
 import { GAME } from '../../src/config/gameConfig.js';
 import { Business } from '../../src/business/Business.js';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
+import { WAGONS } from '../../src/business/WagonCatalog.js';
 import { SaveSystem, SAVE_KEY } from '../../src/systems/SaveSystem.js';
 
-const D = BUSINESS.demand;
-const hiAt = (rep, mul = 1) => Math.min(D.cap, Math.max(D.min, Math.ceil(D.max * (0.8 + rep / 100) * mul - 1e-9)));
+const P = BUSINESS.demand.perCar;
+const SEATS = WAGONS.passenger.seats;
+const D = { min: P.min, max: P.max, cap: Math.floor(BUSINESS.demand.capFrac * SEATS) };
+const hiAt = (rep, mul = 1, cars = 1) => Math.min(Math.floor(BUSINESS.demand.capFrac * SEATS * cars), Math.max(P.min, Math.ceil(P.max * cars * (0.9 + rep / 200) * mul - 1e-9)));
 
 describe('PassengerDemand', () => {
   it('düşük itibarda config aralığı; uçlar sınır değerleri verir', () => {
@@ -30,6 +33,22 @@ describe('PassengerDemand', () => {
     expect(demandRange(NaN)).toEqual({ min: D.min, max: hiAt(0) });
     expect(waitingPassengers({ reputation: 100, rand: () => 0.999 })).toBe(D.cap);
     expect(waitingPassengers({ reputation: 100, rand: () => 1 })).toBe(D.cap); // rand bire dayansa da taşmaz
+  });
+});
+
+describe('Vagon sayısı talebi ölçekler', () => {
+  it('yolcu vagonu sayısıyla bekleyen yolcu artar; tavan toplam koltuğun capFrac oranı', () => {
+    let prev = 0;
+    for (let cars = 1; cars <= 5; cars++) {
+      const r = demandRange(100, 1, cars);
+      expect(r.max).toBeGreaterThan(prev);
+      expect(r.max).toBeLessThanOrEqual(BUSINESS.demand.capFrac * SEATS * cars);
+      expect(r.max).toBe(hiAt(100, 1, cars));
+      prev = r.max;
+    }
+    expect(demandRange(10, 1, 3).min).toBeGreaterThan(demandRange(10, 1, 1).min);
+    expect(waitingPassengers({ reputation: 10, cars: 4, rand: () => 0.999 })).toBe(hiAt(10, 1, 4));
+    expect(demandRange(10, 1, 0)).toEqual(demandRange(10, 1, 1)); // geçersiz sayı 1 vagon sayılır
   });
 });
 

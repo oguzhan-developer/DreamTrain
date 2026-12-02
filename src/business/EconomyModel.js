@@ -36,8 +36,8 @@ export const MODEL = {
   maxSeatsPerCar: 16,
   stallSlow: 1.3, // kömürsüz kalınca süre çarpanı
   paxHappyWithDining: 0.05, // yemekli vagon varken memnun inme olasılığı artışı
-  mealPerMin: 0.3, // yemek siparişi (dakikada, tüm yolcular)
-  snackPerMinMax: 0.9, // tamamen buna odaklanan oyuncunun dakikada karşılayabildiği atıştırmalık isteği
+  mealPerMin: 0.5, // yemek siparişi (dakikada, tüm yolcular)
+  snackPerMinMax: 2, // tamamen buna odaklanan oyuncunun dakikada karşılayabildiği atıştırmalık isteği
   snackMeanAsk: (BUSINESS.buffet.askEvery[0] + BUSINESS.buffet.askEvery[1]) / 2,
   stokerWasteSaved: true, // ateşçi küreği tam gerektiği kadar atar (israf yok)
   stokerMissMul: 0.5, // kazan basıncı sorunlarından kaçan durak azalır
@@ -63,9 +63,9 @@ const SNACK = {
  * contract: sözleşme kabul olasılığı; happy/angry: inen yolcunun memnun/kızgın olasılığı; late: geç kalkış olasılığı.
  */
 export const PLAYERS = {
-  weak: { id: 'weak', name: 'Zayıf', p: 0.6, crashLeg: 1 / 3, miss: 0.08, speed: 8, dwell: 60, waste: 1.3, fillBelow: 20, meal: 0, snack: 0, contract: 0.4, happy: 0.5, angry: 0.15, late: 0.25, reserve: 6, order: ['passenger', 'observation', 'collection', 'dining', 'passenger', 'passenger', 'passenger'] },
-  mid: { id: 'mid', name: 'Orta', p: 0.85, crashLeg: 0.07, miss: 0.04, speed: 9, dwell: 40, waste: 1.15, fillBelow: 45, meal: 0.5, snack: 0.35, contract: 0.8, happy: 0.72, angry: 0.08, late: 0.12, reserve: 6, order: ['passenger', 'dining', 'observation', 'collection', 'passenger', 'passenger', 'passenger'] },
-  good: { id: 'good', name: 'İyi', p: 0.95, crashLeg: 0.02, miss: 0.01, speed: 10.5, dwell: 30, waste: 1.05, fillBelow: 45, meal: 0.85, snack: 0.6, contract: 1, happy: 0.85, angry: 0.03, late: 0.04, reserve: 6, order: ['passenger', 'dining', 'observation', 'collection', 'passenger', 'passenger', 'passenger'] },
+  weak: { id: 'weak', name: 'Zayıf', p: 0.6, crashLeg: 1 / 3, miss: 0.08, speed: 8, dwell: 55, waste: 1.3, fillBelow: 20, meal: 0, snack: 0, contract: 0.4, happy: 0.5, angry: 0.15, late: 0.25, reserve: 6, order: ['passenger', 'observation', 'collection', 'dining', 'passenger', 'passenger', 'passenger'] },
+  mid: { id: 'mid', name: 'Orta', p: 0.85, crashLeg: 0.07, miss: 0.04, speed: 9, dwell: 35, waste: 1.15, fillBelow: 45, meal: 0.5, snack: 0.35, contract: 0.8, happy: 0.72, angry: 0.08, late: 0.12, reserve: 6, order: ['passenger', 'dining', 'observation', 'collection', 'passenger', 'passenger', 'passenger'] },
+  good: { id: 'good', name: 'İyi', p: 0.95, crashLeg: 0.02, miss: 0.01, speed: 10.5, dwell: 28, waste: 1.05, fillBelow: 45, meal: 0.85, snack: 0.6, contract: 1, happy: 0.85, angry: 0.03, late: 0.04, reserve: 6, order: ['passenger', 'dining', 'observation', 'collection', 'passenger', 'passenger', 'passenger'] },
 };
 
 export const initialState = (o = {}) => ({
@@ -127,7 +127,7 @@ export function simulateTrip(st, routeId, pl, rand) {
   for (let i = 0; i < S; i++) {
     const stopAbs = st.stopNo + i;
     // --- durakta: biniş
-    const n = waitingPassengers({ reputation: st.rep, demandMul: r.demand, rand });
+    const n = waitingPassengers({ reputation: st.rep, demandMul: r.demand, cars: st.cars.passenger, rand });
     const k = Math.min(n, Math.max(0, seats - onboard.length));
     for (let j = 0; j < k; j++) {
       const ride = Math.min(1 + Math.floor(rand() * BUSINESS.sim.maxRide), S - i);

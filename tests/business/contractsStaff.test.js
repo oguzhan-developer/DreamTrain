@@ -3,6 +3,7 @@ import { offersFor, canAccept, sanitizeContracts, resolveArrival, resolveMiss, c
 import { STAFF, STAFF_ORDER, canHire, totalWage, payWages, sanitizeStaff, maintenanceWithStaff, repairWithStaff, stokerShouldShovel, staffLockIcon } from '../../src/business/Staff.js';
 import { Business } from '../../src/business/Business.js';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
+import { repDelta } from '../../src/business/Reputation.js';
 
 describe('Contracts', () => {
   it('teklifler deterministik, 2 adet, farklı k, ödül base + perStop·k', () => {
@@ -51,13 +52,13 @@ describe('Contracts', () => {
     expect(b.deliverContracts(o.toNo)).toHaveLength(1);
     expect(b.balance).toBe(bal + o.reward);
     expect(b.economy.ledger.income.contract).toBe(o.reward);
-    expect(b.reputation).toBe(21);
+    expect(b.reputation).toBeCloseTo(20 + repDelta('contractDone'), 5);
     expect(b.contracts).toHaveLength(0);
     b.acceptContract(offersFor(2)[0]);
     const rep = b.reputation;
     const t = b.contracts[0].toNo;
     expect(b.failContracts(t)).toHaveLength(1);
-    expect(b.reputation).toBe(rep - 1);
+    expect(b.reputation).toBeCloseTo(rep + repDelta('contractFail'), 5);
     expect(b.balance).toBe(bal + o.reward);
     b.acceptContract(offersFor(3)[0]);
     b.newRun();

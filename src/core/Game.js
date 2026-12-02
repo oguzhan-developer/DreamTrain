@@ -99,6 +99,7 @@ export class Game {
     this.stops = new StopSystem(this.scene, this.bus);
     this.stops.trainLen = () => this.interior.layout.length;
     this.stops.reputation = () => this.biz.reputation;
+    this.stops.passengerCars = () => Math.max(1, this.interior.layout.passengerCars.length);
     this.stops.demandMul = () => routeOf(this.biz.route).demand;
     this.stops.gap = () => gapRange(this.biz.route);
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada

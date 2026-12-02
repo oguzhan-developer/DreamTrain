@@ -11,10 +11,10 @@ export { MAX_PASSENGER_CARS, sanitizeCars };
  * requires: gereken vagon türü ve en az adedi; reputation: gereken itibar.
  */
 export const WAGONS = {
-  passenger: { type: 'passenger', name: 'Yolcu Vagonu', icon: '🚃', price: 90, upkeep: 1, seats: 16, max: MAX_PASSENGER_CARS, requires: null, reputation: 0, available: true },
-  dining: { type: 'dining', name: 'Yemekli Vagon', icon: '🍽️', price: 260, upkeep: 2.5, tables: 3, max: 1, requires: { passenger: 1 }, reputation: 0, available: true },
-  observation: { type: 'observation', name: 'Gözlem Vagonu', icon: '🔭', price: 700, upkeep: 2, touristBonus: 0.3, max: 1, requires: null, reputation: 30, available: true },
-  collection: { type: 'collection', name: 'Koleksiyon Vagonu', icon: '🏆', price: 600, upkeep: 1.25, max: 1, requires: null, reputation: 20, available: true },
+  passenger: { type: 'passenger', name: 'Yolcu Vagonu', icon: '🚃', price: 90, upkeep: 1.5, seats: 16, max: MAX_PASSENGER_CARS, requires: null, reputation: 0, available: true },
+  dining: { type: 'dining', name: 'Yemekli Vagon', icon: '🍽️', price: 260, upkeep: 4, tables: 3, max: 1, requires: { passenger: 1 }, reputation: 0, available: true },
+  observation: { type: 'observation', name: 'Gözlem Vagonu', icon: '🔭', price: 700, upkeep: 4, touristBonus: 0.3, max: 1, requires: null, reputation: 30, available: true },
+  collection: { type: 'collection', name: 'Koleksiyon Vagonu', icon: '🏆', price: 250, upkeep: 2, max: 1, requires: null, reputation: 20, available: true },
 };
 export const CATALOG_ORDER = ['passenger', 'dining', 'observation', 'collection'];
 

@@ -39,7 +39,7 @@ Bilet yaşam döngüsü (`TicketSystem`, saf):
 | Tren | Kabin + Kazan + 1 Yolcu Vagonu (16 koltuk) |
 | İtibar | 10 / 100 |
 | Bilet sınıfları | Ekonomi 2 ◆/durak (Standart 3 ◆/durak itibar 25'te açılır) |
-| Durakta bekleyen yolcu | 2–5 (itibarla artar; tavan 5; rota talep çarpanı uygulanır) |
+| Durakta bekleyen yolcu | yolcu vagonu başına 2–4 × (0,9 + itibar/200) × rota talebi; tavan = toplam koltuğun %40'ı (`PassengerDemand`, vagon sayısı Game'den bağlanır) |
 | Yolcu yolculuk uzunluğu | 1–3 durak |
 
 ## 3. Giderler (Faz 3)
@@ -65,17 +65,17 @@ Bilet yaşam döngüsü (`TicketSystem`, saf):
 
 | Vagon | Fiyat | Bakım/varış | Kapasite | Kilit |
 |---|---|---|---|---|
-| Yolcu Vagonu | 90 ◆ | 1 | 16 koltuk | — (en fazla 5) |
-| Yemekli Vagon | 260 ◆ | 2,5 | 3 masa | 1 yolcu vagonu |
-| Gözlem Vagonu | 700 ◆ | 2 | turist ücreti +%30 | itibar 30 |
-| Koleksiyon Vagonu | 600 ◆ | 1,25 | koleksiyon | itibar 20 |
+| Yolcu Vagonu | 90 ◆ | 1,5 | 16 koltuk | — (en fazla 5) |
+| Yemekli Vagon | 260 ◆ | 4 | 3 masa | 1 yolcu vagonu |
+| Gözlem Vagonu | 700 ◆ | 4 | turist ücreti +%30 | itibar 30 |
+| Koleksiyon Vagonu | 250 ◆ | 2 | koleksiyon | itibar 20 |
 
 Satın alma: Nuri'nin menüsünde **Vagon Deposu** sekmesi → kart (fiyat, kapasite, bakım) → Satın al → `Game.unlockCar(type)` ile trenin sonuna fiziksel eklenir, `business.cars` kaydedilir. Durakta satın alınır.
 
 ## 6. Yemekli vagon (Faz 5)
 
 - Satın alınınca açılır. Sipariş bekleme 480 sn → 150 sn; zaman aşımı yalnızca bahşişi siler.
-- **Hızlı servis:** büfeden "hazır paket" stok (çay 1 ◆ maliyet → 4 ◆ satış, sandviç 2 → 6). Yolcuya tıklayıp ver.
+- **Hızlı servis:** büfeden "hazır paket" stok (çay 1 ◆ maliyet → 5 ◆ satış, sandviç 2 → 8). Yolcuya tıklayıp ver.
 - **Elle hazırlama:** mevcut tarif akışı; malzeme maliyeti tarif başına 2–4 ◆, satış 8–12 ◆ + kalite bahşişi.
 
 ## 7. Rotalar (Faz 6)
@@ -84,16 +84,16 @@ Kalkıştan önce Nuri'nin tabelasından rota seçilir; rota sonraki durakların
 
 | Rota | Durak | Aralık | Talep | Ücret | Risk | Kilit |
 |---|---|---|---|---|---|---|
-| Kısa Hat | 3 | 1000 m | ×1 | ×1 | düşük | — |
-| Uzun Hat | 5 | 1100 m | ×1 | ×1 | orta (engel ×1,5) | 2 yolcu vagonu |
-| Manzara Hattı | 4 | 1000 m | ×0,9 | ×1,1 | düşük | gözlem vagonu |
-| Fırtına Geçidi | 4 | 1100 m | ×1,2 | ×1,05 | yüksek (engel ×3) | itibar 40 |
+| Kısa Hat | 3 | 800 m | ×1 | ×1 | düşük (güvenli, düşük kazanç) | — |
+| Uzun Hat | 4 | 700 m | ×1,05 | ×1,1 | orta (engel ×1,5) | 2 yolcu vagonu |
+| Manzara Hattı | 3 | 780 m | ×0,8 | ×1,5 | düşük | gözlem vagonu |
+| Fırtına Geçidi | 4 | 700 m | ×1,2 | ×1,4 | yüksek (engel ×3) | itibar 35 |
 
-Uzun/Manzara/Fırtına'nın kazancı çarpandan çok **durak sayısı** (uzun yolculuk = yüksek bilet) ve talepten gelir; ücret çarpanı kısa hattan düşük olamaz.
+Her rota, açıldığı aşamada Kısa Hat'tan dakika başına daha kârlıdır (orta oyuncu: uzun ×1,3, manzara ×1,2, fırtına ×1,6). Zayıf oyuncuda fırtına, çarpma onarımları yüzünden kârsız olabilir.
 
 ## 8. İtibar (Faz 6–7)
 
-Zamanında kalkış +0,5, yolcu memnun iner +0,1, kızgın iner −1, durak kaçırma −2, hasar −1, hat tamamlama +1 (posta teslimi +1, kaçırma −1). İtibar talebi (`×(0,8 + itibar/100)`) ve kilitleri etkiler.
+Zamanında kalkış +0,23, yolcu memnun iner +0,02, kızgın iner −0,25, durak kaçırma −2, hasar −1, hat tamamlama +0,5 (posta teslimi +0,1, kaçırma −1). Yolcu sayısı vagonla büyüdüğü için yolcu başına olaylar küçük tutulur; itibar esas olarak sefer sayısıyla ilerler. İtibar talebi (`×(0,8 + itibar/100)`) ve kilitleri etkiler.
 
 ## 9. Kayıt
 
@@ -118,34 +118,34 @@ Maaş her varışta bakımla birlikte sessizce düşer (defter satırı 'Persone
 
 ## 11. Denge raporu
 
-Model: `src/business/EconomyModel.js` (saf, seed'li; gerçek modüllerin fonksiyonlarını çağırır). Test: `tests/business/economySim.test.js` (hedefler orada assert edilir). Sefer = seçili rotanın tüm durakları; oyuncu her seferden sonra Nuri'de para yettikçe sırasıyla 2. yolcu vagonu → yemekli → gözlem → koleksiyon → 3.–5. yolcu vagonu alır, kilit açılınca dakika başına en kârlı rotaya geçer, personeli (kilit açık ve kârlıysa) işe alır. Oyuncu tipleri (varsayımlar `PLAYERS` içinde): **zayıf** p=0,6 (bilet kesme), seferde ~1 çarpma, yemek yok; **orta** p=0,85, yemek/büfe kısmen; **iyi** p=0,95, yemek + büfe. Aşağıdaki sayılar 40 kariyerin ortancasıdır.
+Model: `src/business/EconomyModel.js` (saf, seed'li; gerçek modüllerin fonksiyonlarını çağırır). Test: `tests/business/economySim.test.js` (hedefler orada assert edilir). Sefer = seçili rotanın tüm durakları; oyuncu her seferden sonra Nuri'de para yettikçe sırasıyla 2. yolcu vagonu → yemekli → gözlem → koleksiyon → 3.–5. yolcu vagonu alır (itibar kilidi olanı atlar), kilit açılınca dakika başına en kârlı rotaya geçer, personeli (kilit açık ve kârlıysa) alır. Oyuncu tipleri (varsayımlar `PLAYERS` içinde): **zayıf** p=0,6 (bilet kesme), seferde ~1 çarpma, yemek yok; **orta** p=0,85, yemek/büfe kısmen; **iyi** p=0,95, yemek + büfe. Sayılar 40 kariyerin ortancasıdır.
 
 **Hedefler (orta oyuncu)** — sonuç
 
 | Hedef | Beklenen | Sonuç |
 |---|---|---|
-| İlk kısa sefer net kâr | +12…+25 ◆ | +22 ◆ (iyi +26, zayıf +10) |
-| 2. yolcu vagonu | 3–5. sefer | 4. (iyi 3., zayıf 11.) |
-| Yemekli vagon | 8–14. sefer | 9. (iyi 8.) |
-| Yemekli sonrası sefer net geliri (iyi) | ≥ %40 | ≈ %+48 |
-| Tüm vagonlar + tüm rotalar | 25–45 sefer | 25. (iyi 22.) |
-| Giderler / brüt gelir (ilk 30 sefer) | %35–55 | ≈ %40 (iyi %36) |
+| İlk kısa sefer net kâr | +12…+25 ◆ | +15,5 ◆ (iyi +20,5, zayıf +7,5) |
+| 2. yolcu vagonu | 3–5. sefer | 5. (iyi 4., zayıf ~20.) |
+| Yemekli vagon | 8–14. sefer | 9. (iyi 7.) |
+| Yemekli sonrası net gelir artışı | ≥ %40 (iyi) | iyi ×1,56, orta ×1,42 |
+| Tüm vagonlar + tüm rotalar | 25–45 sefer, ≤ 4 saat | 26. sefer, ≈ 3,5 saat (iyi 14. sefer, ≈ 1,5 saat) |
+| Giderler / brüt gelir | %35–55 | ilk 5 sefer ≈ %40, 5–15. sefer ≈ %27, sonra ≈ %15 (**tutmuyor**, aşağıya bkz.) |
 | Personel maaşı / brüt gelir (kilit anı) | ≤ %12 | ≤ %10 |
-| Teknisyen, 3 yolcu vagonunda | amorti | evet (+2–3 ◆/sefer) |
+| Teknisyen, 3 yolcu vagonunda | amorti | evet |
 
-**Sefer → bakiye / vagon sayısı** (ortanca; kabin+kazan hariç toplam vagon)
+**Sefer → bakiye / toplam vagon** (ortanca)
 
 | Sefer | 1 | 2 | 3 | 4 | 5 | 8 | 10 | 12 | 15 | 20 | 25 | 30 | 40 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Zayıf | 35 ◆ / 1 | 39 / 1 | 49 / 1 | 54 / 1 | 59 / 1 | 68 / 1 | 52 / 2 | 66 / 2 | 58 / 2 | 68 / 2 | 78 / 2 | 101 / 2 | 139 / 2 |
-| Orta | 47 / 1 | 72 / 1 | 69 / 1 | 36 / 2 | 70 / 2 | 209 / 2 | 105 / 3 | 297 / 3 | 567 / 3 | 364 / 4 | 75 / 8 | 480 / 8 | 1431 / 8 |
-| İyi | 51 / 1 | 75 / 1 | 29 / 2 | 71 / 2 | 135 / 2 | 149 / 3 | 319 / 3 | 492 / 3 | 231 / 4 | 82 / 6 | 440 / 8 | 975 / 8 | 2084 / 8 |
+| Zayıf | 33 ◆ / 1 | 37 / 1 | 39 / 1 | 44 / 1 | 45 / 1 | 53 / 1 | 59 / 1 | 59 / 1 | 65 / 1 | 79 / 2 | 85 / 2 | 175 / 2 | 1188 / 6 |
+| Orta | 41 / 1 | 57 / 1 | 69 / 1 | 81 / 1 | 62 / 2 | 181 / 2 | 68 / 4 | 155 / 6 | 982 / 7 | 2305 / 7 | 4065 / 8 | 6879 / 8 | 13520 / 8 |
+| İyi | 46 / 1 | 67 / 1 | 80 / 1 | 79 / 2 | 94 / 2 | 89 / 3 | 78 / 6 | 456 / 7 | 1473 / 8 | 4800 / 8 | 8359 / 8 | 11955 / 8 | 19226 / 8 |
 
-Kilometre taşları (sefer sırası): orta — yemekli 9, gözlem 17, koleksiyon 23, tümü 25; ateşçi 4, teknisyen 5, kondüktör 7, garson 9. İyi — yemekli 8, gözlem 15, koleksiyon 20, tümü 22. Zayıf — 2. vagon 11; yemekli ~53 (itibarı ≈ 1'de kaldığı için gözlem/koleksiyon/Fırtına açılmaz, ama bakiye hiçbir zaman 0'a kilitlenmez; sefer başı net ≈ +5).
+Kilometre taşları (sefer): orta — yemekli 9, koleksiyon 14, gözlem 22, tümü 26; ateşçi 9, kondüktör 18, garson 9, teknisyen 14. İyi — yemekli 7, koleksiyon 9, gözlem 13, tümü 14. Zayıf — 2. vagon ~20, yemekli ~31; itibarı düşük kaldığı için gözlem/koleksiyon/Fırtına açılmaz ama kilitlenmez.
 
-**Sefer süresi** (model: mesafe ÷ ortalama hız + durak bekleme; orta 9 m/s, durak ≈ 40 sn): ilk kısa sefer ≈ 7–8 dk (zayıf 9–10, iyi 6); ilk 25 seferin ortalaması orta oyuncuda ≈ 11 dk (uzun hat ≈ 16 dk, manzara ≈ 12 dk). "Hepsi açık" hedefine orta oyuncu ≈ 4,8 saatte (iyi ≈ 3,4 saatte) ulaşır — 2–4 saatlik hedefin biraz üstünde; kısaltmak için rota durak sayısı/aralığı azaltılabilir (kod değil config).
+**Sefer süresi** (mesafe ÷ ortalama hız + durak bekleme; orta 9 m/s, durak ≈ 35 sn): ilk kısa sefer ≈ 6 dk (zayıf 8, iyi 5); ilk 25 seferin ortalaması orta oyuncuda ≈ 8,3 dk. "Hepsi açık" orta oyuncuda ≈ 3,5 saat.
 
 **Notlar**
+- Talep vagonla ölçeklendiği için gelir vagon sayısıyla büyür; vagon sayısı arttıkça brüt gelir bakım giderinden hızlı artar, bu yüzden gider oranı geç aşamada %15'e iner (bakım sabit kaldığı için). %35–55'i tüm kariyerde tutturmak ilk vagonu cezalandıracağı için yalnızca ilk aşamada (≈ %40) sağlanır; bakiye geç aşamada birikir.
+- "Hepsi açık" süresini asıl belirleyen itibar kilitleridir (gözlem 30, fırtına 35); itibar olayları bu yüzden sefer başına küçük tutulur.
 - Bedava kömür/su kuralı (§3) sayesinde bakiye 0'da, kömür/su 0'da başlayan oyuncu da ilerler (testte doğrulanır).
-- Yolcu vagonu 3–5 yalnızca koltuk kapasitesi ve rota kilidi verir (talep vagon sayısına bağlı değildir); gelir getirmeyen vagonlar bakım gideri olarak sürer.
-- Gözlem/koleksiyon fiyatları (700/600 ◆) "tümü açık" süresini 25+ sefere çeken ana ayardır.

@@ -12,8 +12,8 @@ export const BUSINESS = {
   firstWagonPrice: 90, // ilk ek yolcu vagonu (tasarım §5)
   startCars: ['passenger'], // başlangıç dizilimi (kabin + kazan hep önde; onlar listede yazmaz)
 
-  // Durakta bekleyen yolcu sayısı: 2–5, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla `cap` (bkz. PassengerDemand.js)
-  demand: { min: 2, max: 5, cap: 5 },
+  // Durakta bekleyen yolcu sayısı: yolcu vagonu başına 2–5, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla `cap` (bkz. PassengerDemand.js)
+  demand: { perCar: { min: 2, max: 4 }, capFrac: 0.4 },
 
   // Hasar gideri (◆): çarpma ve yangın hasarı can götürmez, onarım gideri olarak bakiyeden düşer
   repair: { crash: 3, fire: 2 },
@@ -28,7 +28,7 @@ export const BUSINESS = {
   // Yemekli vagon: elle hazırlanan yemeğin satış ücreti (◆) ve malzeme maliyeti (bkz. FoodSales.js)
   food: { sale: { min: 8, max: 12 }, cost: { min: 2, max: 4 } },
   // Büfe: Nuri'den paket alınır (pack adet), yolcuya verilince satış ücreti ödenir
-  buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 4, sandwich: 6 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
+  buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 5, sandwich: 8 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
 
   // Posta sözleşmeleri (bkz. Contracts.js): durakta 2 teklif, ödül = base + perStop·k ◆ (k = hedefe durak sayısı)
   contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 3, perStop: 2 },

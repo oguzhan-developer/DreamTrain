@@ -3,13 +3,13 @@ export const REP = {
   min: 0,
   max: 100,
   events: {
-    onTime: 0.5, // durak bekleme süresi dolmadan kalkış
-    happy: 0.1, // yolcu memnun indi
-    angry: -1, // yolcu kızgın indi
+    onTime: 0.23, // durak bekleme süresi dolmadan kalkış
+    happy: 0.02, // yolcu memnun indi
+    angry: -0.25, // yolcu kızgın indi
     missed: -2, // durak kaçırıldı
     damage: -1, // çarpma / yangın onarımı
-    routeDone: 1, // hat tamamlandı
-    contractDone: 1, // posta teslim edildi
+    routeDone: 0.5, // hat tamamlandı
+    contractDone: 0.1, // posta teslim edildi
     contractFail: -1, // teslim durağı kaçırıldı
   },
   happyAt: 0.8, // bu memnuniyet ve üstü: memnun iner
