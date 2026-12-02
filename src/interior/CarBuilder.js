@@ -857,6 +857,28 @@ function buildCab(car, skin, tex) {
     part(PRIM.cyl, DARK, { p: [-0.95, F + 1.02, -len / 2 + 0.9], s: [0.12, 0.04, 0.12] }),
   ], { metal: true }));
   extinguisher(group, HW - 0.12, len / 2 - 0.6, car);
+  // MASKE KOLİSİ: sağ duvara yaslı ahşap koli, içinde istiflenmiş açık mavi maskeler (Okyanus maske görevi)
+  const mCrate = new THREE.Group();
+  mCrate.add(kit.mesh([
+    part(PRIM.box, WOOD_D, { p: [0, 0.17, 0], s: [0.5, 0.34, 0.62] }),
+    part(PRIM.box, BRASS, { p: [0, 0.345, 0.31], s: [0.5, 0.03, 0.03] }),
+    part(PRIM.box, BRASS, { p: [0, 0.345, -0.31], s: [0.5, 0.03, 0.03] }),
+    part(PRIM.box, 0x2f9bb5, { p: [-0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }), // duvara bakan yüzde şerit (koridora dönük yüz: aşağıda)
+    part(PRIM.box, 0x2f9bb5, { p: [0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }),
+  ], { metal: true }));
+  const maskStack = kit.mesh([
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0xdff3ff, { p: [0, 0.36 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.4, 0.025, 0.5] })),
+    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0x2a6a8a, { p: [0, 0.372 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.44, 0.006, 0.08] })), // bantlar
+  ]);
+  const mCrateHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.74), new THREE.MeshBasicMaterial({ visible: false }));
+  mCrateHit.position.y = 0.3;
+  mCrate.add(maskStack, mCrateHit);
+  mCrate.position.set(HW - 0.34, F, len / 2 - 1.4); // yangın söndürücünün yanında
+  mCrate.userData.item = maskStack;
+  mCrate.userData.empty = false;
+  group.add(mCrate);
+  interactable(mCrate, { kind: 'maskCrate' });
+  car.blockers.push({ u0: len - 1.75, u1: len - 1.05, v0: HW - 0.66, v1: 1.4 }); // maske kolisi
   // İlk yardım çantası: sol duvarda, arka kapıya yakın
   // ADİSYON STANDI: makas kollarının hemen arkasında, sağ duvarda ahşap tutucu; içinde bilet koçanı
   const padStand = new THREE.Group();
@@ -959,12 +981,12 @@ function buildBoiler(car, skin, tex) {
   const coalPile = kit.mesh(lumps);
   coalPile.position.set(-0.9, F + 0.8, cz);
   // tahta yığını: sağ duvara dayalı
-  for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 1.2], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
+  for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 2.6], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
   group.add(kit.mesh(parts));
   group.add(coalPile);
   car.blockers.push({ u0: 0, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
   car.blockers.push({ u0: cz + len / 2 - 0.45, u1: cz + len / 2 + 0.45, v0: -1.4, v1: -0.5 }); // kömür
-  car.blockers.push({ u0: 0.45, u1: 1.95, v0: 0.98, v1: 1.4 }); // tahtalar
+  car.blockers.push({ u0: 1.85, u1: 3.35, v0: 0.98, v1: 1.4 }); // tahtalar (levyenin altında)
 
   const door = new THREE.Group();
   // kapak menteşeden (sol kenar) açılır: pivot grubunun içinde kapak yarı genişlik kadar kaydırılmış
@@ -987,7 +1009,7 @@ function buildBoiler(car, skin, tex) {
   group.add(coal);
   interactable(coal, { kind: 'coal' });
   const planks = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 1.5), new THREE.MeshBasicMaterial({ visible: false }));
-  planks.position.set(1.1, F + 0.3, -len / 2 + 1.2);
+  planks.position.set(1.1, F + 0.3, -len / 2 + 2.6);
   group.add(planks);
   interactable(planks, { kind: 'planks' });
   // LEVYE STANDI: sağ duvarda, tahtaların arkasında iki kancalı askı; sıkışan kapıları açmak için
@@ -1007,28 +1029,6 @@ function buildBoiler(car, skin, tex) {
   barStand.userData.empty = false;
   group.add(barStand);
   interactable(barStand, { kind: 'crowbarStand' });
-  // MASKE KOLİSİ: sağ duvara yaslı ahşap koli, içinde istiflenmiş açık mavi maskeler (Okyanus maske görevi)
-  const mCrate = new THREE.Group();
-  mCrate.add(kit.mesh([
-    part(PRIM.box, WOOD_D, { p: [0, 0.17, 0], s: [0.5, 0.34, 0.62] }),
-    part(PRIM.box, BRASS, { p: [0, 0.345, 0.31], s: [0.5, 0.03, 0.03] }),
-    part(PRIM.box, BRASS, { p: [0, 0.345, -0.31], s: [0.5, 0.03, 0.03] }),
-    part(PRIM.box, 0x2f9bb5, { p: [-0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }), // duvara bakan yüzde şerit (koridora dönük yüz: aşağıda)
-    part(PRIM.box, 0x2f9bb5, { p: [0.251, 0.18, 0], s: [0.006, 0.12, 0.34] }),
-  ], { metal: true }));
-  const maskStack = kit.mesh([
-    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0xdff3ff, { p: [0, 0.36 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.4, 0.025, 0.5] })),
-    ...[0, 1, 2, 3].map((i) => part(PRIM.box, 0x2a6a8a, { p: [0, 0.372 + i * 0.03, 0], r: [0, i * 0.35, 0], s: [0.44, 0.006, 0.08] })), // bantlar
-  ]);
-  const mCrateHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.74), new THREE.MeshBasicMaterial({ visible: false }));
-  mCrateHit.position.y = 0.3;
-  mCrate.add(maskStack, mCrateHit);
-  mCrate.position.set(HW - 0.34, F, -len / 2 + 3.7);
-  mCrate.userData.item = maskStack;
-  mCrate.userData.empty = false;
-  group.add(mCrate);
-  interactable(mCrate, { kind: 'maskCrate' });
-  car.blockers.push({ u0: 3.35, u1: 4.05, v0: HW - 0.66, v1: 1.4 }); // maske kolisi
   // KÜREK STANDI: kömürün karşısında, sağ arka köşede. Kürek standa yaslanır:
   // sapı duvardaki U kelepçeye oturur, kepçesi yerdeki kenarlı tepsinin içinde durur.
   // (stand yereli: -z duvara doğru, duvar yüzeyi z = -0.22; kürek x = 0 düzleminde)
@@ -1073,7 +1073,7 @@ function buildBoiler(car, skin, tex) {
   interactable(stand, { kind: 'shovelStand' });
   car.blockers.push({ u0: len - 0.95, u1: len - 0.45, v0: HW - 0.76, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
   // BİDON STANDI: sağ duvarda, maske kolisi ile su deposu arasında; ahşap raf, bidon rafın üstünde durur
-  const bz = 0.9; // vagon yereli z
+  const bz = 0.4; // vagon yereli z (pencerenin solunda)
   const bucketStand = new THREE.Group();
   bucketStand.add(kit.mesh([
     part(PRIM.box, WOOD_D, { p: [0, 1.02, -0.21], s: [0.46, 0.46, 0.02] }), // duvar plakası
@@ -1096,7 +1096,7 @@ function buildBoiler(car, skin, tex) {
   interactable(bucketStand, { kind: 'bucketStand' });
   car.blockers.push({ u0: len / 2 + bz - 0.25, u1: len / 2 + bz + 0.25, v0: HW - 0.45, v1: 1.4 });
   // SU DEPOSU: bidon standının hemen yanında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
-  const tz = 1.62;
+  const tz = -len / 2 + 0.38; // ön duvara dayalı
   const tank = new THREE.Group();
   tank.add(kit.mesh([
     part(PRIM.cyl, 0x3f6f8f, { p: [0, 0.36, 0], s: [0.54, 0.72, 0.54] }), // gövde
