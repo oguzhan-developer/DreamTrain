@@ -3,7 +3,7 @@ import { SWITCH_COLORS } from '../world/TrackManager.js';
 import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
-import { BOILER } from '../config/gameConfig.js';
+import { BOILER, PLAYER } from '../config/gameConfig.js';
 import { NOTCH_LABELS, NOTCH_SPEED } from '../business/TrainPhysics.js';
 import { WATER } from '../business/OperatingCosts.js';
 import { routeOf } from '../business/Routes.js';
@@ -202,6 +202,18 @@ export class HUD {
     const th = g.autopilot ? NOTCH_LABELS.length - 1 : g.inside.throttle;
     if (this._set('thr', this.el.tVal, `${NOTCH_LABELS[th]} · ${Math.round(NOTCH_SPEED[th] * 3.6)}`)) [...this.el.tPips.children].forEach((p, i) => p.classList.toggle('on', i <= th && th > 0));
     if (this.el.coal) this._set('coal', this.el.coal, String(g.inside.coal));
+    // koşu dayanıklılığı: koştukça azalan, dinlenince dolan çizgi (doluyken soluk)
+    const stEl = (this._stEl ??= document.getElementById('hud-stamina'));
+    if (stEl) {
+      const k = Math.max(0, Math.min(1, (g.fps.stamina ?? PLAYER.stamina) / PLAYER.stamina));
+      const w = `${(k * 100).toFixed(1)}%`;
+      if (this.cache.stam !== w) {
+        this.cache.stam = w;
+        (this._stFill ??= document.getElementById('hud-stamina-fill')).style.width = w;
+        stEl.classList.toggle('full', k >= 0.999);
+        stEl.classList.toggle('low', k < 0.25);
+      }
+    }
     const ns = g.stops?.stops.find((s) => s.state === 'ahead' || s.state === 'armed');
     let nxt = '';
     let eta = '';

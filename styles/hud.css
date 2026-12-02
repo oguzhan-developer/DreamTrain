@@ -408,3 +408,9 @@ kbd {
 /* erişilebilirlik: yazı boyutu ve bakılan nesnenin adı */
 #hud { zoom: var(--ui-zoom, 1); }
 body.no-prompt .prompt { display: none; }
+
+/* koşu dayanıklılığı çizgisi: alt orta */
+#hud-stamina { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: 180px; height: 5px; border-radius: 3px; background: rgba(20, 16, 30, 0.55); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); overflow: hidden; pointer-events: none; transition: opacity 0.4s; z-index: 5; }
+#hud-stamina i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #f2c14e, #ffe08a); border-radius: 3px; }
+#hud-stamina.full { opacity: 0.25; }
+#hud-stamina.low i { background: linear-gradient(90deg, #d8503a, #f08a5a); }
