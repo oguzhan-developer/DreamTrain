@@ -1,0 +1,56 @@
+// İşletme ekonomisinin tüm sayıları tek yerde (saf veri; Three.js yok).
+// Kaynak tasarım: docs/isletme-tasarim.md. Sayılar tests/business/economySim.test.js ile ayarlanır.
+
+export const BUSINESS = {
+  startBalance: 25, // ◆
+  startReputation: 10, // / 100
+  // Bilet sınıfı fiyatı: ◆ / durak (Standart Faz 6'da itibar 25'te açılır)
+  fare: { economy: 2, standard: 3 },
+  lateRate: 0.5, // durak kaçınca bir sonraki durakta inen yolcudan tahsil edilen oran
+  settledIdsMax: 500, // kalıcı tahsil edilmiş bilet kimlikleri (devam kaydıyla çift ödemeyi engeller)
+  firstWagonPrice: 90, // ilk ek yolcu vagonu (tasarım §5)
+
+  // Gelir/gider kategorileri (sefer defteri satırları)
+  incomeCats: ['tickets', 'tips', 'food', 'other'],
+  expenseCats: ['fuel', 'water', 'supplies', 'maintenance', 'repair', 'refund'],
+
+  // Faz 3'te işlenecek gider değerleri (simülasyon beklenen değer olarak kullanır)
+  costs: { coalSack: 5, waterFill: 2, maintLoco: 1, maintWagon: 0.5 },
+
+  // Simülasyon: kısa hat (3 durak), durakta bekleyen yolcu aralığı ve yolculuk uzunluğu (1–3 durak)
+  sim: {
+    stopsPerTrip: 3,
+    maxRide: 3,
+    wagons: 1,
+    tipChance: 0.25, // yolcunun memnun inip 1 ◆ bahşiş bırakma olasılığı
+    demand: { low: [3, 4], avg: [3, 6], high: [5, 6] },
+    trips: 10,
+  },
+};
+
+export const FARE_CLASSES = Object.keys(BUSINESS.fare);
+
+export function emptyLedger() {
+  const l = { income: {}, expense: {} };
+  for (const c of BUSINESS.incomeCats) l.income[c] = 0;
+  for (const c of BUSINESS.expenseCats) l.expense[c] = 0;
+  return l;
+}
+
+export function defaultStats() {
+  return { tripsSettled: 0, ticketsSettled: 0, lateTickets: 0, voidTickets: 0, missedRevenue: 0 };
+}
+
+/** Kayıttaki `business` bloğunun varsayılanı */
+export function defaultBusiness() {
+  return {
+    balance: BUSINESS.startBalance,
+    reputation: BUSINESS.startReputation,
+    stats: defaultStats(),
+    lastTrip: null,
+    ledger: emptyLedger(),
+    tripNo: 0, // yapılan hesaplaşma sayısı
+    ticketSeq: 0, // bilet kimliği sayacı (yolculuklar arası tekil)
+    settledIds: [],
+  };
+}

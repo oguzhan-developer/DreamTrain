@@ -132,6 +132,7 @@ export class UIController {
       case 'reset-progress':
         if (window.confirm('Bütün ilerleme (skorlar, koleksiyon, başarımlar) silinecek. Emin misin?')) {
           g.save.reset();
+          g.biz.load(g.save.data.business); // işletme bellekteki eski hâli bırakır
           g.applySettings();
           this.toast('KAYIT', 'İlerleme sıfırlandı');
         }

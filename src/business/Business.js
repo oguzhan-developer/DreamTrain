@@ -1,0 +1,148 @@
+// İşletme: ekonomi + bilet muhasebesi + kalıcılık köprüsü (saf mantık; Three.js ve DOM yok).
+// Oyun tek bir `game.biz` nesnesi tutar; InteriorGame yalnızca olay çağırır.
+import { BUSINESS, defaultBusiness, defaultStats, emptyLedger } from './BusinessConfig.js';
+import { TicketSystem, TICKET } from './TicketSystem.js';
+import { EconomySystem } from './EconomySystem.js';
+
+/** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
+export function sanitizeBusiness(b) {
+  const d = defaultBusiness();
+  if (!b || typeof b !== 'object') return d;
+  const num = (x, def, min = 0) => (Number.isFinite(x) ? Math.max(min, x) : def);
+  const out = {
+    balance: num(b.balance, d.balance),
+    reputation: Math.min(100, num(b.reputation, d.reputation)),
+    stats: { ...defaultStats() },
+    lastTrip: b.lastTrip && typeof b.lastTrip === 'object' ? b.lastTrip : null,
+    ledger: emptyLedger(),
+    tripNo: Math.floor(num(b.tripNo, 0)),
+    ticketSeq: Math.floor(num(b.ticketSeq, 0)),
+    settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
+  };
+  for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);
+  for (const c of Object.keys(out.ledger.income)) out.ledger.income[c] = num(b.ledger?.income?.[c], 0);
+  for (const c of Object.keys(out.ledger.expense)) out.ledger.expense[c] = num(b.ledger?.expense?.[c], 0);
+  return out;
+}
+
+export class Business {
+  /** @param {object|null} data save.data.business (referans tutulmaz; kopya alınır) */
+  constructor(data = null) {
+    this.load(data);
+  }
+
+  load(data) {
+    const b = sanitizeBusiness(data);
+    this.tickets = new TicketSystem();
+    this.tickets.seq = b.ticketSeq;
+    this.tickets.settledIds = b.settledIds.slice();
+    this.economy = new EconomySystem({ tickets: this.tickets, balance: b.balance });
+    this.economy.deserialize({ balance: b.balance, ledger: b.ledger, tripNo: b.tripNo, lastTrip: b.lastTrip });
+    this.reputation = b.reputation;
+    this.stats = b.stats;
+    this.voidedThisTrip = 0;
+  }
+
+  get balance() {
+    return this.economy.balance;
+  }
+  get pending() {
+    return this.economy.pending;
+  }
+  /** Nuri'de tahsil edilebilir koçan tutarı (completed + late) */
+  get collectible() {
+    return this.tickets.collectibleTotal();
+  }
+  get lastTrip() {
+    return this.economy.lastTrip;
+  }
+
+  earn(amount, cat = 'other') {
+    return this.economy.earn(amount, cat);
+  }
+  spend(amount, cat = 'supplies') {
+    return this.economy.spend(amount, cat);
+  }
+
+  /** Yeni yolculuk: yolcular sıfırlanır, açık biletler (inmemiş) düşer. Bakiye, defter ve tahsil kimlikleri kalır. */
+  newRun() {
+    this.tickets.list = [];
+    this.voidedThisTrip = 0;
+  }
+
+  /** Bilet kesildi (pending artar, bakiye değişmez). Geçersiz/çift ise null. */
+  issueTicket(info) {
+    return this.tickets.issue({ cls: 'economy', ...info });
+  }
+
+  /** Yolcu indi. ticketId yoksa/yok sayılıysa biletsizdir (void). late: durak kaçırıldı. Sonuç durumu döner. */
+  disembark(ticketId, { late = false } = {}) {
+    const t = ticketId ? this.tickets.get(ticketId) : null;
+    if (!t || t.state !== TICKET.ISSUED) {
+      this.stats.voidTickets++;
+      this.voidedThisTrip++;
+      return TICKET.VOID;
+    }
+    if (late) {
+      this.tickets.late(t.id);
+      this.stats.lateTickets++;
+      return TICKET.LATE;
+    }
+    this.tickets.complete(t.id);
+    return TICKET.COMPLETED;
+  }
+
+  /** Nuri'de hesaplaşma önizlemesi: açık defter + tahsil edilecek koçanlar. */
+  preview() {
+    const p = this.economy.preview();
+    return { ...p, ...this.economy.snapshot({ gross: p.gross, refund: p.refund }) };
+  }
+
+  /** Hesaplaşma. Tahsil edilecek koçan yoksa null. */
+  settle() {
+    const rep = this.economy.settle(this.tickets, { voided: this.voidedThisTrip });
+    if (!rep) return null;
+    this.stats.tripsSettled++;
+    this.stats.ticketsSettled += rep.completed + rep.late;
+    this.voidedThisTrip = 0;
+    return rep;
+  }
+
+  /** Kalıcı kayıt bloğu (save.data.business). Her çağrıda yeni nesne. */
+  toSave() {
+    const e = this.economy.serialize();
+    return {
+      balance: e.balance,
+      reputation: this.reputation,
+      stats: { ...this.stats },
+      lastTrip: e.lastTrip,
+      ledger: e.ledger,
+      tripNo: e.tripNo,
+      ticketSeq: this.tickets.seq,
+      settledIds: this.tickets.settledIds.slice(),
+    };
+  }
+
+  /** Devam kaydına yazılacak bölüm: açık biletler ve sefer defteri anlık görüntüsü */
+  packResume() {
+    const e = this.economy.serialize();
+    return { tickets: this.tickets.serialize(), ledger: e.ledger, tripNo: e.tripNo };
+  }
+
+  /**
+   * Devam kaydını yükle. Biletler yalnızca kayıttaki halleriyle gelir; kalıcı settledIds'te olanlar
+   * (devam kaydından sonra Nuri'de tahsil edilmiş) atılır — böylece aynı bilet iki kez ödenmez.
+   * Bakiye ve defter kalıcı işletmeden gelir, devam kaydı bunlara dokunmaz.
+   */
+  loadResume(r) {
+    this.voidedThisTrip = 0;
+    this.tickets.restore(r?.tickets, this.tickets.settledIds); // seq: max(kalıcı, kayıt)
+    this.tickets.seq = Math.max(this.tickets.seq, Number(r?.tickets?.seq) || 0);
+    // Devam kaydındaki defter yalnızca kalıcı defter boşsa ve sefer sayısı tutuyorsa kullanılır
+    const empty = Object.values(this.economy.ledger.income).every((x) => !x) && Object.values(this.economy.ledger.expense).every((x) => !x);
+    if (empty && r?.ledger && r.tripNo === this.economy.tripNo) {
+      const keep = this.economy.serialize();
+      this.economy.deserialize({ ...keep, ledger: r.ledger });
+    }
+  }
+}

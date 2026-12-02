@@ -49,6 +49,7 @@ import { PASSENGER_INFO } from '../gameplay/PassengerManager.js';
 import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
 import { TrainInterior } from '../interior/TrainInterior.js';
 import { InteriorGame } from '../interior/InteriorGame.js';
+import { Business } from '../business/Business.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
 
 const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
@@ -60,6 +61,7 @@ export class Game {
     this.bus = new EventBus();
     this.state = new GameState(this.bus);
     this.save = new SaveSystem();
+    this.biz = new Business(this.save.data.business); // kalıcı işletme: tek para kaynağı (balance), biletler, sefer defteri
     this.rng = new Random(Date.now() >>> 0);
 
     // Render
@@ -439,6 +441,7 @@ export class Game {
   startRun() {
     this.unlockAudio();
     this.clearResume(); // yeni yolculuk eski kaydın yerini alır
+    this.biz.newRun(); // bilet defteri sıfırlanır; bakiye ve tahsil kimlikleri kalıcıdır
     this.resetWorld({ attract: false });
     this.input.enabled = true;
     this.state.set(STATE.PLAYING);
@@ -610,6 +613,7 @@ export class Game {
     const ig = this.inside;
     const run = { ...this.run, distance: this.distBase + this.trainD };
     const st = ig.packState();
+    this.save.data.business = this.biz.toSave(); // kalıcı bakiye de durakta yazılır
     this.save.data.resume = {
       v: RESUME_VERSION,
       stopName: stop.name,
@@ -634,9 +638,23 @@ export class Game {
       pressure: ig.pressure,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır
+      business: this.biz.packResume(), // açık biletler + sefer defteri (bakiye burada değil: kalıcı business'ta)
     };
     this.save.save();
     this.bus.emit('popup', { text: 'Yolculuk kaydedildi', kind: 'hint' });
+  }
+
+  /** Prizma kazancı: bakiyeye girer (kategori: tips/food/other) ve yolculuk istatistiğine yazılır */
+  earnPrisms(n, cat = 'other') {
+    if (!this.biz.earn(n, cat)) return false;
+    this.run.prisms += n;
+    return true;
+  }
+
+  /** İşletmeyi kalıcı kayda yaz (durağa varış, hesaplaşma, harcama; her karede değil) */
+  persistBusiness() {
+    this.save.data.business = this.biz.toSave();
+    this.save.save();
   }
 
   clearResume() {
@@ -665,7 +683,8 @@ export class Game {
       this.distBase = d.dist;
     }
     this.runTime = d.runTime;
-    this.run = Object.assign(this.run, d.run, { time: d.runTime });
+    this.run = Object.assign(this.run, d.run, { time: d.runTime }); // run.prisms yalnızca kazanç istatistiği; bakiye biz'de
+    this.biz.loadResume(d.business); // eski kayıtta yok: biletsiz yüklenir; tahsil edilmiş biletler atılır
     this.health.lives = d.lives;
     this.health.shield = d.shield || 0;
     this.sinceWagon = d.sinceWagon || 0;
@@ -1039,7 +1058,7 @@ export class Game {
         this.health.heal(1);
         text = 'Gizemli: +1 can!';
       } else if (roll < 0.7) {
-        this.run.prisms++;
+        this.earnPrisms(1, 'other');
         text = 'Gizemli: Prizma kristal!';
       } else {
         text = `Gizemli: +${this.scoring.add(1200, { reason: 'mystery' })}`;
@@ -1107,7 +1126,7 @@ export class Game {
           else this.scoring.add(800, { useCombo: false });
           break;
         case 'prism':
-          r.prisms++;
+          this.earnPrisms(1, 'other');
           this.scoring.add(1000, { useCombo: false });
           break;
         default:
@@ -1143,7 +1162,7 @@ export class Game {
         this.scoring.add(SCORE.stationScore, { useCombo: false });
         break;
       case 'crystals':
-        this.run.prisms += 2;
+        this.earnPrisms(2, 'other');
         this.run.crystals += 5;
         break;
       case 'biomeBonus':

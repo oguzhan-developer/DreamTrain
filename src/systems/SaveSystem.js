@@ -1,7 +1,10 @@
 // Kayıt sistemi — localStorage üzerinde, her okuma/yazma try/catch ile korunur.
 // Depolama erişilemezse oyun bellek içi kayıtla devam eder.
-export const SAVE_KEY = 'ruyaTreni.save.v2';
-export const SAVE_VERSION = 2;
+import { defaultBusiness } from '../business/BusinessConfig.js';
+import { sanitizeBusiness } from '../business/Business.js';
+
+export const SAVE_KEY = 'ruyaTreni.save.v2'; // anahtar değişmez: v2 kayıtlar v3'e yüklemede taşınır
+export const SAVE_VERSION = 3; // 3: kalıcı işletme (business) bloğu
 
 export function defaultSave() {
   return {
@@ -19,6 +22,7 @@ export function defaultSave() {
     selected: { train: 'brass', whistle: 'classic' },
     tutorial: {}, // ilk oyun ipuçları: tamamlanan adımlar
     resume: null, // son durakta alınan yolculuk kaydı (devam et)
+    business: defaultBusiness(), // kalıcı işletme: bakiye, itibar, istatistik, açık sefer defteri, tahsil edilmiş bilet kimlikleri
     settings: {
       master: 0.8,
       music: 0.7,
@@ -81,7 +85,10 @@ export class SaveSystem {
       if (!this.storage) return defaultSave();
       const raw = this.storage.getItem(SAVE_KEY);
       if (!raw) return defaultSave();
-      return mergeDeep(defaultSave(), JSON.parse(raw));
+      const d = mergeDeep(defaultSave(), JSON.parse(raw));
+      d.version = SAVE_VERSION; // eski sürüm kayıt yüklenince güncellenir (mergeDeep eski numarayı korurdu)
+      d.business = sanitizeBusiness(d.business); // v2'de yok: varsayılan; bozuksa onarılır
+      return d;
     } catch (err) {
       console.warn('[SaveSystem] Kayıt okunamadı, varsayılan kullanılıyor:', err);
       return defaultSave();
@@ -116,7 +123,7 @@ export class SaveSystem {
     d.totals.passengers += run.passengers;
     d.totals.distance += Math.round(run.distance);
     d.totals.crystals += run.crystals;
-    d.totals.prisms += run.prisms;
+    d.totals.prisms += run.prisms; // yolculukta kazanılan toplam (istatistik); bakiye ayrı: business.balance
     d.totals.perfectSwitches += run.perfectSwitches;
     d.totals.nearMisses += run.nearMisses;
     d.totals.playTime += Math.round(run.time);

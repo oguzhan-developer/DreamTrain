@@ -13,7 +13,7 @@ export class HUD {
     this.game = game;
     this.root = $('hud');
     this.el = {
-      lives: $('hud-lives'), passengers: $('hud-passengers'), prisms: $('hud-prisms'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
+      lives: $('hud-lives'), passengers: $('hud-passengers'), prisms: $('hud-prisms'), pending: $('hud-pending'), pendingBox: $('hud-pending-box'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
       bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), 
       whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'),
@@ -157,7 +157,9 @@ export class HUD {
       this.cache.livesN = h.lives;
     }
     this._set('pass', this.el.passengers, String(g.run.passengers));
-    this._set('prisms', this.el.prisms, String(g.run.prisms));
+    this._set('prisms', this.el.prisms, String(Math.floor(g.biz.balance))); // bakiye: tek para kaynağı
+    const coupon = Math.floor(g.biz.collectible); // Nuri'de tahsil edilecek koçan tutarı
+    if (this._set('pending', this.el.pending, String(coupon)) && this.el.pendingBox) this.el.pendingBox.classList.toggle('hidden', coupon <= 0);
     if (this._set('score', this.el.score, g.scoring.score.toLocaleString('tr-TR'))) {
       this.el.score.classList.remove('bump');
       void this.el.score.offsetWidth;

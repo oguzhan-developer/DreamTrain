@@ -497,6 +497,8 @@ export class InteriorGame {
     holder.add(bubble);
     v.group.add(holder);
     const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
+    npc.uid = Math.random().toString(36).slice(2, 9); // bilet kaydındaki yolcu kimliği
+    npc.ticketId = null; // kesilmiş biletin kimliği (yoksa biletsiz)
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
     npc.lookId = look.id;
     npc.lookBiome = opts.lookBiome || biome;
@@ -645,20 +647,20 @@ export class InteriorGame {
     }
     if (d.catalog) {
       // fiyatlar menüde yazmaz: büfenin duvar tabelasında okunur
-      const have = this.game.run.prisms || 0;
+      const have = Math.floor(this.game.biz.balance);
       const o = d.options[d.sel];
       // vitrin: ürün kartları ızgarası, seçilen ürünün ayrıntı paneli, kese ve kapatma (X)
       box.innerHTML =
         `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
         `<div class="shop-grid">` +
         d.options
-          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span></div>`)
+          .map((o, i) => `<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span></div>`)
           .join('') +
         `</div>` +
         (d.picked
-          ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b><span>${escHtml(o.detail)}</span></div><button class="dlg-buy" data-buy="1">Satın al</button></div>`
+          ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b>${o.html ? o.html : `<span>${escHtml(o.detail)}</span>`}</div>${o.disabled ? '' : `<button class="dlg-buy" data-buy="1">${escHtml(o.cta || 'Satın al')}</button>`}</div>`
           : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
-        `<div class="shop-foot"><span class="purse">◆ ${have}</span></div>`;
+        `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 ? `<span class="purse coupon">🎫 ${this.game.biz.collectible}</span>` : ''}</div>`;
       return;
     }
     if (d.story) {
@@ -877,6 +879,7 @@ export class InteriorGame {
           text: 'Bileti kes ✂', fn: () => {
             this._usePad();
             n.ticketChecked = true;
+            this._issueTicket(n);
             this._handOverTicket(n);
             this.game.sfx.ticketPunch?.();
             this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), []);
@@ -1066,7 +1069,7 @@ export class InteriorGame {
       if (o.happy > 0) n.angry = false;
     }
     if (o.prisms) {
-      g.run.prisms += o.prisms;
+      g.earnPrisms(o.prisms, 'tips');
       this.popup(`+${o.prisms} prizma bahşiş`, 'gold');
       g.sfx.chime();
     }
@@ -1594,7 +1597,7 @@ export class InteriorGame {
     this.openDialog(n, line, []);
     if (grade === 'perfect' && RECIPES[d.recipeId]) this._recordPerfectDish(d.recipeId);
     if (tip > 0) {
-      g.run.prisms += tip;
+      g.earnPrisms(tip, 'tips');
       this.popup(`+${tip} prizma bahşiş`, 'gold');
       this._resolveRequest(n, grade === 'perfect' ? 400 : 250, `${n.name}: ${rec.name} (${gradeTr})`);
       this.moodBubble(n, '😋', MEAL_EAT);
@@ -1983,6 +1986,7 @@ export class InteriorGame {
     // isteği süren yolcu (görevi yarım) bir sonraki durakta iner
     for (const n of due) if (n.request) n.destNo = stop.no + 1;
     const leavers = due.filter((n) => !n.request);
+    for (const n of leavers) this._disembarkTicket(n); // devam kaydından önce, eşzamanlı
     this.life?.recallAll?.(leavers);
     leavers.forEach((n, i) => {
       n.leaving = { t: -i * 0.8, from: n.holder.position.clone(), stop };
@@ -2341,7 +2345,7 @@ export class InteriorGame {
       ? pick(['Harika bir yolculuktu, teşekkürler kaptan!', 'Her şey için sağ olun, size bir prizma bıraktım!', 'Bir daha yine sizin treninize bineceğim!'])
       : pick(['Vardık sonunda, iyi günler.', 'Hoşça kalın kaptan.', 'Yolculuk fena değildi.']);
     if (helped) {
-      g.run.prisms++;
+      g.earnPrisms(1, 'tips');
       g.sfx.crystal({ variant: 'prism' });
     }
     g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
@@ -2353,8 +2357,27 @@ export class InteriorGame {
   assignDestination(n, boardedNo) {
     const stops = this.game.stops;
     const k = 1 + Math.floor(Math.random() * 3);
+    n.boardedNo = boardedNo;
     n.destNo = boardedNo + k;
     n.destName = stops.nameFor(n.destNo);
+  }
+
+  /** Yolcunun biletini kaydet: ücret (sınıf fiyatı × durak sayısı) burada sabitlenir, bakiye değişmez. Zaten biletliyse dokunmaz. */
+  _issueTicket(n) {
+    if (n.ticketId || n.ghost) return null;
+    const g = this.game;
+    const from = n.boardedNo ?? Math.max(0, (n.destNo ?? 1) - 1);
+    const to = Math.max(from + 1, n.destNo ?? from + 1);
+    const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to) });
+    if (!t) return null;
+    n.ticketId = t.id;
+    this.popup(`🎫 ${t.fare} ◆`, 'hint');
+    return t;
+  }
+
+  /** İnecek yolcunun bileti durum değiştirir: varış → completed, kaçırılan durak → late, biletsiz → void (ücret tahsilatı Nuri'de) */
+  _disembarkTicket(n) {
+    this.game.biz.disembark(n.ticketId, { late: !!n.lateTrip });
   }
 
   /** Durak duyurulunca o durakta inecekler hazırlanır */
@@ -2375,6 +2398,7 @@ export class InteriorGame {
     const angry = this.npcs.filter((n) => !n.ghost && n.destNo === stop.no);
     for (const n of angry) {
       n.angry = true;
+      n.lateTrip = true; // bir sonraki durakta (ertelense bile) inerse bileti late sayılır
       n.happy = (n.happy ?? 1) - 0.5;
       this.moodBubble(n, '😠', 10);
     }
@@ -2402,7 +2426,7 @@ export class InteriorGame {
     const packed = npcs.map((n) => ({
       variant: n.variant, lookId: n.lookId, lookBiome: n.lookBiome, ...seatRef(n),
       ticketChecked: !!n.ticketChecked, ticketPending: !!n.ticketPending, bagAsked: !!n.bagAsked, extraDone: !!n.extraDone,
-      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, asked: !!n.asked, masked: !!n.masked, story: packStory(n.story),
+      helped: n.helped || 0, happy: n.happy ?? 1, angry: !!n.angry, destNo: n.destNo, boardedNo: n.boardedNo, uid: n.uid, ticketId: n.ticketId || null, lateTrip: !!n.lateTrip, asked: !!n.asked, masked: !!n.masked, story: packStory(n.story),
     }));
     const tasks = [];
     for (const t of this.tasks) {
@@ -2430,7 +2454,8 @@ export class InteriorGame {
       const n = this.addPassenger(p.variant, biome, { lookId: p.lookId, lookBiome: p.lookBiome, carIdx: p.carIdx, seatIdx: p.seatIdx });
       made.push(n);
       if (!n) continue;
-      Object.assign(n, { ticketChecked: p.ticketChecked, ticketPending: p.ticketPending, bagAsked: p.bagAsked, extraDone: p.extraDone, helped: p.helped, happy: p.happy, angry: p.angry, asked: p.asked ?? true });
+      Object.assign(n, { ticketChecked: p.ticketChecked, ticketPending: p.ticketPending, bagAsked: p.bagAsked, extraDone: p.extraDone, helped: p.helped, happy: p.happy, angry: p.angry, asked: p.asked ?? true, boardedNo: p.boardedNo, ticketId: p.ticketId || null, lateTrip: !!p.lateTrip });
+      if (p.uid) n.uid = p.uid;
       if (p.story) n.story = unpackStory(p.story); // hikâye ilerlemesi (bayraklar, devam düğümü, reddetme süresi)
       if (p.masked) {
         n.masked = true;
@@ -2533,6 +2558,7 @@ export class InteriorGame {
 
   _punchTourTicket(n) {
     this._usePad();
+    this._issueTicket(n);
     this._handOverTicket(n);
     const t = this.tour;
     n.ticketPending = false;
@@ -2614,13 +2640,13 @@ export class InteriorGame {
     switch (id) {
       case 'heal':
         if (g.health.lives < g.health.maxLives) g.health.heal(1);
-        else g.run.prisms += 2;
+        else g.earnPrisms(2, 'other');
         break;
       case 'shield':
         g.health.addShield(1);
         break;
       case 'prisms':
-        g.run.prisms += 3;
+        g.earnPrisms(3, 'other');
         break;
       case 'coal':
         this.pressure = BOILER.max;
@@ -2648,7 +2674,47 @@ export class InteriorGame {
       detail: it.effect,
       fn: () => this._vendorBuy(v, it, idx),
     }));
+    // Hesaplaşma: son kart. Tahsil edilecek koçan yoksa pasif (son sefer tablosu görünür)
+    const biz = this.game.biz;
+    const can = biz.collectible > 0;
+    const trip = can ? biz.preview() : biz.lastTrip;
+    const settleIdx = options.length;
+    options.push({
+      icon: '🎫',
+      text: 'Hesaplaşma',
+      detail: '',
+      html: this._tripTableHtml(trip, can),
+      cta: 'Teslim et',
+      disabled: !can,
+      fn: () => this._vendorSettle(v, settleIdx),
+    });
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
+  }
+
+  /** Sefer tablosu (metin yok, sayı var): yalnızca dolu satırlar + net. */
+  _tripTableHtml(t, open) {
+    if (!t) return '<span>—</span>';
+    const NAMES = { tickets: 'Bilet', tips: 'Bahşiş', food: 'Yemek', other: 'Diğer', fuel: 'Yakıt', water: 'Su', supplies: 'Malzeme', maintenance: 'Bakım', repair: 'Onarım', refund: 'İade' };
+    const fmt = (x) => String(Math.round(x * 100) / 100);
+    const rows = [];
+    for (const [k, v] of Object.entries(t.income)) if (v) rows.push(`<tr><td>${NAMES[k]}</td><td class="pos">+${fmt(v)}</td></tr>`);
+    for (const [k, v] of Object.entries(t.expense)) if (v) rows.push(`<tr><td>${NAMES[k]}</td><td class="neg">−${fmt(v)}</td></tr>`);
+    const head = `<span class="trip-head">${open ? '🎫' : '✔'} ${t.completed ?? 0}${t.late ? ` · ⏱ ${t.late}` : ''}${t.voided ? ` · ✖ ${t.voided}` : ''}</span>`;
+    return `<div class="trip">${head}<table>${rows.join('')}<tr class="net"><td>Net</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${fmt(Math.abs(t.net))}</td></tr></table></div>`;
+  }
+
+  /** Nuri'ye koçanları teslim et: bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */
+  _vendorSettle(v, idx) {
+    const g = this.game;
+    const rep = g.biz.settle();
+    if (!rep) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    this.journalNote('🎫', `Hesaplaşma: net ${rep.net >= 0 ? '+' : '−'}${Math.abs(rep.net)} ◆`, rep.net >= 0);
+    this._talkToVendor(v, idx, 'Hesap tamam kaptan.');
   }
 
   _vendorBuy(v, it, idx) {
@@ -2663,12 +2729,13 @@ export class InteriorGame {
       g.sfx.invalid();
       return again('Fener zaten sizde kaptan.');
     }
-    if ((g.run.prisms || 0) < price) {
+    if (g.biz.balance < price) {
       g.sfx.invalid();
       v.kiosk?.react('surprised', 1.5);
       return again('Ona prizman yetmiyor, tabelaya bir bak.');
     }
-    g.run.prisms -= price;
+    if (!g.biz.spend(price, 'supplies')) return again('Ona prizman yetmiyor, tabelaya bir bak.'); // bakiye eksiye düşmez
+    g.persistBusiness(); // her harcamada kalıcı kayıt
     recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
@@ -3098,7 +3165,7 @@ export class InteriorGame {
         if (n.ghost && !n.talked) {
           n.talked = true;
           g.run.ghosts = (g.run.ghosts || 0) + 1;
-          g.run.prisms++;
+          g.earnPrisms(1, 'other');
           g.scoring.add(400);
           g.sfx.passenger({ variant: 'ghost', combo: g.scoring.combo });
           this.popup('Hayalet: "Rüyanı unutma…" +Prizma', 'whistle');
@@ -3225,7 +3292,7 @@ export class InteriorGame {
     c.view.group.remove(c.obj);
     this.crystals = this.crystals.filter((x) => x !== c);
     g.run.crystals++;
-    if (c.variant === 'prism') g.run.prisms++;
+    if (c.variant === 'prism') g.earnPrisms(1, 'other');
     g.scoring.add(c.variant === 'score' ? 600 : 300, { useCombo: false });
     g.sfx.crystal({ variant: c.variant });
     if (this.crystalTask && !this.crystals.length) {
