@@ -14,6 +14,8 @@ const WARN_AT = 20; // kalkışa bu kadar sn kala uyarı
 const FIG_HALF = 0.2; // perondaki figürün çarpışma yarı genişliği
 const mmss = (x) => `${Math.floor(Math.abs(x) / 60)}:${String(Math.floor(Math.abs(x) % 60)).padStart(2, '0')}`;
 
+const LOOK_MIN = 0.6; // kapı etkileşimi için bakışın kapı yönüyle uyumu (≈ ±53°)
+
 export class PlatformMode {
   constructor(game, ig) {
     this.game = game;
@@ -171,8 +173,10 @@ export class PlatformMode {
     const stop = this.stopped();
     if (!stop) return null;
     if (g.stops.locks.busyFor(DoorLocks.key(door), this.token)) return null;
-    const v = fps.pos.v;
-    const side = Math.abs(v) > 0.12 ? Math.sign(v) : -Math.sin(fps.yaw) >= 0 ? 1 : -1; // ortadaysa bakış yönü belirler
+    // yalnız yan kapıya bakarken: bakış yana dönük olmalı (koridor boyunca ya da başka yere bakarken tıklama perona indirmez)
+    const look = -Math.sin(fps.yaw);
+    if (Math.abs(look) < LOOK_MIN) return null;
+    const side = look > 0 ? 1 : -1;
     return { act: 'enter', text: 'E — Perona in', dim: false, u: door, side, stop };
   }
 
@@ -182,6 +186,8 @@ export class PlatformMode {
     const door = this.doors.find((x) => x.z === d.z);
     if (!door) return null;
     if (this.game.stops.locks.busyFor(DoorLocks.key(door.u), this.token)) return null;
+    // yalnız trene (kapıya) bakarken
+    if (-Math.sin(this.game.fps.yaw) * -Math.sign(pl.pos.x || d.side) < LOOK_MIN) return null;
     return { act: 'board', text: 'E — Trene bin', dim: false, u: door.u, side: d.side };
   }
 
