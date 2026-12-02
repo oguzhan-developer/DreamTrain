@@ -19,6 +19,8 @@ import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
 import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
+import { saleFor, dishCost, BUFFET_KINDS, BUFFET_ICON, BUFFET_NAME, buffetPackPrice, buffetSale, nextSnackDelay, pickSnackKind, canAskSnack } from '../business/FoodSales.js';
+import { BUSINESS } from '../business/BusinessConfig.js';
 import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
@@ -90,8 +92,8 @@ const CALLS = ['Bakar mısınız kaptan?', 'Kaptan! Bir dakika gelebilir misiniz
 // Yolcu seslendikten sonra gidip konuşmak için süre; kabul edildikten sonra görevi bitirmek için süre (sn)
 export const CALL_TIME = 100;
 // Yemekli vagon: sipariş kabul edildikten sonra uzun sabır (diğer görevlerden çok daha uzun)
-export const MEAL_WAIT = 480;
-export const MEAL_WARN = 360; // bu kadar bekleyince ⌛
+export const MEAL_WAIT = 150;
+export const MEAL_WARN = 100; // bu kadar bekleyince ⌛
 export const MEAL_EAT = 20; // yemek servis edildikten sonra yeme süresi
 export const MAX_DINERS = 3;
 export const SPILL_CHANCE = 0.4;
@@ -107,7 +109,7 @@ const _fp = new THREE.Vector3();
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
-const ITEM_NAMES = { shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', pan: 'Tava', dish: 'Yemek tepsisi' };
+const ITEM_NAMES = { snackTea: 'Çay', snackSandwich: 'Sandviç', shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', pan: 'Tava', dish: 'Yemek tepsisi' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -270,6 +272,17 @@ export class InteriorGame {
         part(new THREE.CylinderGeometry(0.03, 0.022, 0.08, 14, 1, true), 0xf8f4ec, { p: [0, -0.025, 0] }), // ince belli bardak
         part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
         part(PRIM.box, 0xc8ccd4, { p: [0.05, -0.06, 0.02], r: [0, 0.4, 0], s: [0.07, 0.004, 0.01] }), // kaşık
+      ]), 1.3),
+      snackTea: carry(kit.mesh([
+        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.16, 0.012, 0.16] }), // tabak
+        part(new THREE.CylinderGeometry(0.03, 0.022, 0.08, 14, 1, true), 0xf8f4ec, { p: [0, -0.025, 0] }), // ince belli bardak
+        part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
+      ]), 1.3),
+      snackSandwich: carry(kit.mesh([
+        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.2, 0.012, 0.2] }), // tabak
+        part(PRIM.box, 0xe0b070, { p: [0, -0.05, 0], s: [0.15, 0.025, 0.09] }), // alt ekmek
+        part(PRIM.box, 0x58b848, { p: [0, -0.032, 0], s: [0.15, 0.012, 0.09] }), // marul
+        part(PRIM.box, 0xe0b070, { p: [0, -0.016, 0], s: [0.15, 0.025, 0.09] }), // üst ekmek
       ]), 1.3),
       mask: (() => {
         const m = buildMaskProp(0.085);
@@ -453,6 +466,12 @@ export class InteriorGame {
       return;
     }
     if (this.held.type === 'tea') {
+      this.setHeld(null);
+      return;
+    }
+    if (this.held.type === 'snackTea' || this.held.type === 'snackSandwich') {
+      this.game.biz.returnBuffet(this.held.type === 'snackTea' ? 'tea' : 'sandwich'); // bırakılan ürün büfe stoğuna döner
+      this.game.persistBusiness();
       this.setHeld(null);
       return;
     }
@@ -806,6 +825,7 @@ export class InteriorGame {
     if (!h && this.spareTickets > 0 && !n.ghost && !n.leaving && (n.ticketPending || n.request === 'ticket')) return true; // yedek rulo
     if (!h || n.ghost || n.leaving) return false;
     if (h === 'blanket') return true; // battaniye herkese verilebilir
+    if (h === 'snackTea' || h === 'snackSandwich') return n.snack?.kind === (h === 'snackTea' ? 'tea' : 'sandwich');
     if (h === 'mask') return !n.masked;
     const t = n.task;
     if (n.ticketPending || n.request === 'ticket') return h === 'ticketPad';
@@ -826,7 +846,7 @@ export class InteriorGame {
     if (n.wakeCount >= 3) n.angry = true; // sık uyandırılan gerçekten kızar (inerken şikâyet eder)
     this.moodBubble(n, '😠', 6);
     this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 0.85, syllables: 4 });
-    if (n.request || this.held?.type === 'tea') {
+    if (n.request || this.held?.type === 'tea' || (n.snack && (this.held?.type === 'snackTea' || this.held?.type === 'snackSandwich'))) {
       this._talkTo(n); // görev kabul ve çay ikramı akışı bozulmaz
       return;
     }
@@ -850,6 +870,11 @@ export class InteriorGame {
       this.openDialog(n, wasAngry ? 'Hıh… peki, bu çay iyi geldi. Kızgınlığım geçti kaptan.' : pick(['Ooo, ne incelik! Teşekkürler.', 'Tam da canım çay çekmişti, sağ olun!']), []);
       this.journalNote('☕', `${n.name} çay ikramına sevindi`, false);
       return undefined;
+    }
+    // --- büfe: atıştırmalık isteği (çay / sandviç) satılır
+    if ((h === 'snackTea' || h === 'snackSandwich') && n.snack) {
+      const kind = h === 'snackTea' ? 'tea' : 'sandwich';
+      if (n.snack.kind === kind) return this._serveSnack(n, kind);
     }
     // --- battaniye: hasta yolcuyu hızla iyileştirir, diğerlerinin morali yükselir
     if (h === 'blanket') {
@@ -934,6 +959,7 @@ export class InteriorGame {
       return;
     }
     // --- görevi yoksa kısa sohbet
+    if (!n.request && n.snack) return this.openDialog(n, n.snack.kind === 'tea' ? 'Bir çay içsem fena olmazdı kaptan…' : 'Karnım acıktı, bir sandviç olsa…');
     if (!n.request) return n.angry || n.sleeping ? this.openDialog(n, this._smallTalk(n)) : this._openStory(n);
     // --- ilk konuşma: istek ve cevap seçenekleri
     const accept = (text, fn) => ({ text, fn });
@@ -1402,6 +1428,12 @@ export class InteriorGame {
         return;
       }
       const id = this.held.data.id;
+      const starting = !s.busy;
+      if (starting && g.biz.balance < dishCost(t.data.recipeId)) {
+        this.popup(`Malzeme ${dishCost(t.data.recipeId)} ◆ — bakiye yetmiyor`, 'warn');
+        g.sfx.invalid();
+        return;
+      }
       if (!s.busy) {
         s.begin(t.data.recipeId);
         this.stoveOrder = t;
@@ -1422,6 +1454,7 @@ export class InteriorGame {
         g.sfx.invalid();
         return;
       }
+      if (starting) g.chargeExpense(dishCost(t.data.recipeId), 'supplies', { popup: true }); // malzeme maliyeti pişirmeye başlarken düşer
       g.sfx.ui({ kind: 'click' });
       if (s.ready) this.popup(heatFrom(this.pressure / BOILER.max) > 0 ? `${s.recipe.name} pişmeye başladı` : 'Ocak soğuk — kazanı besle!', 'hint');
       return;
@@ -1598,6 +1631,11 @@ export class InteriorGame {
     this.setHeld(null);
     g.sfx.plateClink?.();
     const tip = tipFor(grade, d.biome);
+    const sale = saleFor(d.recipeId, grade); // çiğ / yanık yemekte satış ücreti yok
+    if (sale > 0 && g.earnPrisms(sale, 'food')) {
+      g.persistBusiness();
+      this.popup(`+${sale} ◆`, 'gold');
+    }
     n.happy = Math.max(0, Math.min(1.2, (n.happy ?? 1) + moodFor(grade)));
     n.eatT = MEAL_EAT;
     const line = { perfect: 'Muhteşem! Ellerinize sağlık kaptan!', ok: 'Fena değil, teşekkürler kaptan.', raw: 'Bu yenmez ki… daha çiğ!', burnt: 'Bu yenmez ki… yanmış!' }[grade];
@@ -1641,7 +1679,7 @@ export class InteriorGame {
     if (h === 'dish' && this.held.data.task === t) this.setHeld(null);
   }
 
-  /** 480 sn doldu: kabul edilmemişse eski akış, kabul edilmişse yolcu bıkıp koltuğuna döner */
+  /** Sabır doldu: kabul edilmemişse eski akış, kabul edilmişse yolcu sessizce vazgeçip koltuğuna döner (yalnızca satış ve bahşiş kaybolur) */
   _mealTimeout(t) {
     const n = t.data.npc;
     this._cancelOrder(t);
@@ -1658,16 +1696,12 @@ export class InteriorGame {
       n.happy = Math.max(0, (n.happy ?? 1) - 0.5);
       return;
     }
-    this.failTask(t, `${n.name} yemeği beklemekten vazgeçti`);
+    this.failTask(t, `${n.name} yemekten vazgeçti`);
     n.request = null;
     n.task = null;
     n.bubble.visible = false;
     n.askIn = 40 + Math.random() * 30;
-    n.happy = Math.max(0, (n.happy ?? 1) - 0.25);
-    this.moodBubble(n, '😠', 6);
-    this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 0.85, syllables: 8 });
-    this.popup(`${n.name}: "Bu kadar beklenmez!"`, 'warn');
-    this.journalNote('😠', `${n.name} yemek beklemekten bıktı`, false);
+    n.happy = Math.max(0, (n.happy ?? 1) - 0.1);
     this.life.sendHome(n);
   }
 
@@ -2106,6 +2140,85 @@ export class InteriorGame {
     }
     n.bubble.position.y = 1.85 + Math.sin(n.phase * 2.5) * 0.04;
     if (n.moodT <= 0) n.bubble.visible = false;
+  }
+
+  // ---------------------------------------------------------------------- büfe (yemekli vagon hızlı servis)
+  /** Büfe tezgâhı: boş elle bir adet al, aynı üründen eldeyken geri koy */
+  _useBuffet(kind) {
+    const g = this.game;
+    const held = kind === 'tea' ? 'snackTea' : 'snackSandwich';
+    const h = this.held?.type;
+    if (h === held) {
+      g.biz.returnBuffet(kind);
+      g.persistBusiness();
+      this.setHeld(null);
+      g.sfx.ui({ kind: 'back' });
+      return;
+    }
+    if (h) return;
+    if (!g.biz.takeBuffet(kind)) {
+      g.sfx.invalid();
+      return;
+    }
+    g.persistBusiness();
+    this.setHeld(held);
+    g.sfx.plateClink?.();
+  }
+
+  /** İstenen çay / sandviç yolcuya verildi: satış ücreti ('food' geliri) */
+  _serveSnack(n, kind) {
+    const g = this.game;
+    const price = buffetSale(kind);
+    this.setHeld(null);
+    n.snack = null;
+    n.snackIn = nextSnackDelay();
+    g.sfx.plateClink?.();
+    if (g.earnPrisms(price, 'food')) {
+      g.persistBusiness();
+      this.popup(`+${price} ◆`, 'gold');
+    }
+    n.happy = Math.min(1.2, (n.happy ?? 1) + 0.15);
+    this.moodBubble(n, kind === 'tea' ? '☕' : '😋', 4);
+    this.openDialog(n, kind === 'tea' ? pick(['Eline sağlık kaptan, tam istediğim!', 'Sıcacık çay, bir tanesiniz!']) : pick(['Ellerinize sağlık, tam zamanında!', 'Sandviç harika görünüyor, sağ olun.']), []);
+    return undefined;
+  }
+
+  _clearSnack(n) {
+    n.snack = null;
+    if (!n.request && !n.ticketPending && !(n.moodT > 0)) n.bubble.visible = false;
+  }
+
+  /** Yemekli vagon varken yolcu vagonlarında oturan yolcular ara sıra çay / sandviç ister (yolcu başına ~90–180 sn, en fazla 2 aynı anda; görev sayılmaz) */
+  _updateSnack(n, dt) {
+    const L = this.interior.layout;
+    if (n.ghost || n.leaving) {
+      if (n.snack) this._clearSnack(n);
+      return;
+    }
+    if (n.snack) {
+      n.snack.left -= dt;
+      if (n.snack.left <= 0 || !L.has('dining')) {
+        this._clearSnack(n);
+        return;
+      }
+      if (!n.request && !n.ticketPending && !(n.moodT > 0) && n.holder.visible) {
+        const m = this._bubble(BUFFET_ICON[n.snack.kind]);
+        if (n.bubble.material.map !== m) {
+          n.bubble.material.map = m;
+          n.bubble.material.needsUpdate = true;
+        }
+        n.bubble.visible = true;
+        n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
+      }
+      return;
+    }
+    n.snackIn ??= nextSnackDelay();
+    n.snackIn -= dt;
+    if (n.snackIn > 0) return;
+    n.snackIn = nextSnackDelay();
+    if (n.request || n.ticketPending || n.act || n.boarding || n.sleeping || !n.holder.visible || n.view?.car?.type !== 'passenger') return;
+    if (!canAskSnack({ hasDining: L.has('dining'), active: this.npcs.filter((x) => x.snack).length })) return;
+    n.snack = { kind: pickSnackKind(), left: BUSINESS.buffet.waitSec };
   }
 
   /** Durakta kalkış saati: süre geçince yolcular sabırsızlanır, anons tekrar çalar */
@@ -2713,6 +2826,26 @@ export class InteriorGame {
         fn: () => this._vendorBuyWagon(v, type, idx),
       });
     });
+    // Büfe: yemekli vagon varsa çay / sandviç paketi (stok Nuri'den alınır)
+    if (types.includes('dining')) {
+      BUFFET_KINDS.forEach((kind, i) => {
+        const idx = options.length;
+        const price = buffetPackPrice(kind);
+        const stock = biz.buffet[kind];
+        options.push({
+          icon: BUFFET_ICON[kind],
+          text: `${BUFFET_NAME[kind]} ×${BUSINESS.buffet.pack}`,
+          group: i === 0 ? 'Büfe' : null,
+          sub: `${price} ◆`,
+          sub2: `Stok ${stock}`,
+          detail: '',
+          html: `<span><b class="wg-price">${price} ◆</b></span><span>${BUFFET_ICON[kind]} ${stock}</span>`,
+          cta: 'Satın al',
+          disabled: biz.balance < price || stock + BUSINESS.buffet.pack > BUSINESS.buffet.max,
+          fn: () => this._vendorBuyBuffet(v, kind, idx),
+        });
+      });
+    }
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
   }
 
@@ -2729,6 +2862,18 @@ export class InteriorGame {
     g.sfx.chime();
     v.kiosk?.react('happy', 2);
     this.journalNote('🚃', `${WAGONS[type].name} alındı (${r.price} ◆)`, false);
+    this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
+  }
+
+  /** Büfe paketi (5 adet çay / sandviç): bakiyeden malzeme gideri olarak düşer, stok kalıcı kayda yazılır */
+  _vendorBuyBuffet(v, kind, idx) {
+    const g = this.game;
+    if (!g.biz.buyBuffet(kind)) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
     this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
@@ -2953,6 +3098,11 @@ export class InteriorGame {
       }
       case 'stopSwitch':
         return 'Durak Şalteri';
+      case 'buffetTea':
+      case 'buffetSandwich': {
+        const kind = info.kind === 'buffetTea' ? 'tea' : 'sandwich';
+        return `Büfe · ${BUFFET_NAME[kind]} (${this.game.biz.buffet[kind]})`;
+      }
       case 'vendor':
         return this.dialog?.npc === info.v || !this.platform.vendorReach(info.v) ? null : `E — ${info.v.name}`;
       case 'stowaway':
@@ -3019,7 +3169,7 @@ export class InteriorGame {
     const h = this.held?.type;
     const hv = this.hover;
     if (!h || !hv || this.dialog?.options.length || this.telescope) return;
-    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup' }[h];
+    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup', snackTea: 'buffetTea', snackSandwich: 'buffetSandwich' }[h];
     if (!home || hv.info.kind !== home) return;
     if (h === 'mask') return this.masks.deposit();
     if (h === 'plank') {
@@ -3306,6 +3456,10 @@ export class InteriorGame {
         break;
       case 'recipeNote':
         this._showNoteCard();
+        break;
+      case 'buffetTea':
+      case 'buffetSandwich':
+        this._useBuffet(info.kind === 'buffetTea' ? 'tea' : 'sandwich');
         break;
       case 'stowaway': {
         const st = info.st;
@@ -3682,6 +3836,7 @@ export class InteriorGame {
       }
       if (n.request) n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
       this._updateMood(n, dt);
+      this._updateSnack(n, dt);
       if (n.story) storyTick(n.story, dt);
       this._updateFace(n, dt);
       if (n.holder.visible && !n.ghost) n.figure.userData.updateWalk?.(dt);

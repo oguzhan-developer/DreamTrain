@@ -126,6 +126,13 @@ export class DebugSystem {
         if (v) game.persistBusiness();
         return !!v;
       },
+      /** Test: büfe stoğunu doldur (n adet çay + sandviç) ve stoğu döndür. Örn. __RT.buffet(5) */
+      buffet: (n = 5) => {
+        game.biz.buffet.tea += n;
+        game.biz.buffet.sandwich += n;
+        game.persistBusiness();
+        return { ...game.biz.buffet };
+      },
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),

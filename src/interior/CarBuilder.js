@@ -1233,7 +1233,33 @@ function buildDining(car, skin, tex) {
   parts.push(part(PRIM.box, WOOD, { p: [KX, F + 1.88, cupZ], s: [0.74, 0.05, 1.04] })); // tepe
   for (const y of SHELF_Y) parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.02, F + y - 0.02, cupZ], s: [0.66, 0.04, 0.92] })); // raflar
   car.blockers.push({ u0: 0.3, u1: cupZ + 0.5 + len / 2 + 0.05, v0: -HW - 0.1, v1: KX + 0.4 });
+  // BÜFE TEZGÂHI (sol duvar, arka uç): çay (semaver) ve sandviç tabağı; stok Nuri'den alınır
+  const buffetZ = len / 2 - 1.8;
+  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, buffetZ], s: [0.7, 0.9, 1.3] }));
+  parts.push(part(PRIM.box, WOOD, { p: [KX + 0.352, F + 0.45, buffetZ], s: [0.01, 0.78, 1.2] })); // ön panel
+  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, buffetZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
+  car.blockers.push({ u0: buffetZ - 0.67 + len / 2, u1: buffetZ + 0.67 + len / 2, v0: -HW - 0.1, v1: KX + 0.4 });
+  const teaZ = buffetZ - 0.32;
+  const sandZ = buffetZ + 0.32;
+  // semaver: bakır gövde, kapak, musluk
+  parts.push(part(PRIM.cyl, 0xb87333, { p: [KX - 0.04, F + 1.1, teaZ], s: [0.24, 0.32, 0.24] }));
+  parts.push(part(PRIM.cyl, BRASS, { p: [KX - 0.04, F + 1.29, teaZ], s: [0.16, 0.05, 0.16] }));
+  parts.push(part(PRIM.sphere, BRASS, { p: [KX - 0.04, F + 1.34, teaZ], s: 0.05 }));
+  parts.push(part(PRIM.box, BRASS, { p: [KX + 0.1, F + 1.02, teaZ], s: [0.08, 0.03, 0.03] }));
+  // sandviç tabağı: tabak, iki dilim ekmek arasında marul
+  parts.push(part(PRIM.cyl, 0xf4ecd8, { p: [KX, F + 0.955, sandZ], s: [0.4, 0.015, 0.4] }));
+  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
+  parts.push(part(PRIM.box, 0x58b848, { p: [KX, F + 1.015, sandZ - 0.07], s: [0.2, 0.015, 0.13] }));
+  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.04, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
+  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
+  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.03, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
   group.add(kit.mesh(parts));
+  for (const [bz, kind] of [[teaZ, 'buffetTea'], [sandZ, 'buffetSandwich']]) {
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.58), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(KX, F + 1.15, bz);
+    group.add(hit);
+    interactable(hit, { kind, car });
+  }
 
   const hitMat = () => new THREE.MeshBasicMaterial({ visible: false });
   /** Menteşe etrafında dönen tek kanat: dir=+1 kanat menteşeden +z'ye, -1 ise -z'ye uzanır. Açılırken rotation.y = dir·θ */

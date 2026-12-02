@@ -24,6 +24,11 @@ export const BUSINESS = {
   // Faz 3'te işlenecek gider değerleri (simülasyon beklenen değer olarak kullanır)
   costs: { coalSack: 5, waterFill: 2, maintLoco: 1, maintWagon: 0.5 },
 
+  // Yemekli vagon: elle hazırlanan yemeğin satış ücreti (◆) ve malzeme maliyeti (bkz. FoodSales.js)
+  food: { sale: { min: 8, max: 12 }, cost: { min: 2, max: 4 } },
+  // Büfe: Nuri'den paket alınır (pack adet), yolcuya verilince satış ücreti ödenir
+  buffet: { pack: 5, price: { tea: 5, sandwich: 10 }, sale: { tea: 3, sandwich: 5 }, max: 99, askEvery: [90, 180], waitSec: 100, maxActive: 2 },
+
   // Simülasyon: kısa hat (3 durak), durakta bekleyen yolcu aralığı ve yolculuk uzunluğu (1–3 durak)
   sim: {
     stopsPerTrip: 3,
@@ -56,6 +61,7 @@ export function defaultBusiness() {
     reputation: BUSINESS.startReputation,
     stats: defaultStats(),
     lastTrip: null,
+    buffet: { tea: 0, sandwich: 0 }, // büfe stoğu (yemekli vagon)
     cars: BUSINESS.startCars.slice(), // kalıcı tren dizilimi (kabin + kazan hariç, önden arkaya)
     ledger: emptyLedger(),
     tripNo: 0, // yapılan hesaplaşma sayısı

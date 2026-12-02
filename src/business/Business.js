@@ -16,12 +16,14 @@ export function sanitizeBusiness(b) {
     stats: { ...defaultStats() },
     lastTrip: b.lastTrip && typeof b.lastTrip === 'object' ? b.lastTrip : null,
     cars: sanitizeCars(b.cars),
+    buffet: { tea: 0, sandwich: 0 },
     ledger: emptyLedger(),
     tripNo: Math.floor(num(b.tripNo, 0)),
     ticketSeq: Math.floor(num(b.ticketSeq, 0)),
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
   for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);
+  for (const k of Object.keys(out.buffet)) out.buffet[k] = Math.min(BUSINESS.buffet.max, Math.floor(num(b.buffet?.[k], 0)));
   for (const c of Object.keys(out.ledger.income)) out.ledger.income[c] = num(b.ledger?.income?.[c], 0);
   for (const c of Object.keys(out.ledger.expense)) out.ledger.expense[c] = num(b.ledger?.expense?.[c], 0);
   return out;
@@ -43,6 +45,7 @@ export class Business {
     this.reputation = b.reputation;
     this.cars = b.cars; // kalıcı tren dizilimi (kabin + kazan hariç)
     this.stats = b.stats;
+    this.buffet = b.buffet; // { tea, sandwich }
     this.voidedThisTrip = 0;
   }
 
@@ -77,6 +80,29 @@ export class Business {
     if (!this.economy.invest(price)) return false;
     this.stats.invested = Math.round((this.stats.invested + price) * 100) / 100;
     this.stats.carsBought++;
+    return true;
+  }
+
+  /** Büfe paketi satın al (bakiye yetmezse false; malzeme gideri) */
+  buyBuffet(kind) {
+    const price = BUSINESS.buffet.price[kind];
+    if (price == null || this.buffet[kind] + BUSINESS.buffet.pack > BUSINESS.buffet.max) return false;
+    if (!this.spend(price, 'supplies')) return false;
+    this.buffet[kind] += BUSINESS.buffet.pack;
+    return true;
+  }
+
+  /** Büfeden 1 adet al (stok yoksa false) */
+  takeBuffet(kind) {
+    if (!(this.buffet[kind] > 0)) return false;
+    this.buffet[kind]--;
+    return true;
+  }
+
+  /** Alınan ürünü büfeye geri koy */
+  returnBuffet(kind) {
+    if (this.buffet[kind] == null) return false;
+    this.buffet[kind] = Math.min(BUSINESS.buffet.max, this.buffet[kind] + 1);
     return true;
   }
 
@@ -133,6 +159,7 @@ export class Business {
       stats: { ...this.stats },
       lastTrip: e.lastTrip,
       cars: this.cars.slice(),
+      buffet: { ...this.buffet },
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,
