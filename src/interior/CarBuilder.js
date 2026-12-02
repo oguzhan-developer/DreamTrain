@@ -769,13 +769,13 @@ function buildCab(car, skin, tex) {
   // Kademe düğmeleri: kolun önünde soldan sağa (0 → tam), kendi ayrı tıklama kutularıyla (her biri ayrı seçilir; kol tıklanmaz)
   const tDots = THR_A.map((a, i) => {
     const d = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.12), new THREE.MeshBasicMaterial({ color: 0x5a4a30 }));
-    d.position.set(-0.06 + i * 0.14, 0.06, 0.14);
+    d.position.set(-0.06 + i * 0.14, 0.075, 0.14);
     thr.add(d);
     interactable(d, { kind: 'throttle', level: i });
     return d;
   });
-  thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0.15, 0.025, 0.14], s: [0.58, 0.04, 0.16] })], { metal: true }));
-  thr.position.set(0.82, F + 1.07, -len / 2 + 0.98);
+  thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0.15, 0.04, 0.14], s: [0.58, 0.04, 0.16] })], { metal: true }));
+  thr.position.set(0.82, F + 1.06, -len / 2 + 0.72); // makas kollarının önünde, eğik panelin üstünde
   thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;
   thr.userData.dots = tDots;
