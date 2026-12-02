@@ -165,11 +165,11 @@ function glassPanes(group, len, windows, winW, car) {
   return panes;
 }
 
-function lamps(group, len) {
+function lamps(group, len, start = 1.6) {
   const list = [];
   const geo = kit.merge([part(PRIM.sphere, 0xffffff, { s: [0.32, 0.18, 0.32] })]);
   const capGeo = kit.merge([part(PRIM.cyl, BRASS, { s: [0.2, 0.06, 0.2] })]);
-  for (let z = -len / 2 + 1.6; z < len / 2 - 0.5; z += 2.8) {
+  for (let z = -len / 2 + start; z < len / 2 - 0.5; z += 2.8) {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2.2) }));
     m.position.set(0, F + H - 0.2, z);
     const cap = new THREE.Mesh(capGeo, kit.metal());
@@ -661,6 +661,7 @@ export function buildExtinguisherModel() {
   return g;
 }
 
+let fireSignTex = null;
 /** Duvara monte söndürücü standı: arka plaka, kelepçe, taban kabı ve tabela. Söndürücü yalnızca buradan alınır/buraya asılır. */
 function extinguisher(group, x, z, car) {
   const stand = new THREE.Group();
@@ -671,10 +672,13 @@ function extinguisher(group, x, z, car) {
     part(new THREE.CylinderGeometry(0.085, 0.07, 0.05, 20, 1, true), 0x2a2630, { p: [0, 0.03, 0] }), // taban kabı
     part(PRIM.box, 0x2a2630, { p: [0, 0.005, -0.05], s: [0.1, 0.01, 0.1] }),
     part(PRIM.box, 0xd82a2a, { p: [0, 0.78, -0.088], s: [0.15, 0.12, 0.004] }), // kırmızı tabela
-    part(PRIM.box, 0xf4f0e8, { p: [0, 0.78, -0.085], s: [0.05, 0.07, 0.003] }),
   ], { metal: true });
   const item = buildExtinguisherModel();
-  stand.add(bracket, item);
+  // tabelada yangın işareti
+  fireSignTex ??= kit.textTexture('🔥', { w: 128, h: 104, font: '72px "Segoe UI Emoji", "Apple Color Emoji", sans-serif', color: '#fff', bg: '#d82a2a' });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.12), new THREE.MeshBasicMaterial({ map: fireSignTex }));
+  sign.position.set(0, 0.78, -0.0855);
+  stand.add(bracket, item, sign);
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.3), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.y = 0.4;
   stand.add(hit);
@@ -711,8 +715,8 @@ function buildCab(car, skin, tex) {
   parts.push(part(new THREE.CylinderGeometry(1.2, 1.45, 1.6, 20).rotateX(Math.PI / 2), skin.body, { p: [0, F - 0.1, -len / 2 - 0.7] }));
   parts.push(part(PRIM.box, skin.trim, { p: [0, F - 0.65, -len / 2 - 1.3], r: [0.6, 0, 0], s: [2.6, 0.3, 0.6] }));
   // kontrol konsolu
-  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.5, -len / 2 + 0.55], s: [HW * 2, 1.0, 0.9] }));
-  parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.35, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
+  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.48, -len / 2 + 0.55], s: [HW * 2, 0.96, 0.9] }));
+  parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.18, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
   parts.push(part(PRIM.box, BRASS, { p: [0, F + 1.05, -len / 2 + 0.98], s: [HW * 2, 0.04, 0.05] }));
   // makinist koltuğu
   parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.72, -len / 2 + 2.3], s: [0.6, 0.12, 0.55] })); // yüksek makinist koltuğu
@@ -775,8 +779,8 @@ function buildCab(car, skin, tex) {
     return d;
   });
   thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0.15, 0.04, 0.14], s: [0.58, 0.04, 0.16] })], { metal: true }));
-  thr.position.set(0.82, F + 1.06, -len / 2 + 0.72); // makas kollarının önünde, eğik panelin üstünde
-  thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
+  thr.position.set(0.82, F + 1.04, -len / 2 + 0.72); // makas kollarının önünde, eğik panelin üstünde
+  thr.rotation.x = -0.18; // konsolun (yumuşak) eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;
   thr.userData.dots = tDots;
   thr.userData.angles = THR_A;
@@ -916,7 +920,7 @@ function buildCab(car, skin, tex) {
   interactable(medStand, { kind: 'medkit' });
   cabDecor(group, len);
   const panes = glassPanes(group, len, windows, 1.8, car);
-  const lampList = lamps(group, len);
+  const lampList = lamps(group, len, 4.4); // öndeki tavan lambası yok: konsol üstünde fener var
   return { group, levers, throttle: thr, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
 }
 
@@ -943,7 +947,7 @@ function cabDecor(group, len) {
     P.push(part(PRIM.box, BRASS, { p: [sx * (HW - 0.015), F + 0.5, z0 + 1.0], s: [0.03, 1.02, 0.04] }));
   }
   // üst eğik panelin arka kenarına perçin sırası
-  for (let i = 0; i < 14; i++) P.push(part(PRIM.sphere, BRASS, { p: [-HW + 0.12 + i * ((HW * 2 - 0.24) / 13), F + 1.075, z0 + 0.22], s: 0.022 }));
+  for (let i = 0; i < 14; i++) P.push(part(PRIM.sphere, BRASS, { p: [-HW + 0.12 + i * ((HW * 2 - 0.24) / 13), F + 0.985, z0 + 0.22], s: 0.022 }));
   // ön cam çerçevesi: yan sütunlar + üst kiriş (görüşü kapatmayacak kadar ince) ve pirinç pervaz
   P.push(part(PRIM.box, WOOD_D, { p: [0, F + 2.55, z0 + 0.05], s: [HW * 2, 0.1, 0.08] }));
   P.push(part(PRIM.box, BRASS, { p: [0, F + 2.495, z0 + 0.06], s: [HW * 2, 0.02, 0.05] }));
@@ -1004,7 +1008,7 @@ function cabDecor(group, len) {
   group.add(kit.mesh(P, { metal: true }));
   // sıcak parlayan parçalar: konsol köşe ışık mücevherleri + tavandan sarkan fener
   const G = [];
-  for (const sx of [-1, 1]) G.push(part(PRIM.sphere, 0xffb347, { p: [sx * (HW - 0.12), F + 1.085, z0 + 0.98], s: 0.035 }));
+  for (const sx of [-1, 1]) G.push(part(PRIM.sphere, 0xffb347, { p: [sx * (HW - 0.12), F + 1.15, z0 + 0.98], s: 0.035 }));
   G.push(part(PRIM.cyl, 0xffd9a0, { p: [0.15, F + 2.88, z0 + 0.9], s: [0.12, 0.16, 0.12] }));
   group.add(kit.glowMesh(G, 1.8));
   group.add(kit.mesh([
