@@ -1062,7 +1062,7 @@ function buildBoiler(car, skin, tex) {
   shovelOnStand.userData.empty = standEmpty;
   shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
-  stand.position.set(HW - 0.235, F, len / 2 - 0.7); // duvar plakası duvar yüzeyinden 2,5 cm önde (z-fighting olmaz) // kapıdan uzakta: geçerken ayağa takılmaz
+  stand.position.set(HW - 0.235, F, len / 2 - 0.55); // duvar plakası duvar yüzeyinden 2,5 cm önde (z-fighting olmaz) // kapıdan uzakta: geçerken ayağa takılmaz
   stand.rotation.y = -Math.PI / 2;
   stand.userData.shovel = shovelOnStand;
   // görünmez tıklama kutusu: kürek ve stand kolay hedeflensin
@@ -1071,7 +1071,7 @@ function buildBoiler(car, skin, tex) {
   stand.add(standHit);
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
-  car.blockers.push({ u0: len - 0.95, u1: len - 0.45, v0: HW - 0.76, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
+  car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.76, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
   // BİDON STANDI: sağ duvarda, maske kolisi ile su deposu arasında; ahşap raf, bidon rafın üstünde durur
   const bz = 0.4; // vagon yereli z (pencerenin solunda)
   const bucketStand = new THREE.Group();
@@ -1096,7 +1096,7 @@ function buildBoiler(car, skin, tex) {
   interactable(bucketStand, { kind: 'bucketStand' });
   car.blockers.push({ u0: len / 2 + bz - 0.25, u1: len / 2 + bz + 0.25, v0: HW - 0.45, v1: 1.4 });
   // SU DEPOSU: bidon standının hemen yanında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
-  const tz = -len / 2 + 0.38; // ön duvara dayalı
+  const tz = -len / 2 + 0.5; // ön duvara yakın, arada az boşluk
   const tank = new THREE.Group();
   tank.add(kit.mesh([
     part(PRIM.cyl, 0x3f6f8f, { p: [0, 0.36, 0], s: [0.54, 0.72, 0.54] }), // gövde
