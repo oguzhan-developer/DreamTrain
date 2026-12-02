@@ -50,6 +50,8 @@ import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
 import { TrainInterior } from '../interior/TrainInterior.js';
 import { InteriorGame } from '../interior/InteriorGame.js';
 import { Business } from '../business/Business.js';
+import { routeOf, gapRange } from '../business/Routes.js';
+import { repDelta } from '../business/Reputation.js';
 import { driveTarget, stepSpeed, NOTCH_COUNT } from '../business/TrainPhysics.js';
 import { maintenanceCost, affordable, COAL, WATER } from '../business/OperatingCosts.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
@@ -96,6 +98,8 @@ export class Game {
     this.stops = new StopSystem(this.scene, this.bus);
     this.stops.trainLen = () => this.interior.layout.length;
     this.stops.reputation = () => this.biz.reputation;
+    this.stops.demandMul = () => routeOf(this.biz.route).demand;
+    this.stops.gap = () => gapRange(this.biz.route);
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
     this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
     this.stops.biomeAt = (d) => this.world.plan.segmentAt(d).id;
@@ -105,7 +109,7 @@ export class Game {
 
     // Yönetmenler
     this.difficulty = new DifficultyDirector({
-      ctx: { time: () => this.runTime, loop: () => this.world.plan.loop, mood: () => this.director.mood, relief: () => this.director.relief, biomesPassed: () => this.world.biomesPassed },
+      ctx: { obstacleMul: () => routeOf(this.biz.route).obstacle, time: () => this.runTime, loop: () => this.world.plan.loop, mood: () => this.director.mood, relief: () => this.director.relief, biomesPassed: () => this.world.biomesPassed },
     });
     this.director = new DreamDirector({
       bus: this.bus,
@@ -461,7 +465,7 @@ export class Game {
     st.dwell = 0;
     st.gift = null;
     st.first = true;
-    S.nextD = 1 + STOP.gapMin + Math.random() * (STOP.gapMax - STOP.gapMin); // sonraki durak normal aralıkla
+    S.nextD = 1 + S.nextGap(); // sonraki durak seçili rotanın aralığıyla
     this.obstacles.dissolveRange(-10, STOP.zoneAfter + 40);
     this.speed = 0;
     this.interior.setStopLeverVisual(true, true);
@@ -604,12 +608,14 @@ export class Game {
           this.bus.emit('popup', { text: `${st.name} Durağı kaçtı!`, kind: 'warn' });
           this.sfx.fail();
           this.run.stopsMissed = (this.run.stopsMissed || 0) + 1;
+          this.biz.addReputation('missed');
           this.inside.journalNote('🚉', `${st.name} Durağı'nı kaçırdın`, false);
           this.inside.onStopMissed(st, this.stops.waitingCount(st));
           break;
         case 'arrive':
           this.inside.stopArrive(st);
           this.chargeMaintenance();
+          if (this.biz.advanceRoute()) this.bus.emit('popup', { text: `+${repDelta('routeDone')} ⭐`, kind: 'gold' }); // hat tamamlandı
           this.saveResume(st);
           break;
         default:
@@ -845,6 +851,7 @@ export class Game {
 
   /** Hasar = onarım gideri. Kısa popup: -6 ◆ */
   chargeRepair(amount) {
+    this.biz.addReputation('damage');
     return this.chargeExpense(amount, 'repair', { popup: true });
   }
 

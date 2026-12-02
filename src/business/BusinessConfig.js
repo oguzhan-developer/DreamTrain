@@ -6,13 +6,14 @@ export const BUSINESS = {
   startReputation: 10, // / 100
   // Bilet sınıfı fiyatı: ◆ / durak (Standart Faz 6'da itibar 25'te açılır)
   fare: { economy: 2, standard: 3 },
+  standardAt: 25, // bu itibardan itibaren biletlerin yarısı Standart sınıf
   lateRate: 0.5, // durak kaçınca bir sonraki durakta inen yolcudan tahsil edilen oran
   settledIdsMax: 500, // kalıcı tahsil edilmiş bilet kimlikleri (devam kaydıyla çift ödemeyi engeller)
   firstWagonPrice: 90, // ilk ek yolcu vagonu (tasarım §5)
   startCars: ['passenger'], // başlangıç dizilimi (kabin + kazan hep önde; onlar listede yazmaz)
 
-  // Durakta bekleyen yolcu sayısı: 3–6, itibar her `repStep` puanda tavanı bir artırır (bkz. PassengerDemand.js)
-  demand: { min: 3, max: 6, repStep: 50 },
+  // Durakta bekleyen yolcu sayısı: 3–6, tavan ×(0,8 + itibar/100) ile ölçeklenir, en fazla `cap` (bkz. PassengerDemand.js)
+  demand: { min: 3, max: 6, cap: 8 },
 
   // Hasar gideri (◆): çarpma ve yangın hasarı can götürmez, onarım gideri olarak bakiyeden düşer
   repair: { crash: 6, fire: 3 },

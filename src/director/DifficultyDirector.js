@@ -57,6 +57,8 @@ export class DifficultyDirector {
     const loop = this.ctx.loop();
     if (loop > 0) st.behaviors.biome = (st.behaviors.biome || 1) + loop * 2;
     st.reaction = Math.max(0.95, st.reaction);
+    const om = this.ctx.obstacleMul?.() ?? 1; // rota engel çarpanı
+    if (om !== 1) st.obstacleChance = Math.min(0.95, st.obstacleChance * om);
     return st;
   }
 

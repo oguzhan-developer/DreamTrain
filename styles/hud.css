@@ -120,6 +120,8 @@ kbd {
 .hud-stat b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .hud-stat .gem { font-style: normal; color: var(--sky); font-size: 14px; text-shadow: 0 0 8px var(--sky); }
 .hud-stat .sub { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--ink-dim); }
+.hud-stat.rep i { font-style: normal; font-size: 14px; }
+.hud-stat.rep b { font-size: 18px; }
 .hud-stat.coupon { gap: 3px; opacity: 0.9; }
 .hud-stat.coupon i { font-style: normal; font-size: 12px; }
 .hud-stat.coupon b { font-size: 14px; color: var(--brass-hi); }

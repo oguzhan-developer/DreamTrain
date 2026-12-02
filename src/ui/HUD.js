@@ -6,6 +6,7 @@ import { keyLabel } from '../input/KeyboardInput.js';
 import { BOILER } from '../config/gameConfig.js';
 import { NOTCH_LABELS, NOTCH_SPEED } from '../business/TrainPhysics.js';
 import { WATER } from '../business/OperatingCosts.js';
+import { routeOf } from '../business/Routes.js';
 import { secondsToBrakePoint, STOP_GIFTS } from '../gameplay/StopSystem.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ export class HUD {
     this.game = game;
     this.root = $('hud');
     this.el = {
-      lives: $('hud-lives'), passengers: $('hud-passengers'), prisms: $('hud-prisms'), pending: $('hud-pending'), pendingBox: $('hud-pending-box'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
+      lives: $('hud-lives'), passengers: $('hud-passengers'), rep: $('hud-rep'), route: $('hud-route'), prisms: $('hud-prisms'), pending: $('hud-pending'), pendingBox: $('hud-pending-box'), score: $('hud-score'), mult: $('hud-combo-mult'), count: $('hud-combo-count'),
       bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), 
       whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'),
@@ -166,6 +167,8 @@ export class HUD {
       }
     }
     this._set('pass', this.el.passengers, `${usedN}/${seatsN}`);
+    this._set('rep', this.el.rep, String(Math.floor(g.biz.reputation)));
+    this._set('route', this.el.route, `${routeOf(g.biz.route).name} ${g.biz.routeLeg}/${routeOf(g.biz.route).stops}`);
     this._set('prisms', this.el.prisms, String(Math.floor(g.biz.balance))); // bakiye: tek para kaynağı
     const coupon = Math.floor(g.biz.collectible); // Nuri'de tahsil edilecek koçan tutarı
     if (this._set('pending', this.el.pending, String(coupon)) && this.el.pendingBox) this.el.pendingBox.classList.toggle('hidden', coupon <= 0);

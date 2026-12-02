@@ -4,6 +4,8 @@ import { BUSINESS, defaultBusiness, defaultStats, emptyLedger } from './Business
 import { TicketSystem, TICKET } from './TicketSystem.js';
 import { EconomySystem } from './EconomySystem.js';
 import { sanitizeCars } from './Cars.js';
+import { ROUTES, routeOf, sanitizeRoute, sanitizeLeg, canSelect } from './Routes.js';
+import { clampRep, repDelta, pickFareClass } from './Reputation.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
@@ -12,7 +14,9 @@ export function sanitizeBusiness(b) {
   const num = (x, def, min = 0) => (Number.isFinite(x) ? Math.max(min, x) : def);
   const out = {
     balance: num(b.balance, d.balance),
-    reputation: Math.min(100, num(b.reputation, d.reputation)),
+    reputation: clampRep(Number.isFinite(b.reputation) ? b.reputation : d.reputation),
+    route: sanitizeRoute(b.route),
+    repTrip: Number.isFinite(b.repTrip) ? Math.round(b.repTrip * 100) / 100 : 0,
     stats: { ...defaultStats() },
     lastTrip: b.lastTrip && typeof b.lastTrip === 'object' ? b.lastTrip : null,
     cars: sanitizeCars(b.cars),
@@ -26,6 +30,7 @@ export function sanitizeBusiness(b) {
   for (const k of Object.keys(out.buffet)) out.buffet[k] = Math.min(BUSINESS.buffet.max, Math.floor(num(b.buffet?.[k], 0)));
   for (const c of Object.keys(out.ledger.income)) out.ledger.income[c] = num(b.ledger?.income?.[c], 0);
   for (const c of Object.keys(out.ledger.expense)) out.ledger.expense[c] = num(b.ledger?.expense?.[c], 0);
+  out.routeLeg = sanitizeLeg(b.routeLeg, out.route);
   return out;
 }
 
@@ -43,6 +48,10 @@ export class Business {
     this.economy = new EconomySystem({ tickets: this.tickets, balance: b.balance });
     this.economy.deserialize({ balance: b.balance, ledger: b.ledger, tripNo: b.tripNo, lastTrip: b.lastTrip });
     this.reputation = b.reputation;
+    this.route = b.route; // seçili rota kimliği (Routes.js)
+    this.routeLeg = b.routeLeg; // rotada tamamlanan durak sayısı
+    this.repTrip = b.repTrip; // açık seferin toplam itibar değişimi (hesaplaşmada tabloya yazılır)
+    this.rand = Math.random;
     this.cars = b.cars; // kalıcı tren dizilimi (kabin + kazan hariç)
     this.stats = b.stats;
     this.buffet = b.buffet; // { tea, sandwich }
@@ -68,6 +77,33 @@ export class Business {
   }
   spend(amount, cat = 'supplies') {
     return this.economy.spend(amount, cat);
+  }
+
+  /** İtibar olayı: delta uygulanır (0–100), seferlik toplama eklenir. Uygulanan değişimi döner. */
+  addReputation(event) {
+    const before = this.reputation;
+    this.reputation = clampRep(before + (typeof event === 'number' ? event : repDelta(event)));
+    const d = Math.round((this.reputation - before) * 100) / 100;
+    this.repTrip = Math.round((this.repTrip + d) * 100) / 100;
+    return d;
+  }
+
+  /** Rota seç (yalnızca kurallar uyarsa; force: kurallar atlanır). Rota değişirse ilerleme sıfırlanır. */
+  selectRoute(id, layoutTypes = [], { force = false } = {}) {
+    if (!ROUTES[id]) return false;
+    if (!force && !canSelect(id, this, layoutTypes).ok) return false;
+    if (id !== this.route) this.routeLeg = 0;
+    this.route = id;
+    return true;
+  }
+
+  /** Bir durağa varıldı: rotada ilerler; son duraksa hat tamamlanır (itibar +2, ilerleme sıfırlanır). true = hat tamamlandı. */
+  advanceRoute() {
+    this.routeLeg++;
+    if (this.routeLeg < routeOf(this.route).stops) return false;
+    this.routeLeg = 0;
+    this.addReputation('routeDone');
+    return true;
   }
 
   /** Tren dizilimi değişti (vagon eklendi): kabin/kazan çıkarılır, geçersizler ayıklanır */
@@ -110,11 +146,14 @@ export class Business {
   newRun() {
     this.tickets.list = [];
     this.voidedThisTrip = 0;
+    this.routeLeg = 0; // yeni yolculuk rotanın başından
   }
 
-  /** Bilet kesildi (pending artar, bakiye değişmez). Geçersiz/çift ise null. */
+  /** Bilet kesildi (pending artar, bakiye değişmez). Geçersiz/çift ise null.
+   *  Ücret çarpanı = gözlem bonusu (info.fareMul) × rota ücreti; sınıf itibara göre seçilir (Standart eşikten sonra yarı yarıya). */
   issueTicket(info) {
-    return this.tickets.issue({ cls: 'economy', ...info });
+    const cls = info.cls ?? pickFareClass(this.reputation, this.rand, BUSINESS.standardAt);
+    return this.tickets.issue({ ...info, cls, fareMul: (info.fareMul ?? 1) * routeOf(this.route).fare });
   }
 
   /** Yolcu indi. ticketId yoksa/yok sayılıysa biletsizdir (void). late: durak kaçırıldı. Sonuç durumu döner. */
@@ -137,13 +176,15 @@ export class Business {
   /** Nuri'de hesaplaşma önizlemesi: açık defter + tahsil edilecek koçanlar. */
   preview() {
     const p = this.economy.preview();
-    return { ...p, ...this.economy.snapshot({ gross: p.gross, refund: p.refund }) };
+    return { ...p, ...this.economy.snapshot({ gross: p.gross, refund: p.refund }), rep: this.repTrip };
   }
 
   /** Hesaplaşma. Tahsil edilecek koçan yoksa null. */
   settle() {
     const rep = this.economy.settle(this.tickets, { voided: this.voidedThisTrip });
     if (!rep) return null;
+    rep.rep = this.repTrip; // seferlik itibar değişimi tek satır (lastTrip aynı nesne)
+    this.repTrip = 0;
     this.stats.tripsSettled++;
     this.stats.ticketsSettled += rep.completed + rep.late;
     this.voidedThisTrip = 0;
@@ -156,6 +197,9 @@ export class Business {
     return {
       balance: e.balance,
       reputation: this.reputation,
+      route: this.route,
+      routeLeg: this.routeLeg,
+      repTrip: this.repTrip,
       stats: { ...this.stats },
       lastTrip: e.lastTrip,
       cars: this.cars.slice(),

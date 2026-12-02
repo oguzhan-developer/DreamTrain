@@ -21,6 +21,8 @@ import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '
 import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
 import { saleFor, dishCost, BUFFET_KINDS, BUFFET_ICON, BUFFET_NAME, buffetPackPrice, buffetSale, nextSnackDelay, pickSnackKind, canAskSnack } from '../business/FoodSales.js';
 import { BUSINESS } from '../business/BusinessConfig.js';
+import { ROUTES, ROUTE_ORDER, canSelect, lockIcon } from '../business/Routes.js';
+import { disembarkEvent } from '../business/Reputation.js';
 import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
@@ -2094,6 +2096,7 @@ export class InteriorGame {
     const left = g.stops.departLeft({ ...stop, state: 'stopped' });
     if (left !== null && left >= 0) {
       for (const n of this.npcs) if (!n.ghost) n.happy = Math.min(1.2, (n.happy ?? 1) + 0.1);
+      if (!stop.first) g.biz.addReputation('onTime'); // zamanında kalkış
       this.journalNote('⏱', `${stop.name} Durağı'ndan tam vaktinde kalkış`, false);
     }
     this._wait = null;
@@ -2442,6 +2445,8 @@ export class InteriorGame {
     const side = n.seat.side || 1;
     const helped = !n.angry && (n.helped || 0) > 0 && (n.happy ?? 1) >= 0.8;
     const handover = !!(stop?.group && L.door && !L.door.fallback);
+    const repEv = disembarkEvent(n.happy ?? 1, n.angry);
+    if (repEv) g.biz.addReputation(repEv); // memnun +0,5 / kızgın −1
     let token = null;
     if (handover) {
       stop.group.attach(n.holder); // dünya konumu korunur: aynı figür perona geçer
@@ -2805,8 +2810,29 @@ export class InteriorGame {
       disabled: !can,
       fn: () => this._vendorSettle(v, settleIdx),
     });
-    // Vagon Deposu: katalogdaki vagonlar (yalnızca satın alınabilenler aktif; diğerleri soluk kart + fiyat)
     const types = this.interior.layout.cars.map((c) => c.type);
+    // Hat: rotalar (yalnızca durakta seçilir; kilitliler soluk kart + kilit nedeni)
+    ROUTE_ORDER.forEach((id, i) => {
+      const r = ROUTES[id];
+      const chk = canSelect(id, biz, types);
+      const cur = biz.route === id;
+      const idx = options.length;
+      const mul = `×${String(r.fare).replace('.', ',')}`;
+      const lock = chk.ok ? '' : `🔒 ${lockIcon(chk)}`;
+      options.push({
+        icon: r.icon,
+        text: r.name,
+        group: i === 0 ? 'Hat' : null,
+        sub: cur ? `✔ ${r.stops} durak` : `${r.stops} durak`,
+        sub2: lock || `◆ ${mul}`,
+        detail: '',
+        html: `<span>${cur ? '✔ ' : ''}${r.stops} 🚉 · ◆ ${mul}</span>${lock ? `<span>${lock}</span>` : ''}`,
+        cta: 'Seç',
+        disabled: !chk.ok || cur || !this.stopStation,
+        fn: () => this._vendorSelectRoute(v, id, idx),
+      });
+    });
+    // Vagon Deposu: katalogdaki vagonlar (yalnızca satın alınabilenler aktif; diğerleri soluk kart + fiyat)
     CATALOG_ORDER.forEach((type, i) => {
       const w = WAGONS[type];
       const chk = canBuy(type, biz, types);
@@ -2849,6 +2875,19 @@ export class InteriorGame {
     this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
   }
 
+  /** Hat: rota seç (yalnızca durakta; sonraki duraktan itibaren geçerli). Kalıcı kayıt hemen yazılır. */
+  _vendorSelectRoute(v, id, idx) {
+    const g = this.game;
+    const types = this.interior.layout.cars.map((c) => c.type);
+    if (!this.stopStation || !g.biz.selectRoute(id, types)) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    this._talkToVendor(v, idx, 'Yolunuz açık olsun kaptan.');
+  }
+
   /** Vagon Deposu: yolcu vagonu satın al. Trene fiziksel eklenir, business.cars güncellenir, bakiye düşer, kalıcı kayıt hemen yazılır. */
   _vendorBuyWagon(v, type, idx) {
     const g = this.game;
@@ -2885,8 +2924,10 @@ export class InteriorGame {
     const rows = [];
     for (const [k, v] of Object.entries(t.income)) if (v) rows.push(`<tr><td>${NAMES[k]}</td><td class="pos">+${fmt(v)}</td></tr>`);
     for (const [k, v] of Object.entries(t.expense)) if (v) rows.push(`<tr><td>${NAMES[k]}</td><td class="neg">−${fmt(v)}</td></tr>`);
+    const fmtR = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+    const repRow = t.rep ? `<tr><td>⭐</td><td class="${t.rep < 0 ? 'neg' : 'pos'}">${t.rep < 0 ? '−' : '+'}${fmtR(Math.abs(t.rep))}</td></tr>` : '';
     const head = `<span class="trip-head">${open ? '🎫' : '✔'} ${t.completed ?? 0}${t.late ? ` · ⏱ ${t.late}` : ''}${t.voided ? ` · ✖ ${t.voided}` : ''}</span>`;
-    return `<div class="trip">${head}<table>${rows.join('')}<tr class="net"><td>Net</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${fmt(Math.abs(t.net))}</td></tr></table></div>`;
+    return `<div class="trip">${head}<table>${rows.join('')}${repRow}<tr class="net"><td>Net</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${fmt(Math.abs(t.net))}</td></tr></table></div>`;
   }
 
   /** Nuri'ye koçanları teslim et: bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */

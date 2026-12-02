@@ -8,7 +8,7 @@ import { SaveSystem, SAVE_KEY } from '../../src/systems/SaveSystem.js';
 
 describe('PassengerDemand', () => {
   it('düşük itibarda 3–6 yolcu; uçlar sınır değerleri verir', () => {
-    expect(demandRange(10)).toEqual({ min: 3, max: 6 });
+    expect(demandRange(10)).toEqual({ min: 3, max: 6 }); // 6 x 0,9 = 5,4 -> 6
     expect(waitingPassengers({ reputation: 10, rand: () => 0 })).toBe(3);
     expect(waitingPassengers({ reputation: 10, rand: () => 0.999 })).toBe(6);
     for (let i = 0; i < 200; i++) {
@@ -19,12 +19,23 @@ describe('PassengerDemand', () => {
   });
 
   it('itibar tavanı hafifçe yükseltir, 100 itibarda sınırlı kalır; geçersiz itibar 0 sayılır', () => {
-    expect(demandRange(50).max).toBe(7);
-    expect(demandRange(100).max).toBe(8);
+    expect(demandRange(0).max).toBe(5); // 6 x 0,8 = 4,8
+    expect(demandRange(50).max).toBe(8); // 6 x 1,3 = 7,8
+    expect(demandRange(100).max).toBe(8); // tavan
     expect(demandRange(9999).max).toBe(8);
-    expect(demandRange(NaN)).toEqual({ min: 3, max: 6 });
+    expect(demandRange(NaN)).toEqual({ min: 3, max: 5 });
     expect(waitingPassengers({ reputation: 100, rand: () => 0.999 })).toBe(8);
     expect(waitingPassengers({ reputation: 100, rand: () => 1 })).toBe(8); // rand 1'e dayansa da taşmaz
+  });
+});
+
+describe('Rota talep carpani', () => {
+  it('carpan araligi olcekler, en fazla 8', () => {
+    expect(demandRange(10, 1.2)).toEqual({ min: 4, max: 7 });
+    expect(demandRange(10, 0.9)).toEqual({ min: 3, max: 5 });
+    expect(demandRange(40, 1.4)).toEqual({ min: 4, max: 8 });
+    expect(demandRange(10, 0)).toEqual({ min: 3, max: 6 });
+    expect(waitingPassengers({ reputation: 100, demandMul: 1.4, rand: () => 0.999 })).toBe(8);
   });
 });
 

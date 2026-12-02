@@ -66,6 +66,9 @@ export class DebugSystem {
       /** İşletme özeti: bakiye, sefer defteri, yakıt/su/kömür (otomatik test için) */
       biz: () => ({
         balance: game.biz.balance,
+        reputation: game.biz.reputation,
+        route: game.biz.route,
+        routeLeg: game.biz.routeLeg,
         ledger: structuredClone(game.biz.economy.ledger),
         pressure: +game.inside.pressure.toFixed(1),
         water: +game.inside.water.toFixed(1),
@@ -120,6 +123,19 @@ export class DebugSystem {
         game.deadTimer = 0;
       },
       press: (action) => game.onAction(action),
+      /** Test: itibarı ayarla (0–100'e sınırlanır) ve döndür; argümansız çağrıda yalnızca okur. Örn. __RT.rep(40) */
+      rep: (n) => {
+        if (n !== undefined) {
+          game.biz.reputation = Math.min(100, Math.max(0, +n));
+          game.persistBusiness();
+        }
+        return game.biz.reputation;
+      },
+      /** Test: rota seç (kurallar atlanır; ilerleme sıfırlanır). Örn. __RT.route('storm'); argümansız: seçili rota */
+      route: (id) => {
+        if (id !== undefined && game.biz.selectRoute(id, [], { force: true })) game.persistBusiness();
+        return { route: game.biz.route, routeLeg: game.biz.routeLeg };
+      },
       /** Test: vagon satın al (kurallar ve bakiye atlanır; kayıt yazılır). Örn. __RT.buyCar('dining') */
       buyCar: (type) => {
         const v = game.unlockCar(type);
