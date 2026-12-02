@@ -945,7 +945,9 @@ function buildBoiler(car, skin, tex) {
   parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
   for (let z = bz0 + 0.4; z < bz1; z += 0.9) parts.push(part(new THREE.TorusGeometry(BR + 0.01, 0.03, 6, 22), BRASS, { p: [BX, F + 0.95, z] }));
   parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [0.9, 0.44, bz1 - bz0] }));
-  parts.push(part(PRIM.cyl, DARK, { p: [BX, F + 2.0, bz0 + 0.6], s: [0.22, 1.2, 0.22] }));
+  // baca borusu: kazandan tavana kadar uzanır, tavanda pirinç flanşla dışarı çıkar (buhar dışarı atılıyor gibi)
+  parts.push(part(PRIM.cyl, DARK, { p: [BX, F + (1.3 + H) / 2, bz0 + 0.6], s: [0.22, H - 1.3, 0.22] }));
+  parts.push(part(PRIM.cyl, BRASS, { p: [BX, F + H - 0.04, bz0 + 0.6], s: [0.34, 0.08, 0.34] }));
   // ateş kutusu (kazanın arka ucu)
   parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.75, bz1 + 0.15], s: [0.9, 1.1, 0.3] }));
   // kömür deposu: sol arka köşe, ateş kutusunun hemen arkasında
@@ -1060,7 +1062,7 @@ function buildBoiler(car, skin, tex) {
   shovelOnStand.userData.empty = standEmpty;
   shovelOnStand.userData.full = standFull;
   stand.add(shovelOnStand);
-  stand.position.set(HW - 0.2, F, len / 2 - 0.7); // kapıdan uzakta: geçerken ayağa takılmaz
+  stand.position.set(HW - 0.235, F, len / 2 - 0.7); // duvar plakası duvar yüzeyinden 2,5 cm önde (z-fighting olmaz) // kapıdan uzakta: geçerken ayağa takılmaz
   stand.rotation.y = -Math.PI / 2;
   stand.userData.shovel = shovelOnStand;
   // görünmez tıklama kutusu: kürek ve stand kolay hedeflensin
