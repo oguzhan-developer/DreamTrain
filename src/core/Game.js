@@ -106,6 +106,12 @@ export class Game {
     this.stops.gap = () => gapRange(this.biz.route);
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
     this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
+    // kapı başına yanındaki iki vagondaki boş koltuk (peron kuyruklarının dağılımı)
+    this.stops.doorCaps = () => {
+      const cars = this.interior.layout.cars;
+      const free = (c) => (this.interior.viewOf(c)?.seats || []).filter((s) => !s.npc && !s.player).length;
+      return cars.slice(1).map((c, i) => free(cars[i]) + free(c));
+    };
     this.stops.biomeAt = (d) => this.world.plan.segmentAt(d).id;
     this.risk = new RiskRewardSystem(this.scene, this.bus);
     this.portals = new SecretPortalManager(this.scene, this.bus);

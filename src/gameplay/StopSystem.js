@@ -10,6 +10,7 @@ import { turnToward } from '../interior/turn.js';
 import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
 import { Progress } from '../interior/DoorCoordinator.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
+import { planQueues } from './PlatformQueue.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
@@ -103,6 +104,7 @@ export class StopSystem {
     this.stationLevel = () => 0; // Game bağlar: durak adına göre bekleme salonu seviyesi (0–2)
     this.gap = () => ({ min: STOP.gapMin, max: STOP.gapMax }); // Game bağlar: seçili rotanın durak aralığı (m)
     this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
+    this.doorCaps = null; // Game bağlar (isteğe bağlı): kapı başına yanındaki vagonlardaki boş koltuk sayısı (kuyruk dağılımı)
     this.biomeAt = () => null; // Game bağlar: durak mesafesindeki biyom id'si
     this._lastTrainD = 0;
     this._shared = null;
@@ -754,6 +756,77 @@ export class StopSystem {
       fig.userData.interact = { kind: 'platformNpc', w: entry };
       stop.waiting.push(entry);
     }
+    this._planQueue(stop);
+  }
+
+  /** Kuyruk planı için kapıların yerel z'leri: durakta gerçek konum, öncesinde tren durağın önünde duracak varsayımıyla tahmin */
+  _queueDoors(s) {
+    const raw = this.doorZs();
+    if (s.state === 'stopped') return raw.map((z) => z - s.group.position.z);
+    return raw.map((z) => z + this._lastTrainD - STOP.length / 2 + 6);
+  }
+
+  /**
+   * Bekleyen (henüz yürümeyen) yolcuları kapı önü kuyruklarına dizer (bkz. PlatformQueue.js). Kapılar/kapasite/kişi sayısı değişmedikçe iş yapmaz.
+   * Yeni gelenler doğrudan kuyruk noktasında belirir; eskiler `_queueStep` ile yürüyerek kayar.
+   */
+  _planQueue(s) {
+    const list = s.waiting.filter((w) => !w.walk && !w.entered);
+    if (!list.length) return;
+    const doors = this._queueDoors(s);
+    const caps = this.doorCaps ? this.doorCaps() : null;
+    const sig = `${doors.map((z) => Math.round(z * 4)).join()}|${caps ? caps.join() : ''}|${list.length}|${s.waiting.length}`;
+    if (s.qSig === sig) return;
+    s.qSig = sig;
+    const px = STOP.platformX;
+    const L = STOP.length;
+    const plan = planQueues({
+      entries: list.map((w) => ({ side: w.side, prefer: w.fig.position.z })),
+      doors,
+      length: L,
+      platformX: px,
+      area: s.area || null,
+      blockers: [{ x0: px + 2, x1: px + 4.3, z0: L / 2 - 10.5, z1: L / 2 - 5.5 }], // bekleme salonu kulübesi (yatırım sonradan gelebilir)
+      caps,
+    });
+    list.forEach((w, i) => {
+      const p = plan[i];
+      if (!p) {
+        w.q = null;
+        return;
+      }
+      const old = w.q;
+      w.q = { door: p.door, rank: p.rank, x: p.x, z: p.z, dir: p.dir, jx: old?.jx ?? (Math.random() - 0.5) * 0.2, jz: old?.jz ?? (Math.random() - 0.5) * 0.14, face: old?.face ?? (Math.random() - 0.5) * 0.5 };
+      if (!w.qPlaced) {
+        w.qPlaced = true;
+        w.fig.position.set(p.x + w.q.jx, 0.9, p.z + w.q.jz);
+        w.fig.rotation.y = this._queueFace(w.q);
+      }
+    });
+  }
+
+  /** Kuyruktaki yolcunun bakış yönü: kapıya (kuyruğun başına) doğru, hafif sapmalı */
+  _queueFace(q) {
+    return (q.dir > 0 ? Math.PI : 0) + q.face;
+  }
+
+  /** Kuyruk noktasına yürür (öndeki biniş yapınca kayan kuyruk), varınca kapıya döner */
+  _queueStep(w, dt) {
+    const f = w.fig.position;
+    const q = w.q;
+    const dx = q.x + q.jx - f.x;
+    const dz = q.z + q.jz - f.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.03) {
+      const st = Math.min(d, 1.1 * dt);
+      f.x += (dx / d) * st;
+      f.z += (dz / d) * st;
+      f.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.04;
+      turnToward(w.fig, Math.atan2(dx, dz), dt);
+    } else {
+      f.y = 0.9;
+      turnToward(w.fig, this._queueFace(q), dt);
+    }
   }
 
   /**
@@ -852,20 +925,29 @@ export class StopSystem {
   /** Durakta bekleyenlerden en fazla `max` kişi trene doğru yürür; binenlerin sayısını döndürür. Yer yoksa kalanlar peronda bekler. */
   boardWaiting(stop, max = Infinity) {
     let n = 0;
-    for (const w of stop.waiting) {
-      if (w.walk || w.left) continue;
+    this._planQueue(stop); // kapılar son haliyle (gerçek konum) kuyruk yeniden dizilir
+    const doors = this.doorZs().map((z) => z - stop.group.position.z);
+    // kuyruğun başındakiler önce biner (kapılar arası dönüşümlü); kuyruksuzlar (eski düzen) sona
+    const order = stop.waiting.filter((w) => !w.walk && !w.left).sort((a, b) => (a.q ? a.q.rank : 99) - (b.q ? b.q.rank : 99));
+    for (const w of order) {
       if (n >= max) {
         w.left = true; // trene sığmadı: peronda kalır
         continue;
       }
-      const doors = this.doorZs().map((z) => z - stop.group.position.z);
       let dz = w.fig.position.z;
-      let best = Infinity;
-      for (const z of doors) if (Math.abs(z - w.fig.position.z) < best) {
-        best = Math.abs(z - w.fig.position.z);
-        dz = z;
+      let queueU = null;
+      if (w.q && doors[w.q.door] !== undefined) {
+        dz = doors[w.q.door];
+        queueU = dz + stop.group.position.z + this._lastTrainD; // kuyruğun kapısı (tren uzayında u): iç mekân aynı kapıyı kullanır
+      } else {
+        let best = Infinity;
+        for (const z of doors) if (Math.abs(z - w.fig.position.z) < best) {
+          best = Math.abs(z - w.fig.position.z);
+          dz = z;
+        }
       }
-      w.walk = { phase: 0, edgeX: w.side * (STOP.platformX + 0.35), doorZ: dz, t: 0, delay: n * 0.35, entered: false, side: w.side, variant: w.variant, lookId: w.lookId, biome: w.biome };
+      const delay = w.q ? w.q.rank * 0.5 + w.q.door * 0.05 : n * 0.35;
+      w.walk = { phase: 0, edgeX: w.side * (STOP.platformX + 0.35), doorZ: dz, queueU, t: 0, delay, entered: false, side: w.side, variant: w.variant, lookId: w.lookId, biome: w.biome };
       n++;
     }
     return n;
@@ -942,6 +1024,7 @@ export class StopSystem {
         f.m.rotation.y += f.rs * dt;
       }
     }
+    if (s.d - this._lastTrainD < 300) this._planQueue(s);
     for (const w of s.waiting) {
       w.phase += dt;
       w.fig.userData.updateWalk?.(dt);
@@ -1040,6 +1123,7 @@ export class StopSystem {
           } else wk.waitT = 0;
         }
       } else {
+        if (w.q) this._queueStep(w, dt);
         w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
         // kaçırılan durakta yolcular boynunu büker
         if (s.state === 'missed' || s.state === 'gone') w.fig.children[0].rotation.x = 0.25;

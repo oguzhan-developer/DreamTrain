@@ -47,7 +47,8 @@ function setup(seed, { boarders = 6, leavers = 4, player = null } = {}) {
   }
   ss.boardWaiting(st);
   const claimed = ss.claimBoarders(st);
-  waiters.forEach(({ w, d }) => {
+  waiters.forEach(({ w, d: d0 }) => {
+    const d = w.q ? w.q.door : d0; // kuyruğun kapısı (iç mekân da aynısını kullanır)
     const wk = w.walk;
     wk.entryU = doorU[d];
     wk.doorZ = doorU[d];

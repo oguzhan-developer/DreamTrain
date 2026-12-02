@@ -503,6 +503,11 @@ export class InteriorGame {
   addPassenger(variant, biome, opts = {}) {
     // vagonlar sırayla dolar: boş koltuğu olan ilk yolcu vagonuna (içinde rastgele) oturur
     let seats = [];
+    // peron kuyruğunun kapısı (doorU): önce o körüğe komşu vagonlardaki boş koltuklar (içeri girince ışınlanmasın, peronda çapraz yürümesin)
+    const adj = (v) => !!v.car && opts.doorU != null && (Math.abs(v.car.uStart - CAR.gap / 2 - opts.doorU) < 0.05 || Math.abs(v.car.uEnd + CAR.gap / 2 - opts.doorU) < 0.05);
+    const hasFree = (v) => (v.seats || []).some((s) => !s.npc && !s.player);
+    const near = opts.doorU != null ? this.interior.allViews.filter(adj) : [];
+    const pool = near.some(hasFree) ? near : this.interior.allViews;
     // kayıttan: belirli vagon ve koltuk
     const fixedView = opts.carIdx != null ? this.interior.viewOf(this.interior.layout.cars[opts.carIdx]) : null;
     const fixedSeat = fixedView?.seats?.[opts.seatIdx];
@@ -510,12 +515,12 @@ export class InteriorGame {
     else {
       // VIP vagonu: boş VIP koltuğu varsa yolcuların `pref` oranı oraya oturur (bileti ×3)
       if (Math.random() < BUSINESS.vip.pref) {
-        const vv = this.interior.allViews.find((x) => x.car?.type === 'vip');
+        const vv = pool.find((x) => x.car?.type === 'vip');
         const vf = (vv?.seats || []).filter((s) => !s.npc && !s.player).map((s) => ({ s, v: vv }));
         if (vf.length) seats = vf;
       }
       if (!seats.length)
-      for (const v of this.interior.allViews) {
+      for (const v of pool) {
         const free = (v.seats || []).filter((s) => !s.npc && !s.player).map((s) => ({ s, v }));
         if (free.length) {
           seats = free;
@@ -2098,7 +2103,7 @@ export class InteriorGame {
       const r = Math.random();
       const variant = wk?.variant || (r < 0.6 ? 'normal' : r < 0.85 ? 'biome' : 'vip');
       const biome = wk?.biome || g.world.currentId;
-      const npc = this.addPassenger(variant, biome, wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {});
+      const npc = this.addPassenger(variant, biome, { ...(wk?.lookId ? { lookId: wk.lookId, lookBiome: biome } : {}), doorU: wk?.queueU ?? null });
       if (!npc) continue;
       if (wk) {
         // Yolcuyu oturacağı vagonun en yakın körük kapısına yönlendir (içeri girince ışınlanmasın)
@@ -2108,7 +2113,11 @@ export class InteriorGame {
         if (idx > 0) doors.push({ u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 });
         if (idx >= 0 && idx < cars.length - 1) doors.push({ u: car.uEnd + CAR.gap / 2, entryZ: car.len / 2 + CAR.gap / 2 });
         let chosen = doors[0] || { u: car.uStart - CAR.gap / 2, entryZ: -car.len / 2 - CAR.gap / 2 };
-        if (doors.length > 1) {
+        const qd = wk.queueU != null ? doors.find((d) => Math.abs(d.u - wk.queueU) < 0.05) : null;
+        if (qd) {
+          chosen = qd; // peron kuyruğunun kapısı: yolcu kapıdan kapıya yürümez
+          g.stops.locks.pickDoor([{ key: DoorLocks.key(qd.u), cost: 0 }], wk);
+        } else if (doors.length > 1) {
           // yük dengeli: yakın kapı, ama sırası kısa olan tercih edilir
           const curWorldZ = stop.group.position.z + wk.doorZ;
           chosen = g.stops.locks.pickDoor(doors.map((d) => ({ ...d, key: DoorLocks.key(d.u), cost: Math.abs(-g.trainD + d.u - curWorldZ) })), wk) || chosen;
