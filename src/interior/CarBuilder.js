@@ -748,7 +748,8 @@ function buildCab(car, skin, tex) {
     interactable(hit, { kind: 'throttle', level: i });
     return d;
   });
-  thr.position.set(0.78, F + 1.04, -len / 2 + 0.55);
+  thr.position.set(0.78, F + 1.07, -len / 2 + 0.55);
+  thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;
   thr.userData.dots = tDots;
   thr.userData.angles = THR_A;

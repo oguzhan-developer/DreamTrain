@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NOTCH_SPEED, accelFactor, drainFactor, driveTarget, stepSpeed, clampNotch } from '../../src/business/TrainPhysics.js';
+import { NOTCH_SPEED, NOTCH_DRAIN, accelFactor, drainFactor, driveTarget, stepSpeed, clampNotch } from '../../src/business/TrainPhysics.js';
 
 describe('gaz kolu', () => {
   it('4 kademe: 0 / ¼ / ½ / tam → 0 / 6 / 10 / 14 m/s', () => {
@@ -13,6 +13,14 @@ describe('gaz kolu', () => {
   it('fren hedefi sıfırlar; düşük basınç hızı düşürür', () => {
     expect(driveTarget(3, { brake: true })).toBe(0);
     expect(driveTarget(3, { pressureFactor: 0.5 })).toBe(7);
+  });
+});
+
+describe('yakıt ekonomisi', () => {
+  it('metre başına tüketim kademeyle artar (hızlı gitmek pahalı)', () => {
+    const perM = (i) => NOTCH_DRAIN[i] / NOTCH_SPEED[i];
+    expect(perM(2)).toBeGreaterThan(perM(1));
+    expect(perM(3)).toBeGreaterThan(perM(2));
   });
 });
 

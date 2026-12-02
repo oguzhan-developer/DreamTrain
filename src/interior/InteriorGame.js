@@ -2065,6 +2065,7 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
+    if (this.brake) this.toggleBrake(); // kalkışta fren bırakılır: tren seçili gaz kademesine hızlanır
     if (this.dialog?.npc?.vendor) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);

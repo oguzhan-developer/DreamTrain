@@ -6,8 +6,11 @@ export const NOTCH_SPEED = [0, 6, 10, 14];
 export const NOTCH_COUNT = NOTCH_SPEED.length;
 export const NOTCH_LABELS = ['0', '¼', '½', '1'];
 export const DEFAULT_NOTCH = 2;
-/** Kazan tüketimi kademe çarpanı: 0 kademe = rölanti %30 */
-export const NOTCH_DRAIN = [0.3, 0.55, 0.8, 1];
+/**
+ * Kazan tüketimi kademe çarpanı (saniye başına): 0 kademe = rölanti %30.
+ * Metre başına maliyet (çarpan / hız) kademeyle artar: yavaş gitmek ekonomik, hızlı gitmek pahalı (bkz. test).
+ */
+export const NOTCH_DRAIN = [0.3, 0.38, 0.68, 1];
 
 export const PHYSICS = {
   accelPerWagon: 0.08, // vagon başına ivme kaybı
