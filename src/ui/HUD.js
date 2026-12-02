@@ -201,7 +201,7 @@ export class HUD {
     }
     const th = g.autopilot ? NOTCH_LABELS.length - 1 : g.inside.throttle;
     if (this._set('thr', this.el.tVal, `${NOTCH_LABELS[th]} · ${Math.round(NOTCH_SPEED[th] * 3.6)}`)) [...this.el.tPips.children].forEach((p, i) => p.classList.toggle('on', i <= th && th > 0));
-    this._set('coal', this.el.coal, String(g.inside.coal));
+    if (this.el.coal) this._set('coal', this.el.coal, String(g.inside.coal));
     const ns = g.stops?.stops.find((s) => s.state === 'ahead' || s.state === 'armed');
     let nxt = '';
     let eta = '';

@@ -971,27 +971,21 @@ export class InteriorGame {
     // --- bilet turu: yeni binen yolcu
     if (n.ticketPending) {
       if (pad) {
-        return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Yeni bindim, buyurun biletim.']), [
-          { text: 'Bileti kes ✂', fn: () => this._punchTourTicket(n) },
-        ]);
+        this._punchTourTicket(n); // tek tık: bilet kesilir, yolcu teşekkür eder
+        return undefined;
       }
       return this.openDialog(n, 'Biletim hazır kaptan, adisyon kağıdınızla gelin.');
     }
     // --- teslimler
     if (n.request === 'ticket' && pad) {
-      return this.openDialog(n, pick(['Buyurun kaptan, biletim burada.', 'Bileti mi soruyorsunuz? Buyurun efendim.']), [
-        {
-          text: 'Bileti kes ✂', fn: () => {
-            this._usePad();
-            n.ticketChecked = true;
-            this._issueTicket(n);
-            this._handOverTicket(n);
-            this.game.sfx.ticketPunch?.();
-            this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun, rüyalarınız güzel olsun.']), []);
-            this._resolveRequest(n, 200, 'Bilet kesildi');
-          }
-        },
-      ]);
+      this._usePad();
+      n.ticketChecked = true;
+      this._issueTicket(n);
+      this._handOverTicket(n);
+      this.game.sfx.ticketPunch?.();
+      this.openDialog(n, pick(['Sağ olun kaptan, iyi yolculuklar!', 'Teşekkürler, rüyalarınız güzel olsun.']), []);
+      this._resolveRequest(n, 200, 'Bilet kesildi');
+      return undefined;
     }
     if (n.request === 'meal' && t?.data.accepted && h === 'dish') {
       if (this.held.data.task !== t) {
@@ -2906,7 +2900,7 @@ export class InteriorGame {
     this._issueTicket(n);
     this._handOverTicket(n);
     this.game.sfx.ticketPunch?.();
-    this.openDialog(n, pick(['Teşekkürler, iyi yolculuklar!', 'Sağ olun kaptan.']), []);
+    this.openDialog(n, pick(['Sağ olun kaptan, iyi yolculuklar!', 'Teşekkürler kaptan, rüyalarınız güzel olsun.', 'Sağ olun, iyi yolculuklar.']), []);
     this._finishTourTicket(n);
   }
 
