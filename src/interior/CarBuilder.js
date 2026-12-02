@@ -939,17 +939,17 @@ function buildBoiler(car, skin, tex) {
   // Yerleşim: kazan ve kömür deposu sol duvara yaslı, tahtalar sağ duvarda.
   // Ortada kapıdan kapıya en az ~0.75 m'lik kesintisiz bir koridor kalır.
   const BX = -0.86; // kazan ekseni
-  const BR = 0.45; // kazan yarıçapı
+  const BR = 0.39; // kazan yarıçapı
   const bz0 = -len / 2 + 0.15; // kazan ön ucu vagon sonu duvarına dayalı (boşluk yok)
   const bz1 = len / 2 - 2.75;
   parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
   for (let z = bz0 + 0.4; z < bz1; z += 0.9) parts.push(part(new THREE.TorusGeometry(BR + 0.01, 0.03, 6, 22), BRASS, { p: [BX, F + 0.95, z] }));
-  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [0.9, 0.44, bz1 - bz0] }));
+  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [BR * 2, 0.44, bz1 - bz0] }));
   // baca borusu: kazandan tavana kadar uzanır, tavanda pirinç flanşla dışarı çıkar (buhar dışarı atılıyor gibi)
   parts.push(part(PRIM.cyl, DARK, { p: [BX, F + (1.3 + H) / 2, bz0 + 0.6], s: [0.22, H - 1.3, 0.22] }));
   parts.push(part(PRIM.cyl, BRASS, { p: [BX, F + H - 0.04, bz0 + 0.6], s: [0.34, 0.08, 0.34] }));
   // ateş kutusu (kazanın arka ucu)
-  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.75, bz1 + 0.15], s: [0.9, 1.1, 0.3] }));
+  parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.75, bz1 + 0.15], s: [BR * 2, 1.1, 0.3] }));
   // kömür deposu: sol arka köşe, ateş kutusunun hemen arkasında
   const cz = len / 2 - 0.75;
   parts.push(part(PRIM.box, WOOD_D, { p: [-0.9, F + 0.4, cz], s: [0.8, 0.8, 0.9] }));
