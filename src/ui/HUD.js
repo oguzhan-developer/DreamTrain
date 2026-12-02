@@ -172,10 +172,10 @@ export class HUD {
       if (st.state === 'ahead') {
         const s = secondsToBrakePoint(rem, g.speed);
         cls = s < 6 ? 'urgent' : '';
-        html = `<div class="sp-name">🚉 ${st.final ? st.name : `${st.name} Durağı`}</div><div class="sp-dist">${Math.round(rem)} m</div><div class="sp-act">Durmak için kabindeki <b>DURAK şalterini</b> çek</div><div class="sp-time">${Math.max(0, Math.ceil(s))} sn</div>${gift}`;
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-dist">${Math.round(rem)} m</div><div class="sp-act">Durmak için kabindeki <b>DURAK şalterini</b> çek</div><div class="sp-time">${Math.max(0, Math.ceil(s))} sn</div>${gift}`;
       } else if (st.state === 'armed') {
         cls = 'armed';
-        html = `<div class="sp-name">🚉 ${st.final ? st.name : `${st.name} Durağı`}</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>${gift}`;
+        html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Fren yapılıyor — durağa yanaşıyoruz</div><div class="sp-time">${Math.round(rem)} m</div>${gift}`;
       } else if (st.state === 'stopped') {
         cls = 'stopped';
         const ready = g.stops.ready(st);
@@ -184,8 +184,8 @@ export class HUD {
         const clock = st.first ? '<div class="sp-clock ok">Hazır olunca kalk</div>' : left >= 0 ? `<div class="sp-clock ${left > 10 ? 'ok' : 'soon'}">Kalkış saati: ${mm(left)}</div>` : `<div class="sp-clock late">Gecikme: ${mm(left)}</div>`;
         if (ready && left < 0 && !st.first) cls = 'stopped urgent';
         html = ready
-          ? `<div class="sp-name">🚉 ${st.final ? st.name : `${st.name} Durağı`}</div><div class="sp-act">Yolcular bindi${st.kiosk ? ' · satıcı büfede' : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
-          : `<div class="sp-name">🚉 ${st.final ? st.name : `${st.name} Durağı`}</div><div class="sp-time small">Bekle</div>`;
+          ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${st.kiosk ? ' · satıcı büfede' : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
+          : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-time small">Bekle</div>`;
       }
     }
     const key = `${cls}|${html}`;

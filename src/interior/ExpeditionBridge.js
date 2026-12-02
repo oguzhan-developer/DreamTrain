@@ -48,7 +48,6 @@ export class ExpeditionBridge {
     this.trialDrain = 1;
     this.speedOverride = null;
     this.trialHold = false;
-    this.trialZones = [];
     this.trialFog = 0;
     this.dimmed = false;
     this.repairOffer = false;
@@ -143,7 +142,14 @@ export class ExpeditionBridge {
     if (sealed) this._sealGained(sealed);
     switch (event) {
       case 'switch:perfect':
+        this.trials.noteSwitch(true);
         this.addFocus(0.15);
+        break;
+      case 'switch:normal':
+        this.trials.noteSwitch(true);
+        break;
+      case 'switch:fail':
+        this.trials.noteSwitch(false);
         break;
       case 'hit':
         this.trials.noteHit();
@@ -379,7 +385,6 @@ export class ExpeditionBridge {
     for (const e of this.exp.update(dt, g.trainD)) this._onExpEvent(e);
     // sınav
     if (this.trials.running) {
-      this._checkTrialZones();
       const evs = this.trials.update(dt, { pressure: ig.pressure / BOILER.max, alive: g.health.lives > 0 && g.deadTimer < 0 });
       for (const e of evs) this._onTrialEvent(e);
     }
@@ -424,15 +429,11 @@ export class ExpeditionBridge {
     if (!TRIALS[id]) return false;
     if (this.exp.state !== EXP_STATE.TRIAL_ACTIVE) this.exp.forceTrial(ACTS.findIndex((a) => a.trial === id));
     this.trials.start(id);
-    this.trialZones = [];
     // sınav kendi koreografisini kurar: ileride üretilmiş içerik temizlenir, üretim duraklar
     const from = g.trainD + 140;
     g.obstacles.dissolveRange(from, from + 4000);
     g.switches.clearAfter?.(from);
     g.world.track.clearZonesAfter?.(from);
-    // sınav sırasında durak yok: planlı duraklar sınavın ötesine kayar (durak bölgesi makas/engel engellemesin)
-    g.stops.clearAfter(g.trainD + 60);
-    g.stops.nextD = Math.max(g.stops.nextD, g.trainD + 1400);
     this.trialHold = true;
     g.sfx.trialSting?.();
     this._visKey = '';
@@ -498,29 +499,15 @@ export class ExpeditionBridge {
   _trialSwitch(type) {
     const g = this.g;
     const gen = g.generator;
-    const d = g.trainD + Math.max(130, g.speed * 14);
+    const d = g.trainD + Math.max(260, g.speed * 22);
     gen.reachable = [true, true, true];
-    // engel trenin o mesafedeki şeridini kapatır, makas kaçış yolunu açar (durak bölgesinde engel konmaz)
-    const lane = g.path.laneAt(d);
-    const zone = gen.placeSwitch(d, type) || gen.placeSwitch(d + 40, 'double');
+    const zone = gen.placeSwitch(d, type);
     if (!zone) return;
-    this.trialZones.push({ zone, hits: this.trials.active?.hits ?? 0 });
+    const lane = g.path.targetLane ?? 1;
     if (!(zone.dirs[lane] || []).length) return;
     const kinds = biomeKinds(g.world.currentId).filter((k) => k.behavior === 'static');
     const kind = kinds[0] || Object.values(OBSTACLE_KINDS).find((k) => k.behavior === 'static');
     if (kind) gen.emitObstacle(kind, [lane], d + 48, { lockRem: 0 });
-  }
-
-  /** Sınav makasları: tren bölgeyi hasarsız geçerse 'doğru geçiş' sayılır */
-  _checkTrialZones() {
-    const g = this.g;
-    const a = this.trials.active;
-    if (!a) return;
-    this.trialZones = this.trialZones.filter((z) => {
-      if (g.trainD < z.zone.d + 30) return true;
-      this.trials.noteSwitch(a.hits === z.hits);
-      return false;
-    });
   }
 
   _jamDoor() {
