@@ -108,18 +108,6 @@ export class DebugSystem {
         game.deadTimer = 0;
       },
       press: (action) => game.onAction(action),
-      // Yıldız Garı Seferi
-      expedition: () => game.exp.debugInfo(),
-      grantSeal: (type = 'gonul') => {
-        const ok = game.exp.exp.addSeal(type);
-        if (ok) game.exp._sealGained(type);
-        return ok;
-      },
-      grantUpgrade: (id) => game.exp.grantUpgrade(id),
-      grantRelic: (id) => game.exp.grantRelic(id),
-      startTrial: (act = 1) => game.exp.startTrial(['nightmare_fog', 'storm_leviathan', 'cosmic_finale'][Math.max(0, Math.min(2, act - 1))]),
-      triggerFork: () => game.exp.triggerFork(),
-      reachVictory: () => game.exp.reachVictory(),
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),

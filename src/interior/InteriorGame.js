@@ -2835,7 +2835,6 @@ export class InteriorGame {
       let o = h.object;
       while (o && !o.userData.interact) o = o.parent;
       if (!o || !o.visible) continue;
-      if (o.userData.interact.kind === 'telegraph' && !this.game.exp?.telegraphReady()) continue; // telgraf yokken pano bölgeleri seçilmez
       if (o.userData.interact.kind === 'passengerSeat') {
         // yalnızca koltuğun yanındayken (yakından) seçilir; uzaktan etkileşim ve imleç değişimi yok
         const st = o.userData.interact.seat;

@@ -436,6 +436,7 @@ export class ExpeditionBridge {
     g.world.track.clearZonesAfter?.(from);
     this.trialHold = true;
     g.sfx.trialSting?.();
+    g.music.setIntensity?.(1, 1);
     this._visKey = '';
     return true;
   }

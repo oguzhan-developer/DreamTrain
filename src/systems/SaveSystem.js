@@ -19,7 +19,6 @@ export function defaultSave() {
     selected: { train: 'brass', whistle: 'classic' },
     tutorial: {}, // ilk oyun ipuçları: tamamlanan adımlar
     resume: null, // son durakta alınan yolculuk kaydı (devam et)
-    meta: { classes: ['classic'], selectedClass: 'classic', actsCleared: 0, victories: 0, relicsSeen: [] }, // Yıldız Garı Seferi: kalıcı lokomotif sınıfları
     settings: {
       master: 0.8,
       music: 0.7,
