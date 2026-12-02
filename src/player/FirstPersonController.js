@@ -162,7 +162,10 @@ export class FirstPersonController {
     if (!this.seated && kk <= 0) this.unseat = null;
     const crouching = inp.isDown('crouch');
     this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
-    const wantRun = inp.isDown('run') && f > 0 && !crouching && this.stamina > 0.1;
+    // tükenince nefeslenene kadar (%30) koşamaz: shift basılıyken koş-yürü titremesi olmasın
+    if (this.stamina <= 0.1) this.exhausted = true;
+    else if (this.exhausted && this.stamina >= PLAYER.stamina * 0.3) this.exhausted = false;
+    const wantRun = inp.isDown('run') && f > 0 && !crouching && !this.exhausted;
     if (wantRun) this.stamina = Math.max(0, this.stamina - dt);
     else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen);
     let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed : PLAYER.walkSpeed;
