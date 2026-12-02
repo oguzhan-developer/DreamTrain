@@ -1,7 +1,7 @@
 # Tren İşletmeciliği Dönüşümü — Faz 0: Mimari Analiz ve Dönüşüm Planı
 
 > Kaynak: `ruya_treni_tren_isletmeciligi_donusum_promptu.md` (kullanıcı, 2026-12-02).
-> Durum: `tren-ici` dalı, commit `3a3fce5` (Yıldız Garı Seferi dahil). Bu fazda **kod değiştirilmedi**.
+> Durum: Analiz `3a3fce5` üzerinde yapıldı. **Güncelleme (2026-12-02):** kullanıcı kararıyla Yıldız Garı Seferi geri alındı (revert; eski hâli `yedek/yildiz-gari-seferi` etiketinde). Kod `yedek-2026-12-02` ile aynı. Uygulama tasarımı: `docs/isletme-tasarim.md`.
 > Önceki prompt `ruya_treni_oyun_mekanigi_ve_gelistirme_promptu.md` diskte bulunamadı (Downloads ve kullanıcı klasörü tarandı); okunmadı.
 > `docs/oyun-tanitim-promptu.md` okundu; aşağıdaki bilgiler gerçek koddan doğrulandı.
 
@@ -10,12 +10,12 @@
 ## 1. Mevcut oyunun kısa özeti
 
 - **Tür:** Tren içinde birinci şahıs koşturmaca/yönetim. Tempoyu belirleyen üç şey: 3 şeritli makas/engel refleksi (`SwitchSystem`, `PatternGenerator`, `difficultyConfig` STAGES `obstacleChance` 0,55→0,9), sürekli görev akışı (`InteriorGame` görevleri, `TASK_PACE`), can/skor/combo döngüsü (`HealthSystem`, `ScoringSystem`, oyun sonu ekranı).
-- **Hız:** Oyuncunun gaz kolu yok. `Game.speedTarget()` = `difficulty.speed` × `inside.speedFactor()` (kazan basıncı 0,4–1,0 ve fren ×0,5) × sefer/rota çarpanı; durak şalteri çekilince `StopSystem.speedLimit()` fren eğrisi devreye girer.
+- **Hız:** Oyuncunun gaz kolu yok. `Game.speedTarget()` = `difficulty.speed` × `inside.speedFactor()` (kazan basıncı 0,4–1,0 ve fren ×0,5) ; durak şalteri çekilince `StopSystem.speedLimit()` fren eğrisi devreye girer.
 - **Duraklar:** 1100–1500 m arayla, şalterle durulur, yolcu iner/biner (`stopArrive`/`stopDepart`), 90 sn kalkış penceresi, durakta devam kaydı.
-- **Para (Prizma ◆):** `GameState.run.prisms` — **yalnızca o yolculuğa ait**, her yeni yolculukta sıfırlanır. Kalıcı kayıtta sadece toplam istatistik (`totals.prisms`) var. Kaynaklar: bahşiş, görev ödülü, hikâye sonu, kristal, hediye. Harcama: Nuri'nin büfesi (sarf malzemesi) ve Atölye (sefer yükseltmeleri, tamir).
+- **Para (Prizma ◆):** `GameState.run.prisms` — **yalnızca o yolculuğa ait**, her yeni yolculukta sıfırlanır. Kalıcı kayıtta sadece toplam istatistik (`totals.prisms`) var. Kaynaklar: bahşiş, görev ödülü, hikâye sonu, kristal, hediye. Harcama: Nuri'nin büfesi (sarf malzemesi).
 - **Tren:** Oyun sırasında görünen tren **iç mekân modelidir** (`TrainInterior` + `CarBuilder`; `outerSkin` dış kaplamayı da çizer, perondan bu görülür). Dış `Train` (Locomotive + WagonManager) yalnızca menü arka planında görünür (`Game.js:433 train.setVisible(attract)`).
 - **Vagon dizilimi:** `TrainLayout` (saf): kabin → kazan → yolcu 1 → yemekli → yolcu 2…5 → gözlem → koleksiyon. Vagonlar otomatik açılır.
-- **Yıldız Garı Seferi** (son 5 commit): 3 perde, mühürler, Kader Kavşağı, yükseltme/yadigâr, makas ağırlıklı Rüya Sınavları, lokomotif sınıfları — `ExpeditionBridge` üzerinden oyuna bağlı.
+- **Yıldız Garı Seferi:** geri alındı (kullanıcı kararı); işletme dönüşümü yedek noktasının üzerine kurulur.
 
 ## 2. Eski tasarım ile yeni vizyon arasındaki temel farklar
 
@@ -54,8 +54,8 @@
 | `stopArrive` iniş/biniş | Koltuk kadar biner | Kapasite + bilet + talep sistemi; yer yoksa yeni vagon **açılmaz** |
 | Kazan (`BOILER`, `pressure`, `speedFactor`) | Basınç hızı keser | Basınç + su + kömür stoğu; tüketim ağırlığa bağlı |
 | Durak şalteri + `speedLimit` | Tek şalter | Gaz kolu + fren + durak yaklaşımı; şalter "otomatik yanaşma" yardımı olarak kalabilir |
-| Nuri büfesi + Atölye sekmesi | Sarf malzemesi / sefer yükseltmesi | Hesaplaşma (manifesto teslimi), tedarik, vagon kataloğu, bakım |
-| Kader Kavşağı (`RouteChoiceSystem`) | Huzur/Keşif/Kâbus çarpanları | Rota seçimi: kısa/uzun/turistik/ticari/zorlu |
+| Nuri büfesi | Sarf malzemesi | Hesaplaşma (manifesto teslimi), tedarik, vagon kataloğu, bakım |
+| Durak planı (`StopSystem.plan`) | Sabit 1100–1500 m aralık | Rota seçimi: kısa/uzun/turistik/zorlu (yeni `RouteSystem`) |
 | Yemek siparişi | 480 sn bekleme, görev | Hızlı servis (stoktan) + elle hazırlama (daha kârlı) |
 | `SaveSystem` / `ResumeState` | v2 kayıt, durakta devam | `SAVE_VERSION` 3 + `business` bloğu + migration |
 
@@ -120,17 +120,17 @@ Nuri'ye teslim ─► completed biletler → durum: 'settled', balance += ücret
 | 1 | Kalıcı bakiye, `EconomySystem`, `TicketSystem`, sefer defteri, Nuri'de hesaplaşma, sefer sonu tablosu, kayıt v3 | yeni `src/business/*`, `SaveSystem`, `InteriorGame` (Nuri), `HUD` | Çift tahsil yok, tamamlanmayan tahsil edilemez, iade tutarlı, kayıt sonrası korunur |
 | 2 | Başlangıç: kabin+kazan+1 yolcu; otomatik açılımlar kapalı; bilet kesme = bilet kaydı; talep ve kapasite | `TrainLayout`, `Game`, `InteriorGame.stopArrive`, yeni `PassengerDemandSystem` | Kapasite aşılmaz, bilet↔yolcu eşleşir |
 | 3 | Gaz kolu, fren, su/kömür stoğu, ağırlık etkisi; engel/makas ikincil | `Game.speedTarget`, `InteriorGame` kazan, `CarBuilder` kabin kolu, `difficultyConfig` | Kontrollü kalkış/duruş, vagon sayısı tüketimi değiştirir |
-| 4 | Vagon kataloğu, satın alma, fiziksel ekleme (önce 2. yolcu vagonu) | yeni `WagonCatalog`, `Game.unlockCar`, Nuri/Atölye menüsü | Satın alınan vagon perondan görünür, kayıtta kalır |
+| 4 | Vagon kataloğu, satın alma, fiziksel ekleme (önce 2. yolcu vagonu) | yeni `WagonCatalog`, `Game.unlockCar`, Nuri menüsü (Vagon Deposu sekmesi) | Satın alınan vagon perondan görünür, kayıtta kalır |
 | 5 | Yemekli vagon satın alınır; hızlı servis + elle hazırlama; stok | `KitchenSystem`, `InteriorGame` mutfak | Satış geliri ve malzeme gideri doğru |
-| 6 | Rota seçimi (kısa/uzun/turistik/ticari/zorlu), istasyon fiyat farkları, bakım | `RouteChoiceSystem` dönüşümü, `StopSystem` | Rota tercihi kâr/gideri anlamlı değiştirir |
+| 6 | Rota seçimi (kısa/uzun/turistik/ticari/zorlu), istasyon fiyat farkları, bakım | yeni `RouteSystem`, `StopSystem` | Rota tercihi kâr/gideri anlamlı değiştirir |
 | 7 | İtibar, sözleşmeler, VIP/gözlem hizmeti, personel | yeni modüller | Temel döngü dengelendikten sonra |
 
 ## 7. Riskler, bilinmeyenler, açık kararlar
 
 **Kullanıcı kararı gerekenler:**
-1. **Yıldız Garı Seferi** (mühür, sınav, yadigâr, sınıf) bu vizyonun ikincil hale getirdiği makas/combo üzerine kurulu. Seçenekler: (a) ayrı mod olarak menüde kalsın, (b) bayrakla kapatılsın, (c) Atölye/yükseltme kısmı işletme ekonomisine katılsın, gerisi kapansın.
-2. **Ölüm/iflas:** Can bitince ne olur? Öneri: oyun sonu kalkar; hasar = onarım gideri + itibar kaybı; bakiye negatife düşmez, en kötü durumda "kurtarma seferi" (borçsuz kısa sefer).
-3. **Yedek noktası:** `yedek-2026-12-02` Yıldız Garı'ndan önce. Faz 1 öncesi `3a3fce5` için ikinci bir yedek etiketi.
+1. ~~Yıldız Garı Seferi~~ — **karar verildi:** tamamen geri alındı.
+2. **Ölüm/iflas — uygulanan karar:** oyun sonu kalkar; hasar = onarım gideri + itibar kaybı; bakiye negatife düşmez, en kötü durumda "kurtarma seferi" (borçsuz kısa sefer).
+3. **Yedek:** `yedek-2026-12-02` (dönüşüm öncesi) ve `yedek/yildiz-gari-seferi` (geri alınan sefer).
 
 **Teknik riskler:**
 - `InteriorGame.js` ≈4100 satır; ekonomi bağlantıları bu dosyaya dağılır. Yeni mantık `src/business/` saf modüllerinde, `InteriorGame` yalnızca olay çağırır (Expedition köprüsündeki gibi).
