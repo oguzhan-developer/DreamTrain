@@ -291,7 +291,7 @@ export class HUD {
     const layout = g.interior.layout;
     const total = layout.length;
     const tasks = g.inside.taskList();
-    const names = { cab: 'Kabin', boiler: 'Kazan', dining: 'Yemekli', passenger: 'Yolcu', observation: 'Gözlem', collection: 'Koleksiyon' };
+    const names = { cab: 'Kabin', boiler: 'Kazan', dining: 'Yemekli', passenger: 'Yolcu', observation: 'Gözlem', collection: 'Koleksiyon', vip: 'VIP', post: 'Posta', freight: 'Yük' };
     const ig = g.inside;
     const held = ig.held?.type;
     // vagon başına işaretler: görevler, seslenen yolcular, aranan eşyalar, ekipman standları

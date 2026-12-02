@@ -12,6 +12,7 @@ import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
+import { loungeMul } from '../business/Upgrades.js';
 
 const { part, PRIM } = kit;
 
@@ -28,9 +29,9 @@ function hipRoofGeo(a, b, h) {
 }
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
-/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + körükler) */
+/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
 export function maxTrainLength() {
-  const lens = [CAR_TYPES.cab.len, CAR_TYPES.boiler.len, ...Array(MAX_PASSENGER_CARS).fill(CAR_TYPES.passenger.len), CAR_TYPES.observation.len, CAR_TYPES.collection.len];
+  const lens = [CAR_TYPES.cab.len, CAR_TYPES.boiler.len, ...Array(MAX_PASSENGER_CARS).fill(CAR_TYPES.passenger.len), CAR_TYPES.observation.len, CAR_TYPES.collection.len, CAR_TYPES.vip.len, CAR_TYPES.post.len, CAR_TYPES.freight.len];
   return lens.reduce((a, b) => a + b, 0) + (lens.length - 1) * CAR.gap;
 }
 /** Peron boyu: en uzun tren + 16 m, 8 m'lik kanopi aralığına yuvarlanmış */
@@ -98,6 +99,7 @@ export class StopSystem {
     this.reputation = () => 0; // Game bağlar: işletme itibarı (bekleyen yolcu sayısını hafifçe artırır)
     this.passengerCars = () => 1; // Game bağlar: trendeki yolcu vagonu sayısı (talep vagonla ölçeklenir)
     this.demandMul = () => 1; // Game bağlar: seçili rotanın talep çarpanı
+    this.stationLevel = () => 0; // Game bağlar: durak adına göre bekleme salonu seviyesi (0–2)
     this.gap = () => ({ min: STOP.gapMin, max: STOP.gapMax }); // Game bağlar: seçili rotanın durak aralığı (m)
     this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
     this.biomeAt = () => null; // Game bağlar: durak mesafesindeki biyom id'si
@@ -686,11 +688,13 @@ export class StopSystem {
         g.add(frame);
       }
     }
+    const lounge = this.stationLevel(name);
+    if (lounge > 0) this._addLounge(g, lounge);
     this.scene.add(g);
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     // bekleyen yolcular: iki perona dağılmış
-    const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars() }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
+    const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars(), stationMul: loungeMul(lounge) }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
     const front = -STOP.length / 2 + 6;
     const span = Math.max(10, Math.min(STOP.length - 24, this.trainLen() - 18));
@@ -710,6 +714,27 @@ export class StopSystem {
     this._spawnLocals(stop, sh, biome);
     this.stops.push(stop);
     return stop;
+  }
+
+  /** Bekleme salonu yatırımı: peronda küçük kulübe (seviye 2'de ek bank). Yalnızca görsel ipucu. */
+  _addLounge(g, lvl) {
+    const side = 1;
+    const x = side * (STOP.platformX + 3.3);
+    const z = STOP.length / 2 - 8;
+    const parts = [];
+    const { part, PRIM } = kit;
+    for (const dz of [-1.6, 1.6]) for (const dx of [-0.6, 0.6]) parts.push(part(PRIM.box, 0x4a2e1a, { p: [x + dx, 1.1, z + dz], s: [0.12, 2.2, 0.12] }));
+    parts.push(part(PRIM.box, 0x2a4a7a, { p: [x, 2.3, z], s: [1.7, 0.14, 3.8] })); // çatı
+    parts.push(part(PRIM.box, 0xd9a441, { p: [x, 2.4, z], s: [1.8, 0.04, 3.9] })); // pirinç kenar
+    parts.push(part(PRIM.box, 0x6a4428, { p: [x + 0.5, 0.45, z], s: [0.4, 0.08, 2.6] })); // bank
+    parts.push(part(PRIM.box, 0x6a4428, { p: [x + 0.7, 0.8, z], s: [0.08, 0.6, 2.6] }));
+    if (lvl >= 2) {
+      parts.push(part(PRIM.box, 0x6a4428, { p: [x - 0.5, 0.45, z], s: [0.4, 0.08, 2.6] }));
+      parts.push(part(PRIM.cyl, 0xd9a441, { p: [x, 2.0, z + 1.7], s: [0.08, 0.3, 0.08] })); // fener
+    }
+    const m = kit.mesh(parts);
+    m.userData.own = true;
+    g.add(m);
   }
 
   /** Peron sakinleri: trene binmeyen 4-7 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */

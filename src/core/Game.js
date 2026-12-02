@@ -53,6 +53,7 @@ import { Business } from '../business/Business.js';
 import { routeOf, gapRange } from '../business/Routes.js';
 import { repDelta } from '../business/Reputation.js';
 import { driveTarget, stepSpeed, NOTCH_COUNT } from '../business/TrainPhysics.js';
+import { drainMultiplier, topSpeedBonus, loungeMul } from '../business/Upgrades.js';
 import { maintenanceCost, affordable, COAL, WATER } from '../business/OperatingCosts.js';
 import { STAFF, maintenanceWithStaff, repairWithStaff } from '../business/Staff.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
@@ -101,6 +102,7 @@ export class Game {
     this.stops.reputation = () => this.biz.reputation;
     this.stops.passengerCars = () => Math.max(1, this.interior.layout.passengerCars.length);
     this.stops.demandMul = () => routeOf(this.biz.route).demand;
+    this.stops.stationLevel = (name) => this.biz.stationLevel(name); // bekleme salonu yatırımı (durak adına göre)
     this.stops.gap = () => gapRange(this.biz.route);
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
     this.stops.doorZs = () => this.interior.layout.cars.slice(1).map((c) => -this.trainD + c.uStart - CAR_GAP / 2);
@@ -433,6 +435,7 @@ export class Game {
     this.interior.setSkin(this.save.data.selected.train);
     this.interior.setContext({ unlockedTrains: this.save.data.unlocked.trains, achievements: Object.keys(this.save.data.achievements).length });
     // Tren dizilimi kalıcı işletmeden gelir: kabin + kazan + business.cars (varsayılan: 1 yolcu vagonu). Vagonlar otomatik açılmaz, satın alınır.
+    this.interior.setUpgrades(this.biz.upgrades);
     this.interior.rebuildTypes(['cab', 'boiler', ...this.biz.cars]);
     this.interior.setVisible(!attract);
     this.inside.reset();
@@ -619,6 +622,7 @@ export class Game {
           this.inside.stopArrive(st);
           this.chargeMaintenance();
           this.chargeStaff();
+          this.collectCargo();
           this.deliverContracts(st);
           if (this.biz.advanceRoute()) this.bus.emit('popup', { text: `+${repDelta('routeDone')} ⭐`, kind: 'gold' }); // hat tamamlandı
           this.saveResume(st);
@@ -723,6 +727,7 @@ export class Game {
       d.npcs = (d.npcs || []).map((n) => ({ ...n, carIdx: null, seatIdx: null }));
       d.tasks = (d.tasks || []).filter((t) => !t.suit && !t.item);
     }
+    this.interior.setUpgrades(this.biz.upgrades);
     this.interior.rebuildTypes(types);
     const ig = this.inside;
     ig.reset();
@@ -814,7 +819,7 @@ export class Game {
     // Hız artık gaz kolundan gelir (zorluk süreyle hızı artırmaz). Olay hız çarpanı (hız tüneli) yalnızca geçici etkidir.
     const armed = this.stops.stops.some((s) => s.state === 'armed');
     const notch = this.autopilot ? NOTCH_COUNT - 1 : this.inside.throttle;
-    let v = driveTarget(notch, { brake: this.inside.brake && !armed, pressureFactor: this.inside.speedFactor() }) * this.difficulty.speedMultiplier;
+    let v = driveTarget(notch, { brake: this.inside.brake && !armed, pressureFactor: this.inside.speedFactor(), topBonus: topSpeedBonus(this.biz.upgrades) }) * this.difficulty.speedMultiplier;
     // Durak şalteri çekiliyse tren durağa otomatik yanaşır (gaz 0 olsa da sürünerek varır; fren eğrisi frenlemeyi yönetir)
     if (armed) v = Math.max(v, 4);
     v = Math.min(v, this.stops.speedLimit(this.trainD));
@@ -842,6 +847,18 @@ export class Game {
   /** Trene takılı vagon sayısı (kabin ve kazan hariç; başlangıç treni 1): ivme ve kazan tüketimi buna göre ölçeklenir */
   wagonCount() {
     return Math.max(1, this.interior.layout.extraTypes().length);
+  }
+
+  /** Kazan tüketim çarpanı: kazan verimi yükseltmesi × ağır vagonlar (yük vagonu +%30) */
+  drainMul() {
+    return drainMultiplier(this.biz.upgrades, this.interior.layout.extraTypes());
+  }
+
+  /** Varışta sabit gelirler: posta ve yük vagonu */
+  collectCargo() {
+    if (this.attract) return;
+    const n = this.biz.arrivalCargo();
+    if (n > 0) this.persistBusiness();
   }
 
   /** Gider: bakiye yetmezse ne kadar varsa o kadar düşer (eksiye inmez). Ödenen tutarı döndürür. */
@@ -1177,7 +1194,7 @@ export class Game {
     const shifted = L.cars.find((c) => before.has(c.id) && Math.abs(c.uStart - before.get(c.id)) > 0.001);
     if (shifted && this.fps.pos.u >= before.get(shifted.id) - 0.5) this.fps.pos.u += shifted.uStart - before.get(shifted.id);
     this.biz.setCars(L.extraTypes());
-    const names = { passenger: 'Yolcu Vagonu', dining: 'Yemekli Vagon', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
+    const names = { passenger: 'Yolcu Vagonu', dining: 'Yemekli Vagon', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu', vip: 'VIP Vagonu', post: 'Posta Vagonu', freight: 'Yük Vagonu' };
     this.bus.emit('popup', { text: `+ ${names[type]}`, kind: 'big' });
     this.sfx.station();
     this.run.carsUnlocked = (this.run.carsUnlocked || 0) + 1;

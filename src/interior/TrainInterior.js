@@ -1,7 +1,7 @@
 // Trenin iç mekânı: vagon görselleri, her karede tren yoluna yerleştirme, etkileşim nesneleri, sinyal panoları.
 import * as THREE from 'three';
 import { TrainLayout, CAR } from './TrainLayout.js';
-import { buildCar, buildBellows, buildSlidingDoor, createSignalTexture, brokenGlass, glass } from './CarBuilder.js';
+import { buildCar, buildBellows, buildSlidingDoor, createSignalTexture, brokenGlass, glass, applyCarUpgrades } from './CarBuilder.js';
 import { TRAIN_SKINS } from '../train/TrainSkins.js';
 import { SWITCH_COLORS } from '../world/TrackManager.js';
 import { SWITCH_TYPES } from '../config/difficultyConfig.js';
@@ -20,6 +20,7 @@ export class TrainInterior {
     this.skin = TRAIN_SKINS.brass;
     this.signal = createSignalTexture();
     this.ctx = { unlockedTrains: ['brass'], achievements: 0 };
+    this.upgrades = null; // business.upgrades: vagon içi görsel ipuçları (konfor / mutfak)
     this.visible = false;
     this.root.visible = false;
     this.lampsOn = true;
@@ -34,6 +35,12 @@ export class TrainInterior {
 
   setContext(ctx) {
     Object.assign(this.ctx, ctx);
+  }
+
+  /** Yükseltme seviyeleri değişti: mevcut ve sonradan kurulacak vagonlara görsel ipuçları uygulanır */
+  setUpgrades(up) {
+    this.upgrades = up ? { ...up } : null;
+    for (const v of this.views.values()) applyCarUpgrades(v, this.upgrades);
   }
 
   setSkin(id) {
@@ -68,6 +75,7 @@ export class TrainInterior {
     view.group.userData.car = car;
     this.root.add(view.group);
     this.views.set(car.id, view);
+    if (this.upgrades) applyCarUpgrades(view, this.upgrades);
     return view;
   }
 

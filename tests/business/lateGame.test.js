@@ -308,3 +308,21 @@ describe('ekonomi modeli: geç oyun hedef eğrisi (orta oyuncu)', () => {
     expect(S.miles.vip).not.toBeNull();
   });
 });
+
+describe('yeni vagonlar: yerleşim ve peron', async () => {
+  const { TrainLayout, CAR_TYPES } = await import('../../src/interior/TrainLayout.js');
+  const { maxTrainLength, STOP, PLATFORM_LEN } = await import('../../src/gameplay/StopSystem.js');
+  it('buildTypes / addCar yeni türleri sona ekler ve en uzun tren perona sığar', () => {
+    const L = new TrainLayout(1);
+    L.buildTypes(['cab', 'boiler', 'passenger', 'dining', 'passenger', 'passenger', 'passenger', 'passenger', 'observation', 'collection', 'vip', 'post', 'freight']);
+    expect(L.extraTypes().slice(-3)).toEqual(['vip', 'post', 'freight']);
+    expect(L.length).toBeCloseTo(maxTrainLength() + CAR_TYPES.dining.len + 1.3, 5); // yemekli vagon da var
+    expect(L.length).toBeLessThanOrEqual(STOP.length - 16 + CAR_TYPES.dining.len + 1.3);
+    expect(PLATFORM_LEN).toBeGreaterThanOrEqual(maxTrainLength() + 16);
+    const L2 = new TrainLayout(1);
+    expect(L2.addCar('vip')).not.toBeNull();
+    expect(L2.addCar('vip')).toBeNull();
+    expect(L2.addPassengerCar()).not.toBeNull();
+    expect(L2.extraTypes()).toEqual(['passenger', 'passenger', 'vip']);
+  });
+});

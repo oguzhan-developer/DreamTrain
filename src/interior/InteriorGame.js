@@ -23,7 +23,8 @@ import { saleFor, dishCost, BUFFET_KINDS, BUFFET_ICON, BUFFET_NAME, buffetPackPr
 import { BUSINESS } from '../business/BusinessConfig.js';
 import { ROUTES, ROUTE_ORDER, canSelect, lockIcon } from '../business/Routes.js';
 import { disembarkEvent } from '../business/Reputation.js';
-import { offersFor, canAccept } from '../business/Contracts.js';
+import { canAccept } from '../business/Contracts.js';
+import { UPGRADES, UPGRADE_ORDER, MAX_LEVEL, canUpgrade, comfortHappyStart, kitchenMul, loungeLevel, loungePrice, canInvest, LOUNGE_MAX } from '../business/Upgrades.js';
 import { STAFF, STAFF_ORDER, STAFF_WORK, canHire, staffLockIcon, stokerShouldShovel } from '../business/Staff.js';
 import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost, freeCoalSack } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
@@ -505,7 +506,14 @@ export class InteriorGame {
     const fixedView = opts.carIdx != null ? this.interior.viewOf(this.interior.layout.cars[opts.carIdx]) : null;
     const fixedSeat = fixedView?.seats?.[opts.seatIdx];
     if (fixedSeat && !fixedSeat.npc) seats = [{ s: fixedSeat, v: fixedView }];
-    else
+    else {
+      // VIP vagonu: boş VIP koltuğu varsa yolcuların `pref` oranı oraya oturur (bileti ×3)
+      if (Math.random() < BUSINESS.vip.pref) {
+        const vv = this.interior.allViews.find((x) => x.car?.type === 'vip');
+        const vf = (vv?.seats || []).filter((s) => !s.npc && !s.player).map((s) => ({ s, v: vv }));
+        if (vf.length) seats = vf;
+      }
+      if (!seats.length)
       for (const v of this.interior.allViews) {
         const free = (v.seats || []).filter((s) => !s.npc && !s.player).map((s) => ({ s, v }));
         if (free.length) {
@@ -513,6 +521,7 @@ export class InteriorGame {
           break;
         }
       }
+    }
     if (!seats.length) return null;
     const { s, v } = seats[Math.floor(Math.random() * seats.length)];
     const { look, obj } = buildNpcFigure(variant, opts.lookBiome || biome, opts.lookId);
@@ -526,7 +535,7 @@ export class InteriorGame {
     bubble.visible = false;
     holder.add(bubble);
     v.group.add(holder);
-    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: 1, phase: Math.random() * 6, ghost: variant === 'ghost' };
+    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: comfortHappyStart(this.game.biz.upgrades), phase: Math.random() * 6, ghost: variant === 'ghost' };
     npc.uid = Math.random().toString(36).slice(2, 9); // bilet kaydındaki yolcu kimliği
     npc.ticketId = null; // kesilmiş biletin kimliği (yoksa biletsiz)
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
@@ -624,12 +633,12 @@ export class InteriorGame {
    * Yalnızca karşıdaki konuşur; düğmeler oyuncunun cümlesi değil eylem etiketidir (E: ilk, Q: ikinci, 1/2 rakamı doğrudan).
    * catalog: satıcı tezgâhı. Ürün satırları, ↑/↓ ile seçim, E/Enter satın alır, Q kapatır, rakam doğrudan alır.
    */
-  openDialog(npc, line, options = [], { secs = null, catalog = false, sel = 0, story = false, face = null } = {}) {
+  openDialog(npc, line, options = [], { secs = null, catalog = false, sel = 0, story = false, face = null, tabs = null, tab = null } = {}) {
     clearInterval(this._typeTimer);
     clearTimeout(this._dlgHide);
     // tezgâh süreyle kapanmaz: Q, satıcıdan uzaklaşma ya da ayrılma kapatır
     const cursor = catalog || (story && options.length > 0); // seçenekli hikâye kartı da fareyle tıklanır
-    this.dialog = { npc, line, options, catalog, story: story && cursor, sel: Math.min(sel, Math.max(0, options.length - 1)), picked: catalog && sel > 0, left: secs ?? (cursor ? Infinity : options.length ? 20 : 4.5) };
+    this.dialog = { npc, line, options, catalog, tabs, tab: tab ?? tabs?.[0]?.id ?? null, story: story && cursor, sel: Math.min(sel, Math.max(0, options.length - 1)), picked: catalog && sel > 0, left: secs ?? (cursor ? Infinity : options.length ? 20 : 4.5) };
     this.game.tutorial?.complete('talk');
     this.game.sfx.voice({ pitch: npc.voicePitch || 1, syllables: Math.min(12, 3 + Math.round(line.length / 9)) });
     const el = document.getElementById('dialog');
@@ -682,9 +691,10 @@ export class InteriorGame {
       // vitrin: ürün kartları ızgarası, seçilen ürünün ayrıntı paneli, kese ve kapatma (X)
       box.innerHTML =
         `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
+        (d.tabs ? `<div class="shop-tabs">${d.tabs.map((t) => `<button class="shop-tab${t.id === d.tab ? ' on' : ''}" data-tab="${t.id}" title="${escHtml(t.text)}">${t.icon}<span>${escHtml(t.text)}</span></button>`).join('')}</div>` : '') +
         `<div class="shop-grid">` +
         d.options
-          .map((o, i) => `${o.group ? `<div class="shop-sec">${escHtml(o.group)}</div>` : ''}<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span>${o.sub ? `<span class="sc-sub">${escHtml(o.sub)}</span>` : ''}${o.sub2 ? `<span class="sc-sub">${escHtml(o.sub2)}</span>` : ''}</div>`)
+          .map((o, i) => (d.tabs && o.tab !== d.tab ? '' : `${o.group ? `<div class="shop-sec">${escHtml(o.group)}</div>` : ''}<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span>${o.sub ? `<span class="sc-sub">${escHtml(o.sub)}</span>` : ''}${o.sub2 ? `<span class="sc-sub">${escHtml(o.sub2)}</span>` : ''}</div>`))
           .join('') +
         `</div>` +
         (d.picked
@@ -730,6 +740,11 @@ export class InteriorGame {
         }
         return;
       }
+      const tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        this._vendorTab(tabBtn.dataset.tab);
+        return;
+      }
       if (e.target.closest('[data-buy]')) {
         if (d.picked) d.options[d.sel].fn(); // fn kartı yeniden açar
         return;
@@ -741,6 +756,23 @@ export class InteriorGame {
       this.game.sfx.ui({ kind: 'click' });
       this._renderDlgOpts();
     };
+  }
+
+  /** Tezgâh sekmesini değiştir: seçim sıfırlanır, ilk kart imleçte */
+  _vendorTab(id) {
+    const d = this.dialog;
+    if (!d?.tabs || d.tab === id) return;
+    d.tab = id;
+    d.sel = Math.max(0, d.options.findIndex((o) => o.tab === id));
+    d.picked = false;
+    this.game.sfx.ui({ kind: 'click' });
+    this._renderDlgOpts();
+  }
+
+  /** Görünen (geçerli sekmedeki) seçeneklerin indisleri */
+  _visibleOptions() {
+    const d = this.dialog;
+    return d.options.map((o, i) => i).filter((i) => !d.tabs || d.options[i].tab === d.tab);
   }
 
   /** Oyuncunun yolcuya (koridordaki yatay) uzaklığı, m */
@@ -807,19 +839,24 @@ export class InteriorGame {
     const d = this.dialog;
     if (!d || !d.options.length || e.repeat) return;
     if (/^Digit[1-9]$/.test(e.code)) {
-      const i = Number(e.code.slice(5)) - 1;
-      if (!d.options[i]) return;
+      const i = d.catalog ? this._visibleOptions()[Number(e.code.slice(5)) - 1] : Number(e.code.slice(5)) - 1;
+      if (i == null || !d.options[i]) return;
       if (d.catalog) {
         d.sel = i; // rakam: önce seçer ve özelliği gösterir; alma düğmeyle/E ile
         d.picked = true;
         this._renderDlgOpts();
       } else this._dialogKey(i);
     } else if (d.catalog && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
-      const n = d.options.length;
-      d.sel = (d.sel + (e.code === 'ArrowDown' ? 1 : n - 1)) % n;
+      const vis = this._visibleOptions();
+      const n = vis.length;
+      const pos = Math.max(0, vis.indexOf(d.sel));
+      d.sel = vis[(pos + (e.code === 'ArrowDown' ? 1 : n - 1)) % n];
       d.picked = true;
       this.game.sfx.ui({ kind: 'click' });
       this._renderDlgOpts();
+    } else if (d.catalog && d.tabs && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      const k = d.tabs.findIndex((t) => t.id === d.tab);
+      this._vendorTab(d.tabs[(k + (e.code === 'ArrowRight' ? 1 : d.tabs.length - 1)) % d.tabs.length].id);
     } else if (e.code === 'Enter' && !d.story) this._dialogKey(0);
   }
 
@@ -1635,7 +1672,7 @@ export class InteriorGame {
     this.setHeld(null);
     g.sfx.plateClink?.();
     const tip = tipFor(grade, d.biome);
-    const sale = saleFor(d.recipeId, grade); // çiğ / yanık yemekte satış ücreti yok
+    const sale = Math.round(saleFor(d.recipeId, grade) * kitchenMul(g.biz.upgrades) * 10) / 10; // çiğ / yanık yemekte satış ücreti yok; mutfak yükseltmesi +%15 / seviye
     if (sale > 0 && g.earnPrisms(sale, 'food')) {
       g.persistBusiness();
       this.popup(`+${sale} ◆`, 'gold');
@@ -2173,7 +2210,7 @@ export class InteriorGame {
   /** İstenen çay / sandviç yolcuya verildi: satış ücreti ('food' geliri) */
   _serveSnack(n, kind, { auto = false } = {}) {
     const g = this.game;
-    const price = buffetSale(kind);
+    const price = Math.round(buffetSale(kind) * kitchenMul(g.biz.upgrades) * 10) / 10;
     if (!auto) this.setHeld(null);
     n.snack = null;
     n.snackIn = nextSnackDelay();
@@ -2222,7 +2259,7 @@ export class InteriorGame {
     n.snackIn -= dt;
     if (n.snackIn > 0) return;
     n.snackIn = nextSnackDelay();
-    if (n.request || n.ticketPending || n.act || n.boarding || n.sleeping || !n.holder.visible || n.view?.car?.type !== 'passenger') return;
+    if (n.request || n.ticketPending || n.act || n.boarding || n.sleeping || !n.holder.visible || !['passenger', 'vip'].includes(n.view?.car?.type)) return;
     if (!canAskSnack({ hasDining: L.has('dining'), active: this.npcs.filter((x) => x.snack).length })) return;
     n.snack = { kind: pickSnackKind(), left: BUSINESS.buffet.waitSec };
   }
@@ -2494,7 +2531,7 @@ export class InteriorGame {
     const g = this.game;
     const from = n.boardedNo ?? Math.max(0, (n.destNo ?? 1) - 1);
     const to = Math.max(from + 1, n.destNo ?? from + 1);
-    const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to), fareMul: fareMultiplier(this.interior.layout.cars.map((c) => c.type)) }); // gözlem vagonu varsa ücret ×1.3 (kesildiği anda sabitlenir)
+    const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to), fareMul: fareMultiplier(this.interior.layout.cars.map((c) => c.type)) * (n.view?.car?.type === 'vip' ? BUSINESS.vip.fare : 1) }); // gözlem vagonu varsa ücret ×1.3 (kesildiği anda sabitlenir)
     if (!t) return null;
     n.ticketId = t.id;
     return t;
@@ -2819,6 +2856,12 @@ export class InteriorGame {
       disabled: !can,
       fn: () => this._vendorSettle(v, settleIdx),
     });
+    let tabStart = 0;
+    const tagTab = (t) => {
+      for (let i = tabStart; i < options.length; i++) options[i].tab = t;
+      tabStart = options.length;
+    };
+    tagTab('hesap');
     const types = this.interior.layout.cars.map((c) => c.type);
     // Hat: rotalar (yalnızca durakta seçilir; kilitliler soluk kart + kilit nedeni)
     ROUTE_ORDER.forEach((id, i) => {
@@ -2841,6 +2884,7 @@ export class InteriorGame {
         fn: () => this._vendorSelectRoute(v, id, idx),
       });
     });
+    tagTab('hat');
     // Vagon Deposu: katalogdaki vagonlar (yalnızca satın alınabilenler aktif; diğerleri soluk kart + fiyat)
     CATALOG_ORDER.forEach((type, i) => {
       const w = WAGONS[type];
@@ -2861,6 +2905,29 @@ export class InteriorGame {
         fn: () => this._vendorBuyWagon(v, type, idx),
       });
     });
+    // Atölye: vagon ve lokomotif yükseltmeleri (kart: ikon, ad, seviye ●●○, fiyat)
+    UPGRADE_ORDER.forEach((id, i) => {
+      const u = UPGRADES[id];
+      const lvl = biz.upgrades[id];
+      const chk = canUpgrade(id, biz, types);
+      const idx = options.length;
+      const dots = '●'.repeat(lvl) + '○'.repeat(MAX_LEVEL - lvl);
+      const lock = chk.reason === 'requires' ? '🔒 🍽' : '';
+      const price = chk.price ?? null;
+      options.push({
+        icon: u.icon,
+        text: u.name,
+        group: i === 0 ? 'Atölye' : null,
+        sub: dots,
+        sub2: lock || (price == null ? 'MAX' : `${price} ◆`),
+        detail: '',
+        html: `<span>${dots}</span><span>${price == null ? 'MAX' : `<b class="wg-price">${price} ◆</b>`}${lock ? ` ${lock}` : ''}</span>`,
+        cta: 'Yükselt',
+        disabled: !chk.ok,
+        fn: () => this._vendorUpgrade(v, id, idx),
+      });
+    });
+    tagTab('depo');
     // Büfe: yemekli vagon varsa çay / sandviç paketi (stok Nuri'den alınır)
     if (types.includes('dining')) {
       BUFFET_KINDS.forEach((kind, i) => {
@@ -2881,10 +2948,11 @@ export class InteriorGame {
         });
       });
     }
+    tagTab('personel');
     // Sözleşme: durakta 2 posta teklifi (itibar kilidi; en fazla 2 aktif)
     const stopNo = this.stopStation?.no;
     if (stopNo != null) {
-      offersFor(stopNo).forEach((o, i) => {
+      biz.offers(stopNo).forEach((o, i) => {
         const chk = canAccept(o, biz);
         const idx = options.length;
         const lock = chk.reason === 'reputation' ? `🔒 ⭐ ${chk.need}` : '';
@@ -2903,6 +2971,7 @@ export class InteriorGame {
         });
       });
     }
+    tagTab('hat');
     // Personel: işe al / işten çıkar (maaş her varışta düşer)
     STAFF_ORDER.forEach((role, i) => {
       const s = STAFF[role];
@@ -2924,7 +2993,37 @@ export class InteriorGame {
         fn: () => this._vendorStaff(v, role, idx),
       });
     });
-    this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel });
+    tagTab('personel');
+    // İstasyon: yalnızca bulunulan durak için bekleme salonu (seviye ●●)
+    {
+      const name = this.stopStation?.name;
+      const lvl = name ? loungeLevel(biz.stations, name) : 0;
+      const chk = name ? canInvest(name, biz) : { ok: false };
+      const idx = options.length;
+      const dots = '●'.repeat(lvl) + '○'.repeat(LOUNGE_MAX - lvl);
+      const price = loungePrice(lvl);
+      options.push({
+        icon: '🪑',
+        text: 'Bekleme salonu',
+        group: name || 'İstasyon',
+        sub: dots,
+        sub2: price == null ? 'MAX' : `${price} ◆`,
+        detail: '',
+        html: `<span>${dots}</span><span>${price == null ? 'MAX' : `<b class="wg-price">${price} ◆</b>`}</span>`,
+        cta: 'Yatırım yap',
+        disabled: !chk.ok,
+        fn: () => this._vendorInvest(v, idx),
+      });
+      tagTab('istasyon');
+    }
+    const tabs = [
+      { id: 'hesap', icon: '🎫', text: 'Hesap' },
+      { id: 'hat', icon: '🛤️', text: 'Hat' },
+      { id: 'depo', icon: '🏭', text: 'Depo' },
+      { id: 'personel', icon: '👷', text: 'Personel' },
+      { id: 'istasyon', icon: '🚉', text: 'İstasyon' },
+    ];
+    this.openDialog(v, line ?? `Hoş geldiniz kaptan! Kömür, ilaç, battaniye, fener… ne lazımsa.`, options, { catalog: true, sel, tabs, tab: options[sel]?.tab });
   }
 
   /** Hat: rota seç (yalnızca durakta; sonraki duraktan itibaren geçerli). Kalıcı kayıt hemen yazılır. */
@@ -2953,6 +3052,37 @@ export class InteriorGame {
     g.sfx.chime();
     v.kiosk?.react('happy', 2);
     this.journalNote('🚃', `${WAGONS[type].name} alındı (${r.price} ◆)`, false);
+    this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
+  }
+
+  /** Atölye: yükseltme satın al (yalnızca durakta). Görsel ipuçları hemen güncellenir. */
+  _vendorUpgrade(v, id, idx) {
+    const g = this.game;
+    const types = this.interior.layout.cars.map((c) => c.type);
+    if (!this.stopStation || !g.biz.upgrade(id, types)) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    this.interior.setUpgrades(g.biz.upgrades);
+    g.persistBusiness();
+    g.sfx.chime();
+    v.kiosk?.react('happy', 2);
+    this.journalNote(UPGRADES[id].icon, `${UPGRADES[id].name} seviye ${g.biz.upgrades[id]}`, false);
+    this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
+  }
+
+  /** İstasyon yatırımı: bulunulan durağın bekleme salonu (durak adına göre kalıcı) */
+  _vendorInvest(v, idx) {
+    const g = this.game;
+    const name = this.stopStation?.name;
+    if (!name || !g.biz.investStation(name)) {
+      g.sfx.invalid();
+      return this._talkToVendor(v, idx);
+    }
+    g.persistBusiness();
+    g.sfx.chime();
+    v.kiosk?.react('happy', 2);
+    this.journalNote('🪑', `${name}: bekleme salonu ${g.biz.stationLevel(name)}`, false);
     this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
@@ -3781,7 +3911,7 @@ export class InteriorGame {
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
     // tüketim: gaz kademesi × vagon sayısı; durakta beklerken ve frendeyken rölanti
     const idle = this.stopTimer > 0 || this.brake;
-    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle }));
+    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle, mul: g.drainMul() }));
     this.water = waterAfter(this.water, g.speed * dt); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
@@ -4480,7 +4610,7 @@ export class InteriorGame {
 
   _carLabel(car) {
     if (!car) return '';
-    return { cab: 'Kabin', boiler: 'Kazan dairesi', dining: 'Yemekli vagon', observation: 'Gözlem vagonu', collection: 'Koleksiyon vagonu' }[car.type] || `${car.index}. yolcu vagonu`;
+    return { cab: 'Kabin', boiler: 'Kazan dairesi', dining: 'Yemekli vagon', observation: 'Gözlem vagonu', collection: 'Koleksiyon vagonu', vip: 'VIP vagonu', post: 'Posta vagonu', freight: 'Yük vagonu' }[car.type] || `${car.index}. yolcu vagonu`;
   }
 
   /** Sinyal panosu bilgisi */

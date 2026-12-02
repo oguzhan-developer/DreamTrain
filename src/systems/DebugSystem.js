@@ -72,6 +72,9 @@ export class DebugSystem {
         routeLeg: game.biz.routeLeg,
         staff: { ...game.biz.staff },
         contracts: game.biz.contracts.map((c) => ({ ...c })),
+        cars: game.biz.cars.slice(),
+        upgrades: { ...game.biz.upgrades },
+        stations: JSON.parse(JSON.stringify(game.biz.stations)),
         ledger: structuredClone(game.biz.economy.ledger),
         pressure: +game.inside.pressure.toFixed(1),
         water: +game.inside.water.toFixed(1),
@@ -157,6 +160,25 @@ export class DebugSystem {
         const v = game.unlockCar(type);
         if (v) game.persistBusiness();
         return !!v;
+      },
+      /** Test: yükseltme seviyesi ayarla (kurallar ve bakiye atlanır; 0–3). Örn. __RT.upgrade('comfort', 2); argümansız: tüm seviyeler */
+      upgrade: (id, level) => {
+        if (id !== undefined && game.biz.upgrades[id] !== undefined) {
+          game.biz.upgrades[id] = Math.max(0, Math.min(3, Math.floor(+level) || 0));
+          game.interior.setUpgrades(game.biz.upgrades);
+          game.persistBusiness();
+        }
+        return { ...game.biz.upgrades };
+      },
+      /** Test: durak bekleme salonu seviyesi (0–2; kurallar atlanır). Örn. __RT.invest('Ay Işığı', 2); argümansız: tüm istasyonlar */
+      invest: (name, level) => {
+        if (typeof name === 'string' && name) {
+          const l = Math.max(0, Math.min(2, Math.floor(+level) || 0));
+          if (l) game.biz.stations[name] = { lounge: l };
+          else delete game.biz.stations[name];
+          game.persistBusiness();
+        }
+        return JSON.parse(JSON.stringify(game.biz.stations));
       },
       /** Test: büfe stoğunu doldur (n adet çay + sandviç) ve stoğu döndür. Örn. __RT.buffet(5) */
       buffet: (n = 5) => {

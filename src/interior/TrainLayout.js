@@ -9,6 +9,9 @@ export const CAR_TYPES = {
   dining: { len: 10, name: 'Yemekli Vagon', hw: 1.6 }, // sağda 3 masa, solda mutfak tezgâhı
   observation: { len: 9, name: 'Gözlem Vagonu' },
   collection: { len: 8, name: 'Koleksiyon Vagonu' },
+  vip: { len: 10, name: 'VIP Vagonu', hw: 1.6 }, // 8 koltuk, bordo kadife
+  post: { len: 8, name: 'Posta Vagonu' },
+  freight: { len: 8, name: 'Yük Vagonu' },
 };
 
 export const CAR = {
