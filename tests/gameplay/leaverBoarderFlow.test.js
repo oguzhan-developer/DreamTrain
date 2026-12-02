@@ -147,3 +147,80 @@ describe('İlk binen kapı ağzında takılmaz (InteriorGame._updateBoarder)', (
     expect(n.holder.position.x).toBeCloseTo(0.9, 1);
   });
 });
+
+describe('Peron kenarı kapıya yaklaşma: deterministik öncelik (karşılıklı bekleme yok)', () => {
+  const dus = [-30, -18];
+  const mkFig = (x, z) => {
+    const f = new THREE.Group();
+    f.add(new THREE.Group());
+    f.position.set(x, 0.9, z);
+    return f;
+  };
+
+  function run(seed, stacked) {
+    let a = seed >>> 0;
+    const r = () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const ss = new StopSystem(new THREE.Scene(), bus, { headless: true });
+    ss.doorZs = () => dus;
+    const st = ss.plan(STOP.firstAt);
+    st.group.position.set(0, 0, 0);
+    st.state = 'stopped';
+    st.announced = true;
+    ss._lastTrainD = 0;
+    const ws = [];
+    for (let d = 0; d < 2; d++) {
+      for (let i = 0; i < 5; i++) {
+        const side = i % 2 ? 1 : -1;
+        // kuyruktan ayrılmış, kapının iki yanında peron kenarı lanında (bazıları aynı noktada üst üste)
+        const z = stacked ? dus[d] + (i < 3 ? -4.3 : 3.1) + (r() < 0.5 ? 0 : 0.02) : dus[d] - 4.5 + (i * 9) / 5 + r() * 0.3 + (side > 0 ? 0 : 0.05);
+        const w = { fig: mkFig(side * 2.5, z), side, phase: r() * 6, variant: 'normal', lookId: `${d}${i}`, biome: null };
+        st.waiting.push(w);
+        w.walk = { delay: 0, phase: 1, edgeX: side * 2.5, entryU: dus[d], doorZ: dus[d], t: 0 };
+        ss.locks.pickDoor([{ key: DoorLocks.key(dus[d]), cost: 0 }], w.walk);
+        ws.push(w);
+      }
+    }
+    const dt = 0.05;
+    let minGap = Infinity;
+    let t = 0;
+    for (; t < 45; t += dt) {
+      ss.update(dt, 0, 0, []);
+      st.state = 'stopped';
+      for (const w of ws) {
+        const wk = w.walk;
+        if (wk.entered && !wk.done) {
+          wk.inT = (wk.inT || 0) + dt;
+          if (wk.inT > 1.2) {
+            ss.locks.releaseOwner(wk);
+            wk.done = true;
+          }
+        }
+      }
+      if (t > 3 || !stacked) {
+        for (let i = 0; i < ws.length; i++)
+          for (let j = i + 1; j < ws.length; j++) {
+            const A = ws[i];
+            const B = ws[j];
+            if (A.walk.entered || B.walk.entered || !A.fig.visible || !B.fig.visible || A.walk.phase === 2 || B.walk.phase === 2) continue;
+            const gg = Math.hypot(A.fig.position.x - B.fig.position.x, A.fig.position.z - B.fig.position.z);
+            minGap = Math.min(minGap, gg);
+          }
+      }
+      if (ws.every((w) => w.walk.entered)) break;
+    }
+    return { t, minGap, all: ws.every((w) => w.walk.entered), forced: ws.filter((w) => w.walk.forced).length, hard: ws.some((w) => w.walk.prog?.age >= 60) };
+  }
+
+  for (const stacked of [false, true]) {
+    it(`2 kapı × 5 binen (${stacked ? 'üst üste' : 'dağınık'}): hepsi <30 sn biner, ışınlanma/hard limit yok, figürler <0,4 m yaklaşmaz`, () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const o = run(seed, stacked);
+        expect(o.all, `seed ${seed}`).toBe(true);
+        expect(o.t, `seed ${seed}`).toBeLessThan(30);
+        expect(o.forced, `seed ${seed}`).toBe(0);
+        expect(o.hard).toBe(false);
+        expect(o.minGap, `seed ${seed}`).toBeGreaterThanOrEqual(0.4);
+      }
+    });
+  }
+});

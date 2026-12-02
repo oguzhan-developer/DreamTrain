@@ -121,13 +121,12 @@ describe('Durak kapı kalabalığı (headless StopSystem)', () => {
     }
   });
 
-  it('kapı önünde donup kalan oyuncu bile kalıcı tıkanma yapmaz: bekçi yolcuyu içeri alır', () => {
+  it('kapı önünde donup kalan oyuncu bile kalıcı tıkanma yapmaz: yolcu yanından geçip içeri girer', () => {
     // oyuncu ilk kapının tam önünde peron kenarında durur
     const env = setup(7, { boarders: 3, leavers: 0, player: { x: STOP.platformX + 0.35, z: -36 } });
     const o = simulate(env, 200);
     expect(o.boarded).toBe(o.total);
-    expect(o.forcedN).toBeGreaterThan(0);
-    expect(o.t).toBeLessThan(200);
+    expect(o.t).toBeLessThan(60); // oyuncu ≈1,5 sn yolda durunca yanından geçilir: hard limite/bekçiye kalmaz
   });
 
   it('ready: kapıda yarım biniş/iniş varken false; kalkışta kesinleşir', () => {

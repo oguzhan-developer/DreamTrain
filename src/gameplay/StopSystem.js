@@ -7,7 +7,7 @@ import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
 import { PlatformLocals, LOCAL } from './PlatformLocals.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnToward } from '../interior/turn.js';
-import { DoorLocks, Q, blockerAhead, yieldsTo } from '../interior/WalkerQueue.js';
+import { DoorLocks, Q } from '../interior/WalkerQueue.js';
 import { Progress } from '../interior/DoorCoordinator.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { planQueues, QUEUE } from './PlatformQueue.js';
@@ -1071,20 +1071,10 @@ export class StopSystem {
         wk.waitFlag = false;
         if (wk.entryU != null) wk.doorZ = -this._lastTrainD + wk.entryU - s.group.position.z;
         const step = 1.3 * dt;
+        wk.rem = this._approachRem(w); // öncelik, hareketten ÖNCEKİ konuma göre (sıra sonradan hareket edenin lehine bozulmasın)
         const px = f.x;
         const pz = f.z;
         let idle = false;
-        // iç içe geçmiş (aynı noktaya gelmiş) ikiliden öncelikli olmayan, önce yana (peron boyunca) açılır
-        if (wk.phase < 2) {
-          const me = { rank: s.waiting.indexOf(w) };
-          const ov = this._platformOthers(s, w).find((o) => o.rank !== undefined && Math.hypot(o.u - f.z, o.v - f.x) < Q.overlap && yieldsTo(me, o));
-          if (ov) {
-            wk.waitFlag = true;
-            f.z += (Math.abs(f.z - ov.u) > 0.005 ? Math.sign(f.z - ov.u) : ov.rank < me.rank ? 1 : -1) * step;
-            f.y = 0.9;
-            continue;
-          }
-        }
         f.y = 0.9 + Math.abs(Math.sin(w.phase * 9)) * 0.04;
         if (wk.phase === 0) {
           // peron kenarına
@@ -1127,13 +1117,24 @@ export class StopSystem {
           const dz = f.z - pz;
           let blocked = false;
           let leaverAhead = null;
+          let blocker = null;
           if (dx || dz) {
             const ghosting = (wk.ghostT = (wk.ghostT || 0) - dt) > 0;
-            // oyuncunun içinden asla geçilmez: kısa "içinden geçme" süresinde bile oyuncu engel sayılır
-            const others = this._platformOthers(s, w);
-            const b = blockerAhead({ u: pz, v: px, du: dz, dv: dx, rank: s.waiting.indexOf(w) }, ghosting ? others.filter((o) => o.w === PLAYER_W) : others);
+            const pghost = (wk.pgT = (wk.pgT || 0) - dt) > 0; // oyuncu ≈1,5 sn yolda durursa kısa süre yanından/içinden geçilir (donma olmaz)
+            let others = this._platformOthers(s, w);
+            if (pghost) others = others.filter((o) => o.w !== PLAYER_W);
+            if (ghosting) others = others.filter((o) => o.w === PLAYER_W);
+            // deterministik öncelik: kapıya kalan yolu kısa olan (sonra sıra no) her zaman ilerler; yalnızca daha öncelikli biri ≈0,6 m önündeyse beklenir
+            const b = this._approachBlocker(s, w, dx, dz, others, wk.phase === 1 && wk.doorIdle && Math.sign(dz) !== Math.sign(wk.doorZ - f.z)); // geri çekilirken arkadaki herkes (öncelik gözetmeden) engeldir
             if (b) {
               blocked = true;
+              blocker = b;
+              if (b.w === PLAYER_W) {
+                if ((wk.pT = (wk.pT || 0) + dt) > 1.5) {
+                  wk.pgT = 1.5;
+                  wk.pT = 0;
+                }
+              } else wk.pT = 0;
               if (!b.w) leaverAhead = b; // inen biri (iç yürüyen değil, perondaki): yolundan çekilmek gerekir
               const ow = b.w?.walk;
               const mine = wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk; // kapı kilidi bende: yol hakkı benim
@@ -1145,7 +1146,8 @@ export class StopSystem {
               }
             }
           } else if (idle) blocked = true;
-          if (blocked || idle) wk.waitFlag = !(wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk); // sırada/önü dolu beklemek meşru; kapı kilidini tutan ise beklemez
+          // meşru bekleme: yalnızca gerçekten kapı kilidi/sırası dolu (kapıda sırada) ya da önündeki kapıda sırada bekliyorsa; yürüyen birini beklemek (ya da kapı boşken beklemek) bekçiyi durdurmaz
+          if (blocked || idle) wk.waitFlag = !(wk.entryU != null && this.locks.holder(DoorLocks.key(wk.entryU)) === wk) && ((idle && this._lockBusy(wk)) || !!blocker?.w?.walk?.doorIdle);
           if (blocked) {
             f.x = px;
             f.z = pz;
@@ -1167,12 +1169,62 @@ export class StopSystem {
     }
   }
 
+  /** Kapı kilidi başkasında ya da sırada önümde biri var mı? */
+  _lockBusy(wk) {
+    if (wk.entryU == null) return false;
+    const key = DoorLocks.key(wk.entryU);
+    const h = this.locks.holder(key);
+    if (h && h !== wk) return true;
+    const q = this.locks.queueOf(key);
+    return q.length > 0 && q[0] !== wk;
+  }
+
+  /** Kapıya yaklaşma önceliği anahtarı: küçük olan önce (kapıdan adım atan en önde; sonra kalan yola göre) */
+  _approachRem(w) {
+    const wk = w.walk;
+    if (wk.phase >= 2) return -100;
+    const f = w.fig.position;
+    const rem = Math.abs((wk.doorZ ?? f.z) - f.z) + (wk.phase === 0 ? Math.abs((wk.edgeX ?? f.x) - f.x) : 0);
+    return Math.round(rem * 100);
+  }
+
+  /**
+   * Yaklaşan yolcunun yolundaki (≈0,6 m ileride ya da iç içe) ÖNCELİKLİ en yakın kişi. Öncelik toplam sıralıdır
+   * (kalan yol, sonra sıra no): kimse kendinden önceliksiz birini beklemez, karşılıklı bekleme olamaz.
+   */
+  _approachBlocker(s, w, dx, dz, others, retreat = false) {
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) return null;
+    const f = w.fig.position;
+    const my = w.walk.rem ?? this._approachRem(w);
+    const idx = s.waiting.indexOf(w);
+    const ux = dx / len;
+    const uz = dz / len;
+    let best = null;
+    let bd = Infinity;
+    for (const o of others) {
+      const rx = o.v - f.x;
+      const rz = o.u - f.z;
+      const dist = Math.hypot(rx, rz);
+      if ((!retreat || dist < 0.3) && o.w && o.w !== PLAYER_W && !(o.rem < my || (o.rem === my && o.rank < idx))) continue; // önceliksiz: ben ilerlerim, o beklesin (geri çekilirken yalnız iç içe olanlar öncelikle çözülür)
+      const along = rx * ux + rz * uz;
+      const lat = Math.abs(rx * uz - rz * ux);
+      if (dist < 0.3 || (along > 0 && along < 0.6 && lat < Q.body)) {
+        if (dist < bd) {
+          bd = dist;
+          best = o;
+        }
+      }
+    }
+    return best;
+  }
+
   /** Perondaki yürüyen yolcunun yolunu kesebilecek diğer figürler (bekleyenler, inenler); u = z, v = x */
   _platformOthers(s, self) {
     const out = [];
     for (const o of s.waiting) {
       if (o === self || !o.fig.visible || !o.walk || o.walk.delay > 0) continue; // yerinde duranlar peron kenarından uzakta
-      out.push({ u: o.fig.position.z, v: o.fig.position.x, rank: s.waiting.indexOf(o), w: o });
+      out.push({ u: o.fig.position.z, v: o.fig.position.x, rank: s.waiting.indexOf(o), rem: this._approachRem(o), w: o });
     }
     for (const o of s.walkers) if (o.fig.visible) out.push({ u: o.fig.position.z, v: o.fig.position.x, w: null });
     if (s.player) out.push({ u: s.player.z, v: s.player.x, w: PLAYER_W });
