@@ -4,7 +4,7 @@
 export const PRICE_STEP = 0.5;
 
 export const VENDOR_ITEMS = [
-  { id: 'coal', icon: '⛏', name: 'Kömür çuvalı', base: 2, effect: 'Kazan basıncını tamamen doldurur.', thanks: 'Kazanı doldurdum, yolunuz açık olsun!' },
+  { id: 'coal', icon: '⛏', name: 'Kömür çuvalı', base: 5, flat: true, effect: 'Kömür deposuna +10 kürek.', thanks: 'On kürek kömür depoda, yolunuz açık olsun!' },
   { id: 'medkit', icon: '💊', name: 'Yedek ilk yardım', base: 2, effect: 'Hasta yolcuyu çantaya koşmadan iyileştirir (1 kullanım).', thanks: 'Buyurun, cebinizde dursun. Hasta yolcu olursa çantaya koşmanıza gerek yok.' },
   { id: 'tea', icon: '☕', name: 'Çay', base: 1, effect: 'Bir yolcuya ikram et: morali yükselir, kızgınlığı geçer.', thanks: 'Taze demlendi! Kime götürürseniz gönlü olur.' },
   { id: 'blanket', icon: '🧣', name: 'Battaniye', base: 2, effect: 'Üşüyen ya da hasta yolcuyu hızla iyileştirir, moralini yükseltir.', thanks: 'Yumuşacık, kalın bir battaniye. Hasta yolcu çok sever.' },
@@ -15,8 +15,9 @@ export const VENDOR_ITEMS = [
   { id: 'maskCrate', icon: '😷', name: 'Maske kolisi', base: 2, effect: 'Kazan dairesindeki maske kolisini 6 maskeyle doldurur (Okyanus görevi).', thanks: 'Koliyi doldurdum, altı maske daha. Su altında işe yarar.' },
 ];
 
-/** Güncel fiyat: taban × (1 + 0,5 × o ziyaretteki alış sayısı), yuvarlanmış (en az 1) */
+/** Güncel fiyat: taban × (1 + 0,5 × o ziyaretteki alış sayısı), yuvarlanmış (en az 1). `flat` ürünler (kömür çuvalı) sabit fiyatlıdır. */
 export function vendorPrice(item, bought = 0) {
+  if (item.flat) return item.base;
   return Math.max(1, Math.round(item.base * (1 + PRICE_STEP * bought)));
 }
 

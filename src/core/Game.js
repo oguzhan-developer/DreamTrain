@@ -50,6 +50,8 @@ import { CRYSTAL_INFO } from '../gameplay/CollectibleManager.js';
 import { TrainInterior } from '../interior/TrainInterior.js';
 import { InteriorGame } from '../interior/InteriorGame.js';
 import { Business } from '../business/Business.js';
+import { driveTarget, stepSpeed, NOTCH_COUNT } from '../business/TrainPhysics.js';
+import { maintenanceCost, affordable, COAL, WATER } from '../business/OperatingCosts.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
 
 const PASSENGER_POINTS = { normal: SCORE.passenger, biome: SCORE.biome, vip: SCORE.vip, rare: SCORE.rare, mystery: SCORE.mystery, ghost: SCORE.ghost };
@@ -204,8 +206,7 @@ export class Game {
           r.perfectStreak++;
           r.bestPerfectStreak = Math.max(r.bestPerfectStreak, r.perfectStreak);
           this.scoring.add(SCORE.perfectSwitch, { reason: 'perfect' });
-          this.director.record('perfect');
-          this.bus.emit('popup', { text: 'MÜKEMMEL', kind: 'perfect' });
+          this.director.record('perfect'); // mükemmel zamanlama ekranda gösterilmez (işletme modunda refleks ödülü ikincil)
         } else r.perfectStreak = 0;
       },
       onFail: () => {
@@ -547,6 +548,15 @@ export class Game {
       case 'map':
         this.bus.emit('map:toggle', {});
         break;
+      case 'throttleUp':
+        this.inside.setThrottle(this.inside.throttle + 1);
+        break;
+      case 'throttleDown':
+        this.inside.setThrottle(this.inside.throttle - 1);
+        break;
+      case 'brake':
+        this.inside.toggleBrake();
+        break;
       default:
         break;
     }
@@ -599,6 +609,7 @@ export class Game {
           break;
         case 'arrive':
           this.inside.stopArrive(st);
+          this.chargeMaintenance();
           this.saveResume(st);
           break;
         default:
@@ -637,6 +648,9 @@ export class Game {
       tour: st.tour,
       masks: st.masks,
       pressure: ig.pressure,
+      coal: ig.coal,
+      water: ig.water,
+      throttle: ig.throttle,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır
       business: this.biz.packResume(), // açık biletler + sefer defteri (bakiye burada değil: kalıcı business'ta)
@@ -702,6 +716,9 @@ export class Game {
     const ig = this.inside;
     ig.reset();
     ig.pressure = d.pressure;
+    ig.coal = Number.isFinite(d.coal) ? Math.max(0, d.coal) : COAL.start;
+    ig.water = Number.isFinite(d.water) ? Math.min(WATER.max, Math.max(0, d.water)) : WATER.start;
+    ig.setThrottle(d.throttle ?? ig.throttle, { silent: true, instant: true });
     ig.spareMedkit = d.spareMedkit;
     ig.standCoal = d.standCoal;
     // duraklar: aynı adlar ve sıra; kayıt durağında duruyoruz (yolcular binmiş, kalkışa hazır)
@@ -783,8 +800,12 @@ export class Game {
   speedTarget() {
     if (this.attract) return 12;
     if (this.inside.shouldStop()) return 0;
-    let v = this.difficulty.speed * this.inside.speedFactor();
-    // Durak şalteri çekiliyse durağa tam yanaşacak şekilde fren
+    // Hız artık gaz kolundan gelir (zorluk süreyle hızı artırmaz). Olay hız çarpanı (hız tüneli) yalnızca geçici etkidir.
+    const armed = this.stops.stops.some((s) => s.state === 'armed');
+    const notch = this.autopilot ? NOTCH_COUNT - 1 : this.inside.throttle;
+    let v = driveTarget(notch, { brake: this.inside.brake && !armed, pressureFactor: this.inside.speedFactor() }) * this.difficulty.speedMultiplier;
+    // Durak şalteri çekiliyse tren durağa otomatik yanaşır (gaz 0 olsa da sürünerek varır; fren eğrisi frenlemeyi yönetir)
+    if (armed) v = Math.max(v, 4);
     v = Math.min(v, this.stops.speedLimit(this.trainD));
     // Rüya Durağı: tren yavaşlayıp durur, yolcular biner
     for (const st of this.stations.stations) {
@@ -807,14 +828,29 @@ export class Game {
     }
   }
 
-  /** Hasar = onarım gideri: bakiye yetmezse ne kadar varsa o kadar düşer (eksiye inmez). Kısa popup: -6 ◆ */
-  chargeRepair(amount) {
+  /** Trene takılı vagon sayısı (kabin ve kazan hariç; başlangıç treni 1): ivme ve kazan tüketimi buna göre ölçeklenir */
+  wagonCount() {
+    return Math.max(1, this.interior.layout.extraTypes().length);
+  }
+
+  /** Gider: bakiye yetmezse ne kadar varsa o kadar düşer (eksiye inmez). Ödenen tutarı döndürür. */
+  chargeExpense(amount, cat, { popup = false } = {}) {
     if (this.attract) return 0;
-    const paid = Math.floor(Math.min(amount, this.biz.balance) * 100) / 100;
-    if (paid <= 0 || !this.biz.spend(paid, 'repair')) return 0;
+    const paid = affordable(amount, this.biz.balance);
+    if (paid <= 0 || !this.biz.spend(paid, cat)) return 0;
     this.persistBusiness();
-    this.bus.emit('popup', { text: `-${paid} ◆`, kind: 'warn' });
+    if (popup) this.bus.emit('popup', { text: `-${paid} ◆`, kind: 'warn' });
     return paid;
+  }
+
+  /** Hasar = onarım gideri. Kısa popup: -6 ◆ */
+  chargeRepair(amount) {
+    return this.chargeExpense(amount, 'repair', { popup: true });
+  }
+
+  /** Durağa varışta bakım: lokomotif + her vagon (bakiye yetmezse kalanı ödenir) */
+  chargeMaintenance() {
+    return this.chargeExpense(maintenanceCost(this.interior.layout.extraTypes()), 'maintenance');
   }
 
   /** İç tehlikelerden (yangın) gelen hasar */
@@ -847,7 +883,7 @@ export class Game {
     // Hız: hedefe yumuşak yaklaşım; oyun sonunda yavaşla
     let target = this.speedTarget();
     if (this.deadTimer >= 0 || st === STATE.GAMEOVER) target = 0;
-    this.speed += (target - this.speed) * Math.min(1, dt * (target < this.speed ? 1.6 : 0.8));
+    this.speed = stepSpeed(this.speed, target, dt, this.wagonCount());
     const move = this.speed * gdt;
     this.trainD += move;
     if (st === STATE.PLAYING && this.deadTimer < 0) this.scoring.addDistance(move);
@@ -1031,7 +1067,6 @@ export class Game {
       this.scoring.add(SCORE.nearMiss, { reason: 'near' });
       this.director.record('nearMiss');
       this.sfx.nearMiss();
-      this.bus.emit('popup', { text: 'KIL PAYI!', kind: 'near' });
       return;
     }
     const res = this.health.hit(e.o.type);
@@ -1230,7 +1265,6 @@ export class Game {
     if (!r.biomesSeen.includes(e.id)) r.biomesSeen.push(e.id);
     // İstasyon bonusu: bu biyom boyunca skor ×1.5
     this.scoring.setBonus('biome', this.biomeBonusPending ? 1.5 : 1);
-    if (this.biomeBonusPending) this.bus.emit('popup', { text: 'Biyom bonusu: Skor ×1.5', kind: 'big' });
     this.biomeBonusPending = false;
     this.bus.emit('biome:banner', { id: e.id, name: data.name, subtitle: data.subtitle || (data.micro ? (data.secret ? 'Gizli dünya' : 'Mikro dünya') : ''), loop: this.world.plan.loop });
   }

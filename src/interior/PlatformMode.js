@@ -292,6 +292,10 @@ export class PlatformMode {
         this.readBoard(fps.platform.stop);
         return true;
       }
+      if (k === 'platformWater') {
+        this.ig.fillWater(); // pınar = su vinci: kazan suyunu doldurur (2 ◆)
+        return true;
+      }
       if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi
       if (k === 'vendor') {
         if (this.vendorReach(hv.info.v)) this.ig._talkToVendor(hv.info.v); // büfe menüsü (fiyatsız; fiyatlar tabelada)

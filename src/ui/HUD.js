@@ -4,6 +4,8 @@ import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 import { STATION_REWARDS } from '../gameplay/StationSystem.js';
 import { keyLabel } from '../input/KeyboardInput.js';
 import { BOILER } from '../config/gameConfig.js';
+import { NOTCH_LABELS, NOTCH_SPEED } from '../business/TrainPhysics.js';
+import { WATER } from '../business/OperatingCosts.js';
 import { secondsToBrakePoint, STOP_GIFTS } from '../gameplay/StopSystem.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +19,7 @@ export class HUD {
       bonus: $('hud-bonus'), speed: $('hud-speed'), arc: $('hud-speed-arc'), dist: $('hud-dist'), biome: $('hud-biome-small'), 
       whistle: $('hud-whistle'), sw: $('hud-switch'), swType: $('hud-switch-type'), swFill: $('hud-switch-fill'),
       arrowL: $('hud-arrow-l'), arrowS: $('hud-arrow-s'), arrowR: $('hud-arrow-r'), station: $('hud-station'),
-      pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
+      pFill: $('hud-pressure-fill'), pVal: $('hud-pressure-val'), wFill: $('hud-water-fill'), wVal: $('hud-water-val'), tPips: $('hud-tpips'), tVal: $('hud-throttle-val'), coal: $('hud-coal'), next: $('hud-next'), nextDist: $('hud-next-dist'), nextEta: $('hud-next-eta'), where: $('hud-where'), brake: $('hud-brake'), stop: $('hud-stop'),
       tasks: $('hud-tasks'), prompt: $('prompt'), tut: $('tutorial'), stop: $('stop-panel'), cross: $('crosshair'), map: $('train-map'), lock: $('lock-hint'),
     };
     this.cache = {};
@@ -178,7 +180,7 @@ export class HUD {
     const bm = g.scoring.bonusMultiplier;
     this._set('bonus', this.el.bonus, Math.abs(bm - 1) > 0.01 ? `Skor ×${+bm.toFixed(2)}` : '');
     const kmh = Math.round(g.speed * 3.6);
-    if (this._set('speed', this.el.speed, String(kmh))) this.el.arc.style.strokeDashoffset = String(157 * (1 - Math.min(1, g.speed / 17)));
+    if (this._set('speed', this.el.speed, String(kmh))) this.el.arc.style.strokeDashoffset = String(157 * (1 - Math.min(1, g.speed / 14)));
     this._set('dist', this.el.dist, String(Math.floor((g.distBase || 0) + g.trainD)));
     this._set('biome', this.el.biome, g.world.biomes.data(g.world.currentId)?.name || '');
     // Basınç
@@ -188,6 +190,28 @@ export class HUD {
       this.el.pFill.style.width = pw;
       this.el.pFill.parentElement.classList.toggle('low', g.inside.pressure < BOILER.lowThreshold);
     }
+    // Su, gaz kolu, kömür stoğu (ikon + sayı), sıradaki durak: mesafe ve tahmini varış
+    const wt = Math.round(g.inside.water);
+    if (this._set('ww', this.el.wVal, String(wt))) {
+      this.el.wFill.style.width = `${Math.round((g.inside.water / WATER.max) * 100)}%`;
+      this.el.wFill.parentElement.classList.toggle('low', g.inside.water < 15);
+    }
+    const th = g.autopilot ? NOTCH_LABELS.length - 1 : g.inside.throttle;
+    if (this._set('thr', this.el.tVal, `${NOTCH_LABELS[th]} · ${Math.round(NOTCH_SPEED[th] * 3.6)}`)) [...this.el.tPips.children].forEach((p, i) => p.classList.toggle('on', i <= th && th > 0));
+    this._set('coal', this.el.coal, String(g.inside.coal));
+    const ns = g.stops?.stops.find((s) => s.state === 'ahead' || s.state === 'armed');
+    let nxt = '';
+    let eta = '';
+    if (ns) {
+      const rem = Math.max(0, ns.d - g.trainD);
+      nxt = rem >= 1000 ? `${(rem / 1000).toFixed(1)} km` : `${Math.round(rem / 10) * 10} m`;
+      if (g.speed > 0.8) {
+        const sec = Math.round(rem / g.speed);
+        eta = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      } else eta = '—';
+    }
+    if (this._set('nxt', this.el.nextDist, nxt)) this.el.next.classList.toggle('hidden', !nxt);
+    this._set('eta', this.el.nextEta, eta);
     const carNow = g.interior.layout.nearestCar(g.fps.pos.u);
     this._set('where', this.el.where, g.inside.platform.active ? 'Peron' : g.inside._carLabel(carNow));
     const pb = g.inside.platform.badge();

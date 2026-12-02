@@ -398,7 +398,7 @@ export class StopSystem {
     };
     this._shared = {
       body: fin(parts), furn: fin(D.furn), glow: fin(D.glow), glass: fin(D.glass), red: fin(D.red), green: fin(D.green),
-      obstacles: obs, benches: D.benches, boards: D.boards, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }),
+      obstacles: obs, benches: D.benches, boards: D.boards, fountains: D.fountains, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }),
       flowers: D.flowers, domeCount: D.domes.length, domeData: D.domes, decals: D.decals.length ? fin(D.decals.map((d) => d.geo)) : null,
     };
     return this._shared;
@@ -744,6 +744,7 @@ export class StopSystem {
     };
     for (const b of sh.benches) if (b !== skipBench) mk('platformBench', { seat: b }, b.x, PLATFORM_H + 0.5, b.z, 0.7, 1.0, 1.9);
     for (const b of sh.boards) mk('platformBoard', { board: b }, b.x, PLATFORM_H + 1.45, b.z, 0.2, 0.9, 1.3);
+    for (const f of sh.fountains || []) mk('platformWater', {}, f.x, PLATFORM_H + 0.7, f.z, 0.9, 1.5, 0.9); // su vinci (pınar): kazan suyu
   }
 
   _figure(variant, biome = null) {

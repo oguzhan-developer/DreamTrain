@@ -52,7 +52,6 @@ export class DifficultyDirector {
       st.reaction *= 0.94;
       st.obstacleChance = Math.min(0.95, st.obstacleChance * 1.08);
       st.doubleBlockChance = Math.min(0.6, st.doubleBlockChance + 0.1);
-      if (t > 60) st.switchTypes.chain = (st.switchTypes.chain || 0) + 1;
     }
     // Döngü bonusu: daha çok biyom mekaniği
     const loop = this.ctx.loop();

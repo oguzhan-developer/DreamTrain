@@ -14,9 +14,9 @@ describe('büfe fiyat tabelası', () => {
   it('alıştan sonra yalnızca o ürünün fiyatı artar', () => {
     const bought = newBought();
     const before = priceBoardLines(VENDOR_ITEMS, bought);
-    recordBuy(bought, 'coal');
+    recordBuy(bought, 'tea');
     const after = priceBoardLines(VENDOR_ITEMS, bought);
-    const coal = VENDOR_ITEMS.findIndex((i) => i.id === 'coal');
+    const coal = VENDOR_ITEMS.findIndex((i) => i.id === 'tea');
     expect(after[coal].price).toBeGreaterThan(before[coal].price);
     expect(after[coal].price).toBe(vendorPrice(VENDOR_ITEMS[coal], 1));
     expect(after[coal].bought).toBe(1);

@@ -347,6 +347,31 @@ export class TrainInterior {
     if (b && b.firebox) b.firebox.scale.setScalar(0.4 + p01 * 0.6);
   }
 
+  /** Su göstergesi (kazan dairesi) ve kömür yığını: water01 0..1, coal01 1 = başlangıç stoğu (üstü de olabilir) */
+  setFuel(water01, coal01) {
+    const b = this.viewOf(this.layout.carOfType('boiler'));
+    if (!b) return;
+    b.waterGauge?.set(Math.max(0, Math.min(1, water01)));
+    const pile = b.coalPile;
+    if (pile) {
+      const f = Math.max(0, Math.min(1.4, coal01));
+      pile.visible = f > 0.001;
+      pile.scale.set(0.55 + 0.45 * Math.min(1, f), 0.3 + 0.7 * Math.min(1, f) + 0.2 * Math.max(0, f - 1), 0.55 + 0.45 * Math.min(1, f));
+    }
+  }
+
+  /** Gaz kolu: kademe 0..3 (kol eğilir, işaret noktası yanar) */
+  setThrottleVisual(level, instant = false) {
+    const cab = this.viewOf(this.layout.carOfType('cab'));
+    const t = cab?.throttle;
+    if (!t) return;
+    const { pivot, dots, angles } = t.userData;
+    dots.forEach((d, i) => d.material.color.setHex(i === level ? 0xffd36b : i < level ? 0xa8863a : 0x5a4a30));
+    const a0 = angles[0];
+    const a1 = angles[angles.length - 1];
+    this._setPose(pivot, level / (angles.length - 1), (a) => (pivot.rotation.x = a0 + (a1 - a0) * a), { instant, dur: 0.3 });
+  }
+
   update(dt, playerU = null, otherUs = [], activeSideDoorZs = []) {
     this.time += dt;
     this._updateTweens(dt);

@@ -60,7 +60,19 @@ export class DebugSystem {
         game.godMode = v;
         game.health.godMode = v;
       },
-      autopilot: (v = true) => (game.autopilot = v),
+      autopilot: (v = true) => (game.autopilot = v), // otopilot gazı tam açar (gaz kolu kademesi yok sayılır)
+      /** Gaz kolu kademesi (0..3); argümansız çağrıda mevcut kademe */
+      throttle: (n) => (n === undefined ? game.inside.throttle : game.inside.setThrottle(n)),
+      /** İşletme özeti: bakiye, sefer defteri, yakıt/su/kömür (otomatik test için) */
+      biz: () => ({
+        balance: game.biz.balance,
+        ledger: structuredClone(game.biz.economy.ledger),
+        pressure: +game.inside.pressure.toFixed(1),
+        water: +game.inside.water.toFixed(1),
+        coal: game.inside.coal,
+        throttle: game.inside.throttle,
+        wagons: game.wagonCount(),
+      }),
       noAutoPause: (v = true) => (game.noAutoPause = v),
       resume: () => game.resume(),
       /** Oyuncuyu bir etkileşim nesnesinin önüne götür ve ona baktır (otomatik test için). */

@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { taskPace, TASK_PACE, tourDuration } from '../../src/interior/InteriorGame.js';
 
 describe('Görev temposu', () => {
-  it('başta seyrek, zamanla sıklaşır', () => {
-    const a = taskPace(0);
-    const b = taskPace(300);
-    expect(a.gap).toBe(TASK_PACE.gapStart);
-    expect(a.max).toBe(1);
-    expect(b.gap).toBeLessThan(a.gap);
+  it('işletme temposu: görevler arası en az 120 sn, aynı anda en fazla 1', () => {
+    for (const t of [0, 300, 900, 5000]) {
+      const p = taskPace(t);
+      expect(p.gap).toBeGreaterThanOrEqual(120);
+      expect(p.max).toBe(1);
+    }
+    expect(taskPace(0).gap).toBe(TASK_PACE.gapStart);
   });
 
   it('tavanı aşmaz', () => {

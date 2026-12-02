@@ -7,7 +7,11 @@ import { GAME } from '../../src/config/gameConfig.js';
 import { EVENTS } from '../../src/director/EventCatalog.js';
 import { MAIN_BIOME_IDS } from '../../src/config/biomeConfig.js';
 
-function run({ seed, stage, speed = 25, length = 20000, biome = 'neon', plan = null }) {
+// dense: engel olasılığı gerçek ayarda ~0,08 (nadir hat arızası); adalet testleri yoğun engelle (0,8) koşar ki satırlar gerçekten üretilsin.
+// Makas aralığı PACING.switchSpread kadar uzadığı için ufuk aynı oranda uzatılır.
+function run({ seed, stage, speed = 25, length = 20000, biome = 'neon', plan = null, dense = true }) {
+  if (dense) stage = { ...stage, obstacleChance: 0.8 };
+  length = Math.round(length * (plan ? 1 : PACING.switchSpread));
   const specs = [];
   const gen = new PatternGenerator({
     rng: new Random(seed),
@@ -57,6 +61,18 @@ describe('PatternGenerator adalet', () => {
       }
     });
   }
+
+  it('işletme modu: engeller nadir, makaslar seyrek', () => {
+    for (const st of STAGES) expect(st.obstacleChance).toBeLessThanOrEqual(0.1);
+    const { gen, specs } = run({ seed: 21, stage: STAGES[2], length: 12000, dense: false });
+    const sw = specs.filter((s) => s.kind === 'switch').map((s) => s.zone.d);
+    expect(sw.length).toBeGreaterThan(3);
+    let gap = 0;
+    for (let i = 1; i < sw.length; i++) gap += sw[i] - sw[i - 1];
+    gap /= sw.length - 1;
+    expect(gap).toBeGreaterThan(600); // ~600 m'den seyrek (hızlı oyunda ≈ 60 sn'den uzun)
+    expect(gen.rows.length).toBeLessThan(sw.length * 0.3);
+  });
 
   it('engeller çapraz ray bölgesinin içine yerleştirilmez', () => {
     const { specs } = run({ seed: 7, stage: STAGES[4] });

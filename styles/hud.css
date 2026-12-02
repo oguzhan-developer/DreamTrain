@@ -139,6 +139,17 @@ kbd {
 .pressure .pbar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a3a, var(--brass-hi)); box-shadow: 0 0 8px rgba(255, 160, 70, 0.7); transition: width 0.3s; }
 .pressure .pbar.low { animation: pulse 0.7s infinite; box-shadow: inset 0 0 0 1px var(--bad); }
 .pressure .pbar.low span { background: var(--bad); }
+.pressure.water .p-ico { color: #8cd0ff; text-shadow: 0 0 8px rgba(110, 190, 255, 0.7); }
+.pressure.water .pbar span { background: linear-gradient(90deg, #3a8ae0, #9fdcff); box-shadow: 0 0 8px rgba(110, 190, 255, 0.7); }
+.pressure.throttle { margin-top: 6px; }
+.tpips { display: flex; gap: 4px; width: 116px; }
+.tpips i { flex: 1; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(226, 180, 92, 0.3); }
+.tpips i.on { background: var(--brass); box-shadow: 0 0 6px rgba(226, 180, 92, 0.7); }
+.fuelrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; width: 100%; font-size: 12px; font-weight: 800; color: var(--ink-dim); }
+.fuelrow b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.fuelrow small { font-size: 11px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.fuelrow .hidden { display: none; }
+.fuelrow .low b { color: var(--bad); }
 .hud-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--brass-faint); }
 .hud-dist { font-size: 12px; font-weight: 800; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .hud-flags { display: flex; gap: 5px; }

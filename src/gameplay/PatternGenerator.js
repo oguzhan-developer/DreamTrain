@@ -327,7 +327,7 @@ export class PatternGenerator {
   standardBeat(c, opts = {}) {
     const stage = opts.stage || this.ctx.stage();
     const speed = this.speedEstimate(opts.speedScale || 1);
-    const react = (opts.reaction ?? stage.reaction) * speed;
+    const react = (opts.reaction ?? stage.reaction) * speed * PACING.switchSpread;
     let type = opts.switchType || this.pickSwitchType(stage);
     if (type === 'chain') return this.chainBeat(c, stage, speed, opts);
     const s = c + react;
@@ -344,14 +344,14 @@ export class PatternGenerator {
 
   chainBeat(c, stage, speed, opts = {}) {
     const n = this.rng.int(2, 3);
-    let s = c + stage.reaction * speed;
+    let s = c + stage.reaction * speed * PACING.switchSpread;
     let o = s;
     for (let i = 0; i < n; i++) {
       const zone = this.placeSwitch(s, 'double', { tag: 'chain' });
       if (zone) zone.type = 'chain';
       o = s + GAME.crossoverLength + 6;
       let blocked = null;
-      if (zone) blocked = this.placeObstacleRow(o, zone, stage, { speed, doubleChance: stage.doubleBlockChance * 0.6, ...opts.rowOpts });
+      if (zone && this.rng.chance(stage.obstacleChance)) blocked = this.placeObstacleRow(o, zone, stage, { speed, doubleChance: stage.doubleBlockChance * 0.6, ...opts.rowOpts });
       if (i === n - 1) this.placeRewards(zone, blocked, o, stage, 1.3);
       s = o + Math.max(40, 5 * speed);
     }
@@ -363,7 +363,7 @@ export class PatternGenerator {
     const rng = this.rng;
     const stage = this.ctx.stage();
     const speed = this.speedEstimate();
-    const s = c + Math.max(70, 13 * speed) * PACING.beatSpacing; // sakin beat de %35 daha uzun
+    const s = c + Math.max(70, 13 * speed) * PACING.beatSpacing * PACING.switchSpread; // sakin beat de %35 daha uzun; işletme modunda makaslar seyrek
     let zone = null;
     if (rng.chance(0.55)) zone = this.placeSwitch(s, rng.chance(0.5) ? 'single' : 'double', { only: rng.chance(0.5) ? rng.pick(['L', 'R']) : null });
     const o = s + GAME.crossoverLength + 6;

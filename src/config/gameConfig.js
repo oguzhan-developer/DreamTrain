@@ -96,6 +96,9 @@ export const DEFAULT_KEYS = {
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
   debug: ['F3'],
+  throttleUp: ['KeyR'],
+  throttleDown: ['KeyF'],
+  brake: ['KeyB'],
 };
 
 export const ACTION_LABELS = {
@@ -111,6 +114,9 @@ export const ACTION_LABELS = {
   pause: 'Duraklat',
   mute: 'Ses aç/kapat',
   debug: 'Debug paneli',
+  throttleUp: 'Gaz kolunu aç',
+  throttleDown: 'Gaz kolunu kıs',
+  brake: 'Fren',
 };
 
 // Tren içi (FPS) sabitleri
@@ -129,7 +135,7 @@ export const PLAYER = {
 
 export const BOILER = {
   max: 100,
-  drainPerSec: 0.45, // dolu kazan ~220 sn'de boşalır; bir kürek ≈ 1 dakika
+  drainPerSec: 0.45, // tam gazda (tek vagon): dolu kazan ~220 sn'de boşalır; bir kürek ≈ 1 dakika. Gaz kademesi ve vagon sayısı çarpar (bkz. TrainPhysics)
   shovel: 28,
   lowThreshold: 35,
 };

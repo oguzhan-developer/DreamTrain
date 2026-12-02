@@ -726,6 +726,35 @@ function buildCab(car, skin, tex) {
   bstick.rotation.x = -0.2; // dinlenme konumu (setBrakeVisual(false) ile aynı)
   group.add(brake);
   interactable(brake, { kind: 'brake' });
+  // GAZ KOLU (regülatör): konsolun üstünde, fren ile makas kollarının arasında; 4 kademe 0 / ¼ / ½ / tam.
+  // Kademe noktalarına tık: o kademeye; koldaki topuza tık: bir kademe aç. Kol arka (0) ile ön (tam) arasında yatar.
+  const thr = new THREE.Group();
+  const THR_A = [0.55, 0.18, -0.19, -0.56]; // kademe başına kol eğimi (rad); 0 = oyuncuya yatık
+  const THR_L = 0.44; // kol boyu
+  thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0, 0.015, 0], s: [0.2, 0.03, 0.62] }), part(PRIM.box, BRASS, { p: [0, 0.035, 0], s: [0.03, 0.012, 0.5] })], { metal: true }));
+  const tPivot = new THREE.Group();
+  tPivot.add(kit.mesh([part(PRIM.cyl, BRASS, { p: [0, THR_L / 2, 0], s: [0.05, THR_L, 0.05] })], { metal: true }));
+  const tKnob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3d7aff).multiplyScalar(1.4) }));
+  tKnob.position.y = THR_L + 0.02;
+  tPivot.add(tKnob);
+  thr.add(tPivot);
+  const tDots = THR_A.map((a, i) => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5a4a30 }));
+    d.position.set(0.07, 0.04, THR_L * Math.sin(a));
+    thr.add(d);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.13), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(0, 0.06, THR_L * Math.sin(a));
+    thr.add(hit);
+    interactable(hit, { kind: 'throttle', level: i });
+    return d;
+  });
+  thr.position.set(0.78, F + 1.04, -len / 2 + 0.55);
+  thr.userData.pivot = tPivot;
+  thr.userData.dots = tDots;
+  thr.userData.angles = THR_A;
+  tPivot.rotation.x = THR_A[2]; // varsayılan ½
+  group.add(thr);
+  interactable(tKnob, { kind: 'throttle' });
   // DURAK ŞALTERİ: kabin solunda, makinist koltuğunun hemen arkasında; turkuaz (peron) temalı, frenden ayrışır
   const stopLever = new THREE.Group();
   const SLz = -len / 2 + 3.05; // koltuğun yanında-arkasında: oturunca önü kapatmaz
@@ -838,7 +867,7 @@ function buildCab(car, skin, tex) {
   interactable(medStand, { kind: 'medkit' });
   const panes = glassPanes(group, len, windows, 1.8, car);
   const lampList = lamps(group, len);
-  return { group, levers, brake, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
+  return { group, levers, brake, throttle: thr, stopLever, panes, lamps: lampList, gauges: [gauge], seats: [] };
 }
 
 /** Basınç göstergesi (ibre) */
@@ -883,10 +912,15 @@ function buildBoiler(car, skin, tex) {
   // kömür deposu: sol arka köşe, ateş kutusunun hemen arkasında
   const cz = len / 2 - 0.75;
   parts.push(part(PRIM.box, WOOD_D, { p: [-0.9, F + 0.4, cz], s: [0.8, 0.8, 0.9] }));
-  for (let i = 0; i < 12; i++) parts.push(part(PRIM.dodeca, 0x1a1a1e, { p: [-1.15 + (i % 4) * 0.16, F + 0.84 + (i % 3) * 0.05, cz - 0.3 + Math.floor(i / 4) * 0.28], s: 0.17 }));
+  // kömür yığını: ayrı mesh (stok azaldıkça küçülür, bitince kaybolur; bkz. TrainInterior.setFuel)
+  const lumps = [];
+  for (let i = 0; i < 12; i++) lumps.push(part(PRIM.dodeca, 0x1a1a1e, { p: [-0.25 + (i % 4) * 0.16, 0.04 + (i % 3) * 0.05, -0.3 + Math.floor(i / 4) * 0.28], s: 0.17 }));
+  const coalPile = kit.mesh(lumps);
+  coalPile.position.set(-0.9, F + 0.8, cz);
   // tahta yığını: sağ duvara dayalı
   for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 1.2], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
   group.add(kit.mesh(parts));
+  group.add(coalPile);
   car.blockers.push({ u0: 0.5, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
   car.blockers.push({ u0: cz + len / 2 - 0.45, u1: cz + len / 2 + 0.45, v0: -1.4, v1: -0.5 }); // kömür
   car.blockers.push({ u0: 0.45, u1: 1.95, v0: 0.98, v1: 1.4 }); // tahtalar
@@ -1002,10 +1036,18 @@ function buildBoiler(car, skin, tex) {
   gauge.group.rotation.y = Math.PI / 2;
   gauge.group.scale.setScalar(1.6);
   group.add(gauge.group);
+  // su seviye göstergesi: basınç göstergesinin yanında, mavi kadran (dolu = ibre sağda)
+  const waterGauge = createGauge();
+  waterGauge.group.children[0].material.color.setHex(0xcfe6f2);
+  waterGauge.group.children[2].visible = false;
+  waterGauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 1.05);
+  waterGauge.group.rotation.y = Math.PI / 2;
+  waterGauge.group.scale.setScalar(1.6);
+  group.add(waterGauge.group);
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, 0.2, car);
   pullCord(group, 0.6, car);
-  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, coalPile, seats: [] };
 }
 
 function buildPassenger(car, skin, tex) {

@@ -84,6 +84,7 @@ export function buildDecor(k) {
   const green = [];
   const benches = [];
   const boards = [];
+  const fountains = []; // taş su pınarları: kazan suyu doldurma noktası (E)
   const flowers = []; // { x, y, z, sc, ci }
   const domes = []; // [x, y, z]
   const decals = []; // { kind, geo }
@@ -303,6 +304,7 @@ export function buildDecor(k) {
         F(PRIM.cyl, 0x6aa8d0, { p: [X(fx - 0.1), H + 0.56, bz + 1.2], s: [0.5, 0.02, 0.5] });
         F(PRIM.cylLow, gold, { p: [X(fx - 0.02), H + 1.1, bz + 1.2], r: [0, 0, PI / 2], s: [0.05, 0.22, 0.05] }); // pirinç musluk
         F(PRIM.sphereLow, gold, { p: [X(fx - 0.14), H + 1.1, bz + 1.2], s: 0.07 });
+        fountains.push({ x: X(fx), y: H + 0.9, z: bz + 1.2, side: s });
       } else {
         // eski moda kadranlı yolcu tartısı ve çöp kovası
         const sx = px + W - 1.0;
@@ -415,7 +417,7 @@ export function buildDecor(k) {
     F(PRIM.box, 0x2a1a10, { p: [face + 2.6, H + 1.0, 13.5], s: [0.5, 2.0, 0.08] });
   }
 
-  return { furn, glow, glass, red, green, benches, boards, flowers, domes, decals };
+  return { furn, glow, glass, red, green, benches, boards, fountains, flowers, domes, decals };
 }
 
 function trashBin(F, PRIM, X, OB, cx, cz, H, ink, ink2, gold) {

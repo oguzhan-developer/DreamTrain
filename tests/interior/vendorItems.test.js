@@ -8,10 +8,16 @@ describe('satıcı fiyatları', () => {
   });
 
   it('aynı ürün her alışta pahalılaşır', () => {
-    const coal = VENDOR_ITEMS.find((i) => i.id === 'coal');
-    const p = [0, 1, 2, 3].map((n) => vendorPrice(coal, n));
+    const med = VENDOR_ITEMS.find((i) => i.id === 'medkit');
+    const p = [0, 1, 2, 3].map((n) => vendorPrice(med, n));
     expect(p).toEqual([2, 3, 4, 5]);
     for (let i = 1; i < p.length; i++) expect(p[i]).toBeGreaterThan(p[i - 1]);
+  });
+
+  it('kömür çuvalı sabit 5 ◆ (stoğa +10 kürek); alış sayısı fiyatı değiştirmez', () => {
+    const coal = VENDOR_ITEMS.find((i) => i.id === 'coal');
+    expect(coal.base).toBe(5);
+    expect([0, 1, 2, 3].map((n) => vendorPrice(coal, n))).toEqual([5, 5, 5, 5]);
   });
 
   it('1 ◆ tabanlı ürün de artar ve en az 1 kalır', () => {

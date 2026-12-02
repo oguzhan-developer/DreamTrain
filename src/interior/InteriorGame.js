@@ -18,6 +18,8 @@ import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf } from '../business/WagonCatalog.js';
+import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
+import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
@@ -60,7 +62,8 @@ export const TASK_INFO = {
 
 // Yolcu/kaçak görevlerinin temposu: başta seyrek, oyun ilerledikçe sıklaşır ama bir tavanı var.
 // Oyun ~%35 daha sakin akar (eski değerler: gapStart 40, gapEnd 30, rampSec 600).
-export const TASK_PACE = { gapStart: 60, gapEnd: 45, maxStart: 1, maxEnd: 2, rampSec: 900 };
+// İşletme modu: yolcu görevleri arası en az 120 sn, aynı anda en fazla 1 yolcu görevi (görevler işletmenin parçası, ana oyun değil).
+export const TASK_PACE = { gapStart: 120, gapEnd: 120, maxStart: 1, maxEnd: 1, rampSec: 900 };
 const PACE_SLOW = PACING.intervalSlow; // kaçak yolcu ve fotoğraf görevi aralıklarının çarpanı (config'de tek yerde)
 const PACED = ['ticket', 'bag', 'lost', 'sick', 'windowReq', 'stowaway', 'meal'];
 
@@ -170,6 +173,11 @@ export class InteriorGame {
     this.suitcases = [];
     this.pressure = 85;
     this.brake = false;
+    this.throttle = DEFAULT_NOTCH; // gaz kolu kademesi (0 / ¼ / ½ / tam)
+    this.coal = COAL.start; // kömür deposu: kürek sayısı
+    this.water = WATER.start; // kazan suyu 0–100
+    this.interior?.setBrakeVisual?.(false, true);
+    this.interior?.setThrottleVisual?.(this.throttle, true);
     this.lever = null;
     this.hover = null;
     this.prompt = '';
@@ -2644,7 +2652,7 @@ export class InteriorGame {
         g.earnPrisms(3, 'other');
         break;
       case 'coal':
-        this.pressure = BOILER.max;
+        this.coal = addSack(this.coal);
         break;
       default:
         break;
@@ -2766,12 +2774,12 @@ export class InteriorGame {
       v.kiosk?.react('surprised', 1.5);
       return again('Ona prizman yetmiyor, tabelaya bir bak.');
     }
-    if (!g.biz.spend(price, 'supplies')) return again('Ona prizman yetmiyor, tabelaya bir bak.'); // bakiye eksiye düşmez
+    if (!g.biz.spend(price, it.id === 'coal' ? 'fuel' : 'supplies')) return again('Ona prizman yetmiyor, tabelaya bir bak.'); // bakiye eksiye düşmez
     g.persistBusiness(); // her harcamada kalıcı kayıt
     recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
-        this.pressure = BOILER.max;
+        this.coal = addSack(this.coal); // çuval = +10 kürek kömür stoğu
         g.sfx.coal({ throwIn: true });
         break;
       case 'medkit':
@@ -2881,6 +2889,10 @@ export class InteriorGame {
         return `Makas Kolu · ${info.dir === 'L' ? 'Sol' : info.dir === 'R' ? 'Sağ' : 'Düz'}`;
       case 'brake':
         return 'Fren Şalteri';
+      case 'throttle':
+        return 'Gaz Kolu';
+      case 'platformWater':
+        return waterFillCost(this.water) === null ? 'Su Vinci · depo dolu' : 'E — Su Vinci · 2 ◆';
       case 'cord':
         return 'Düdük İpi';
       case 'cabSeat':
@@ -3054,11 +3066,11 @@ export class InteriorGame {
         this.setLever(info.dir);
         break;
       case 'brake':
-        this.brake = !this.brake;
-        this.interior.setBrakeVisual(this.brake);
-        g.scoring.setBonus('brake', this.brake ? 0.7 : 1);
-        g.sfx.switch({ type: 'delayed' });
-        this.popup(this.brake ? 'Fren: tren yavaşlıyor (skor ×0.7)' : 'Fren bırakıldı', 'hint');
+        this.toggleBrake();
+        break;
+      case 'throttle':
+        // kademe noktasına tık: o kademeye; koldaki topuza tık: bir kademe aç (tamdan sonra sıfıra döner)
+        this.setThrottle(info.level ?? (this.throttle + 1) % NOTCH_COUNT);
         break;
       case 'cord':
         g.blowWhistle();
@@ -3105,6 +3117,12 @@ export class InteriorGame {
         break;
       case 'coal':
         if (h === 'shovel') {
+          const r = takeCoal(this.coal); // her kürek stoktan 1 düşer
+          if (!r.ok) {
+            g.sfx.invalid();
+            break;
+          }
+          this.coal = r.stock;
           this.setHeld('shovelCoal');
           g.sfx.coal();
           g.sfx.ui({ kind: 'click' });
@@ -3483,12 +3501,16 @@ export class InteriorGame {
     this.platform.update(dt);
     // Basınç düşer; düşük basınçta görev
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
-    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * (this.brake ? 0.6 : 1) * (this.stopTimer > 0 ? 0.4 : 1));
+    // tüketim: gaz kademesi × vagon sayısı; durakta beklerken ve frendeyken rölanti
+    const idle = this.stopTimer > 0 || this.brake;
+    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle }));
+    this.water = waterAfter(this.water, g.speed * dt); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
       this.popup('Basınç düşüyor! Kazanı besle', 'warn');
     }
     this.interior.setPressure(this.pressure / BOILER.max);
+    this.interior.setFuel(this.water / WATER.max, this.coal / COAL.start);
 
     // Makas kolu: yeni makas gelince kol DÜZ konumuna döner
     const zone = g.switches.activeZone();
@@ -3924,11 +3946,15 @@ export class InteriorGame {
   /** Kazanı besle: basınç artar, kürek boşalır */
   _feedBoiler() {
     const g = this.game;
-    this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+    // su yetersizse kazan buhar yapmaz: kömür boşa gider, basınç artmaz
+    const dry = !canRaisePressure(this.water);
+    if (!dry) this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+    else this.popup('💧 Su yok — basınç çıkmıyor', 'warn');
     g.tutorial?.complete('coal');
     g.sfx.coal({ throwIn: true });
     this.setHeld('shovel');
     g.sfx.rumble();
+    if (dry) return;
     const bt = this.tasks.find((t) => t.type === 'boiler');
     if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
   }
@@ -4055,12 +4081,42 @@ export class InteriorGame {
     this.playerLight.distance = this.lantern ? 14 : 9;
   }
 
-  /** Hız çarpanı: kazan basıncı ve fren */
+  /** Hız çarpanı: yalnızca kazan basıncı (düşük basınçta yavaşlar ama durmaz: durağa varış hep mümkün). Fren ayrı: Game.speedTarget */
   speedFactor() {
     const p = Math.min(1, this.pressure / BOILER.lowThreshold);
-    let f = 0.4 + 0.6 * p;
-    if (this.brake) f *= 0.5;
-    return f;
+    return 0.4 + 0.6 * p;
+  }
+
+  /** Gaz kolu: kademe 0..3. silent: ses yok (kayıttan yükleme) */
+  setThrottle(n, { silent = false, instant = false } = {}) {
+    const k = clampNotch(n);
+    if (k === this.throttle && !instant) return;
+    this.throttle = k;
+    this.interior.setThrottleVisual(k, instant);
+    if (!silent) this.game.sfx.switch({ type: 'delayed' });
+  }
+
+  /** Fren: tren durur (durak şalteri çekiliyse otomatik fren devreye girer, bu fren yok sayılır) */
+  toggleBrake() {
+    const g = this.game;
+    this.brake = !this.brake;
+    this.interior.setBrakeVisual(this.brake);
+    g.sfx.switch({ type: 'delayed' });
+  }
+
+  /** Perondaki su vincinden kazan suyunu doldur: 2 ◆ (spend 'water') */
+  fillWater() {
+    const g = this.game;
+    const cost = waterFillCost(this.water);
+    if (cost === null || g.biz.balance < cost || !g.biz.spend(cost, 'water')) {
+      g.sfx.invalid();
+      return false;
+    }
+    this.water = WATER.max;
+    g.persistBusiness();
+    g.sfx.coal({ throwIn: true });
+    g.sfx.ui({ kind: 'click' });
+    return true;
   }
 
   /** HUD ve tren haritası için görev listesi */
