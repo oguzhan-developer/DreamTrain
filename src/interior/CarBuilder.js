@@ -766,18 +766,15 @@ function buildCab(car, skin, tex) {
   tKnob.position.y = THR_L + 0.02;
   tPivot.add(tKnob);
   thr.add(tPivot);
+  // Kademe düğmeleri: kolun yanında, kendi ayrı tıklama kutularıyla (her biri ayrı seçilir; kol tıklanmaz)
   const tDots = THR_A.map((a, i) => {
-    const d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5a4a30 }));
-    d.position.set(0.07, 0.04, THR_L * Math.sin(a));
+    const d = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.15), new THREE.MeshBasicMaterial({ color: 0x5a4a30 }));
+    d.position.set(0.19, 0.04, THR_L * Math.sin(a));
     thr.add(d);
+    interactable(d, { kind: 'throttle', level: i });
     return d;
   });
-  // Tek isabet hacmi kolun tüm yayını kaplar; kademe, bakılan noktanın yaydaki açısından seçilir (InteriorGame).
-  // Ayrı kademe kutuları eğik bakışta birbirini örtüyordu.
-  const tHit = new THREE.Mesh(new THREE.BoxGeometry(0.2, THR_L + 0.06, THR_L * 1.25), new THREE.MeshBasicMaterial({ visible: false }));
-  tHit.position.set(0, (THR_L + 0.06) / 2 + 0.03, 0);
-  thr.add(tHit);
-  interactable(tHit, { kind: 'throttle', angles: THR_A, len: THR_L });
+  thr.add(kit.mesh([part(PRIM.box, DARK, { p: [0.19, 0.012, 0], s: [0.17, 0.025, 0.8] })], { metal: true }));
   thr.position.set(0.82, F + 1.07, -len / 2 + 0.98);
   thr.rotation.x = -0.35; // konsolun eğik üst paneliyle aynı eğim
   thr.userData.pivot = tPivot;

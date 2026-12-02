@@ -3663,7 +3663,7 @@ export class InteriorGame {
         this.setLever(info.dir);
         break;
       case 'throttle':
-        this.setThrottle(info.angles ? this._throttleNotchAt(hv) : (info.level ?? (this.throttle + 1) % NOTCH_COUNT));
+        this.setThrottle(info.level);
         break;
       case 'cord':
         g.blowWhistle();
@@ -4749,29 +4749,6 @@ export class InteriorGame {
   speedFactor() {
     const p = Math.min(1, this.pressure / BOILER.lowThreshold);
     return 0.4 + 0.6 * p;
-  }
-
-  /** Bakışın işaret ettiği gaz kolu kademesi. */
-  _throttleNotchAt(hv) {
-    // her kademenin iki işareti: tabandaki nokta ve kolun o kademedeki topuzu; bakış ışınına en yakın işaretin kademesi
-    // seçilir (tabana da topuza da bakınca doğru sonuç)
-    const lev = hv.obj.parent;
-    const ray = this.raycaster.ray;
-    const o = lev.worldToLocal(ray.origin.clone());
-    const dir = lev.worldToLocal(ray.origin.clone().add(ray.direction)).sub(o).normalize();
-    const L = hv.info.len ?? 0.56;
-    const local = new THREE.Ray(o, dir);
-    const A = new THREE.Vector3();
-    const B = new THREE.Vector3();
-    let best = 0;
-    let bestD = Infinity;
-    hv.info.angles.forEach((a, i) => {
-      A.set(0, 0.04, L * Math.sin(a));
-      B.set(0, L * Math.cos(a), L * Math.sin(a));
-      const d = Math.min(local.distanceSqToPoint(A), local.distanceSqToPoint(B));
-      if (d < bestD) (bestD = d), (best = i);
-    });
-    return best;
   }
 
   setThrottle(n, { silent = false, instant = false } = {}) {
