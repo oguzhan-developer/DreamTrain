@@ -12,6 +12,7 @@ import { STAFF, STAFF_ORDER, canHire, maintenanceWithStaff, repairWithStaff } fr
 import { offersFor, canAccept } from './Contracts.js';
 import { dishSale, dishCost } from './FoodSales.js';
 import { drainFactor, accelFactor } from './TrainPhysics.js';
+import { UPGRADE_ORDER, MAX_LEVEL, LOUNGE_MAX, canUpgrade, upgradePrice, comfortFareMul, kitchenMul, topSpeedBonus, drainMultiplier, loungeMul, loungePrice, defaultUpgrades } from './Upgrades.js';
 import { BOILER } from '../config/gameConfig.js';
 import { RECIPES, tipFor } from '../interior/KitchenSystem.js';
 
@@ -39,6 +40,7 @@ export const MODEL = {
   mealPerMin: 0.5, // yemek siparişi (dakikada, tüm yolcular)
   snackPerMinMax: 2, // tamamen buna odaklanan oyuncunun dakikada karşılayabildiği atıştırmalık isteği
   snackMeanAsk: (BUSINESS.buffet.askEvery[0] + BUSINESS.buffet.askEvery[1]) / 2,
+  topThrottleShare: 0.5, // sürüş süresinin tam gazda geçen payı (silindir yükseltmesi ortalama hıza bu oranda yansır)
   stokerWasteSaved: true, // ateşçi küreği tam gerektiği kadar atar (israf yok)
   stokerMissMul: 0.5, // kazan basıncı sorunlarından kaçan durak azalır
   stokerPBonus: 0.05, // ateşçi oyuncuyu kürekten kurtarır: bilet kesmeye vakit kalır
@@ -71,7 +73,9 @@ export const PLAYERS = {
 export const initialState = (o = {}) => ({
   balance: o.balance ?? BUSINESS.startBalance,
   rep: o.rep ?? BUSINESS.startReputation,
-  cars: { passenger: 1, dining: 0, observation: 0, collection: 0, ...(o.cars || {}) },
+  cars: { passenger: 1, dining: 0, observation: 0, collection: 0, vip: 0, post: 0, freight: 0, ...(o.cars || {}) },
+  up: { ...defaultUpgrades(), ...(o.up || {}) }, // vagon / lokomotif yükseltme seviyeleri
+  lounge: o.lounge ? o.lounge.slice() : Array(BUSINESS.stations.count).fill(0), // durak sırası (no mod 12) → bekleme salonu seviyesi
   staff: { stoker: false, conductor: false, waiter: false, technician: false, ...(o.staff || {}) },
   coal: o.coal ?? COAL.start,
   water: o.water ?? WATER.start,
@@ -81,7 +85,7 @@ export const initialState = (o = {}) => ({
   tripNo: 0,
   timeSec: 0,
 });
-const cloneState = (s) => ({ ...s, cars: { ...s.cars }, staff: { ...s.staff }, contracts: s.contracts.map((c) => ({ ...c })) });
+const cloneState = (s) => ({ ...s, cars: { ...s.cars }, up: { ...s.up }, lounge: s.lounge.slice(), staff: { ...s.staff }, contracts: s.contracts.map((c) => ({ ...c })) });
 
 export const layoutOf = (st) => {
   const t = [];
@@ -97,12 +101,18 @@ export function simulateTrip(st, routeId, pl, rand) {
   const S = r.stops;
   const types = layoutOf(st);
   const wagons = types.length;
-  const seats = MODEL.maxSeatsPerCar * st.cars.passenger;
-  const fareMul = fareMultiplier(types);
+  const hasVip = st.cars.vip > 0;
+  const hasPost = st.cars.post > 0;
+  const seats = MODEL.maxSeatsPerCar * st.cars.passenger + (hasVip ? BUSINESS.vip.seats : 0);
+  const fareMul = fareMultiplier(types) * comfortFareMul(st.up);
+  const kMul = kitchenMul(st.up);
+  const dMul = drainMultiplier(st.up, types);
+  const speed = pl.speed + topSpeedBonus(st.up) * MODEL.topThrottleShare;
+  const contractMul = hasPost ? BUSINESS.post.rewardMul : 1;
   const staff = st.staff;
   const hasDining = st.cars.dining > 0;
   const rep0 = st.rep;
-  const inc = { tickets: 0, tips: 0, food: 0, contract: 0 };
+  const inc = { tickets: 0, tips: 0, food: 0, contract: 0, other: 0 };
   const exp = { fuel: 0, water: 0, supplies: 0, maintenance: 0, repair: 0, staff: 0 };
   const pay = (amount, cat) => {
     const a = Math.floor(Math.max(0, Math.min(amount, st.balance)) * 100) / 100;
@@ -113,7 +123,7 @@ export function simulateTrip(st, routeId, pl, rand) {
   const eP = Math.min(1, pl.p + (staff.stoker ? MODEL.stokerPBonus : 0));
   const pTicket = staff.conductor ? eP + (1 - eP) * MODEL.conductorCatch : eP;
   const pMiss = pl.miss * (staff.stoker ? MODEL.stokerMissMul : 1);
-  const pHappy = Math.min(1, pl.happy + (hasDining ? MODEL.paxHappyWithDining * (pl.meal > 0 ? 1 : 0) : 0));
+  const pHappy = Math.min(1, pl.happy + (hasDining ? MODEL.paxHappyWithDining * (pl.meal > 0 ? 1 : 0) : 0) + (st.up.comfort || 0) * 0.05);
   const waste = staff.stoker && MODEL.stokerWasteSaved ? 1 : pl.waste;
   const sizeSlow = 1 - MODEL.speedWagonLoss * (1 - accelFactor(wagons));
   let pending = 0;
@@ -127,29 +137,34 @@ export function simulateTrip(st, routeId, pl, rand) {
   for (let i = 0; i < S; i++) {
     const stopAbs = st.stopNo + i;
     // --- durakta: biniş
-    const n = waitingPassengers({ reputation: st.rep, demandMul: r.demand, cars: st.cars.passenger, rand });
+    const n = waitingPassengers({ reputation: st.rep, demandMul: r.demand, cars: st.cars.passenger, stationMul: loungeMul(st.lounge[stopAbs % st.lounge.length]), rand });
     const k = Math.min(n, Math.max(0, seats - onboard.length));
     for (let j = 0; j < k; j++) {
+      // VIP vagonu: boş VIP koltuğu varsa yolcuların `pref` oranı oraya oturur (bileti ×3)
+      const vip = hasVip && onboard.filter((x) => x.vip).length < BUSINESS.vip.seats && rand() < BUSINESS.vip.pref;
       const ride = Math.min(1 + Math.floor(rand() * BUSINESS.sim.maxRide), S - i);
       const cls = pickFareClass(st.rep, rand, BUSINESS.standardAt);
-      const fare = r2(BUSINESS.fare[cls] * ride * r.fare * fareMul);
-      onboard.push({ dest: i + 1, fare, ticketed: rand() < pTicket });
+      const fare = r2(BUSINESS.fare[cls] * ride * r.fare * fareMul * (vip ? BUSINESS.vip.fare : 1));
+      onboard.push({ dest: i + 1, fare, ticketed: rand() < pTicket, vip });
       pax++;
     }
     // sözleşme teklifi (oyuncu kabul eder: en çok ödeyen, bu seferin içinde teslim edilebilen)
     if (rand() < pl.contract) {
-      const offer = offersFor(stopAbs)
+      const offers = offersFor(stopAbs)
         .filter((o) => o.k <= S - i)
-        .sort((a, b) => b.reward - a.reward)[0];
-      if (offer && canAccept(offer, { reputation: st.rep, contracts: st.contracts }).ok) st.contracts.push({ id: offer.id, toNo: offer.toNo, reward: offer.reward });
+        .sort((a, b) => b.reward - a.reward);
+      for (const o of hasPost ? offers : offers.slice(0, 1)) {
+        const offer = { ...o, reward: Math.round(o.reward * contractMul * 10) / 10 }; // posta vagonu: ödül ×1,5, yuva +2
+        if (canAccept(offer, { reputation: st.rep, contracts: st.contracts, maxContracts: BUSINESS.contracts.maxActive + (hasPost ? BUSINESS.post.slots : 0) }).ok) st.contracts.push({ id: offer.id, toNo: offer.toNo, reward: offer.reward });
+      }
     }
     if (i > 0 || st.tripNo > 0) if (rand() >= pl.late) addRep('onTime');
 
     // --- yol: kömür, süre, su, çarpma
     const gap = r.gap + (rand() * 2 - 1) * GAP_SPREAD;
-    const driveSec = gap / (pl.speed * sizeSlow);
+    const driveSec = gap / (speed * sizeSlow);
     const dwell = pl.dwell;
-    const pressure = BOILER.drainPerSec * (drainFactor(wagons, 2) * driveSec + drainFactor(wagons, 0, { idle: true }) * dwell);
+    const pressure = BOILER.drainPerSec * (drainFactor(wagons, 2, { mul: dMul }) * driveSec + drainFactor(wagons, 0, { idle: true, mul: dMul }) * dwell);
     const need = (pressure / BOILER.shovel) * waste;
     let slow = 1;
     if (st.coal < need + 1) {
@@ -176,9 +191,10 @@ export function simulateTrip(st, routeId, pl, rand) {
       for (let m = 0; m < meals; m++) {
         pay(MEAL.cost, 'supplies');
         if (rand() < 0.85) {
-          inc.food = r2(inc.food + MEAL.sale);
+          const sale = r2(MEAL.sale * kMul);
+          inc.food = r2(inc.food + sale);
           inc.tips = r2(inc.tips + MEAL.tipOk);
-          st.balance = r2(st.balance + MEAL.sale + MEAL.tipOk);
+          st.balance = r2(st.balance + sale + MEAL.tipOk);
         }
       }
       const attn = staff.waiter ? Math.max(pl.snack, MODEL.waiterAttention) : pl.snack;
@@ -186,8 +202,8 @@ export function simulateTrip(st, routeId, pl, rand) {
       const snacks = Math.floor((Math.min(ask, MODEL.snackPerMinMax) * attn * t) / 60 + rand());
       for (let m = 0; m < snacks; m++) {
         if (!pay(SNACK.cost, 'supplies') && st.balance < SNACK.cost) break;
-        inc.food = r2(inc.food + SNACK.sale);
-        st.balance = r2(st.balance + SNACK.sale);
+        inc.food = r2(inc.food + SNACK.sale * kMul);
+        st.balance = r2(st.balance + SNACK.sale * kMul);
       }
     }
 
@@ -228,6 +244,14 @@ export function simulateTrip(st, routeId, pl, rand) {
       st.balance = r2(st.balance + c.reward);
       addRep('contractDone');
     }
+    if (hasPost) {
+      inc.contract = r2(inc.contract + BUSINESS.post.perArrival);
+      st.balance = r2(st.balance + BUSINESS.post.perArrival);
+    }
+    if (st.cars.freight > 0) {
+      inc.other = r2(inc.other + BUSINESS.freight.perArrival);
+      st.balance = r2(st.balance + BUSINESS.freight.perArrival);
+    }
     // su vinci: bakiye yetmezse bedava
     if (st.water < pl.fillBelow) {
       const c = waterFillCost(st.water, st.balance);
@@ -245,7 +269,7 @@ export function simulateTrip(st, routeId, pl, rand) {
   inc.tickets = r2(pending);
   st.balance = r2(st.balance + pending);
   st.timeSec += secs;
-  const gross = r2(inc.tickets + inc.tips + inc.food + inc.contract);
+  const gross = r2(inc.tickets + inc.tips + inc.food + inc.contract + inc.other);
   const cost = r2(Object.values(exp).reduce((a, b) => a + b, 0));
   return { route: routeId, inc, exp, gross, cost, net: r2(gross - cost), minutes: secs / 60, rep: r2(st.rep - rep0), pax, crashes, missed };
 }
@@ -270,6 +294,70 @@ function meanNet(st, pl, seed, N = 10) {
 }
 
 const PASSENGER_MAX = WAGONS.passenger.max;
+const LATE_WAGONS = ['vip', 'post', 'freight'];
+const STATIONS = BUSINESS.stations.count;
+
+/** Geç oyunda alınabilecek her şeyin toplam bedeli (komple tamamlanmış durum; konfor 5 yolcu vagonu bedeliyle) */
+export function lateCatalogTotal() {
+  let sum = 0;
+  for (const t of LATE_WAGONS) sum += WAGONS[t].price;
+  for (const id of UPGRADE_ORDER) for (let l = 0; l < MAX_LEVEL; l++) sum += upgradePrice(id, l, { passengerCars: PASSENGER_MAX });
+  for (let l = 0; l < LOUNGE_MAX; l++) sum += loungePrice(l) * STATIONS;
+  return sum;
+}
+
+/** Şu an alınabilir geç oyun hedefleri (bakiye hariç kurallar): vagonlar, yükseltmeler, bir sonraki bekleme salonu seviyesi */
+export function lateCandidates(st) {
+  const types = layoutOf(st);
+  const out = [];
+  for (const id of LATE_WAGONS) if (canBuy(id, { balance: Infinity, reputation: st.rep }, types).ok) out.push({ kind: 'wagon', id, price: WAGONS[id].price });
+  for (const id of UPGRADE_ORDER) {
+    const chk = canUpgrade(id, { balance: Infinity, upgrades: st.up }, types);
+    if (chk.ok) out.push({ kind: 'upgrade', id, price: chk.price });
+  }
+  const m = Math.min(...st.lounge);
+  if (m < LOUNGE_MAX) out.push({ kind: 'station', id: 'lounge', level: m + 1, price: loungePrice(m) });
+  return out;
+}
+
+function applyCandidate(st, c) {
+  if (c.kind === 'wagon') st.cars[c.id]++;
+  else if (c.kind === 'upgrade') st.up[c.id]++;
+  else {
+    const m = Math.min(...st.lounge);
+    const from = st.stopNo % STATIONS; // oyuncu önce yolunun üstündeki durakları yatırımlar
+    for (let o = 0; o < STATIONS; o++) {
+      const i = (from + o) % STATIONS;
+      if (st.lounge[i] === m) {
+        st.lounge[i]++;
+        break;
+      }
+    }
+  }
+}
+
+/** Hedefin geri dönüşü: dakika başına ek net / bedel (eşlenmiş örneklerle). İstasyon: bütün durakların bir seviye artması / durak sayısı. */
+function roiOf(st, c, pl, seed, N = 10) {
+  const run = (s0) => {
+    let net = 0;
+    let min = 0;
+    for (let s = 0; s < N; s++) {
+      const r = simulateTrip(cloneState(s0), s0.route, pl, rng(mix(seed, st.tripNo, 91, s)));
+      net += r.net;
+      min += r.minutes;
+    }
+    return net / min;
+  };
+  const a = cloneState(st);
+  const b = cloneState(st);
+  if (c.kind === 'station') {
+    a.lounge.fill(c.level - 1);
+    b.lounge.fill(c.level);
+    return (run(b) - run(a)) / STATIONS / c.price;
+  }
+  applyCandidate(b, c);
+  return (run(b) - run(a)) / c.price;
+}
 const allWagons = (st) => st.cars.passenger >= PASSENGER_MAX && st.cars.dining && st.cars.observation && st.cars.collection;
 const allRoutes = (st) => ROUTE_ORDER.every((id) => canSelect(id, { reputation: st.rep }, layoutOf(st)).ok);
 
@@ -285,6 +373,9 @@ export function simulateCareer({ player = 'mid', seed = 1, trips = 60, start = {
   const miles = { staff: {} };
   const bought = {};
   let invested = 0;
+  let lateSpent = 0;
+  const lateTotal = lateCatalogTotal();
+  const roiCache = new Map(); // hedef anahtarı → { roi, t }: geri dönüş 4 sefer boyunca yeniden hesaplanmaz
   for (let t = 1; t <= trips; t++) {
     // rota seçimi: kilidi açık olanlar arasında dakika başına beklenen net en yüksek
     let best = null;
@@ -298,16 +389,25 @@ export function simulateCareer({ player = 'mid', seed = 1, trips = 60, start = {
     const rep = simulateTrip(st, st.route, pl, rand);
     // Nuri: satın almalar
     const buys = [];
+    let waiting = false; // eski sıradaki bir vagon için para birikiyor (yeni hedefler beklemeli)
+    const lockedPrice = new Map(); // yalnızca itibar kilidi bekleyen eski vagonlar: bedelleri ayrılır (kilit açılınca alınabilsin)
     for (let guard = 0; guard < 10; guard++) {
       let did = false;
+      waiting = false;
+      lockedPrice.clear();
       const counts = { passenger: 1 }; // başlangıçta 1 yolcu vagonu var
       for (const type of pl.order) {
         counts[type] = (counts[type] || 0) + 1;
         const have = st.cars[type] || 0;
         if (have >= counts[type]) continue; // sırada bu kopya zaten alınmış
         const chk = canBuy(type, { balance: st.balance - pl.reserve, reputation: st.rep }, layoutOf(st));
-        if (chk.reason === 'reputation' || chk.reason === 'requires' || chk.reason === 'max') continue;
+        if (chk.reason === 'reputation' || chk.reason === 'requires' || chk.reason === 'max') {
+          if (chk.reason === 'reputation') lockedPrice.set(type, WAGONS[type].price);
+          continue;
+        }
+        waiting = true;
         if (chk.ok) {
+          waiting = false;
           st.balance = r2(st.balance - WAGONS[type].price);
           st.cars[type]++;
           invested += WAGONS[type].price;
@@ -320,6 +420,35 @@ export function simulateCareer({ player = 'mid', seed = 1, trips = 60, start = {
       }
       if (!did) break;
     }
+    // geç oyun: eski sıra bitince (ya da yalnızca itibar kilidi kaldıysa) en iyi geri dönüşlü hedef; yetmezse en iyisi için biriktirilir
+    if (!waiting) {
+      const reserve = pl.reserve + [...lockedPrice.values()].reduce((a, b) => a + b, 0);
+      for (let guard = 0; guard < 6; guard++) {
+        const cands = lateCandidates(st);
+        if (!cands.length) break;
+        const avail = st.balance - reserve;
+        if (avail < Math.min(...cands.map((c) => c.price))) break;
+        const ranked = cands
+          .map((c) => {
+            const key = `${c.kind}:${c.id}:${c.level ?? (c.kind === 'upgrade' ? st.up[c.id] : 0)}`;
+            let hit = roiCache.get(key);
+            if (!hit || t - hit.t >= 4) roiCache.set(key, (hit = { roi: roiOf(st, c, pl, seed), t }));
+            return { ...c, roi: hit.roi };
+          })
+          .sort((x, y) => y.roi - x.roi);
+        const best = ranked[0];
+        // en iyisi yetmiyorsa, onun geri dönüşünün %60'ından iyi ve alınabilen ilk hedefi al
+        const pick = best.price <= avail ? best : ranked.find((c) => c.price <= avail && c.roi >= best.roi * 0.6);
+        if (!pick) break;
+        st.balance = r2(st.balance - pick.price);
+        applyCandidate(st, pick);
+        invested += pick.price;
+        lateSpent += pick.price;
+        buys.push(pick.kind === 'station' ? `lounge${pick.level}` : pick.id + (pick.kind === 'upgrade' ? st.up[pick.id] : ''));
+        bought[pick.id] = bought[pick.id] || [];
+        bought[pick.id].push(t);
+      }
+    }
     for (const role of STAFF_ORDER) {
       if (st.staff[role] || !canHire(role, { reputation: st.rep, staff: st.staff }, layoutOf(st)).ok) continue;
       const without = meanNet(st, pl, seed + 1);
@@ -330,7 +459,7 @@ export function simulateCareer({ player = 'mid', seed = 1, trips = 60, start = {
         buys.push(role);
       }
     }
-    rows.push({ trip: t, ...rep, balance: st.balance, repNow: r2(st.rep), cars: { ...st.cars }, staff: { ...st.staff }, buys, invested });
+    rows.push({ trip: t, ...rep, balance: st.balance, repNow: r2(st.rep), cars: { ...st.cars }, up: { ...st.up }, lounge: st.lounge.slice(), staff: { ...st.staff }, buys, invested, lateSpent, lateDone: lateSpent / lateTotal });
     if (bought.passenger?.length >= 1) miles.passenger2 ??= bought.passenger[0];
     if (st.cars.dining) miles.dining ??= bought.dining[0];
     if (st.cars.observation) miles.observation ??= bought.observation[0];
@@ -338,6 +467,9 @@ export function simulateCareer({ player = 'mid', seed = 1, trips = 60, start = {
     if (allWagons(st)) miles.allWagons ??= t;
     if (allRoutes(st)) miles.allRoutes ??= t;
     if (miles.allWagons && miles.allRoutes) miles.all ??= t;
+    if (lateSpent >= lateTotal) miles.late ??= t; // geç oyun hedeflerinin hepsi alındı
+    if (st.cars.vip) miles.vip ??= t;
+    if (UPGRADE_ORDER.every((id) => st.up[id] >= MAX_LEVEL)) miles.upgrades ??= t;
     if (stopWhenDone && miles.all && miles.staff.technician) break;
   }
   return { player: pl.id, rows, miles, bought, state: st };
@@ -353,7 +485,7 @@ export function careerStats(player, { n = 40, trips = 60, seed0 = 1 } = {}) {
   };
   const m = (f) => med(runs.map(f));
   const miles = {};
-  for (const k of ['passenger2', 'dining', 'observation', 'collection', 'allWagons', 'allRoutes', 'all']) miles[k] = m((r) => r.miles[k]);
+  for (const k of ['passenger2', 'dining', 'observation', 'collection', 'allWagons', 'allRoutes', 'all', 'late', 'vip', 'upgrades']) miles[k] = m((r) => r.miles[k]);
   const staff = {};
   for (const role of STAFF_ORDER) staff[role] = m((r) => r.miles.staff[role]);
   return { player, runs, miles, staff, med };

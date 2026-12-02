@@ -27,7 +27,7 @@ export function offersFor(stopNo) {
 }
 
 /** Kayıttan okunan listeyi güvenli biçime getirir (bozuk girdiler atılır, en fazla maxActive) */
-export function sanitizeContracts(list) {
+export function sanitizeContracts(list, max = C.maxActive) {
   if (!Array.isArray(list)) return [];
   const out = [];
   for (const c of list) {
@@ -37,7 +37,7 @@ export function sanitizeContracts(list) {
     const toNo = Math.floor(c.toNo);
     out.push({ id: c.id, toNo, dueNo: Number.isFinite(c.dueNo) ? Math.floor(c.dueNo) : toNo, reward: Math.max(0, c.reward) });
   }
-  return out.slice(0, C.maxActive);
+  return out.slice(0, max);
 }
 
 /** Kabul edilebilir mi? reason: 'reputation' | 'full' | 'taken' ; need: itibar eşiği */
@@ -45,7 +45,7 @@ export function canAccept(offer, business) {
   const list = business?.contracts || [];
   if (list.some((c) => c.id === offer.id)) return { ok: false, reason: 'taken' };
   if ((business?.reputation ?? 0) < C.reputation) return { ok: false, reason: 'reputation', need: C.reputation };
-  if (list.length >= C.maxActive) return { ok: false, reason: 'full' };
+  if (list.length >= (business?.maxContracts ?? C.maxActive)) return { ok: false, reason: 'full' };
   return { ok: true, reason: null };
 }
 

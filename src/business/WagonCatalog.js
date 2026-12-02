@@ -3,6 +3,7 @@
 // toplamı business.stats.invested / carsBought'ta tutulur.
 
 import { MAX_PASSENGER_CARS, sanitizeCars } from './Cars.js';
+import { BUSINESS } from './BusinessConfig.js';
 
 export { MAX_PASSENGER_CARS, sanitizeCars };
 
@@ -15,8 +16,12 @@ export const WAGONS = {
   dining: { type: 'dining', name: 'Yemekli Vagon', icon: '🍽️', price: 260, upkeep: 4, tables: 3, max: 1, requires: { passenger: 1 }, reputation: 0, available: true },
   observation: { type: 'observation', name: 'Gözlem Vagonu', icon: '🔭', price: 700, upkeep: 4, touristBonus: 0.3, max: 1, requires: null, reputation: 30, available: true },
   collection: { type: 'collection', name: 'Koleksiyon Vagonu', icon: '🏆', price: 250, upkeep: 2, max: 1, requires: null, reputation: 20, available: true },
+  // Geç oyun vagonları (tasarım §12): ağırlık = drainExtra (kazan tüketimi artışı, TrainPhysics.drainFactor)
+  vip: { type: 'vip', name: 'VIP Vagonu', icon: '👑', price: 5600, upkeep: 8, seats: BUSINESS.vip.seats, fareMul: BUSINESS.vip.fare, max: 1, requires: { passenger: 1 }, reputation: 50, available: true },
+  post: { type: 'post', name: 'Posta Vagonu', icon: '📮', price: 2600, upkeep: 3, slots: BUSINESS.post.slots, max: 1, requires: null, reputation: 0, available: true },
+  freight: { type: 'freight', name: 'Yük Vagonu', icon: '📦', price: 2200, upkeep: 3, drainExtra: 0.3, max: 1, requires: null, reputation: 0, available: true },
 };
-export const CATALOG_ORDER = ['passenger', 'dining', 'observation', 'collection'];
+export const CATALOG_ORDER = ['passenger', 'dining', 'observation', 'collection', 'vip', 'post', 'freight'];
 
 const count = (types, t) => types.filter((x) => x === t).length;
 
@@ -61,5 +66,8 @@ export function capacityOf(type) {
   if (w.seats) return { icon: '🪑', n: w.seats };
   if (w.tables) return { icon: '🍽', n: w.tables };
   if (w.touristBonus) return { icon: '📷', n: `+%${Math.round(w.touristBonus * 100)}` };
+  if (w.slots) return { icon: '📮', n: `+${w.slots}` };
+  if (w.drainExtra) return { icon: '⚖️', n: `+%${Math.round(w.drainExtra * 100)}` };
+  return null;
   return null;
 }

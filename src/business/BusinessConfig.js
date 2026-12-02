@@ -33,6 +33,21 @@ export const BUSINESS = {
   // Posta sözleşmeleri (bkz. Contracts.js): durakta 2 teklif, ödül = base + perStop·k ◆ (k = hedefe durak sayısı)
   contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 3, perStop: 2 },
 
+  // Geç oyun yatırımları (bkz. Upgrades.js, tasarım §12). prices: seviye başına bedel (◆); comfort bedeli yolcu vagonu sayısıyla çarpılır.
+  upgrades: {
+    maxLevel: 3,
+    comfort: { prices: [300, 520, 820], fare: 0.1, happy: 0.05 }, // seviye başına bilet ücreti +%10, yolcu memnuniyeti başlangıcı +0,05
+    kitchen: { prices: [700, 1150, 1750], food: 0.15 }, // seviye başına yemek / büfe satışı +%15
+    boiler: { prices: [900, 1500, 2300], drain: 0.12 }, // seviye başına kazan tüketimi −%12
+    cylinder: { prices: [1000, 1700, 2600], topSpeed: 1.5 }, // seviye başına tam gaz hedef hızı +1,5 m/s
+  },
+  // İstasyon yatırımı (yalnızca bulunulan durak, durak adına göre): bekleme salonu seviye 1–2 = o durakta bekleyen yolcu +%25 / +%50
+  stations: { count: 12, lounge: { prices: [330, 620], boost: [0.25, 0.5] } },
+  // Yeni pahalı vagonlar: VIP (az koltuk, ücret ×3; boşken yolcuların `pref` oranı VIP koltuğu seçer), posta (sözleşme yuvası +2, ödül ×1,5, varışta sabit gelir), yük (varışta 'other' geliri)
+  vip: { fare: 3, seats: 8, pref: 0.3 },
+  post: { slots: 2, rewardMul: 1.5, perArrival: 3 },
+  freight: { perArrival: 6 },
+
   // Ekonomi modeli (src/business/EconomyModel.js) için: yolculuk uzunluğu (1–3 durak) ve bahşiş olasılığı
   sim: {
     maxRide: 3,
@@ -51,7 +66,7 @@ export function emptyLedger() {
 
 export function defaultStats() {
   // invested/carsBought: vagon satın alımları (yatırım; sefer defterine yazılmaz, sefer kârını bozmaz)
-  return { tripsSettled: 0, ticketsSettled: 0, lateTickets: 0, voidTickets: 0, missedRevenue: 0, invested: 0, carsBought: 0 };
+  return { tripsSettled: 0, ticketsSettled: 0, lateTickets: 0, voidTickets: 0, missedRevenue: 0, invested: 0, carsBought: 0, upgradesBought: 0 };
 }
 
 /** Kayıttaki `business` bloğunun varsayılanı */
@@ -69,5 +84,7 @@ export function defaultBusiness() {
     settledIds: [],
     staff: { stoker: false, conductor: false, waiter: false, technician: false },
     contracts: [],
+    upgrades: { comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 }, // vagon / lokomotif yükseltme seviyeleri (0–3)
+    stations: {}, // durak adı → { lounge: 0–2 }
   };
 }

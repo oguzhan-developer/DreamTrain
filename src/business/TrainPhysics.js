@@ -23,7 +23,7 @@ export const PHYSICS = {
 export const clampNotch = (n) => Math.max(0, Math.min(NOTCH_COUNT - 1, Math.round(Number.isFinite(n) ? n : DEFAULT_NOTCH)));
 
 /** Kademenin hedef hızı (m/s) */
-export const notchSpeed = (n) => NOTCH_SPEED[clampNotch(n)];
+export const notchSpeed = (n, topBonus = 0) => NOTCH_SPEED[clampNotch(n)] + (clampNotch(n) === NOTCH_COUNT - 1 ? Math.max(0, topBonus || 0) : 0); // topBonus: silindir yükseltmesi, yalnızca tam gazda
 
 const extra = (wagons) => Math.max(0, Math.floor(Number.isFinite(wagons) ? wagons : 1) - 1);
 
@@ -33,18 +33,18 @@ export function accelFactor(wagons) {
 }
 
 /** Kazan tüketim çarpanı: (1 + 0,18 × (vagon−1)) × kademe çarpanı. idle: durakta bekleme = rölanti */
-export function drainFactor(wagons, notch, { idle = false } = {}) {
+export function drainFactor(wagons, notch, { idle = false, mul = 1 } = {}) {
   const k = idle ? NOTCH_DRAIN[0] : NOTCH_DRAIN[clampNotch(notch)];
-  return (1 + PHYSICS.drainPerWagon * extra(wagons)) * k;
+  return (1 + PHYSICS.drainPerWagon * extra(wagons)) * k * (Number.isFinite(mul) && mul > 0 ? mul : 1); // mul: kazan verimi yükseltmesi ve ağır vagonlar (Upgrades.drainMultiplier)
 }
 
 /**
  * Hedef hız: gaz kademesi × basınç etkisi; fren varsa 0.
  * pressureFactor: 0..1 (InteriorGame.speedFactor: düşük basınçta hız düşer ama sıfırlanmaz).
  */
-export function driveTarget(notch, { brake = false, pressureFactor = 1 } = {}) {
+export function driveTarget(notch, { brake = false, pressureFactor = 1, topBonus = 0 } = {}) {
   if (brake) return 0;
-  return notchSpeed(notch) * pressureFactor;
+  return notchSpeed(notch, topBonus) * pressureFactor;
 }
 
 /** Hızı hedefe doğru bir adım ilerlet (üstel yaklaşma). Hızlanma ağırlıkla yavaşlar, yavaşlama etkilenmez. */

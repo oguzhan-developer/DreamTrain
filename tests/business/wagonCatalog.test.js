@@ -17,7 +17,7 @@ describe('WagonCatalog', () => {
       expect(WAGONS[t].upkeep).toBeGreaterThan(0);
     }
     expect(WAGONS.passenger.price).toBeLessThan(WAGONS.dining.price); // ilk ek vagon en ucuz
-    expect(CATALOG_ORDER).toEqual(['passenger', 'dining', 'observation', 'collection']);
+    expect(CATALOG_ORDER).toEqual(['passenger', 'dining', 'observation', 'collection', 'vip', 'post', 'freight']);
     expect(MAX_PASSENGER_CARS).toBe(LAYOUT_MAX);
   });
 

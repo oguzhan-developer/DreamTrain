@@ -1,7 +1,7 @@
 // Kalıcı tren dizilimi kuralları (saf mantık): business.cars = kabin + kazan hariç, önden arkaya vagon türleri.
 
 export const MAX_PASSENGER_CARS = 5; // TrainLayout.MAX_PASSENGER_CARS ile aynı (testle doğrulanır)
-export const OWNABLE_CARS = ['passenger', 'dining', 'observation', 'collection'];
+export const OWNABLE_CARS = ['passenger', 'dining', 'observation', 'collection', 'vip', 'post', 'freight'];
 
 /** Verilen vagon listesini güvenli biçime getirir: yalnızca bilinen türler, özel vagonlar birer tane, en fazla 5 yolcu, en az 1 yolcu vagonu. */
 export function sanitizeCars(cars) {

@@ -137,15 +137,49 @@ Model: `src/business/EconomyModel.js` (saf, seed'li; gerçek modüllerin fonksiy
 
 | Sefer | 1 | 2 | 3 | 4 | 5 | 8 | 10 | 12 | 15 | 20 | 25 | 30 | 40 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Zayıf | 33 ◆ / 1 | 37 / 1 | 39 / 1 | 44 / 1 | 45 / 1 | 53 / 1 | 59 / 1 | 59 / 1 | 65 / 1 | 79 / 2 | 85 / 2 | 175 / 2 | 1188 / 6 |
-| Orta | 41 / 1 | 57 / 1 | 69 / 1 | 81 / 1 | 62 / 2 | 181 / 2 | 68 / 4 | 155 / 6 | 982 / 7 | 2305 / 7 | 4065 / 8 | 6879 / 8 | 13520 / 8 |
-| İyi | 46 / 1 | 67 / 1 | 80 / 1 | 79 / 2 | 94 / 2 | 89 / 3 | 78 / 6 | 456 / 7 | 1473 / 8 | 4800 / 8 | 8359 / 8 | 11955 / 8 | 19226 / 8 |
+| Zayıf | 33 ◆ / 1 | 37 / 1 | 39 / 1 | 44 / 1 | 45 / 1 | 53 / 1 | 59 / 1 | 59 / 1 | 65 / 1 | 79 / 2 | 85 / 2 | 175 / 2 | 967 / 6 |
+| Orta | 41 / 1 | 57 / 1 | 69 / 1 | 81 / 1 | 62 / 2 | 181 / 2 | 68 / 4 | 155 / 6 | 798 / 7 | 797 / 7 | 359 / 8 | 495 / 8 | 1457 / 9 |
+| İyi | 46 / 1 | 67 / 1 | 80 / 1 | 79 / 2 | 94 / 2 | 89 / 3 | 78 / 6 | 456 / 7 | 193 / 8 | 519 / 8 | 3105 / 8 | 433 / 9 | 681 / 9 |
 
-Kilometre taşları (sefer): orta — yemekli 9, koleksiyon 14, gözlem 22, tümü 26; ateşçi 9, kondüktör 18, garson 9, teknisyen 14. İyi — yemekli 7, koleksiyon 9, gözlem 13, tümü 14. Zayıf — 2. vagon ~20, yemekli ~31; itibarı düşük kaldığı için gözlem/koleksiyon/Fırtına açılmaz ama kilitlenmez.
+Son iki sütun (30. ve 40. sefer) §12 yatırımlarından sonraki değerlerdir; 50. / 60. seferde orta oyuncu 1177 / 9775, iyi 9371 / 29188 (iyi oyuncu hedeflerini 46. seferde bitirir, bakiye ondan sonra birikir). Toplam vagon sayısı VIP / posta / yük vagonlarını da sayar.
+
+Kilometre taşları (sefer): orta — yemekli 9, koleksiyon 14, gözlem 21, tümü 26; ateşçi 9, kondüktör 18, garson 9, teknisyen 14. İyi — yemekli 7, koleksiyon 9, gözlem 13, tümü 14. Zayıf — 2. vagon ~20, yemekli ~31; itibarı düşük kaldığı için gözlem/koleksiyon/Fırtına açılmaz ama kilitlenmez.
 
 **Sefer süresi** (mesafe ÷ ortalama hız + durak bekleme; orta 9 m/s, durak ≈ 35 sn): ilk kısa sefer ≈ 6 dk (zayıf 8, iyi 5); ilk 25 seferin ortalaması orta oyuncuda ≈ 8,3 dk. "Hepsi açık" orta oyuncuda ≈ 3,5 saat.
 
 **Notlar**
 - Talep vagonla ölçeklendiği için gelir vagon sayısıyla büyür; vagon sayısı arttıkça brüt gelir bakım giderinden hızlı artar, bu yüzden gider oranı geç aşamada %15'e iner (bakım sabit kaldığı için). %35–55'i tüm kariyerde tutturmak ilk vagonu cezalandıracağı için yalnızca ilk aşamada (≈ %40) sağlanır; bakiye geç aşamada birikir.
 - "Hepsi açık" süresini asıl belirleyen itibar kilitleridir (gözlem 30, fırtına 35); itibar olayları bu yüzden sefer başına küçük tutulur.
+- Geç oyunda para birikmesi §12'deki yatırımlarla giderilir: orta oyuncunun 30. seferdeki bakiyesi 6879 ◆'dan ~500 ◆'a iner.
 - Bedava kömür/su kuralı (§3) sayesinde bakiye 0'da, kömür/su 0'da başlayan oyuncu da ilerler (testte doğrulanır).
+
+## 12. Geç oyun yatırımları
+
+Tüm vagonlar ve rotalar açıldıktan sonra paranın harcanacağı yer: vagon/lokomotif yükseltmeleri, istasyon yatırımları ve üç pahalı vagon. Hepsi Nuri'nin menüsünde (sekmeler: Hesap | Hat | Depo & Atölye | Personel | İstasyon). Sayılar `BusinessConfig.js` (`upgrades`, `stations`, `vip`, `post`, `freight`) ve `WagonCatalog.js` içindedir; mantık `Upgrades.js`'dedir. Satın alma YATIRIM'dır (bakiyeden düşer, sefer defterine yazılmaz; `stats.invested`, `stats.upgradesBought`). Kayıt: `business.upgrades = { comfort, kitchen, boiler, cylinder }` (0–3), `business.stations = { 'Durak Adı': { lounge: 1–2 } }`.
+
+| Hedef | Seviye / bedel (◆) | Etki | Kilit |
+|---|---|---|---|
+| 🛋️ Konfor (yolcu vagonları) | 300 / 520 / 820 × yolcu vagonu sayısı (5 vagonda 1500 / 2600 / 4100) | seviye başına bilet ücreti +%10, yolcu başlangıç memnuniyeti +0,05 | yolcu vagonu |
+| 🍳 Mutfak (yemekli vagon) | 700 / 1150 / 1750 | seviye başına yemek ve büfe satışı +%15 | yemekli vagon |
+| ♨️ Kazan verimi (lokomotif) | 900 / 1500 / 2300 | seviye başına kazan tüketimi −%12 | — |
+| ⚙️ Silindir (lokomotif) | 1000 / 1700 / 2600 | seviye başına tam gaz hedef hızı +1,5 m/s (sefer kısalır) | — |
+| 🪑 Bekleme salonu (durak başına) | 330 / 620 (12 durak için 11 400) | o durakta bekleyen yolcu +%25 / +%50, tavan aynı oranda esner | bulunulan durak |
+| 👑 VIP vagonu | 5600, bakım 8 | 8 koltuk, VIP koltuğundaki yolcunun bileti ×3; boş VIP koltuğu varsa yolcuların %30'u oraya oturur | itibar ≥ 50 |
+| 📮 Posta vagonu | 2600, bakım 3 | sözleşme yuvası +2 (4), ödül ×1,5, her varışta 3 ◆ posta geliri ('Sözleşme') | — |
+| 📦 Yük vagonu | 2200, bakım 3 | her varışta 6 ◆ ('Diğer'); ağırlık: kazan tüketimi +%30 | — |
+
+Toplam ≈ 43 600 ◆ (konfor 5 vagonda). En fazla birer VIP / posta / yük vagonu. Yeni vagonlar trenin sonuna eklenir; peron uzunluğu en uzun trene (tüm vagonlar) göre hesaplanır.
+
+**Görsel ipuçları.** Konfor: 1 koltuk minderine lacivert kılıf, 2 pirinç koltuk süsü, 3 koridor halısı. Mutfak: 1 masa örtüsü, 2 pirinç şamdan, 3 altın örtü. Bekleme salonu: peronda küçük kulübe (seviye 2'de kulübe + bank). Yeni vagonlar: VIP bordo-altın döşeme ve halı, posta mektup rafları ve çuvallar, yük sandık ve fıçılar.
+
+**Model (EconomyModel).** `simulateTrip` yeni etkileri uygular (VIP için eşlenmiş yolcu seçimi, posta için ek teklif kabulü, silindirin tam gaz payı `MODEL.topThrottleShare` = 0,5). `simulateCareer` kilit açılınca eski sırayı (2. yolcu → yemekli → gözlem → koleksiyon → ek yolcular) bozmadan bekler; eski sıra bitince (ya da yalnızca itibar kilidi kalınca; kilitli vagonun bedeli ayrılır) her sefer sonunda adayları (vagonlar, yükseltmeler, bir sonraki salon seviyesi) eşlenmiş örneklerle ölçülen **dakika başına ek net / bedel** oranına göre sıralar ve en iyisini alır; yetmiyorsa geri dönüşü en iyinin %60'ından fazla olan, alınabilen ilkini alır. Testler: `tests/business/lateGame.test.js`.
+
+**Sonuç (orta oyuncu, 40 kariyer ortancası)**
+
+| Sefer | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 |
+|---|---|---|---|---|---|---|---|---|
+| Bakiye (◆) | 359 | 495 | ≈ 1400 | 1457 | ≈ 700 | 1177 | ≈ 2000 | 9775 |
+| Geç oyun hedeflerinin tamamlanan payı | %9 | %16 | %24 | %40 | %56 | %78 | %100 | %100 |
+| Sefer net kârı (◆) | 585 | 799 | — | 1208 | — | 1826 | — | 1857 |
+
+İlk alımlar (orta): bekleme salonu 18, mutfak 18, silindir 27, konfor 29, VIP 40, posta ve yük 52, kazan verimi 53; tüm hedefler 55. seferde biter (iyi oyuncuda 46.). Hedefler: 30. seferde bakiye ≤ 1500 ◆; 25–50. seferlerde her zaman alınacak hedef kalır; 60. seferde her şey tamamlanmış ya da tamamlanmaya yakındır. Zayıf oyuncu bu aşamaya gelmez (itibar kilitleri), erken hedefler (ilk sefer, 2. vagon, yemekli) değişmedi.

@@ -6,8 +6,9 @@ import { EconomySystem } from './EconomySystem.js';
 import { sanitizeCars } from './Cars.js';
 import { ROUTES, routeOf, sanitizeRoute, sanitizeLeg, canSelect } from './Routes.js';
 import { clampRep, repDelta, pickFareClass } from './Reputation.js';
-import { sanitizeContracts, canAccept, resolveArrival, resolveMiss } from './Contracts.js';
+import { sanitizeContracts, canAccept, resolveArrival, resolveMiss, offersFor } from './Contracts.js';
 import { STAFF, sanitizeStaff, canHire, payWages } from './Staff.js';
+import { sanitizeUpgrades, sanitizeStations, canUpgrade, canInvest, loungeLevel, comfortFareMul, UPGRADES } from './Upgrades.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
@@ -27,7 +28,9 @@ export function sanitizeBusiness(b) {
     tripNo: Math.floor(num(b.tripNo, 0)),
     ticketSeq: Math.floor(num(b.ticketSeq, 0)),
     staff: sanitizeStaff(b.staff),
-    contracts: sanitizeContracts(b.contracts),
+    contracts: sanitizeContracts(b.contracts, BUSINESS.contracts.maxActive + BUSINESS.post.slots),
+    upgrades: sanitizeUpgrades(b.upgrades),
+    stations: sanitizeStations(b.stations),
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
   for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);
@@ -61,6 +64,8 @@ export class Business {
     this.buffet = b.buffet; // { tea, sandwich }
     this.staff = b.staff; // { stoker, conductor, waiter, technician } boolean
     this.contracts = b.contracts; // aktif posta sözleşmeleri [{ id, toNo, dueNo, reward }]
+    this.upgrades = b.upgrades; // { comfort, kitchen, boiler, cylinder } seviye 0–3
+    this.stations = b.stations; // durak adı → { lounge: 1–2 }
     this.voidedThisTrip = 0;
   }
 
@@ -109,6 +114,57 @@ export class Business {
     if (this.routeLeg < routeOf(this.route).stops) return false;
     this.routeLeg = 0;
     this.addReputation('routeDone');
+    return true;
+  }
+
+  /** Posta vagonu: sözleşme yuvası +2 */
+  get maxContracts() {
+    return BUSINESS.contracts.maxActive + (this.cars.includes('post') ? BUSINESS.post.slots : 0);
+  }
+
+  /** Posta vagonu: sözleşme ödülü ×1,5 */
+  get contractMul() {
+    return this.cars.includes('post') ? BUSINESS.post.rewardMul : 1;
+  }
+
+  /** Durakta sunulan teklifler (ödül posta vagonuyla çarpılmış) */
+  offers(stopNo) {
+    const m = this.contractMul;
+    return offersFor(stopNo).map((o) => ({ ...o, reward: Math.round(o.reward * m * 10) / 10 }));
+  }
+
+  /** Varışta sabit gelirler: posta vagonu ('contract'), yük vagonu ('other'). Kazancı döner. */
+  arrivalCargo() {
+    let n = 0;
+    if (this.cars.includes('post') && this.earn(BUSINESS.post.perArrival, 'contract')) n += BUSINESS.post.perArrival;
+    if (this.cars.includes('freight') && this.earn(BUSINESS.freight.perArrival, 'other')) n += BUSINESS.freight.perArrival;
+    return n;
+  }
+
+  /** Vagon/lokomotif yükseltmesi satın al (kurallar uyarsa; force: kurallar ve bakiye atlanır). Başarıda true. */
+  upgrade(id, layoutTypes = [], { force = false } = {}) {
+    if (!UPGRADES[id]) return false;
+    const chk = canUpgrade(id, this, layoutTypes);
+    if (chk.reason === 'max') return false;
+    if (!force && !chk.ok) return false;
+    if (!force && !this.purchase(chk.price, { car: false })) return false;
+    if (force) this.stats.upgradesBought++;
+    this.upgrades[id]++;
+    return true;
+  }
+
+  /** Bu durağın bekleme salonu seviyesi (0–2) */
+  stationLevel(name) {
+    return loungeLevel(this.stations, name);
+  }
+
+  /** Bulunulan duraktaki bekleme salonunu bir seviye yükselt (force: bakiye atlanır). Başarıda true. */
+  investStation(name, { force = false } = {}) {
+    const chk = canInvest(name, this);
+    if (chk.reason === 'unknown' || chk.reason === 'max') return false;
+    if (!force && !this.purchase(chk.price, { car: false })) return false;
+    if (force) this.stats.upgradesBought++;
+    this.stations[name] = { lounge: this.stationLevel(name) + 1 };
     return true;
   }
 
@@ -165,10 +221,11 @@ export class Business {
   }
 
   /** Vagon satın alma bedeli: bakiyeden düşer, sefer defterine yazılmaz (yatırım). Yetmezse false. */
-  purchase(price) {
+  purchase(price, { car = true } = {}) {
     if (!this.economy.invest(price)) return false;
     this.stats.invested = Math.round((this.stats.invested + price) * 100) / 100;
-    this.stats.carsBought++;
+    if (car) this.stats.carsBought++;
+    else this.stats.upgradesBought++;
     return true;
   }
 
@@ -207,7 +264,7 @@ export class Business {
    *  Ücret çarpanı = gözlem bonusu (info.fareMul) × rota ücreti; sınıf itibara göre seçilir (Standart eşikten sonra yarı yarıya). */
   issueTicket(info) {
     const cls = info.cls ?? pickFareClass(this.reputation, this.rand, BUSINESS.standardAt);
-    return this.tickets.issue({ ...info, cls, fareMul: (info.fareMul ?? 1) * routeOf(this.route).fare });
+    return this.tickets.issue({ ...info, cls, fareMul: (info.fareMul ?? 1) * routeOf(this.route).fare * comfortFareMul(this.upgrades) });
   }
 
   /** Yolcu indi. ticketId yoksa/yok sayılıysa biletsizdir (void). late: durak kaçırıldı. Sonuç durumu döner. */
@@ -260,6 +317,8 @@ export class Business {
       buffet: { ...this.buffet },
       staff: { ...this.staff },
       contracts: this.contracts.map((c) => ({ ...c })),
+      upgrades: { ...this.upgrades },
+      stations: JSON.parse(JSON.stringify(this.stations)),
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,
