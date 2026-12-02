@@ -248,8 +248,7 @@ export class StopSystem {
     for (const w of s.waiting) if (w.walk && !w.walk.entered) this._forceBoard(w);
     for (const w of s.walkers) {
       if (w.lock) this.locks.releaseOwner(w.lock);
-      w.lock = null;
-      w.fig.visible = false;
+      w.lock = null; // inenler yürümeye devam eder, uzaklaşınca yumuşakça kaybolur (ani gizlenmez)
     }
   }
 
@@ -948,6 +947,7 @@ export class StopSystem {
     const holder = new THREE.Group();
     obj.scale.setScalar(0.92);
     holder.add(obj);
+    holder.userData.updateWalk = (dt) => obj.userData.updateWalk?.(dt); // bacak/kol sallanması (figürün kendisinde; holder'da yoktu)
     return { holder, look };
   }
 
@@ -1034,11 +1034,11 @@ export class StopSystem {
     fig.position.set(side * (STOP.platformX + 0.4), 0.9, lz);
     fig.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan uzağa
     stop.group.add(fig);
-    stop.walkers.push({ fig, side, t: 0 });
+    stop.walkers.push({ fig, side, t: 0, adopt: { phase: 1 } });
   }
 
   /**
-   * İnen yolcu aynı figürle perona geçer: yan kapıdan peron kenarına yürür, trene dönüp el sallar, uzaklaşıp kaybolur.
+   * İnen yolcu aynı figürle perona geçer: yan kapıdan peron kenarına iner, durmadan, dönmeden peron boyunca uzaklaşır; uzakta yumuşakça kaybolur.
    * `fig` dünya konumu korunarak `stop.group` içine alınmış olmalıdır.
    */
   adoptLeaver(stop, fig, body, side, lock = null) {
@@ -1161,16 +1161,9 @@ export class StopSystem {
       }
     }
     for (const w of s.walkers) {
-      w.fig.userData.updateWalk?.(dt);
-      if (w.adopt) {
-        this._animateAdopted(w, dt, s);
-        continue;
-      }
-      w.t += dt;
-      w.fig.position.x += w.side * dt * 0.9;
-      w.fig.position.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
-      w.fig.children[0].rotation.z = Math.sin(w.t * 6) * 0.15; // el sallar gibi
-      if (w.t > 3.2) w.fig.visible = false;
+      if (!w.fig.visible) continue;
+      (w.body || w.fig.children[0])?.userData?.updateWalk?.(dt); // inen: bacaklar yürürken sallanır (binenlerle aynı yürüyüş)
+      this._animateAdopted(w, dt, s);
     }
   }
 
@@ -1186,52 +1179,88 @@ export class StopSystem {
     return out;
   }
 
+  /** Yolcu yumuşakça kaybolmaya başlar (≈0,5 sn küçülür); kapı kilidi hemen bırakılır */
+  _startFade(w) {
+    w.adopt.fade ??= 0;
+    if (w.lock) {
+      this.locks.releaseOwner(w.lock);
+      w.lock = null;
+    }
+  }
+
+  /**
+   * İnen yolcu: eşikten peron lanına iner, sonra durmadan (dönmeden, el sallamadan, beklemeden) peron boyunca ucuna doğru yürür.
+   * Önünde oyuncu ya da başka figür varsa onun etrafından yana kayarak geçer. Yeterince uzaklaşınca ya da peron ucunda küçülerek kaybolur.
+   */
   _animateAdopted(w, dt, s = null) {
     const a = w.adopt;
     const f = w.fig.position;
-    // inen yolcu, yolunda (dışa doğru 0,8 m içinde) duran oyuncunun içinden geçmez: çekilene kadar bekler
-    const pl = s?.player;
-    const held = !!pl && Math.abs(pl.z - f.z) < 0.55 && (pl.x - f.x) * w.side > -0.1 && (pl.x - f.x) * w.side < 0.8;
     const body = w.body || w.fig.children[0];
     const edge = STOP.platformX + 0.35;
-    w.prog ??= new Progress({ hard: 30 });
-    if (w.fig.visible && w.prog.step(dt, f.x, f.z, held || a.phase === 1)) {
-      w.fig.visible = false; // bekçi: inen ilerlemedi → kaybolur, kapı serbest
-      a.phase = 2;
-    }
+    const lane = STOP.platformX + 0.95; // peron boyunca yürüyüş lanı (kenardan biraz içeride)
     w.t += dt;
-    a.t += dt;
+    a.t = (a.t || 0) + dt;
+    a.px ??= f.x;
+    a.pz ??= f.z;
+    if (a.fade === undefined) {
+      w.prog ??= new Progress({ hard: 40 });
+      if (w.prog.step(dt, f.x, f.z, false)) this._startFade(w); // bekçi: ilerlemedi → yumuşakça kaybolur, kapı serbest
+    }
+    const step = 1.3 * dt;
+    // yolundaki oyuncu / figürlerden yana kayarak kaçınır (hiç beklemez)
+    let ax = 0;
+    let az = 0;
+    const near = (ox, oz) => {
+      const dx = f.x - ox;
+      const dz = f.z - oz;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.001 || d > 0.8) return;
+      ax += (dx / d) * (0.8 - d);
+      az += (dz / d) * (0.8 - d);
+    };
+    if (s?.player) near(s.player.x, s.player.z);
+    if (s) {
+      for (const o of s.waiting) if (o.fig.visible && o.walk && o.walk.delay <= 0) near(o.fig.position.x, o.fig.position.z);
+      for (const o of s.walkers) if (o !== w && o.fig.visible) near(o.fig.position.x, o.fig.position.z);
+    }
     if (a.phase === 0) {
       // eşikten peron kenarına: basamaktan aşağı iner
       const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25 && !held) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
+      if (off < 0.25) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
       const k = Math.min(1, Math.max(0, (Math.abs(f.x) - 0.5) / 0.6));
       f.y += (0.9 + 0.15 * (1 - k) - f.y) * Math.min(1, dt * 8);
-      body.rotation.z = Math.sin(w.t * 9) * 0.05;
-      if (Math.abs(f.x) >= edge - 0.02) {
-        a.phase = 1;
-        a.t = 0;
-      }
-    } else if (a.phase === 1) {
-      // trene dönüp el sallar
-      f.y += (0.9 - f.y) * Math.min(1, dt * 8);
-      turnToward(w.fig, w.side > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
-      body.rotation.z = Math.sin(a.t * 11) * 0.15;
-      if (a.t > 1.3) {
-        a.phase = 2;
-        a.t = 0;
-      }
+      if (Math.abs(f.x) >= edge - 0.02) a.phase = 1;
     } else {
-      // peronda uzaklaşır
+      // peron boyunca en yakın uca doğru, yürüme duruşunda
+      a.dirZ ??= f.z >= 0 ? 1 : -1;
       f.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
-      const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25 && !held) f.x += w.side * dt * 0.9;
-      body.rotation.z = Math.sin(w.t * 6) * 0.05;
-      if (held) a.t = Math.min(a.t, 2.5); // beklerken kaybolmaz
-      if (a.t > 3) w.fig.visible = false;
+      const off = turnToward(w.fig, a.dirZ > 0 ? 0 : Math.PI, dt);
+      if (off < 0.6) {
+        f.z += a.dirZ * step;
+        const lx = w.side * lane;
+        f.x += Math.sign(lx - f.x) * Math.min(Math.abs(lx - f.x), 0.5 * dt);
+      }
+      const nz = Math.abs(f.z) >= STOP.length / 2 - 1.5;
+      if (a.fade === undefined && (a.walked > 16 || nz)) this._startFade(w);
     }
-    // kapı kilidi: inen kenardan açılıp uzaklaşınca (ya da kaybolunca) sıradaki girip çıkabilir
-    if (w.lock && (!w.fig.visible || (a.phase === 2 && Math.abs(f.x) > edge + 0.5))) {
+    if (a.phase === 1) {
+      f.x += ax * dt * 1.4;
+      f.z += az * dt * 1.4;
+    }
+    body.rotation.z = Math.sin(w.t * 6) * 0.03;
+    const mv = Math.hypot(f.x - a.px, f.z - a.pz);
+    a.walked = (a.walked || 0) + mv;
+    a.travel = (a.travel || 0) + mv;
+    a.px = f.x;
+    a.pz = f.z;
+    if (a.fade !== undefined) {
+      a.fade += dt;
+      const k = Math.max(0.001, 1 - a.fade / 0.5);
+      w.fig.scale.setScalar(k);
+      if (a.fade >= 0.5) w.fig.visible = false;
+    }
+    // kapı kilidi: inen eşikten ~1,5 m uzaklaşınca bırakılır (yürüyüşün bitmesi beklenmez), sıradaki binebilir
+    if (w.lock && (a.travel > 1.5 || !w.fig.visible)) {
       this.locks.releaseOwner(w.lock);
       w.lock = null;
     }

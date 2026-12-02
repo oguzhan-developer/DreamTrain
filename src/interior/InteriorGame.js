@@ -2414,11 +2414,18 @@ export class InteriorGame {
       const du = fp.u - (n.view.car.uCenter + p.z);
       const dv = fp.v - p.x;
       const ahead = b.phase === 1 ? Math.sign(du) === Math.sign(this._legroomZ(n.seat) - p.z) : true;
-      if (ahead && Math.hypot(du, dv) < 0.75) {
-        b.wait = true; // oyuncu yolda: meşru bekleme
-        p.y = F;
-        return;
-      }
+      b.ghostT = Math.max(0, (b.ghostT || 0) - dt);
+      if (ahead && b.ghostT <= 0 && Math.hypot(du, dv) < 0.75) {
+        // oyuncu yolda: kısa süre (≈1,5 sn) bekler, sonra oyuncunun yanından/içinden geçip ilerler (kapıda kalıcı donma olmaz)
+        b.pw = (b.pw || 0) + dt;
+        if (b.pw < 1.5) {
+          b.wait = true;
+          p.y = F;
+          return;
+        }
+        b.ghostT = 1.5;
+        b.pw = 0;
+      } else if (!ahead || b.ghostT <= 0) b.pw = 0;
     }
     b.t += dt;
     p.y = F + Math.abs(Math.sin(b.t * 9)) * 0.04;
