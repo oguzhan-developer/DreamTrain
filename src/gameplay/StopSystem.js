@@ -49,7 +49,7 @@ export const STOP = {
   decel: 0.9, // şalterle fren ivmesi (m/s²)
   margin: 10, // frenleme noktasına ek pay (m)
   boardTime: 6, // yolcuların inip binmesi için en az bekleme (sn); kalkış şalter kaldırılınca
-  departWindow: 90, // yolcular bindikten sonra 'kalkış saati': bu süre içinde kalkmak zamanında sayılır
+  departWindow: 180, // yolcular bindikten sonra 'kalkış saati': bu süre içinde kalkmak zamanında sayılır
   overstayNote: 60, // kalkış saatinden bu kadar sonra deftere 'fazla beklendi' notu
   zoneBefore: PLATFORM_LEN + 30, // engelsiz/makassız bölge: peron boyunca ve öncesinde
   zoneAfter: 160, // durak noktasından sonra (kalkıştan sonra kaçılamayacak engel olmasın)
