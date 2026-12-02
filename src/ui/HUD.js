@@ -326,6 +326,7 @@ export class HUD {
         else if (k === 'maskCrate') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Maske kolisi">😷</b>`);
         else if (k === 'ticketPad') add(car, 'gear', `<b class="${o.userData.empty ? 'off' : ''}" title="Adisyon standı">🧾</b>`);
         else if (k === 'shovelStand') add(car, 'gear', `<b class="${held === 'shovel' || held === 'shovelCoal' ? 'off' : ''}" title="Kürek standı">⛏</b>`);
+        else if (k === 'bucketStand') add(car, 'gear', `<b class="${held === 'bucket' || held === 'bucketFull' ? 'off' : ''}" title="Bidon standı">🪣</b>`);
       });
     }
     let html = '<div class="map-title">TREN HARİTASI <small>(baş → son)</small></div><div class="map-row">';

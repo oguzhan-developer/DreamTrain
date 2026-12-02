@@ -3,6 +3,7 @@ import { EVENTS } from '../director/EventCatalog.js';
 import { BIOMES, MICRO_BIOMES } from '../config/biomeConfig.js';
 import { STATE } from '../core/GameState.js';
 import { offersFor } from '../business/Contracts.js';
+import { WATER } from '../business/OperatingCosts.js';
 
 export class DebugSystem {
   constructor(game) {
@@ -64,6 +65,8 @@ export class DebugSystem {
       autopilot: (v = true) => (game.autopilot = v), // otopilot gazı tam açar (gaz kolu kademesi yok sayılır)
       /** Gaz kolu kademesi (0..3); argümansız çağrıda mevcut kademe */
       throttle: (n) => (n === undefined ? game.inside.throttle : game.inside.setThrottle(n)),
+      /** Su bidonu durumu: kazan suyu, depo bidon kabul eder mi (dolu değil), eldeki eşya, bidon { at: 'stand'|'hand', full } */
+      water: () => ({ level: +game.inside.water.toFixed(1), canFull: game.inside.water < WATER.fullAt, held: game.inside.held?.type ?? null, bucket: { ...game.inside.bucket } }),
       /** İşletme özeti: bakiye, sefer defteri, yakıt/su/kömür (otomatik test için) */
       biz: () => ({
         balance: game.biz.balance,

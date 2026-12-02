@@ -293,7 +293,7 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformWater') {
-        this.ig.fillWater(); // pınar = su vinci: kazan suyunu doldurur (2 ◆)
+        this.ig.useFountain(); // çeşme: eldeki boş bidonu doldurur (bidon yoksa bir şey olmaz)
         return true;
       }
       if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi

@@ -26,3 +26,6 @@ export function turnToward(obj, target, dt, rate = TURN_RATE) {
   obj.rotation.y += step;
   return Math.abs(diff - step);
 }
+
+/** Dönüş sürerken yürüme hızı çarpanı: küçük açıda tam hız, büyük açıda yavaşlar (yerinde durup dönme yok) */
+export const turnGait = (off) => (off < 0.25 ? 1 : Math.max(0.35, 1 - off / 2));

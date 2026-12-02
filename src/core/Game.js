@@ -55,6 +55,7 @@ import { repDelta } from '../business/Reputation.js';
 import { driveTarget, stepSpeed, NOTCH_COUNT } from '../business/TrainPhysics.js';
 import { drainMultiplier, topSpeedBonus, loungeMul } from '../business/Upgrades.js';
 import { maintenanceCost, affordable, COAL, WATER } from '../business/OperatingCosts.js';
+import { unpackBucket } from '../interior/WaterBucket.js';
 import { STAFF, maintenanceWithStaff, repairWithStaff } from '../business/Staff.js';
 import { FirstPersonController } from '../player/FirstPersonController.js';
 
@@ -676,6 +677,7 @@ export class Game {
       throttle: ig.throttle,
       spareMedkit: ig.spareMedkit || 0,
       standCoal: !!ig.standCoal || ig.held?.type === 'shovelCoal', // eldeki kürek standına konmuş sayılır
+      bucketFull: !!ig.bucket?.full, // bidon dolu/boş; eldeki bidon da standına konmuş sayılır
       business: this.biz.packResume(), // açık biletler + sefer defteri (bakiye burada değil: kalıcı business'ta)
     };
     this.save.save();
@@ -745,6 +747,8 @@ export class Game {
     ig.setThrottle(d.throttle ?? ig.throttle, { silent: true, instant: true });
     ig.spareMedkit = d.spareMedkit;
     ig.standCoal = d.standCoal;
+    ig.bucket = unpackBucket({ full: d.bucketFull });
+    ig._syncHomes();
     // duraklar: aynı adlar ve sıra; kayıt durağında duruyoruz (yolcular binmiş, kalkışa hazır)
     const S = this.stops;
     if (d.nameBase != null) S.nameBase = d.nameBase;

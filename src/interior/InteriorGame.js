@@ -5,14 +5,14 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure, buildMaskProp, FIG_SCALE } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
+import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildBucketModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { PACING } from '../config/difficultyConfig.js';
 import { TRACKS } from '../audio/MusicLibrary.js';
 import { STOP_GIFTS } from '../gameplay/StopSystem.js';
 import { PassengerLife } from './PassengerLife.js';
-import { turnToward } from './turn.js';
+import { turnGait, turnToward } from './turn.js';
 import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { allocateDoorSeats } from '../gameplay/PlatformQueue.js';
@@ -28,7 +28,8 @@ import { disembarkEvent } from '../business/Reputation.js';
 import { canAccept } from '../business/Contracts.js';
 import { UPGRADES, UPGRADE_ORDER, MAX_LEVEL, canUpgrade, comfortHappyStart, kitchenMul, loungeLevel, loungePrice, canInvest, LOUNGE_MAX } from '../business/Upgrades.js';
 import { STAFF, STAFF_ORDER, STAFF_WORK, canHire, staffLockIcon, stokerShouldShovel } from '../business/Staff.js';
-import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost, freeCoalSack } from '../business/OperatingCosts.js';
+import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, freeCoalSack, bucketFillCost } from '../business/OperatingCosts.js';
+import { BUCKET, newBucket, takeBucket, fillBucket, pourBucket, canPour, returnBucket, heldTypeOf } from './WaterBucket.js';
 import { MaskSystem } from './MaskSystem.js';
 import { PlatformMode } from './PlatformMode.js';
 import { newState as newStoryState, begin as storyBegin, choose as storyChoose, tickState as storyTick, refusalLine, packStory, unpackStory, FACE_EMOJI } from './DialogueEngine.js';
@@ -116,7 +117,7 @@ const _fp = new THREE.Vector3();
 /** Bilet turu süresi: yolcu başına 30 sn, en az 90 sn */
 export const tourDuration = (n) => Math.max(90, n * 30);
 
-const ITEM_NAMES = { snackTea: 'Çay', snackSandwich: 'Sandviç', shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', pan: 'Tava', dish: 'Yemek tepsisi' };
+const ITEM_NAMES = { snackTea: 'Çay', snackSandwich: 'Sandviç', shovel: 'Kürek', shovelCoal: 'Kürek (kömür)', bucket: 'Bidon', bucketFull: 'Bidon (dolu)', plank: 'Tahta', extinguisher: 'Yangın söndürücü', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', medkit: 'İlk yardım çantası', lostItem: 'Kayıp eşya', ticketPad: 'Adisyon kağıdı', tea: 'Çay', blanket: 'Battaniye', mask: 'Maske', crowbar: 'Levye', ingredient: 'Malzeme', pan: 'Tava', dish: 'Yemek tepsisi' };
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
@@ -136,6 +137,18 @@ function handShovel(coal) {
   m.position.set(0.06, -0.04, 0.02); // tutamak sağ altta ekrandan çıkar
   m.rotation.set(0.3, 0.32, -0.1, 'YXZ'); // kepçe yüzü oyuncuya dönük: içindeki kömür görünür
   w.add(m);
+  return w;
+}
+
+/** Eldeki bidon: kulpundan tutulur, ağzı oyuncuya doğru eğik (içindeki su yüzeyi görünür). setFill: su seviyesi 0..1 */
+function handBucket() {
+  const w = new THREE.Group();
+  const m = buildBucketModel();
+  m.scale.setScalar(0.85);
+  m.position.set(-0.04, -0.2, -0.02);
+  m.rotation.set(0.5, 0.3, 0);
+  w.add(m);
+  w.userData.setFill = m.userData.setFill;
   return w;
 }
 
@@ -206,6 +219,9 @@ export class InteriorGame {
     this.photoCooldown = 60 * PACE_SLOW; // ilk fotoğraf görevi en erken ~1,4 dk sonra (eski: 60)
     this.lostItems = [];
     this.standCoal = false;
+    this.bucket = newBucket(); // su bidonu: standında, boş
+    this._fill = null; // çeşmede dolma animasyonu { t }
+    this._pour = null; // depoya boşaltma animasyonu { t, done }
     if (this.gift) this._removeGift();
     this.gift = null;
     this.spareMedkit = 0;
@@ -253,6 +269,7 @@ export class InteriorGame {
     const m = {
       shovel: handShovel(false),
       shovelCoal: handShovel(true),
+      bucket: handBucket(), // boş ve dolu bidon aynı model (setFill ile su seviyesi)
       plank: carry(kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]), 0.8),
       extinguisher: (() => {
         const w = new THREE.Group();
@@ -320,6 +337,7 @@ export class InteriorGame {
       ]), 1.3),
       lostItem: new THREE.Group(), // alınan eşyanın modeli setHeld'de kurulur
     };
+    m.bucketFull = m.bucket; // aynı model: setFill ile dolu/boş görünür
     for (const k of Object.keys(m)) {
       m[k].visible = false;
       this.hand.add(m[k]);
@@ -390,7 +408,7 @@ export class InteriorGame {
     if (type === 'ingredient') this._setHandIngredient(data);
     if (type && this.itemModels[type]) this.itemModels[type].visible = true;
     // yeni eşya alınınca elden aşağıdan yukarı kalkma animasyonu (kürek dolup boşalınca değil)
-    const family = (t) => (t === 'shovelCoal' ? 'shovel' : t);
+    const family = (t) => (t === 'shovelCoal' ? 'shovel' : t === 'bucketFull' ? 'bucket' : t);
     if (type && family(type) !== family(prev)) this._raise = 0;
     // duvardaki orijinal eşyayı gizle/göster
     this._syncHomes();
@@ -433,6 +451,11 @@ export class InteriorGame {
           sh.userData.full.visible = !!this.standCoal; // standa dolu bırakılan kürekte kömür kalır
           sh.userData.empty.visible = !this.standCoal;
         }
+        if (it?.kind === 'bucketStand') {
+          const bk = o.userData.bucket;
+          bk.visible = this.bucket.at === 'stand'; // elde taşınırken standda görünmez
+          bk.userData.setFill(this.bucket.full ? 1 : 0);
+        }
       });
     }
   }
@@ -447,6 +470,7 @@ export class InteriorGame {
     if (this.held.type === 'shovel' || this.held.type === 'shovelCoal') {
       return;
     }
+    if (this.held.type === 'bucket' || this.held.type === 'bucketFull') return; // yalnızca standının yanında sağ tıkla geri konur
     if (this.held.type === 'extinguisher') {
       return;
     }
@@ -2444,7 +2468,7 @@ export class InteriorGame {
       return;
     }
     // kapıdan ≈1 m içeri girince kapı kilidi bırakılır: sıradaki yolcu girebilir
-    if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > Q.doorZone))) {
+    if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > 0.55))) {
       this.game.stops.locks.releaseOwner(b.owner);
       b.owner = null;
     }
@@ -2477,7 +2501,7 @@ export class InteriorGame {
       const step = 1.4 * dt;
       // kapıdan koridora doğru dön, dönmeden yürüme başlamasın
       const off = turnToward(n.holder, p.x > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
-      if (off < 0.25) p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), step);
+      p.x -= Math.sign(p.x) * Math.min(Math.abs(p.x), step * turnGait(off)); // dönerken de yürür (duraksama yok)
       if (Math.abs(p.x) < 0.03) {
         p.x = 0;
         b.phase = 1;
@@ -2487,7 +2511,7 @@ export class InteriorGame {
       const dz = this._legroomZ(n.seat) - p.z;
       const step = 1.6 * dt;
       const off = turnToward(n.holder, dz > 0 ? 0 : Math.PI, dt);
-      if (off < 0.25) p.z += Math.sign(dz) * Math.min(Math.abs(dz), step);
+      p.z += Math.sign(dz) * Math.min(Math.abs(dz), step * turnGait(off));
       if (Math.abs(dz) < 0.04) {
         p.z = this._legroomZ(n.seat);
         // aynı diz boşluğunu paylaşan karşılıklı iki koltuk: aynı anda tek kişi girer, diğeri koridorda bekler
@@ -2502,7 +2526,7 @@ export class InteriorGame {
       const dx = n.seat.x - p.x;
       const step = 1.4 * dt;
       const off = turnToward(n.holder, dx > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25) p.x += Math.sign(dx) * Math.min(Math.abs(dx), step);
+      p.x += Math.sign(dx) * Math.min(Math.abs(dx), step * turnGait(off));
       if (Math.abs(dx) < 0.03) {
         p.x = n.seat.x;
         b.phase = 3;
@@ -3465,10 +3489,11 @@ export class InteriorGame {
       case 'throttle':
         return 'Gaz Kolu';
       case 'platformWater':
-        {
-          const wc = waterFillCost(this.water, this.game.biz.balance);
-          return wc === null ? 'Su Vinci · depo dolu' : `E — Su Vinci · ${wc} ◆`;
-        }
+        return h === 'bucket' ? 'Bidonu doldur' : 'Su Çeşmesi';
+      case 'waterTank':
+        return h === 'bucketFull' ? 'Suyu dök' : 'Su Deposu';
+      case 'bucketStand':
+        return h === 'bucket' || h === 'bucketFull' ? 'Bidon Standı' : this.bucket.at === 'stand' ? 'Bidon' : null;
       case 'cord':
         return 'Düdük İpi';
       case 'cabSeat':
@@ -3599,9 +3624,10 @@ export class InteriorGame {
     const h = this.held?.type;
     const hv = this.hover;
     if (!h || !hv || this.dialog?.options.length || this.telescope) return;
-    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', camera: 'cameraPickup', snackTea: 'buffetTea', snackSandwich: 'buffetSandwich' }[h];
+    const home = { mask: 'maskCrate', plank: 'planks', crowbar: 'crowbarStand', extinguisher: 'extinguisher', medkit: 'medkit', ticketPad: 'ticketPad', shovel: 'shovelStand', shovelCoal: 'shovelStand', bucket: 'bucketStand', bucketFull: 'bucketStand', camera: 'cameraPickup', snackTea: 'buffetTea', snackSandwich: 'buffetSandwich' }[h];
     if (!home || hv.info.kind !== home) return;
     if (h === 'mask') return this.masks.deposit();
+    if (h === 'bucket' || h === 'bucketFull') return this._putBucketBack();
     if (h === 'plank') {
       this.setHeld(null);
       this.game.sfx.ui({ kind: 'back' });
@@ -3617,6 +3643,7 @@ export class InteriorGame {
     if (!h) return '';
     if (h === 'mask') return this.masks.hand > 1 ? `${this.masks.hand}x Maske` : 'Maske';
     if (h === 'shovelCoal') return 'Kürek';
+    if (h === 'bucketFull') return 'Bidon (dolu)';
     if (h === 'lostItem') return this.held.data?.kind?.label || ITEM_NAMES.lostItem;
     if (h === 'ingredient') return ingredientById(this.held.data?.id)?.name || ITEM_NAMES.ingredient;
     if (h === 'dish') return recipeById(this.held.data?.recipeId).name;
@@ -3694,6 +3721,18 @@ export class InteriorGame {
           this.setHeld(full ? 'shovelCoal' : 'shovel');
           g.sfx.ui({ kind: 'click' });
         }
+        break;
+      case 'bucketStand': {
+        const r = !h && !this._fill && !this._pour ? takeBucket(this.bucket) : null; // alma: E / sol tık; bırakma yalnızca sağ tık (putBack)
+        if (r) {
+          this.bucket = r;
+          this._syncBucketHeld();
+          g.sfx.ui({ kind: 'click' });
+        }
+        break;
+      }
+      case 'waterTank':
+        this._pourIntoTank();
         break;
       case 'coal':
         if (h === 'shovel') {
@@ -4329,6 +4368,7 @@ export class InteriorGame {
     this._updateSpray(dt);
     this._updateCords(dt);
     this._updateStoke(dt);
+    this._updateBucket(dt);
     this._updateHeavy(dt);
     this._updatePry(dt);
     this.life.update(dt);
@@ -4700,8 +4740,12 @@ export class InteriorGame {
     this._swayY = THREE.MathUtils.lerp(this._swayY || 0, THREE.MathUtils.clamp(-dpitch * 1.2, -0.04, 0.04), Math.min(1, hdt * 10));
     // kazana kömür atarken kürek ileri savrulur
     const st = this._stoke ? Math.sin(Math.min(1, Math.max(0, (this._stoke.t - 0.25) / 0.4)) * Math.PI) : 0;
-    this.hand.position.set(0.32 + bobX + this._swayX - st * 0.08, -0.3 + bobY + this._swayY - 0.32 * (1 - k) + st * 0.06, -0.55 - st * 0.28);
-    this.hand.rotation.set(-0.5 * (1 - k) - st * 0.45, 0, 0);
+    // bidon: su seviyesi, boşaltırken öne eğilir
+    const bv = this.held?.type === 'bucket' || this.held?.type === 'bucketFull' ? this._bucketVisual() : null;
+    if (bv) this.itemModels.bucket.userData.setFill(bv.fill);
+    const bt = bv ? bv.tilt : 0;
+    this.hand.position.set(0.32 + bobX + this._swayX - st * 0.08 - bt * 0.1, -0.3 + bobY + this._swayY - 0.32 * (1 - k) + st * 0.06 + bt * 0.06, -0.55 - st * 0.28 - bt * 0.12);
+    this.hand.rotation.set(-0.5 * (1 - k) - st * 0.45 - bt * 0.9, 0, 0);
     if (this._sprayWant) {
       this._sprayWant = false;
       g.camera.updateMatrixWorld(true);
@@ -4755,19 +4799,95 @@ export class InteriorGame {
     g.sfx.switch({ type: 'delayed' });
   }
 
-  /** Perondaki su vincinden kazan suyunu doldur: 2 ◆ (spend 'water') */
-  fillWater() {
-    const g = this.game;
-    const cost = waterFillCost(this.water, g.biz.balance);
-    if (cost === null || g.biz.balance < cost || (cost > 0 && !g.biz.spend(cost, 'water'))) {
-      g.sfx.invalid();
-      return false;
+  /** Bidon durumuna göre eldeki eşyayı ve standdaki görünümü eşitle */
+  _syncBucketHeld() {
+    const t = heldTypeOf(this.bucket);
+    if (t) this.setHeld(t);
+    else {
+      if (this.held?.type === 'bucket' || this.held?.type === 'bucketFull') this.setHeld(null);
+      this._syncHomes();
     }
-    this.water = WATER.max;
-    g.persistBusiness();
-    g.sfx.coal({ throwIn: true });
-    g.sfx.ui({ kind: 'click' });
+  }
+
+  /** Sağ tık, bakılan hedef bidon standı: bidon (dolu/boş) standa döner. Dolum/boşaltma sürerken olmaz. */
+  _putBucketBack() {
+    if (this._fill || this._pour) return;
+    const r = returnBucket(this.bucket, true);
+    if (!r) return;
+    this.bucket = r;
+    this._syncBucketHeld();
+    this.game.sfx.ui({ kind: 'back' });
+  }
+
+  /** Perondaki çeşme: boş bidon ~1 sn'de dolar (küçük bir bedel: bucketFillCost, bakiye yetmezse bedava) */
+  useFountain() {
+    if (this.held?.type !== 'bucket' || this._fill || this._pour) return false;
+    this._fill = { t: 0 };
+    this.game.sfx.ui({ kind: 'click' });
     return true;
+  }
+
+  /** Dolu bidonu vagondaki su deposuna boşalt (depo doluysa boşaltılmaz) */
+  _pourIntoTank() {
+    if (this._fill || this._pour) return;
+    if (this.held?.type !== 'bucketFull') return;
+    if (!canPour(this.bucket, this.water)) {
+      this.game.sfx.invalid();
+      return;
+    }
+    this._pour = { t: 0, done: false };
+    this.game.sfx.ui({ kind: 'click' });
+  }
+
+  /** Bidon animasyonları: dolma (çeşme) ve boşalma (depo). Eldeki bidon değişirse/oyuncu perondan ayrılırsa dolma iptal. */
+  _updateBucket(dt) {
+    const g = this.game;
+    if (this._fill) {
+      if (this.held?.type !== 'bucket' || !g.fps.platform) this._fill = null;
+      else {
+        this._fill.t += dt;
+        if (this._fill.t >= BUCKET.fillTime) {
+          const cost = bucketFillCost(g.biz.balance);
+          if (cost > 0) g.biz.spend(cost, 'water');
+          const r = fillBucket(this.bucket);
+          this._fill = null;
+          if (r) {
+            this.bucket = r;
+            this._syncBucketHeld();
+            g.persistBusiness();
+            g.sfx.coal({ throwIn: true });
+          }
+        }
+      }
+    }
+    if (this._pour) {
+      const p = this._pour;
+      p.t += dt;
+      if (!p.done && p.t >= BUCKET.pourAt) {
+        p.done = true;
+        const r = pourBucket(this.bucket, this.water);
+        if (r) {
+          this.bucket = r.bucket;
+          this.water = r.water;
+          g.sfx.coal({ throwIn: true });
+        }
+      }
+      if (p.t >= BUCKET.pourTime) {
+        this._pour = null;
+        this._syncBucketHeld();
+      }
+    }
+  }
+
+  /** Eldeki bidonun su seviyesi (0..1) ve boşaltırken öne eğimi (0..1) */
+  _bucketVisual() {
+    if (this._fill) return { fill: this._fill.t / BUCKET.fillTime, tilt: 0 };
+    if (this._pour) {
+      const x = this._pour.t / BUCKET.pourTime;
+      const tilt = Math.sin(Math.min(1, x / 0.9) * Math.PI); // yavaşça eğilir, geri döner
+      return { fill: Math.min(1, Math.max(0, 1 - (this._pour.t - 0.2) / 0.6)), tilt }; // su eğilirken boşalır (0,2–0,8 sn)
+    }
+    return { fill: this.bucket.full ? 1 : 0, tilt: 0 };
   }
 
   /** HUD ve tren haritası için görev listesi */

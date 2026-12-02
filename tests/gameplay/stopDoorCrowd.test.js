@@ -59,6 +59,7 @@ function setup(seed, { boarders = 6, leavers = 4, player = null } = {}) {
   for (let d = 0; d < doorU.length; d++) {
     for (let i = 0; i < leavers; i++) leaving.push({ d, side: r() < 0.5 ? -1 : 1, start: r() * 12, st: 'wait', token: {}, owner: {}, fig: fig(0, doorU[d]) });
   }
+  ss.interiorAlighting = () => leaving.some((L) => L.st !== 'stepped'); // oyundaki gibi: içeride inen varken kapı erken bırakılmaz
   return { ss, st, doorU, keys, claimed, leaving, r };
 }
 
@@ -97,10 +98,12 @@ function simulate(env, maxT = 300) {
     st.state = 'stopped';
     // eşik: kapı önünde (peron kenarından treni doğru adım atan binen / henüz kenarda olan inen) aynı kapıda 2 kişi olmasın
     for (let d = 0; d < doorU.length; d++) {
-      let n = 0;
-      for (const w of boarders) if (w.fig.visible && !w.walk.entered && w.walk.phase === 2 && Math.abs(w.walk.doorZ - doorU[d]) < 0.01 && Math.abs(w.fig.position.z - doorU[d]) < 0.8) n++;
-      for (const L of leaving) if (L.st === 'stepped' && L.fig.visible && L.d === d && Math.abs(L.fig.position.x) < STOP.platformX - 0.3) n++;
-      if (n > 1) violations++;
+      // aynı yönde akan binenler (≈1 m arayla) serbest; ihlal = karşı yönlü karşılaşma ya da iki inen
+      let nb = 0;
+      let nl = 0;
+      for (const w of boarders) if (w.fig.visible && !w.walk.entered && w.walk.phase === 2 && Math.abs(w.walk.doorZ - doorU[d]) < 0.01 && Math.abs(w.fig.position.z - doorU[d]) < 0.8) nb++;
+      for (const L of leaving) if (L.st === 'stepped' && L.fig.visible && L.d === d && Math.abs(L.fig.position.x) < STOP.platformX - 0.3) nl++;
+      if ((nb && nl) || nl > 1) violations++;
     }
     const doneB = boarders.every((w) => w.walk.entered);
     const doneL = leaving.every((L) => L.st === 'stepped' && !L.fig.visible);

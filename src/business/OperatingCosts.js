@@ -15,7 +15,8 @@ export const WATER = {
   perStop: 20, // bir durak arası ortalama su tüketimi
   avgStopGap: 1300, // m (StopSystem gapMin/gapMax ortalaması)
   blockBelow: 15, // bu seviyenin altında basınç artmaz (kürek etkisiz)
-  fullAt: 99.5, // bu seviyeden sonra pınar doldurmaz
+  fullAt: 99.5, // bu seviyeden sonra pınar doldurmaz; dolu depoya bidon boşaltılmaz
+  bucket: 25, // bir bidon = +25 su (bir durak arası ≈ 20 su; 100'lük depo ≈ 5 durak, bidon ≈ 1,25 durak)
 };
 /** Mesafe başına su tüketimi (1/m) */
 export const WATER_PER_METER = WATER.perStop / WATER.avgStopGap;
@@ -50,6 +51,15 @@ export const canRaisePressure = (water) => water >= WATER.blockBelow;
 export function waterFillCost(water, balance = Infinity) {
   if (water >= WATER.fullAt) return null;
   return balance < BUSINESS.costs.waterFill ? 0 : BUSINESS.costs.waterFill;
+}
+
+/**
+ * Perondaki çeşmeden bidonu doldurma bedeli (◆): pınar tam dolum fiyatının bidon payı (2 ◆ × 25/100 = 0,5 ◆).
+ * Bakiye bundan azsa bedava: bakiye 0'da bile yolculuk sürer.
+ */
+export function bucketFillCost(balance = Infinity) {
+  const c = Math.round(BUSINESS.costs.waterFill * (WATER.bucket / WATER.max) * 100) / 100;
+  return balance < c ? 0 : c;
 }
 
 /** Bedava kömür çuvalı: stok bitti (0 kürek) ve bakiye çuval fiyatından az. Nuri durak başına en çok bir kez verir (çağıran sayar). */

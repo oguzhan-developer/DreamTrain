@@ -360,6 +360,7 @@ export class TrainInterior {
     const b = this.viewOf(this.layout.carOfType('boiler'));
     if (!b) return;
     b.waterGauge?.set(Math.max(0, Math.min(1, water01)));
+    if (b.waterTank) b.waterTank.level.scale.y = Math.max(0.001, Math.min(1, water01)); // su deposunun seviye camı
     const pile = b.coalPile;
     if (pile) {
       const f = Math.max(0, Math.min(1.4, coal01));

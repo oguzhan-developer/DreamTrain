@@ -6,7 +6,7 @@ import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
 import { PlatformLocals, LOCAL } from './PlatformLocals.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
-import { turnToward } from '../interior/turn.js';
+import { turnGait, turnToward } from '../interior/turn.js';
 import { DoorLocks, Q } from '../interior/WalkerQueue.js';
 import { Progress } from '../interior/DoorCoordinator.js';
 import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
@@ -1079,7 +1079,7 @@ export class StopSystem {
         if (wk.phase === 0) {
           // peron kenarına
           const off = turnToward(w.fig, w.side > 0 ? -Math.PI / 2 : Math.PI / 2, dt);
-          if (off < 0.25) f.x += Math.sign(wk.edgeX - f.x) * Math.min(Math.abs(wk.edgeX - f.x), step);
+          f.x += Math.sign(wk.edgeX - f.x) * Math.min(Math.abs(wk.edgeX - f.x), step * turnGait(off));
           if (Math.abs(wk.edgeX - f.x) < 0.02) wk.phase = 1;
         } else if (wk.phase === 1) {
           // kenar boyunca en yakın vagon kapısına. Kapının ~1 m önüne gelince kapı kilidini ister (tek tek girilir):
@@ -1097,7 +1097,7 @@ export class StopSystem {
               wk.qdir ??= f.z >= wk.doorZ ? 1 : -1;
               f.z += wk.qdir * Math.min(step, Q.queueGap - Math.abs(d));
             }
-          } else if (off < 0.25) f.z += Math.sign(d) * Math.min(Math.abs(d), step);
+          } else f.z += Math.sign(d) * Math.min(Math.abs(d), step * turnGait(off));
           if (!idle && Math.abs(d) < 0.03) wk.phase = 2;
         } else {
           // kapıdan trene adım atar ve körük camlı kapısından içeri girer
@@ -1105,6 +1105,8 @@ export class StopSystem {
           f.x -= w.side * (1.5 * dt);
           f.z += Math.sign(wk.doorZ - f.z) * Math.min(Math.abs(wk.doorZ - f.z), step);
           f.y = 0.9 + Math.min(0.15, (wk.t += dt) * 0.25) + Math.abs(Math.sin(w.phase * 9)) * 0.04; // basamak → vagon zemini
+          // basamağa çıkınca kapı sıradakine açılır: arkadaki ≈1 m geriden akar (kapıda duraksama yok)
+          if (Math.abs(f.x) < Math.abs(wk.edgeX) - 1.0 && !this.interiorAlighting?.() && !(this.locks.queues.get(DoorLocks.key(wk.entryU)) || []).some((x) => x.prio === 0)) this.locks.releaseOwner(wk);
           if (Math.abs(f.x) <= 0.45) {
             wk.enteredX = f.x;
             w.fig.visible = false;

@@ -515,6 +515,43 @@ export function buildCrowbarModel() {
   return g;
 }
 
+/**
+ * Su bidonu: kırmızı gövde, çelik bilezik ve kulplu tel kulp, ağzı açık. Orijin tabanın ortasında, yükseklik 0,3 m.
+ * userData.setFill(0..1): içindeki su yüzeyi (0 = boş, su görünmez).
+ */
+export function buildBucketModel() {
+  const H = 0.3;
+  const RT = 0.14;
+  const RB = 0.115;
+  const STEEL = 0xa4a8b2;
+  const g = new THREE.Group();
+  const body = kit.mesh([
+    part(new THREE.CylinderGeometry(RT, RB, H, 18, 1, true), 0xb8372c, { p: [0, H / 2, 0] }), // ağzı açık gövde
+    part(new THREE.CylinderGeometry(RB, RB, 0.012, 18), 0x8a8f99, { p: [0, 0.006, 0] }), // taban
+    part(new THREE.TorusGeometry(RT, 0.01, 6, 20), STEEL, { p: [0, H, 0], r: [Math.PI / 2, 0, 0] }), // ağız halkası
+    part(new THREE.TorusGeometry(RB + (RT - RB) * 0.5 + 0.002, 0.007, 6, 20), STEEL, { p: [0, H * 0.5, 0], r: [Math.PI / 2, 0, 0] }), // orta bilezik
+    part(new THREE.TorusGeometry(RT, 0.007, 6, 18, Math.PI), STEEL, { p: [0, H, 0] }), // tel kulp
+    ...[-1, 1].map((sx) => part(PRIM.sphere, STEEL, { p: [sx * RT, H, 0], s: 0.026 })), // kulp kulakları
+    part(PRIM.box, 0x4aa8e0, { p: [0, H * 0.5, RB + (RT - RB) * 0.5 + 0.003], s: [0.08, 0.07, 0.006] }), // su etiketi
+  ], { metal: true });
+  body.material = body.material.clone();
+  body.material.side = THREE.DoubleSide; // içi görünsün
+  const water = new THREE.Mesh(
+    new THREE.CylinderGeometry(RT - 0.012, RT - 0.012, 0.004, 18),
+    new THREE.MeshStandardMaterial({ color: 0x4aa8e0, roughness: 0.15, metalness: 0.1, emissive: 0x1a4a70, transparent: true, opacity: 0.92 }),
+  );
+  g.add(body, water);
+  g.userData.setFill = (f) => {
+    const k = Math.max(0, Math.min(1, f));
+    water.visible = k > 0.01;
+    water.position.y = 0.03 + (H - 0.05) * k;
+    const r = RB + (RT - RB) * (water.position.y / H) - 0.012;
+    water.scale.set(r / (RT - 0.012), 1, r / (RT - 0.012));
+  };
+  g.userData.setFill(0);
+  return g;
+}
+
 /** Adisyon (bilet) koçanı: krem kağıt deste, kırmızı başlık, tel spiral ve kalem */
 export function buildTicketPadModel() {
   const g = new THREE.Group();
@@ -1033,6 +1070,54 @@ function buildBoiler(car, skin, tex) {
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
   car.blockers.push({ u0: len - 1.4, u1: len - 0.9, v0: HW - 0.78, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
+  // BİDON STANDI: sağ duvarda, maske kolisi ile su deposu arasında; ahşap raf, bidon rafın üstünde durur
+  const bz = 0.9; // vagon yereli z
+  const bucketStand = new THREE.Group();
+  bucketStand.add(kit.mesh([
+    part(PRIM.box, WOOD_D, { p: [0, 1.02, -0.21], s: [0.46, 0.46, 0.02] }), // duvar plakası
+    part(PRIM.box, 0x6a4528, { p: [0, 0.82, -0.03], s: [0.44, 0.035, 0.36] }), // raf
+    part(PRIM.box, DARK, { p: [0, 0.855, 0.15], s: [0.44, 0.03, 0.02] }), // ön kenar
+    ...[-1, 1].map((sx) => part(PRIM.box, DARK, { p: [sx * 0.2, 0.41, 0.13], s: [0.035, 0.82, 0.035] })), // ön ayaklar
+    part(PRIM.box, BRASS, { p: [0, 1.12, -0.198], s: [0.14, 0.09, 0.004] }), // etiket
+    part(PRIM.box, 0x4aa8e0, { p: [0, 1.12, -0.194], s: [0.09, 0.06, 0.004] }),
+  ], { metal: true }));
+  const bucketOnStand = buildBucketModel();
+  bucketOnStand.position.set(0, 0.8375, -0.03);
+  bucketStand.add(bucketOnStand);
+  const bucketHit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
+  bucketHit.position.set(0, 0.85, 0);
+  bucketStand.add(bucketHit);
+  bucketStand.position.set(HW - 0.22, F, bz);
+  bucketStand.rotation.y = -Math.PI / 2;
+  bucketStand.userData.bucket = bucketOnStand;
+  group.add(bucketStand);
+  interactable(bucketStand, { kind: 'bucketStand' });
+  car.blockers.push({ u0: len / 2 + bz - 0.25, u1: len / 2 + bz + 0.25, v0: HW - 0.45, v1: 1.4 });
+  // SU DEPOSU: bidon standının hemen yanında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
+  const tz = 1.62;
+  const tank = new THREE.Group();
+  tank.add(kit.mesh([
+    part(PRIM.cyl, 0x3f6f8f, { p: [0, 0.36, 0], s: [0.54, 0.72, 0.54] }), // gövde
+    ...[0.14, 0.58].map((y) => part(new THREE.TorusGeometry(0.275, 0.012, 6, 22), BRASS, { p: [0, y, 0], r: [Math.PI / 2, 0, 0] })), // bantlar
+    part(PRIM.cyl, 0x8a8f99, { p: [0, 0.74, 0], s: [0.56, 0.04, 0.56] }), // üst plaka
+    part(PRIM.cyl, 0x8a8f99, { p: [0, 0.79, 0], s: [0.09, 0.07, 0.09] }), // huni boynu
+    part(PRIM.cone, 0xd9a441, { p: [0, 0.89, 0], r: [Math.PI, 0, 0], s: [0.3, 0.16, 0.3] }), // huni (ağzı yukarı)
+    part(PRIM.box, 0x8a8f99, { p: [0, 0.8, -0.2], r: [-1.15, 0, 0], s: [0.2, 0.02, 0.16] }), // yana açık menteşeli kapak
+    part(PRIM.box, 0x1a1a1e, { p: [-0.275, 0.38, 0], s: [0.03, 0.56, 0.1] }), // cam yuvası
+  ], { metal: true }));
+  const tankLevel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.5, 0.06).translate(0, 0.25, 0),
+    new THREE.MeshStandardMaterial({ color: 0x4aa8e0, roughness: 0.2, emissive: 0x1a4a70 }),
+  );
+  tankLevel.position.set(-0.29, 0.13, 0);
+  tank.add(tankLevel);
+  const tankHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.62), new THREE.MeshBasicMaterial({ visible: false }));
+  tankHit.position.y = 0.5;
+  tank.add(tankHit);
+  tank.position.set(HW - 0.3, F, tz);
+  group.add(tank);
+  interactable(tank, { kind: 'waterTank' });
+  car.blockers.push({ u0: len / 2 + tz - 0.3, u1: len / 2 + tz + 0.3, v0: HW - 0.62, v1: 1.4 });
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
   gauge.group.rotation.y = Math.PI / 2;
@@ -1049,7 +1134,7 @@ function buildBoiler(car, skin, tex) {
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, 0.2, car);
   pullCord(group, 0.6, car);
-  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, coalPile, seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, waterTank: { level: tankLevel }, coalPile, seats: [] };
 }
 
 function buildPassenger(car, skin, tex) {
