@@ -51,7 +51,7 @@ export function waterFillCost(water) {
 /** Durağa varışta bakım gideri: lokomotif + her vagonun bakım değeri. types: kabin/kazan hariç vagon türleri */
 export function maintenanceCost(types = []) {
   let sum = BUSINESS.costs.maintLoco;
-  for (const t of types) sum += WAGONS[t]?.upkeep ?? 0;
+  for (const t of types) sum += WAGONS[t]?.upkeep ?? BUSINESS.costs.maintWagon;
   return Math.round(sum * 100) / 100;
 }
 

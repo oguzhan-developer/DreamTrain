@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { WAGONS, CATALOG_ORDER, canBuy, buy, sanitizeCars, capacityOf, MAX_PASSENGER_CARS } from '../../src/business/WagonCatalog.js';
+import { WAGONS, CATALOG_ORDER, canBuy, buy, sanitizeCars, capacityOf, fareMultiplier, MAX_PASSENGER_CARS } from '../../src/business/WagonCatalog.js';
 import { MAX_PASSENGER_CARS as LAYOUT_MAX } from '../../src/interior/TrainLayout.js';
 import { Business } from '../../src/business/Business.js';
 
@@ -15,10 +15,13 @@ describe('WagonCatalog', () => {
     expect(MAX_PASSENGER_CARS).toBe(LAYOUT_MAX);
   });
 
-  it('bu sürümde yalnızca yolcu vagonu satın alınabilir', () => {
+  it('tüm vagonlar satın alınabilir (kurallar geçerliyse)', () => {
     const rich = { balance: 9999, reputation: 100 };
-    expect(canBuy('passenger', rich, base)).toEqual({ ok: true, reason: null });
-    for (const t of ['dining', 'observation', 'collection']) expect(canBuy(t, rich, base)).toEqual({ ok: false, reason: 'unavailable' });
+    for (const t of ['passenger', 'dining', 'observation', 'collection']) expect(canBuy(t, rich, base)).toEqual({ ok: true, reason: null });
+    expect(canBuy('dining', rich, ['cab', 'boiler']).reason).toBe('requires');
+    expect(canBuy('observation', { balance: 9999, reputation: 29 }, base).reason).toBe('reputation');
+    expect(canBuy('collection', { balance: 9999, reputation: 19 }, base).reason).toBe('reputation');
+    expect(canBuy('dining', rich, [...base, 'dining']).reason).toBe('max');
     expect(canBuy('xyz', rich, base).reason).toBe('unknown');
   });
 
@@ -45,8 +48,8 @@ describe('WagonCatalog', () => {
     const c = new Business({ balance: 100 });
     expect(buy('passenger', c, base, () => null)).toEqual({ ok: false, reason: 'attach' });
     expect(c.balance).toBe(100);
-    // satın alınamayan tür
-    expect(buy('dining', c, base).reason).toBe('unavailable');
+    // pahalı tür: bakiye yetmez
+    expect(buy('dining', c, base).reason).toBe('balance');
     expect(c.balance).toBe(100);
   });
 
@@ -60,5 +63,23 @@ describe('WagonCatalog', () => {
   it('capacityOf kart satırı', () => {
     expect(capacityOf('passenger')).toEqual({ icon: '🪑', n: 16 });
     expect(capacityOf('xyz')).toBe(null);
+  });
+  it('gözlem vagonu: bilet ücreti ×1,3 (kesildiği anda sabitlenir)', () => {
+    expect(fareMultiplier(['cab', 'boiler', 'passenger'])).toBe(1);
+    expect(fareMultiplier(['cab', 'boiler', 'passenger', 'observation'])).toBeCloseTo(1.3, 10);
+    const b = new Business();
+    const mul = fareMultiplier(['passenger', 'observation']);
+    const t = b.issueTicket({ npcId: 'a', fromNo: 0, toNo: 2, fareMul: mul });
+    expect(t.fare).toBe(5.2); // 2 ◆ × 2 durak × 1,3
+    const u = b.issueTicket({ npcId: 'b', fromNo: 0, toNo: 2 });
+    expect(u.fare).toBe(4);
+    b.disembark(t.id);
+    expect(b.tickets.collectibleTotal()).toBe(5.2);
+  });
+
+  it('bakım: WAGONS.upkeep kullanılır, bilinmeyen tür 0,5', async () => {
+    const { maintenanceCost } = await import('../../src/business/OperatingCosts.js');
+    expect(maintenanceCost(['passenger', 'dining', 'observation', 'collection'])).toBeCloseTo(1 + 0.5 + 1 + 0.7 + 0.3, 5);
+    expect(maintenanceCost(['mystery'])).toBe(1.5);
   });
 });

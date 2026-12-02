@@ -16,13 +16,13 @@ export class TicketSystem {
     this.settledIds = []; // yalnızca son N tahsil edilmiş kimlik
   }
 
-  /** Bilet düzenle; ücret = sınıf fiyatı × durak sayısı. Yolcunun açık bileti varsa ya da geçersizse null. */
-  issue({ npcId = null, name = '', fromNo, fromName = '', toNo, toName = '', cls = 'economy' }) {
+  /** Bilet düzenle; ücret = sınıf fiyatı × durak sayısı × fareMul (gözlem vagonu bonusu). Yolcunun açık bileti varsa ya da geçersizse null. */
+  issue({ npcId = null, name = '', fromNo, fromName = '', toNo, toName = '', cls = 'economy', fareMul = 1 }) {
     if (!FARE_CLASSES.includes(cls)) return null;
     if (!Number.isFinite(fromNo) || !Number.isFinite(toNo) || toNo <= fromNo) return null;
     if (npcId != null && this.list.some((t) => t.npcId === npcId && this.isOpen(t))) return null;
     const id = `T${++this.seq}`;
-    const t = { id, npcId, name, fromNo, fromName, toNo, toName, cls, fare: r2(this.fares[cls] * (toNo - fromNo)), state: TICKET.ISSUED };
+    const t = { id, npcId, name, fromNo, fromName, toNo, toName, cls, fare: r2(this.fares[cls] * (toNo - fromNo) * (fareMul > 0 ? fareMul : 1)), state: TICKET.ISSUED };
     this.list.push(t);
     return t;
   }

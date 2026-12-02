@@ -120,6 +120,12 @@ export class DebugSystem {
         game.deadTimer = 0;
       },
       press: (action) => game.onAction(action),
+      /** Test: vagon satın al (kurallar ve bakiye atlanır; kayıt yazılır). Örn. __RT.buyCar('dining') */
+      buyCar: (type) => {
+        const v = game.unlockCar(type);
+        if (v) game.persistBusiness();
+        return !!v;
+      },
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),

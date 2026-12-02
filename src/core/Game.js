@@ -1130,6 +1130,7 @@ export class Game {
   /** Trene yeni vagon ekle (yolcu / gözlem / koleksiyon). Yalnızca satın alma çağırır; kalıcı dizilim (biz.cars) güncellenir, kaydı çağıran yazar. */
   unlockCar(type) {
     const L = this.interior.layout;
+    this.interior.setContext({ unlockedTrains: this.save.data.unlocked.trains, achievements: Object.keys(this.save.data.achievements).length }); // koleksiyon vagonu güncel verilerle kurulur
     const before = new Map(L.cars.map((c) => [c.id, c.uStart]));
     const view = type === 'passenger' ? this.interior.addPassengerCar() : this.interior.addCar(type);
     if (!view) return null;
@@ -1137,7 +1138,7 @@ export class Game {
     const shifted = L.cars.find((c) => before.has(c.id) && Math.abs(c.uStart - before.get(c.id)) > 0.001);
     if (shifted && this.fps.pos.u >= before.get(shifted.id) - 0.5) this.fps.pos.u += shifted.uStart - before.get(shifted.id);
     this.biz.setCars(L.extraTypes());
-    const names = { passenger: 'Yolcu Vagonu', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
+    const names = { passenger: 'Yolcu Vagonu', dining: 'Yemekli Vagon', observation: 'Gözlem Vagonu', collection: 'Koleksiyon Vagonu' };
     this.bus.emit('popup', { text: `+ ${names[type]}`, kind: 'big' });
     this.sfx.station();
     this.run.carsUnlocked = (this.run.carsUnlocked || 0) + 1;

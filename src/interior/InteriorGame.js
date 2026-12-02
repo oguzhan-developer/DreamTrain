@@ -17,7 +17,7 @@ import { separate } from './WalkerSeparation.js';
 import { Q, DoorLocks } from './WalkerQueue.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
-import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf } from '../business/WagonCatalog.js';
+import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
 import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
 import { COAL, WATER, takeCoal, addSack, waterAfter, canRaisePressure, waterFillCost } from '../business/OperatingCosts.js';
 import { MaskSystem } from './MaskSystem.js';
@@ -2373,7 +2373,7 @@ export class InteriorGame {
     const g = this.game;
     const from = n.boardedNo ?? Math.max(0, (n.destNo ?? 1) - 1);
     const to = Math.max(from + 1, n.destNo ?? from + 1);
-    const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to) });
+    const t = g.biz.issueTicket({ npcId: n.uid, name: n.name, fromNo: from, fromName: g.stops.nameFor(from), toNo: to, toName: g.stops.nameFor(to), fareMul: fareMultiplier(this.interior.layout.cars.map((c) => c.type)) }); // gözlem vagonu varsa ücret ×1.3 (kesildiği anda sabitlenir)
     if (!t) return null;
     n.ticketId = t.id;
     return t;

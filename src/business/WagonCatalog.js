@@ -12,9 +12,9 @@ export { MAX_PASSENGER_CARS, sanitizeCars };
  */
 export const WAGONS = {
   passenger: { type: 'passenger', name: 'Yolcu Vagonu', icon: '🚃', price: 90, upkeep: 0.5, seats: 16, max: MAX_PASSENGER_CARS, requires: null, reputation: 0, available: true },
-  dining: { type: 'dining', name: 'Yemekli Vagon', icon: '🍽️', price: 220, upkeep: 1, tables: 3, max: 1, requires: { passenger: 1 }, reputation: 0, available: false },
-  observation: { type: 'observation', name: 'Gözlem Vagonu', icon: '🔭', price: 160, upkeep: 0.7, touristBonus: 0.3, max: 1, requires: null, reputation: 30, available: false },
-  collection: { type: 'collection', name: 'Koleksiyon Vagonu', icon: '🏆', price: 120, upkeep: 0.3, max: 1, requires: null, reputation: 20, available: false },
+  dining: { type: 'dining', name: 'Yemekli Vagon', icon: '🍽️', price: 220, upkeep: 1, tables: 3, max: 1, requires: { passenger: 1 }, reputation: 0, available: true },
+  observation: { type: 'observation', name: 'Gözlem Vagonu', icon: '🔭', price: 160, upkeep: 0.7, touristBonus: 0.3, max: 1, requires: null, reputation: 30, available: true },
+  collection: { type: 'collection', name: 'Koleksiyon Vagonu', icon: '🏆', price: 120, upkeep: 0.3, max: 1, requires: null, reputation: 20, available: true },
 };
 export const CATALOG_ORDER = ['passenger', 'dining', 'observation', 'collection'];
 
@@ -47,6 +47,11 @@ export function buy(type, business, layoutTypes = [], attach = () => true) {
   const price = WAGONS[type].price;
   if (!business.purchase(price)) return { ok: false, reason: 'balance' };
   return { ok: true, price };
+}
+
+/** Bilet ücreti çarpanı: trende gözlem vagonu varsa turist bonusu (×1.3). layoutTypes: trendeki vagon türleri. */
+export function fareMultiplier(layoutTypes = []) {
+  return layoutTypes.includes('observation') ? 1 + (WAGONS.observation.touristBonus || 0) : 1;
 }
 
 /** Vagon kartının ek bilgisi (arayüz için): kapasite satırı */

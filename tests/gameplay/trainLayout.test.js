@@ -54,6 +54,20 @@ describe('Tren iç düzeni', () => {
     expect(dining.uStart).toBe(dStart);
   });
 
+  it('addCar(dining): satın alınınca da 1. yolcu vagonunun arkasına girer; extraTypes yeniden yüklemede aynı kalır', () => {
+    const l = new TrainLayout(1);
+    l.addPassengerCar();
+    l.addPassengerCar();
+    l.addCar('observation');
+    expect(l.addCar('dining')).toBeTruthy();
+    expect(l.addCar('dining')).toBeNull();
+    expect(l.cars.map((c) => c.type)).toEqual(['cab', 'boiler', 'passenger', 'dining', 'passenger', 'passenger', 'observation']);
+    const saved = l.extraTypes();
+    const r = new TrainLayout(1);
+    r.buildTypes(['cab', 'boiler', ...saved]);
+    expect(r.cars.map((c) => c.type)).toEqual(l.cars.map((c) => c.type));
+  });
+
   it('yemekli vagon ve 1. yolcu vagonu vagon kaybında asla kaybolmaz; kaybolan en sondaki yolcu vagonu', () => {
     const l = new TrainLayout(1, { dining: true, observation: true, collection: true });
     for (let i = 0; i < 6; i++) l.addPassengerCar();

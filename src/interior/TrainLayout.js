@@ -134,7 +134,11 @@ export class TrainLayout {
   addCar(type) {
     if (this.has(type)) return null;
     const car = this._make(type);
-    this.cars.push(car);
+    if (type === 'dining') {
+      // yemekli vagon 1. yolcu vagonunun hemen arkasına girer (buildTypes ile aynı sıra; yeniden yüklemede dizilim değişmez)
+      const pi = this.cars.findIndex((c) => c.type === 'passenger');
+      this.cars.splice(pi >= 0 ? pi + 1 : this.cars.length, 0, car);
+    } else this.cars.push(car);
     this.recompute();
     return car;
   }
