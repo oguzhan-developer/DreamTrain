@@ -3000,9 +3000,9 @@ export class InteriorGame {
       });
     });
     tagTab('personel');
-    // İstasyon: yalnızca bulunulan durak için bekleme salonu (seviye ●●)
+    // İstasyon: bekleme salonu bir sonraki durağa inşa edilir (seviye ●●)
     {
-      const name = this.stopStation?.name;
+      const name = this._loungeTarget()?.name;
       const lvl = name ? loungeLevel(biz.stations, name) : 0;
       const chk = name ? canInvest(name, biz) : { ok: false };
       const idx = options.length;
@@ -3011,7 +3011,7 @@ export class InteriorGame {
       options.push({
         icon: '🪑',
         text: 'Bekleme salonu',
-        group: name || 'İstasyon',
+        group: name ? `→ ${name}` : 'İstasyon',
         sub: dots,
         sub2: price == null ? 'MAX' : `${price} ◆`,
         detail: '',
@@ -3077,10 +3077,18 @@ export class InteriorGame {
     this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
   }
 
-  /** İstasyon yatırımı: bulunulan durağın bekleme salonu (durak adına göre kalıcı) */
+  /** Bekleme salonunun inşa edileceği durak: bulunulan duraktan sonraki */
+  _loungeTarget() {
+    if (!this.stopStation) return null;
+    const no = this.stopStation.no + 1;
+    return { no, name: this.game.stops.nameFor(no) };
+  }
+
+  /** İstasyon yatırımı: bekleme salonu bir sonraki durağa inşa edilir (durak adına göre kalıcı) */
   _vendorInvest(v, idx) {
     const g = this.game;
-    const name = this.stopStation?.name;
+    const target = this._loungeTarget();
+    const name = target?.name;
     if (!name || !g.biz.investStation(name)) {
       g.sfx.invalid();
       return this._talkToVendor(v, idx);
@@ -3089,8 +3097,11 @@ export class InteriorGame {
     g.sfx.chime();
     v.kiosk?.react('happy', 2);
     this.journalNote('🪑', `${name}: bekleme salonu ${g.biz.stationLevel(name)}`, false);
-    if (g.stops.applyLounge(this.stopStation)) this._boardPlatform(this.stopStation); // hemen etkili: ek yolcular gelip biner
-    this._talkToVendor(v, idx, 'Hayırlı olsun kaptan.');
+    // sonraki durak önceden oluşturulduysa kulübe ve ek yolcular ona şimdi eklenir; değilse oluşturulurken işler
+    const next = g.stops.stops.find((s) => s.no === target.no);
+    if (next) g.stops.applyLounge(next);
+    this.popup(`🪑 Bekleme salonu ${name} Durağı'na inşa edilecek`, 'gold');
+    this._talkToVendor(v, idx, `Bekleme salonu ${name} Durağı'na inşa edilecek kaptan.`);
   }
 
   /** Sözleşme kabul: kalıcı kayıt hemen yazılır */
