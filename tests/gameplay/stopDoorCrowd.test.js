@@ -106,7 +106,7 @@ function simulate(env, maxT = 300) {
       if ((nb && nl) || nl > 1) violations++;
     }
     const doneB = boarders.every((w) => w.walk.entered);
-    const doneL = leaving.every((L) => L.st === 'stepped' && !L.fig.visible);
+    const doneL = leaving.every((L) => L.st === 'stepped'); // durakta kaybolmazlar, inmiş olmaları yeter
     if (doneB && doneL && !ss.locks.map.size) break;
   }
   return { t, violations, boarded: boarders.filter((w) => w.walk.entered).length, total: boarders.length, forcedN: boarders.filter((w) => w.walk.forced).length };
@@ -145,7 +145,7 @@ describe('Durak kapı kalabalığı (headless StopSystem)', () => {
     st.state = 'stopped';
     ss.finalizeDeparture(st);
     expect(st.waiting.filter((w) => w.walk).every((w) => w.walk.entered && !w.fig.visible)).toBe(true);
-    expect(st.walkers.every((w) => !w.lock && !w.fig.visible)).toBe(true);
+    expect(st.walkers.every((w) => !w.lock)).toBe(true);
     ss.locks.clear();
     expect(ss.doorBusy(st)).toBe(false);
     st.dwell = STOP.boardTime + 1;

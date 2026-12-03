@@ -1352,9 +1352,17 @@ export class StopSystem {
     a.t = (a.t || 0) + dt;
     a.px ??= f.x;
     a.pz ??= f.z;
-    if (a.fade === undefined) {
+    if (w.lock) {
       w.prog ??= new Progress({ hard: 40 });
-      if (w.prog.step(dt, f.x, f.z, false)) this._startFade(w); // bekçi: ilerlemedi → yumuşakça kaybolur, kapı serbest
+      if (w.prog.step(dt, f.x, f.z, false)) {
+        this.locks.releaseOwner(w.lock); // bekçi: kapıdan uzaklaşamadı → kapı serbest (figür kaybolmaz)
+        w.lock = null;
+      }
+    }
+    // tren peronda durdukça kaybolmaz; kalkınca (ya da durak başka hâle geçince) yumuşakça kaybolur
+    if (a.fade === undefined && s && s.state !== 'stopped') {
+      a.goneT = (a.goneT || 0) + dt;
+      if (a.goneT > 1.5) this._startFade(w);
     }
     const step = 1.3 * dt;
     // yolundaki oyuncu / figürlerden yana kayarak kaçınır (hiç beklemez)
@@ -1384,17 +1392,19 @@ export class StopSystem {
       // peron boyunca en yakın uca doğru, yürüme duruşunda
       a.dirZ ??= f.z >= 0 ? 1 : -1;
       f.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
-      const off = turnToward(w.fig, a.dirZ > 0 ? 0 : Math.PI, dt);
-      if (off < 0.6) {
+      const end = Math.abs(f.z) >= STOP.length / 2 - 2.5; // peron ucu: orada durup bekler
+      if (end) a.arrived = true;
+      const off = a.arrived ? 0 : turnToward(w.fig, a.dirZ > 0 ? 0 : Math.PI, dt);
+      if (a.arrived) f.y = 0.9;
+      else if (off < 0.6) {
         f.z += a.dirZ * step;
         const lx = w.side * lane;
         f.x += Math.sign(lx - f.x) * Math.min(Math.abs(lx - f.x), 0.5 * dt);
       }
-      const nz = Math.abs(f.z) >= STOP.length / 2 - 1.5;
-      if (a.fade === undefined && nz) this._startFade(w); // peronun ucuna kadar yürür, orada kaybolur (yolda kaybolmaz)
     }
     if (a.phase === 1) {
       // kaçınma yalnız yana (ve ileri) iter: geri itilip geri geri yürüme olmaz; geriye düşen pay yana aktarılır
+      if (a.arrived) az = 0; // uçta duran: yalnız yana kaçar
       if (az * (a.dirZ ?? 1) < 0) {
         ax += Math.sign(ax || w.side) * Math.abs(az);
         az = 0;

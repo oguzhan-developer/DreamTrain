@@ -54,18 +54,24 @@ describe('İnen yolcu: durmadan yürür, yumuşak kaybolur', () => {
         break;
       }
       const moved = L.fig.position.distanceTo(lastPos);
-      stillT = moved < 0.2 * dt ? stillT + dt : 0;
+      stillT = moved < 0.2 * dt && Math.abs(L.fig.position.z) < STOP.length / 2 - 3 ? stillT + dt : 0; // peron ucunda bekler
       maxStill = Math.max(maxStill, stillT);
       lastPos = L.fig.position.clone();
       if (lockFreeAt === null && !ss.locks.owns(L.token)) lockFreeAt = t;
       if (L.fig.scale.x < 0.99) scaleSeen = true;
       if (L.fig.rotation.y * 1 < 0 && Math.abs(Math.abs(L.fig.rotation.y) - Math.PI / 2) < 0.05 && Math.abs(L.fig.position.x) > STOP.platformX) inward = true; // trene dönük (el sallama)
     }
-    expect(goneAt).not.toBeNull();
+    expect(goneAt).toBeNull(); // tren duraktayken asla kaybolmaz
     expect(maxStill).toBeLessThan(0.3); // hiç durup beklemez
     expect(L.walks()).toBeGreaterThan(20); // bacak animasyonu sürekli çağrılır
     expect(lockFreeAt).not.toBeNull();
     expect(lockFreeAt).toBeLessThan(3); // eşikten ~1,5 m: ≈1,2 sn
+    st.state = 'gone'; // kalkınca yumuşakça kaybolur
+    for (let t = 0; t < 5 && L.fig.visible; t += dt) {
+      ss.update(dt, 0, 0, []);
+      if (L.fig.scale.x < 0.99) scaleSeen = true;
+    }
+    expect(L.fig.visible).toBe(false);
     expect(scaleSeen).toBe(true); // ani değil, küçülerek
     expect(inward).toBe(false);
   });
@@ -85,6 +91,7 @@ describe('İnen yolcu: durmadan yürür, yumuşak kaybolur', () => {
     const { ss, st } = stopEnv();
     const L = leaver(ss, st, -1, -24);
     for (let t = 0; t < 1; t += 0.05) ss.update(0.05, 0, 0, []);
+    st.state = 'gone';
     ss.finalizeDeparture(st);
     expect(L.fig.visible).toBe(true);
     expect(ss.locks.owns(L.token)).toBe(false);
