@@ -81,6 +81,8 @@ export function buildDecor(k) {
   const glow = [];
   const glass = [];
   const red = [];
+  const redHalo = [];
+  const greenHalo = [];
   const green = [];
   const benches = [];
   const boards = [];
@@ -334,7 +336,8 @@ export function buildDecor(k) {
       F(PRIM.box, ink2, { p: [sx, H + 3.62, sz], s: [0.34, 0.05, 0.32] });
       for (const [y, arr] of [[3.4, red], [3.02, green]]) {
         F(PRIM.cylLow, ink2, { p: [sx, H + y, sz + e * 0.15], r: [PI / 2, 0, 0], s: [0.26, 0.05, 0.26] }); // lens yuvası
-        arr.push(part(PRIM.sphere, arr === red ? 0xff3a2a : 0x3aff6a, { p: [sx, H + y, sz + e * 0.17], s: [0.2, 0.2, 0.14] }));
+        arr.push(part(PRIM.sphere, arr === red ? 0xff3a2a : 0x3aff6a, { p: [sx, H + y, sz + e * 0.17], s: [0.26, 0.26, 0.16] }));
+        (arr === red ? redHalo : greenHalo).push(part(PRIM.sphere, arr === red ? 0xff4a30 : 0x40ff70, { p: [sx, H + y, sz + e * 0.2], s: 0.75 })); // uzaktan seçilen ışık halesi
       }
     }
   }
@@ -417,7 +420,7 @@ export function buildDecor(k) {
     F(PRIM.box, 0x2a1a10, { p: [face + 2.6, H + 1.0, 13.5], s: [0.5, 2.0, 0.08] });
   }
 
-  return { furn, glow, glass, red, green, benches, boards, fountains, flowers, domes, decals };
+  return { furn, glow, glass, red, green, redHalo, greenHalo, benches, boards, fountains, flowers, domes, decals };
 }
 
 function trashBin(F, PRIM, X, OB, cx, cz, H, ink, ink2, gold) {

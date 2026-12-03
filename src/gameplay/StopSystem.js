@@ -34,9 +34,9 @@ function hipRoofGeo(a, b, h) {
 }
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
-/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
+/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
 /** Peronda gösterilmeyen görünümler: küçük dört ayaklılar banka oturamıyor, yürürken bacakları oynamıyor */
-const NO_PLATFORM = new Set(['arcticFox', 'origamiFox', 'dreamFox']);
+const NO_PLATFORM = new Set(['arcticFox', 'origamiFox', 'dreamFox', 'robotCat']);
 
 export function maxTrainLength() {
   const lens = [CAR_TYPES.cab.len, CAR_TYPES.boiler.len, ...Array(MAX_PASSENGER_CARS).fill(CAR_TYPES.passenger.len), CAR_TYPES.observation.len, CAR_TYPES.collection.len, CAR_TYPES.vip.len, CAR_TYPES.post.len, CAR_TYPES.freight.len];
@@ -463,7 +463,7 @@ export class StopSystem {
       return geo;
     };
     this._shared = {
-      body: fin(parts), furn: fin(D.furn), glow: fin(D.glow), glass: fin(D.glass), red: fin(D.red), green: fin(D.green),
+      body: fin(parts), furn: fin(D.furn), glow: fin(D.glow), glass: fin(D.glass), red: fin(D.red), green: fin(D.green), redHalo: fin(D.redHalo), greenHalo: fin(D.greenHalo),
       obstacles: obs, benches: D.benches, boards: D.boards, fountains: D.fountains, gaps, area: buildPlatformArea({ platformX: px, width: W, length: L, gaps, obstacles: obs }),
       flowers: D.flowers, domeCount: D.domes.length, domeData: D.domes, decals: D.decals.length ? fin(D.decals.map((d) => d.geo)) : null,
     };
@@ -520,11 +520,15 @@ export class StopSystem {
     g.add(decor);
     // sinyal: kırmızı / yeşil (tren durakta bekletirken kırmızı, kalkış izni gelince yeşil)
     const sigMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    sigMat.color.setScalar(1.8);
+    sigMat.color.setScalar(2.4);
     const sigRed = new THREE.Mesh(sh.red, sigMat);
     const sigGreen = new THREE.Mesh(sh.green, sigMat);
     sigGreen.visible = false;
     sigRed.userData.own = true;
+    // lambanın etrafında yumuşak ışık halesi: yolcular binip kalkış hazır olunca kırmızıdan yeşile döner
+    this._haloMat ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+    sigRed.add(new THREE.Mesh(sh.redHalo, this._haloMat));
+    sigGreen.add(new THREE.Mesh(sh.greenHalo, this._haloMat));
     g.add(sigRed, sigGreen);
     // lambalar: gece/alacakaranlık biyomlarında belirgin, gündüz sönük
     const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
