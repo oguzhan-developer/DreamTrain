@@ -295,7 +295,6 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformBoard') {
-        this.readBoard(fps.platform.stop);
         return true;
       }
       if (k === 'platformWater') {
@@ -323,15 +322,6 @@ export class PlatformMode {
   /** Bu banktaki tüm koltuklar dolu mu (oturan sakinler, yürüyüp ayırtanlar, oyuncu) */
   benchFull(bench) {
     return !!this.game.fps.platform?.stop.locals?.benchFull(bench);
-  }
-
-  /** Sefer tablosu: sıradaki durak ve kalkışa kalan süre */
-  readBoard(stop) {
-    const g = this.game;
-    const left = g.stops.departLeft(stop);
-    const next = g.stops.nameFor(stop.no + 1);
-    const t = stop.first || left === null ? '' : left >= 0 ? ` · kalkışa ${mmss(left)}` : ` · gecikme ${mmss(left)}`;
-    this.ig.popup(`Sıradaki durak: ${next}${t}`, 'hint');
   }
 
   /** HUD rozeti: peron modunda sol üstte */

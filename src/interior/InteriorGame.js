@@ -4116,7 +4116,6 @@ export class InteriorGame {
     this.water = waterAfter(this.water, g.speed * dt); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
-      this.popup('Basınç düşüyor! Kazanı besle', 'warn');
     }
     this._updateStaff(dt);
     this.interior.setPressure(this.pressure / BOILER.max);

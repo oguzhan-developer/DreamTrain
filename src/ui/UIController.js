@@ -1,6 +1,5 @@
 // Arayüz denetleyicisi: ekran geçişleri, buton eylemleri, açılır yazılar, bantlar ve bildirimler.
 import { STATE } from '../core/GameState.js';
-import { RARITY } from '../director/EventCatalog.js';
 import { HUD } from './HUD.js';
 import { MainMenu } from './MainMenu.js';
 import { SettingsMenu } from './SettingsMenu.js';
@@ -52,7 +51,6 @@ export class UIController {
     const bus = game.bus;
     bus.on('state:change', ({ next }) => this.onState(next));
     bus.on('popup', (p) => this.popup(p.text, p.kind));
-    bus.on('banner', (b) => this.banner(b));
     bus.on('biome:banner', (b) => this.biomeBanner(b));
     bus.on('achievement', ({ def }) => this.toast('BAŞARIM', def.name));
     bus.on('unlock', ({ kind, item }) => this.toast(kind === 'train' ? 'YENİ TREN' : 'YENİ DÜDÜK', item.name));
@@ -158,15 +156,6 @@ export class UIController {
     el.style.top = `${(this.popupCount++ % 4) * 30}px`;
     root.appendChild(el);
     setTimeout(() => el.remove(), 1150);
-  }
-
-  banner({ text, rarity = 'common', hint = '' }) {
-    if (this.game.attract) return;
-    const el = $('banner');
-    el.className = `banner r-${rarity}`;
-    el.innerHTML = `<div class="b-rarity">${RARITY[rarity]?.label?.toUpperCase() || ''}</div><div class="b-name">${text}</div>${hint ? `<div class="b-hint">${hint}</div>` : ''}`;
-    void el.offsetWidth;
-    el.classList.add('show');
   }
 
   biomeBanner({ name, subtitle, loop }) {

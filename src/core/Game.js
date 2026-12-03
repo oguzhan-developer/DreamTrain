@@ -306,7 +306,7 @@ export class Game {
         if (def.legendary) r.legendary++;
         this.music.playEncounter(def.encounter);
       } else r.specialEvents.push(def.id);
-      this.sfx.banner({ rarity: def.rarity });
+
     });
     bus.on('event:start', ({ def }) => {
       if (!this.attract) this.inside.onEventStart(def);
