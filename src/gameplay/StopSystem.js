@@ -16,6 +16,8 @@ import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, dr
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
 import { loungeMul } from '../business/Upgrades.js';
+const SIT_RATE = 1.1; // bankta oturma/kalkma hızı (≈0,9 sn)
+const SIT_STEP = 0.38; // oturup kalkarken koltuğun önündeki adım (m)
 
 const { part, PRIM } = kit;
 
@@ -776,8 +778,10 @@ export class StopSystem {
       const hip = hipHeight(fig.children[0]);
       const seat = hip != null && Math.random() < 0.35 ? this._freeSeat(stop, side) : null;
       if (seat) {
-        Object.assign(entry, { seat, hip, sitB: 1, qPlaced: true }); // qPlaced: kuyruk planı bankta oturanı ışınlamaz
-        fig.position.set(seat.x, sitY(0.9, hip, 0.92, 1), seat.z);
+        // durak görünürken (duruyorken) gelen, koltuğun önünden yavaşça oturur; önceden gelen zaten oturuyordur
+        const b = stop.state === 'stopped' ? 0 : 1;
+        Object.assign(entry, { seat, seatPos: seat, hip, sitB: b, qPlaced: true }); // qPlaced: kuyruk planı bankta oturanı ışınlamaz
+        fig.position.set(seat.x - seat.side * SIT_STEP * (1 - b), sitY(0.9, hip, 0.92, b), seat.z);
         fig.rotation.y = (-seat.side * Math.PI) / 2;
         stop.locals?.seats.set(seat.key, entry);
       }
@@ -807,9 +811,15 @@ export class StopSystem {
   /** Oturma karışımı (0 ayakta .. 1 oturuyor): bacaklar öne kalkar, gövde minder hizasına iner. updateWalk'tan sonra çağrılır */
   _sitStep(w, dt) {
     const b0 = w.sitB || 0;
-    w.sitB = w.seat ? Math.min(1, b0 + dt * 3) : Math.max(0, b0 - dt * 3);
+    w.sitB = w.seat ? Math.min(1, b0 + dt * SIT_RATE) : Math.max(0, b0 - dt * SIT_RATE);
     applySitLegs(w.fig.children[0], w.sitB);
     if (b0 > 0 || w.sitB > 0) w.fig.position.y = sitY(0.9, w.hip, 0.92, w.sitB);
+    // oturup kalkarken koltuğun önüne bir adım: yerinde ışınlanır gibi değil, öne kalkıp/geriye oturarak
+    const sp = w.seatPos;
+    if (sp && (!w.walk || w.walk.delay > 0) && b0 !== w.sitB) {
+      const e = w.sitB * w.sitB * (3 - 2 * w.sitB);
+      w.fig.position.x = sp.x - sp.side * SIT_STEP * (1 - e);
+    }
   }
 
   /** Kuyruk planı için kapıların yerel z'leri: durakta gerçek konum, öncesinde tren durağın önünde duracak varsayımıyla tahmin */
@@ -1028,7 +1038,7 @@ export class StopSystem {
           dz = z;
         }
       }
-      const delay = (w.q ? w.q.rank * 0.5 + w.q.door * 0.05 : n * 0.35) + (w.wasSeat ? 0.8 : 0); // kalkış (≈0,35 sn) bitmeden yürümeye başlamaz
+      const delay = (w.q ? w.q.rank * 0.5 + w.q.door * 0.05 : n * 0.35) + (w.wasSeat ? 1.3 : 0); // kalkış (≈1 sn) bitmeden yürümeye başlamaz
       if (w.idle) {
         w.idle = null; // yarım kalan idle duruşu sıfırlanır
         w.fig.children[0].rotation.set(0, 0, 0);
