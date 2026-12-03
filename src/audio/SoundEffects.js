@@ -463,6 +463,19 @@ export class SoundEffects {
   }
 
   /** Kalkışa hazır istasyon zili: peron çanı, hızlı üç vuruş + tek uzun vuruş (uzaktan, yumuşak; yankılı) */
+  /** Gişe kasası: çekmece çınlaması, ardından tezgâhta kayan madeni para şıngırtıları */
+  cashRegister() {
+    if (!this._ok('cashRegister', 0.5)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.06, 'bandpass', 1800, 3, 0.25); // çekmece mandalı
+    this._inst('bell', 93, t + 0.05, 0.6, 0.45);
+    [0.32, 0.44, 0.53, 0.66, 0.74].forEach((d, i) => {
+      this._tone('triangle', 3200 + i * 260, 2900 + i * 200, t + d, 0.09, 0.07);
+      this._noise(t + d, 0.05, 'highpass', 5000, 0.8, 0.05);
+    });
+    this._noise(t + 0.3, 0.55, 'bandpass', 900, 0.8, 0.04, null, 0.05); // tezgâhta sürtünme
+  }
+
   /** Varış: fren gıcırtısı ve buhar tahliyesi */
   brakeArrive() {
     if (!this._ok('brakeArrive', 3)) return;

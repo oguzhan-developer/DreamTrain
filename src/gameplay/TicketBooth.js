@@ -5,6 +5,8 @@ import { buildNpcFigure, FIG_SCALE } from './PassengerManager.js';
 import { BOOTH, boothRate } from '../business/BoothRate.js';
 
 let _hitMat = null;
+let _coinGeo = null;
+let _coinMat = null;
 let _hitGeo = null;
 
 /**
@@ -40,6 +42,8 @@ export function createBooth({ group, decor, px, W, H, no }) {
   let faceLeft = 0;
   let look = 0; // oyuncuya dönme (0..1)
   const arm = (obj.userData.limbs || []).find((l) => l.kind === 'arm' && l.side === 1);
+  const coins = [];
+  const TOP = H + 1.097; // tezgâh tablası üstü
   const booth = {
     clerk,
     entry,
@@ -57,9 +61,41 @@ export function createBooth({ group, decor, px, W, H, no }) {
       booth._nod = 1.2;
     },
     _nod: 0,
+    /** Teslim: camın altından tezgâh üstünde oyuncuya doğru kayan madeni paralar */
+    payout() {
+      _coinGeo ??= new THREE.CylinderGeometry(0.075, 0.075, 0.018, 16);
+      _coinGeo.userData.shared = true;
+      _coinMat ??= new THREE.MeshStandardMaterial({ color: 0xf2c24a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2800 });
+      for (const c of coins) decor.remove(c.m);
+      coins.length = 0;
+      for (let i = 0; i < 6; i++) {
+        const m = new THREE.Mesh(_coinGeo, _coinMat);
+        m.userData.keep = true;
+        m.visible = false;
+        decor.add(m);
+        coins.push({ m, t: -0.3 - i * 0.11, dz: (Math.random() - 0.5) * 0.36, stack: i % 3, spin: Math.random() * 6 });
+      }
+    },
     /** Boşta: deftere yazar (kol), ara sıra başını kaldırıp bakar; oyuncu yakınsa ona döner */
     tick(dt) {
       t += dt;
+      // kayan paralar: 0,4 sn'de pencere altından öne kayar, yığılır, 1,6 sn sonra küçülüp kaybolur
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        c.t += dt;
+        if (c.t < 0) continue;
+        const k = Math.min(1, c.t / 0.4);
+        const e = 1 - (1 - k) * (1 - k) * (1 - k);
+        c.m.visible = true;
+        c.m.position.set(face + 0.1 + e * 0.3, TOP + 0.003 + (k >= 1 ? c.stack * 0.019 : 0), z + c.dz * (0.4 + 0.6 * e));
+        c.m.rotation.set(k < 1 ? Math.sin(c.t * 40) * 0.08 : 0, c.spin + e * 3, 0);
+        const fade = c.t > 2 ? Math.max(0, 1 - (c.t - 2) / 0.35) : 1;
+        c.m.scale.setScalar(fade);
+        if (fade <= 0) {
+          decor.remove(c.m);
+          coins.splice(i, 1);
+        }
+      }
       const p = booth.player;
       const near = p && Math.hypot(p.x - clerk.window.x, p.z - z) < 4;
       look += ((near ? 1 : 0) - look) * Math.min(1, dt * 3);

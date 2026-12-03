@@ -3348,8 +3348,9 @@ export class InteriorGame {
     }
     g.persistBusiness();
     g.sfx.chime();
-    g.sfx.ticketPunch?.();
+    g.sfx.cashRegister?.();
     c.booth?.happy();
+    c.booth?.payout();
     this.journalNote('🎫', `Gişe: +${Math.round(rep.income.tickets - rep.expense.refund)} ◆`, true);
     this._talkToClerk(c, 'Hesap tamam kaptan, iyi yolculuklar.');
   }
