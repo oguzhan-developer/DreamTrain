@@ -103,7 +103,7 @@ kbd {
 
 /* ---------------------------------------------------------- yerleşim */
 .hud-tl, .hud-tr, .hud-bl, .hud-bc, .hud-tc { position: absolute; }
-.hud-tl { left: 18px; top: 16px; padding: 10px 16px 12px; min-width: 170px; }
+.hud-tl { left: 18px; top: 16px; padding: 10px 18px 12px; min-width: 190px; display: flex; flex-direction: column; align-items: center; }
 .hud-tc { left: 50%; top: 14px; transform: translateX(-50%); }
 .hud-bl { left: 18px; bottom: 18px; padding: 10px 16px 10px; }
 .hud-bc { left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 18px; }
@@ -415,3 +415,13 @@ body.no-prompt .prompt { display: none; }
 #hud-stamina i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #f2c14e, #ffe08a); border-radius: 3px; }
 #hud-stamina.full { opacity: 0; }
 #hud-stamina.low i { background: linear-gradient(90deg, #d8503a, #f08a5a); }
+
+/* sol üst panel: ortalı düzen — canlar üstte, altında ince ayraç, sütun sütun göstergeler */
+.hud-tl .lives { justify-content: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(226, 180, 92, 0.22); align-self: stretch; }
+.hud-tl .stats { justify-content: center; align-items: flex-end; gap: 18px; }
+.hud-tl .hud-stat { flex-direction: column; align-items: center; gap: 1px; min-width: 44px; }
+.hud-tl .hud-stat.rep { flex-direction: column; }
+.hud-tl .hud-stat.rep i, .hud-tl .hud-stat .gem { order: -1; line-height: 1; }
+.hud-tl .hud-stat b { line-height: 1.05; }
+.hud-tl .hud-stat .sub { font-size: 10px; text-transform: uppercase; }
+.hud-tl .hud-stat.coupon { flex-direction: row; align-items: center; }
