@@ -22,7 +22,7 @@ export function createBooth({ group, decor, px, W, H, no }) {
   obj.scale.setScalar(FIG_SCALE);
   const holder = new THREE.Group();
   holder.add(obj);
-  holder.position.set(face + 0.16, H + 0.32, z); // gişe içinde yükselti üstünde; gövdenin arkası duvarda, önü tezgâhın üstünde görünür
+  holder.position.set(face + 0.22, H + 0.32, z); // gişe içinde yükselti üstünde; gövdenin arkası duvarda, önü tezgâhın üstünde görünür
   const baseYaw = Math.PI / 2; // raya (+x) dönük
   holder.rotation.y = baseYaw;
   decor.add(holder);
@@ -31,11 +31,11 @@ export function createBooth({ group, decor, px, W, H, no }) {
   _hitGeo ??= new THREE.BoxGeometry(1, 1, 1);
   _hitGeo.userData.shared = true;
   const hit = new THREE.Mesh(_hitGeo, _hitMat);
-  hit.position.set(face + 0.35, H + 1.5, z);
+  hit.position.set(face + 0.75, H + 1.5, z);
   hit.scale.set(0.8, 1.3, 1.3);
   group.add(hit);
   const rate = boothRate(no);
-  const clerk = { name: 'Gişe Memuru', clerk: true, voicePitch: 1.1, holder, figure: obj, rate, window: { x: face + 0.45, z }, booth: null };
+  const clerk = { name: 'Gişe Memuru', clerk: true, voicePitch: 1.1, holder, figure: obj, rate, window: { x: face + 0.9, z }, booth: null };
   hit.userData.interact = { kind: 'booth', c: clerk };
   const entry = { fig: holder, clerk: true, name: clerk.name };
   let t = Math.random() * 20;
@@ -87,7 +87,7 @@ export function createBooth({ group, decor, px, W, H, no }) {
         const k = Math.min(1, c.t / 0.4);
         const e = 1 - (1 - k) * (1 - k) * (1 - k);
         c.m.visible = true;
-        c.m.position.set(face + 0.1 + e * 0.3, TOP + 0.003 + (k >= 1 ? c.stack * 0.019 : 0), z + c.dz * (0.4 + 0.6 * e));
+        c.m.position.set(face + 0.45 + e * 0.33, TOP + 0.003 + (k >= 1 ? c.stack * 0.019 : 0), z + c.dz * (0.4 + 0.6 * e));
         c.m.rotation.set(k < 1 ? Math.sin(c.t * 40) * 0.08 : 0, c.spin + e * 3, 0);
         const fade = c.t > 2 ? Math.max(0, 1 - (c.t - 2) / 0.35) : 1;
         c.m.scale.setScalar(fade);

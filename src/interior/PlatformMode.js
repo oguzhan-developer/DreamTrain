@@ -115,7 +115,6 @@ export class PlatformMode {
   _tags(stop, pl) {
     for (const w of stop.waiting) this._tag(w, pl);
     if (stop.kiosk) this._tag(stop.kiosk.entry, pl); // büfedeki satıcı Nuri
-    if (stop.booth) this._tag(stop.booth.entry, pl); // gişe memuru
   }
 
   _tag(w, pl) {
