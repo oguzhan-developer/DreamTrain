@@ -93,7 +93,7 @@ export class PostProcessing {
     this.composer.renderTarget1.texture.type = THREE.HalfFloatType;
     this.composer.renderTarget2.texture.type = THREE.HalfFloatType;
     this.renderPass = new RenderPass(scene, camera);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.55, 0.78);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.45, 0.85);
     this.sanitize = new ShaderPass(SanitizeShader);
     this.final = new ShaderPass(FinalShader);
     this.output = new OutputPass();
@@ -125,6 +125,8 @@ export class PostProcessing {
   }
 
   setBloomStrength(s) {
+    // parlama kısık: biyom değerinin ~%55'i, en fazla 0.55 (parlak biyomlarda HUD yazısı okunabilsin)
+    s = Math.min(0.55, s * 0.55);
     this.bloomBase = s;
   }
 

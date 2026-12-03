@@ -1088,7 +1088,7 @@ export class Game {
     u.uSpeedBlur.value = Math.max(0, (this.speed - 24) / 40) + (this.difficulty.speedMultiplier > 1.05 ? 0.4 : 0);
     u.uDark.value = this.world.env.darkness;
     this.post.setBloomStrength(this.world.env.bloom);
-    this.renderer.renderer.toneMappingExposure = this.world.env.exposure;
+    this.renderer.renderer.toneMappingExposure = Math.min(0.98, this.world.env.exposure); // aşırı parlak biyomlar kısılır
 
     // Ses
     this.music.update();
