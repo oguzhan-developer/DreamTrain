@@ -46,7 +46,7 @@ describe('İnen yolcu: durmadan yürür, yumuşak kaybolur', () => {
     let scaleSeen = false;
     let goneAt = null;
     let inward = false;
-    for (let t = 0; t < 40; t += dt) {
+    for (let t = 0; t < 150; t += dt) { // peronun ucuna kadar yürür
       ss.update(dt, 0, 0, []);
       st.state = 'stopped';
       if (!L.fig.visible) {

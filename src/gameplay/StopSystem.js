@@ -1303,11 +1303,19 @@ export class StopSystem {
         f.x += Math.sign(lx - f.x) * Math.min(Math.abs(lx - f.x), 0.5 * dt);
       }
       const nz = Math.abs(f.z) >= STOP.length / 2 - 1.5;
-      if (a.fade === undefined && (a.walked > 16 || nz)) this._startFade(w);
+      if (a.fade === undefined && nz) this._startFade(w); // peronun ucuna kadar yürür, orada kaybolur (yolda kaybolmaz)
     }
     if (a.phase === 1) {
+      // kaçınma yalnız yana (ve ileri) iter: geri itilip geri geri yürüme olmaz; geriye düşen pay yana aktarılır
+      if (az * (a.dirZ ?? 1) < 0) {
+        ax += Math.sign(ax || w.side) * Math.abs(az);
+        az = 0;
+      }
       f.x += ax * dt * 1.4;
       f.z += az * dt * 1.4;
+      const sx = w.side * f.x; // peron içinde kalsın (kenar ile arka duvar arası)
+      if (sx < edge) f.x = w.side * edge;
+      else if (sx > STOP.platformX + 3.6) f.x = w.side * (STOP.platformX + 3.6);
     }
     body.rotation.z = Math.sin(w.t * 6) * 0.03;
     const mv = Math.hypot(f.x - a.px, f.z - a.pz);
