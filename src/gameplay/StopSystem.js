@@ -1264,7 +1264,22 @@ export class StopSystem {
       if (!w.fig.visible) continue;
       (w.body || w.fig.children[0])?.userData?.updateWalk?.(dt); // inen: bacaklar yürürken sallanır (binenlerle aynı yürüyüş)
       this._animateAdopted(w, dt, s);
+      const a = w.adopt;
+      // kapıdan uzaklaşan inen peron sakini olur (oturur / gezinir / durur); tren duraktayken kaybolmaz
+      if (s.locals && s.state === 'stopped' && a.phase === 1 && !w.lock && a.fade === undefined && (a.travel || 0) > 2.5 && w.body) {
+        const b = w.body;
+        b.userData.updateWalk?.(0);
+        w.fig.position.y = PLATFORM_H;
+        w.fig.updateMatrixWorld(true);
+        s.group.attach(b); // dünya konumu/yönü korunur
+        b.rotation.x = b.rotation.z = 0;
+        b.userData.setPose?.('stand');
+        s.group.remove(w.fig);
+        w.fig.visible = false;
+        s.locals.adopt(b);
+      }
     }
+    s.walkers = s.walkers.filter((w) => w.fig.visible || w.fig.parent);
   }
 
   /** Kapı kilidi başkasında ya da sırada önümde biri var mı? */

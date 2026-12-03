@@ -195,6 +195,21 @@ export class PlatformLocals {
     }
   }
 
+  /**
+   * Trenden inen yolcu peron sakini olur: kimi boş banka oturur, kimi bir yöne yürür, kimi bir süre durup bakınır.
+   * fig peron yüzeyinde, stop.group içinde olmalı.
+   */
+  adopt(fig) {
+    const l = { fig, side: fig.position.x < 0 ? -1 : 1, state: 'idle', t: 0, seat: null, goal: null, target: null, blockT: 0, stuck: 0, faceT: this.rng() * 10 };
+    this.list.push(l);
+    const r = this.rng();
+    const env = { others: [], player: null };
+    if (r < 0.35) this._decide(l, [], env, true); // banka (boş yer yoksa gezinir)
+    else if (r < 0.75) this._decide(l, [], env); // bir yöne yürür
+    else l.t = 3 + this.rng() * 8; // durup bakınır, sonra işine bakar
+    return l;
+  }
+
   tick(dt, env) {
     const bands = env.bands || [];
     for (const l of this.list) {
@@ -348,13 +363,13 @@ export class PlatformLocals {
     } else l.look = this.rng() < 0.5 ? 0 : Math.PI;
   }
 
-  _decide(l, bands, env) {
+  _decide(l, bands, env, forceSit = false) {
     const f = l.fig;
     const here = { x: f.position.x, z: f.position.z };
     const others = this._blockers(l, env);
     const inBand = bands.some((d) => Math.abs(here.z - d.z) < d.half);
     // seyrek: boş bir banka oturmak
-    if (!inBand && this.rng() < LOCAL.sitChance) {
+    if (!inBand && (forceSit || this.rng() < LOCAL.sitChance)) {
       const seats = this.all
         .filter((s) => !this.taken(s.key) && Math.hypot(s.x - here.x, s.z - here.z) < 18 && (s.side === (here.x < 0 ? -1 : 1)))
         .sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z));
