@@ -783,12 +783,10 @@ export class Game {
         this.tutorial.complete('stopArm');
         this.interior.setStopLeverVisual(true);
         this.sfx.switch({ type: 'delayed' });
-        this.bus.emit('popup', { text: `Şalter çekildi — ${st.name} Durağı'nda duruluyor`, kind: 'gold' });
         break;
       case 'cancelled':
         this.interior.setStopLeverVisual(false);
         this.sfx.ui({ kind: 'back' });
-        this.bus.emit('popup', { text: 'Şalter geri alındı', kind: 'hint' });
         break;
       case 'busy':
         this.sfx.invalid();
