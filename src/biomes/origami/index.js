@@ -658,14 +658,18 @@ export default class OrigamiBiome extends BiomeVisual {
           const paper = 0xf4ead8;
           const blue = 0x7ab0e0;
           const dark = 0x2a3a5a;
+          // yürürken sallanması için uzuv etiketi (taraf: parçanın x yönü)
+          const tag = (fig) => (p) => (p.computeBoundingBox(), Object.assign(p.userData, { fig, side: p.boundingBox.min.x + p.boundingBox.max.x < 0 ? -1 : 1 }), p);
+          const L = tag('leg');
+          const A = tag('arm');
           g.add(
             k.mesh(
               [
                 // bacaklar, ayaklar ve kalça
-                k.part(B.box, blue, { p: [-0.15, 0.3, 0], s: [0.18, 0.5, 0.2] }),
-                k.part(B.box, blue, { p: [0.15, 0.3, 0], s: [0.18, 0.5, 0.2] }),
-                k.part(B.box, 0x5a8ac0, { p: [-0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] }),
-                k.part(B.box, 0x5a8ac0, { p: [0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] }),
+                L(k.part(B.box, blue, { p: [-0.15, 0.3, 0], s: [0.18, 0.5, 0.2] })),
+                L(k.part(B.box, blue, { p: [0.15, 0.3, 0], s: [0.18, 0.5, 0.2] })),
+                L(k.part(B.box, 0x5a8ac0, { p: [-0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] })),
+                L(k.part(B.box, 0x5a8ac0, { p: [0.15, 0.05, 0.04], s: [0.22, 0.1, 0.3] })),
                 k.part(B.box, 0xe8dcc4, { p: [0, 0.62, 0], s: [0.5, 0.14, 0.34] }),
                 // gövde, göğüs paneli ve kırmızı kâğıt kalp
                 k.part(B.box, paper, { p: [0, 1.0, 0], s: [0.58, 0.64, 0.38] }),
@@ -675,16 +679,16 @@ export default class OrigamiBiome extends BiomeVisual {
                 k.part(PYR4, 0xe85a4a, { p: [-0.33, 1.36, 0], r: [0, Math.PI / 4, 0], s: [0.22, 0.14, 0.22] }),
                 k.part(PYR4, 0xe85a4a, { p: [0.33, 1.36, 0], r: [0, Math.PI / 4, 0], s: [0.22, 0.14, 0.22] }),
                 // kollar: üst kol, dirsek, ön kol ve kıskaç
-                lim(B.box, blue, [-0.38, 1.24, 0], [-0.4, 0.98, 0.02], 0.13, 0.13),
-                lim(B.box, blue, [0.38, 1.24, 0], [0.4, 0.98, 0.02], 0.13, 0.13),
-                k.part(B.octa, dark, { p: [-0.4, 0.97, 0.02], s: 0.15 }),
-                k.part(B.octa, dark, { p: [0.4, 0.97, 0.02], s: 0.15 }),
-                lim(B.box, blue, [-0.4, 0.97, 0.02], [-0.4, 0.72, 0.08], 0.12, 0.12),
-                lim(B.box, blue, [0.4, 0.97, 0.02], [0.4, 0.72, 0.08], 0.12, 0.12),
-                k.part(B.box, dark, { p: [-0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
-                k.part(B.box, dark, { p: [-0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
-                k.part(B.box, dark, { p: [0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
-                k.part(B.box, dark, { p: [0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] }),
+                A(lim(B.box, blue, [-0.38, 1.24, 0], [-0.4, 0.98, 0.02], 0.13, 0.13)),
+                A(lim(B.box, blue, [0.38, 1.24, 0], [0.4, 0.98, 0.02], 0.13, 0.13)),
+                A(k.part(B.octa, dark, { p: [-0.4, 0.97, 0.02], s: 0.15 })),
+                A(k.part(B.octa, dark, { p: [0.4, 0.97, 0.02], s: 0.15 })),
+                A(lim(B.box, blue, [-0.4, 0.97, 0.02], [-0.4, 0.72, 0.08], 0.12, 0.12)),
+                A(lim(B.box, blue, [0.4, 0.97, 0.02], [0.4, 0.72, 0.08], 0.12, 0.12)),
+                A(k.part(B.box, dark, { p: [-0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] })),
+                A(k.part(B.box, dark, { p: [-0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] })),
+                A(k.part(B.box, dark, { p: [0.43, 0.64, 0.09], s: [0.04, 0.14, 0.07] })),
+                A(k.part(B.box, dark, { p: [0.37, 0.64, 0.09], s: [0.04, 0.14, 0.07] })),
                 // boyun, baş, vizör, ızgara ağız, kulaklar
                 k.part(B.cyl, dark, { p: [0, 1.335, 0], s: [0.14, 0.09, 0.14] }),
                 k.part(B.box, paper, { p: [0, 1.56, 0], s: [0.5, 0.4, 0.4] }),

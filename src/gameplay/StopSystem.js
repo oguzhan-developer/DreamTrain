@@ -34,7 +34,10 @@ function hipRoofGeo(a, b, h) {
 }
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
-/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
+/** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
+/** Peronda gösterilmeyen görünümler: küçük dört ayaklılar banka oturamıyor, yürürken bacakları oynamıyor */
+const NO_PLATFORM = new Set(['arcticFox', 'origamiFox', 'dreamFox']);
+
 export function maxTrainLength() {
   const lens = [CAR_TYPES.cab.len, CAR_TYPES.boiler.len, ...Array(MAX_PASSENGER_CARS).fill(CAR_TYPES.passenger.len), CAR_TYPES.observation.len, CAR_TYPES.collection.len, CAR_TYPES.vip.len, CAR_TYPES.post.len, CAR_TYPES.freight.len];
   return lens.reduce((a, b) => a + b, 0) + (lens.length - 1) * CAR.gap;
@@ -958,7 +961,8 @@ export class StopSystem {
     const others = stop.waiting.map((w) => ({ x: w.fig.position.x, z: w.fig.position.z }));
     for (const w of stop.waiting) if (w.seat) lc.seats.set(w.seat.key, w); // oturan bekleyenlerin koltukları sakinlere/oyuncuya kapalı
     lc.spawn(9 + Math.floor(Math.random() * 5), () => { // kalabalık, canlı peron
-      const { obj } = buildNpcFigure(Math.random() < 0.5 ? 'biome' : 'normal', biome);
+      let { look, obj } = buildNpcFigure(Math.random() < 0.5 ? 'biome' : 'normal', biome);
+      if (NO_PLATFORM.has(look.id)) ({ obj } = buildNpcFigure('normal', biome));
       stop.group.add(obj);
       return obj;
     }, others);
@@ -998,7 +1002,8 @@ export class StopSystem {
   }
 
   _figure(variant, biome = null) {
-    const { look, obj } = buildPassengerFigure(variant, biome);
+    let { look, obj } = buildPassengerFigure(variant, biome);
+    if (NO_PLATFORM.has(look.id)) ({ look, obj } = buildPassengerFigure('normal', biome));
     const holder = new THREE.Group();
     obj.scale.setScalar(0.92);
     holder.add(obj);

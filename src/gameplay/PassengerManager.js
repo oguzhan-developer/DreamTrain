@@ -703,7 +703,9 @@ function attachLimbs(m, limbs, ctx) {
     const geo = kit.merge(geos);
     geo.computeBoundingBox();
     const b = geo.boundingBox;
-    const py = kind === 'leg' ? b.max.y - 0.06 * s : 1.27 * s;
+    // kol omuzdan döner: figür yükseltilmişse (havada süzülen peri) sabit omuz yüksekliği kolun altında kalır, kolun tepesi alınır
+    const armTop = kind === 'arm' ? Math.max(...geos.filter((g) => g.userData.fig === 'arm').map((g) => _bb(g).max.y)) : 0;
+    const py = kind === 'leg' ? b.max.y - 0.06 * s : armTop - 1.27 * s > 0.15 * s ? armTop - 0.06 * s : 1.27 * s;
     const pz = (b.min.z + b.max.z) / 2;
     geo.translate(0, -py, -pz);
     _refresh(geo);
