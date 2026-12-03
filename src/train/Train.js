@@ -129,6 +129,15 @@ export class Train {
     }
   }
 
+  /** Varış: tekerleklerin iki yanından fren buharı fışkırır */
+  brakeSteam() {
+    const g = this.loco.group;
+    for (const side of [-1, 1]) for (const z of [-2.6, 0.2, 2.4]) {
+      this._v.set(side * 1.25, 0.45, z).applyEuler(g.rotation).add(g.position);
+      this.particles.soft.emit({ x: this._v.x, y: this._v.y, z: this._v.z, count: 7, speed: 2.4, spread: [0.3, 0.2, 0.5], dir: [side * 2.2, 0.9, 0], color: 0xf2f2f2, life: 1.8, size: 0.6, sizeEnd: 2.8, gravity: -0.5, drag: 1.4, alpha: 0.5 });
+    }
+  }
+
   _emitSteam(dt, speed) {
     const g = this.loco.group;
     this._v.copy(this.loco.chimneyLocal).applyEuler(g.rotation).add(g.position);

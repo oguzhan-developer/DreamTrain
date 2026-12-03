@@ -951,12 +951,12 @@ export class StopSystem {
     return m;
   }
 
-  /** Peron sakinleri: trene binmeyen 4-7 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */
+  /** Peron sakinleri: trene binmeyen 9-13 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */
   _spawnLocals(stop, sh, biome) {
     const lc = new PlatformLocals({ area: sh.area, benches: sh.benches, boards: sh.boards });
     const others = stop.waiting.map((w) => ({ x: w.fig.position.x, z: w.fig.position.z }));
     for (const w of stop.waiting) if (w.seat) lc.seats.set(w.seat.key, w); // oturan bekleyenlerin koltukları sakinlere/oyuncuya kapalı
-    lc.spawn(4 + Math.floor(Math.random() * 4), () => {
+    lc.spawn(9 + Math.floor(Math.random() * 5), () => { // kalabalık, canlı peron
       const { obj } = buildNpcFigure(Math.random() < 0.5 ? 'biome' : 'normal', biome);
       stop.group.add(obj);
       return obj;

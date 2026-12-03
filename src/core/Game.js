@@ -643,6 +643,8 @@ export class Game {
           break;
         case 'arrive':
           this.inside.stopArrive(st);
+          this.train.brakeSteam();
+          this.sfx.brakeArrive();
           this.chargeMaintenance();
           this.chargeStaff();
           this.collectCargo();

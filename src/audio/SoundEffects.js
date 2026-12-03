@@ -463,6 +463,15 @@ export class SoundEffects {
   }
 
   /** Kalkışa hazır istasyon zili: peron çanı, hızlı üç vuruş + tek uzun vuruş (uzaktan, yumuşak; yankılı) */
+  /** Varış: fren gıcırtısı ve buhar tahliyesi */
+  brakeArrive() {
+    if (!this._ok('brakeArrive', 3)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sawtooth', 2350, 1750, t, 0.9, 0.035, null, 0.15);
+    this._tone('sine', 3100, 2600, t + 0.1, 0.7, 0.025, null, 0.1);
+    this._noise(t + 0.6, 1.6, 'highpass', 2500, 0.6, 0.22, null, 0.05);
+  }
+
   stationBell() {
     if (!this._ok('stationBell', 4)) return;
     const t = this.ctx.currentTime;
