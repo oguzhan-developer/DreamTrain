@@ -75,7 +75,7 @@ export class Business {
   get pending() {
     return this.economy.pending;
   }
-  /** Nuri'de tahsil edilebilir koçan tutarı (completed + late) */
+  /** Gişede tahsil edilebilir koçan tutarı (completed + late) */
   get collectible() {
     return this.tickets.collectibleTotal();
   }
@@ -284,15 +284,15 @@ export class Business {
     return TICKET.COMPLETED;
   }
 
-  /** Nuri'de hesaplaşma önizlemesi: açık defter + tahsil edilecek koçanlar. */
-  preview() {
-    const p = this.economy.preview();
+  /** Gişede hesaplaşma önizlemesi: açık defter + tahsil edilecek koçanlar. */
+  preview(rate = 1) {
+    const p = this.economy.preview(undefined, rate);
     return { ...p, ...this.economy.snapshot({ gross: p.gross, refund: p.refund }), rep: this.repTrip };
   }
 
   /** Hesaplaşma. Tahsil edilecek koçan yoksa null. */
-  settle() {
-    const rep = this.economy.settle(this.tickets, { voided: this.voidedThisTrip });
+  settle(rate = 1) {
+    const rep = this.economy.settle(this.tickets, { voided: this.voidedThisTrip, rate });
     if (!rep) return null;
     rep.rep = this.repTrip; // seferlik itibar değişimi tek satır (lastTrip aynı nesne)
     this.repTrip = 0;
@@ -334,7 +334,7 @@ export class Business {
 
   /**
    * Devam kaydını yükle. Biletler yalnızca kayıttaki halleriyle gelir; kalıcı settledIds'te olanlar
-   * (devam kaydından sonra Nuri'de tahsil edilmiş) atılır — böylece aynı bilet iki kez ödenmez.
+   * (devam kaydından sonra gişede tahsil edilmiş) atılır — böylece aynı bilet iki kez ödenmez.
    * Bakiye ve defter kalıcı işletmeden gelir, devam kaydı bunlara dokunmaz.
    */
   loadResume(r) {

@@ -8,6 +8,7 @@ import { DoorLocks } from './WalkerQueue.js';
 import { doorPockets, nearestDoor, WALK } from './PlatformWalk.js';
 import { STOP } from '../gameplay/StopSystem.js';
 import { KIOSK } from '../gameplay/Kiosk.js';
+import { BOOTH } from '../business/BoothRate.js';
 
 const HINT_ZONE = 0.85; // körük kapısı merkezine bu kadar yakınken iniş ipucu
 const WARN_AT = 20; // kalkışa bu kadar sn kala uyarı
@@ -114,11 +115,12 @@ export class PlatformMode {
   _tags(stop, pl) {
     for (const w of stop.waiting) this._tag(w, pl);
     if (stop.kiosk) this._tag(stop.kiosk.entry, pl); // büfedeki satıcı Nuri
+    if (stop.booth) this._tag(stop.booth.entry, pl); // gişe memuru
   }
 
   _tag(w, pl) {
     if (!w.tag && w.fig.visible) {
-      const label = w.vendor ? '🛒 Satıcı Nuri' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
+      const label = w.vendor ? '🛒 Satıcı Nuri' : w.clerk ? '🎫 Gişe Memuru' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
       const c = document.createElement('canvas');
       c.width = 320;
       c.height = 64;
@@ -145,13 +147,14 @@ export class PlatformMode {
   /** Oyuncunun büfe satıcısının servis camına uzaklığı (durak yerel koordinatında); bu durakta değilse 99 */
   vendorDist(v) {
     const pl = this.game.fps.platform;
+    if (pl && pl.stop.booth?.clerk === v) return Math.hypot(pl.pos.x - v.window.x, pl.pos.z - v.window.z); // gişe memuru
     if (!pl || pl.stop.kiosk?.vendor !== v) return 99;
     return Math.hypot(pl.pos.x - v.window.x, pl.pos.z - v.window.z);
   }
 
   /** Satıcıyla konuşulabilir mi: peronda, ayakta ve servis camının önünde (≤ 1,6 m) */
   vendorReach(v) {
-    return !this.game.fps.seated && this.vendorDist(v) <= KIOSK.reach;
+    return !this.game.fps.seated && this.vendorDist(v) <= (v.clerk ? BOOTH.reach : KIOSK.reach);
   }
 
   _dyn(stop) {
@@ -302,6 +305,10 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi
+      if (k === 'booth') {
+        if (this.vendorReach(hv.info.c)) this.ig._talkToClerk(hv.info.c); // gişe: koçan teslimi
+        return true;
+      }
       if (k === 'vendor') {
         if (this.vendorReach(hv.info.v)) this.ig._talkToVendor(hv.info.v); // büfe menüsü (fiyatsız; fiyatlar tabelada)
         return true;

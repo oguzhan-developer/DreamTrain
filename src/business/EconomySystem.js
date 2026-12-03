@@ -60,7 +60,7 @@ export class EconomySystem {
   }
 
   /** Tahsil edilecek koçanların (completed + late) brüt/iade/net özeti; hiçbir şeyi değiştirmez */
-  preview(tickets = this.tickets) {
+  preview(tickets = this.tickets, rate = 1) {
     const list = tickets.collectibles();
     let gross = 0;
     let refund = 0;
@@ -72,8 +72,8 @@ export class EconomySystem {
       if (t.state === 'late') late++;
       else completed++;
     }
-    gross = r2(gross);
-    refund = r2(refund);
+    gross = r2(gross * rate); // gişenin alış oranı (durağa göre)
+    refund = r2(refund * rate);
     return { gross, refund, collect: r2(gross - refund), completed, late, count: list.length };
   }
 
@@ -82,7 +82,8 @@ export class EconomySystem {
    * Tahsil edilecek koçan yoksa null (defter açık kalır). Rapor lastTrip olur.
    * Bilet satırı brüt ücrettir; late biletin kesilen kısmı `refund` satırına yazılır; bakiye = brüt − iade.
    */
-  settle(tickets = this.tickets, { voided = 0 } = {}) {
+  settle(tickets = this.tickets, { voided = 0, rate = 1 } = {}) {
+    rate = Number.isFinite(rate) && rate > 0 ? rate : 1;
     if (!tickets) return null;
     let gross = 0;
     let refund = 0;
@@ -98,14 +99,14 @@ export class EconomySystem {
       else completed++;
     }
     if (completed + late === 0) return null;
-    gross = r2(gross);
-    refund = r2(refund);
+    gross = r2(gross * rate); // gişenin alış oranı (durağa göre); geç kesintisi orandan önce uygulanmış olur
+    refund = r2(refund * rate);
     this.balance = r2(this.balance + gross - refund);
     this.ledger.income.tickets = r2(this.ledger.income.tickets + gross);
     this.ledger.expense.refund = r2(this.ledger.expense.refund + refund);
     const snap = this.snapshot();
     this.tripNo++;
-    this.lastTrip = { tripNo: this.tripNo, ...snap, completed, late, voided, balance: this.balance };
+    this.lastTrip = { tripNo: this.tripNo, ...snap, completed, late, voided, rate, balance: this.balance };
     this.ledger = emptyLedger();
     tickets.prune();
     return this.lastTrip;

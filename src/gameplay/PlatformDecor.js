@@ -360,9 +360,13 @@ export function buildDecor(k) {
     vit.forEach((c, i) => Gl(wedge(i, 7), c, { p: [face + 0.103, H + 2.3, 0], r: [0, 0, PI / 2], s: [1.58, 0.012, 1.58] }));
     // gişe penceresi: demir parmaklıklı, içi sarı ışıklı, "Gişe" tabelalı
     F(PRIM.box, 0xf0e2c4, { p: [face + 0.06, H + 1.55, -5.65], s: [0.12, 0.95, 1.12] });
-    Gl(PRIM.box, 0xffc850, { p: [face + 0.125, H + 1.55, -5.65], s: [0.01, 0.7, 0.9] });
-    for (let i = 0; i < 6; i++) F(PRIM.cylLow, ink, { p: [face + 0.15, H + 1.55, -5.65 - 0.4 + i * 0.16], s: [0.02, 0.72, 0.02] });
-    F(PRIM.box, 0xf0e2c4, { p: [face + 0.1, H + 1.05, -5.65], s: [0.2, 0.06, 1.3] }); // denizlik
+    Gl(PRIM.box, 0xd8a050, { p: [face + 0.125, H + 1.62, -5.65], s: [0.01, 0.84, 0.9] }); // içeriden sıcak ışık (memurun arkası)
+    // gişe kabini: memur camın önünde durur; altında tezgâh, yanlarda pervaz, üstte saçak, önde seyrek parmaklık
+    F(PRIM.box, C.woodD, { p: [face + 0.2, H + 0.52, -5.65], s: [0.4, 1.04, 1.32] }); // tezgâh gövdesi
+    F(PRIM.box, 0xf0e2c4, { p: [face + 0.22, H + 1.06, -5.65], s: [0.46, 0.06, 1.4] }); // tezgâh tablası (denizlik)
+    for (const e of [-1, 1]) F(PRIM.box, 0xf0e2c4, { p: [face + 0.2, H + 1.62, -5.65 + e * 0.64], s: [0.42, 1.1, 0.08] }); // pervaz
+    F(PRIM.box, C.woodD, { p: [face + 0.22, H + 2.2, -5.65], s: [0.48, 0.07, 1.42] }); // saçak
+    for (let i = 0; i < 4; i++) F(PRIM.cylLow, ink, { p: [face + 0.41, H + 1.88, -5.65 - 0.45 + i * 0.3], s: [0.018, 0.56, 0.018] }); // üst parmaklık (yüz görünür kalır)
     {
       const geo = new THREE.PlaneGeometry(0.9, 0.24);
       remapUv(geo, 0, 0.5);

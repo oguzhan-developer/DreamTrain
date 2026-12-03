@@ -674,11 +674,11 @@ export class InteriorGame {
     const el = document.getElementById('dialog');
     if (!el) return;
     const happy = npc.happy ?? 1;
-    const mood = npc.vendor ? '' : npc.angry || happy < 0.35 ? '😠' : happy < 0.7 ? '😕' : happy < 1 ? '🙂' : '😊';
+    const mood = npc.vendor || npc.clerk ? '' : npc.angry || happy < 0.35 ? '😠' : happy < 0.7 ? '😕' : happy < 1 ? '🙂' : '😊';
     const faceName = face || npc.figure?.userData?.faceName?.();
-    const faceEmoji = !npc.vendor && !npc.ghost && faceName ? FACE_EMOJI[faceName] || '' : '';
-    const badge = npc.vendor ? '🛒' : npc.ghost ? '👻' : escHtml((npc.name || '?').trim().charAt(0).toLocaleUpperCase('tr'));
-    const kind = npc.vendor ? ' vendor' : npc.ghost ? ' ghost' : npc.variant === 'vip' ? ' vip' : '';
+    const faceEmoji = !npc.vendor && !npc.clerk && !npc.ghost && faceName ? FACE_EMOJI[faceName] || '' : '';
+    const badge = npc.vendor ? '🛒' : npc.clerk ? '🎫' : npc.ghost ? '👻' : escHtml((npc.name || '?').trim().charAt(0).toLocaleUpperCase('tr'));
+    const kind = npc.vendor || npc.clerk ? ' vendor' : npc.ghost ? ' ghost' : npc.variant === 'vip' ? ' vip' : '';
     el.innerHTML =
       `<div class="dlg-portrait${kind}">${badge}${faceEmoji ? `<span class="dlg-face" title="İfade">${faceEmoji}</span>` : ''}</div>` +
       `<div class="dlg-body"><div class="dlg-name">${escHtml(npc.name)}</div><div class="dlg-line"></div><div class="dlg-opts"></div></div>` +
@@ -722,15 +722,15 @@ export class InteriorGame {
       box.innerHTML =
         `<button class="dlg-close" data-close="1" title="Kapat (Q)" aria-label="Kapat">✕</button>` +
         (d.tabs ? `<div class="shop-tabs">${d.tabs.map((t) => `<button class="shop-tab${t.id === d.tab ? ' on' : ''}" data-tab="${t.id}" title="${escHtml(t.text)}">${t.icon}<span>${escHtml(t.text)}</span></button>`).join('')}</div>` : '') +
-        `<div class="shop-grid">` +
+        (d.npc.clerk ? '' : `<div class="shop-grid">` + // gişe: tek kart, ızgara yok (ayrıntı paneli yeter)
         d.options
           .map((o, i) => (d.tabs && o.tab !== d.tab ? '' : `${o.group ? `<div class="shop-sec">${escHtml(o.group)}</div>` : ''}<div class="shop-card${d.picked && i === d.sel ? ' sel' : ''}${o.disabled ? ' off' : ''}" data-i="${i}"><span class="sc-ic">${o.icon}</span><span class="sc-nm">${escHtml(o.text)}</span>${o.sub ? `<span class="sc-sub">${escHtml(o.sub)}</span>` : ''}${o.sub2 ? `<span class="sc-sub">${escHtml(o.sub2)}</span>` : ''}</div>`))
           .join('') +
-        `</div>` +
+        `</div>`) +
         (d.picked
           ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b>${o.html ? o.html : `<span>${escHtml(o.detail)}</span>`}</div>${o.disabled ? '' : `<button class="dlg-buy" data-buy="1">${escHtml(o.cta || 'Satın al')}</button>`}</div>`
           : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
-        `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 ? `<span class="purse coupon">🎫 ${this.game.biz.collectible}</span>` : ''}</div>`;
+        `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 && !d.npc.clerk ? `<span class="purse coupon">🎫 ${this.game.biz.collectible}</span>` : ''}</div>`;
       return;
     }
     if (d.story) {
@@ -750,7 +750,7 @@ export class InteriorGame {
       this.cursorMode = true;
       // menü/sohbet, açıldığı mesafeden ~0.8 m uzaklaşınca kapanır (tezgâh en az 1.8 m, sohbet en az 2.5 m)
       const n = this.dialog.npc;
-      this._shopFar = Math.max(this.dialog.story ? STORY_FAR : 1.8, (n.vendor ? this._vendorDist(n) : this._npcDist(n)) + 0.8);
+      this._shopFar = Math.max(this.dialog.story ? STORY_FAR : 1.8, (n.vendor || n.clerk ? this._vendorDist(n) : this._npcDist(n)) + 0.8);
       this.game.fps.exitLock();
     }
     el.onclick = (e) => {
@@ -2287,7 +2287,7 @@ export class InteriorGame {
     this._wait = null;
     this.stopTimer = 0;
     this.stopStation = null;
-    if (this.dialog?.npc?.vendor) this.closeDialog(); // tezgâh açıksa kapanır
+    if (this.dialog?.npc?.vendor || this.dialog?.npc?.clerk) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
       this.journalNote('🎁', `${STOP_GIFTS[this.gift.id].name} açılmadan durakta kaldı`, false);
       this._removeGift();
@@ -2711,7 +2711,7 @@ export class InteriorGame {
     return t;
   }
 
-  /** İnecek yolcunun bileti durum değiştirir: varış → completed, kaçırılan durak → late, biletsiz → void (ücret tahsilatı Nuri'de) */
+  /** İnecek yolcunun bileti durum değiştirir: varış → completed, kaçırılan durak → late, biletsiz → void (ücret tahsilatı gişede) */
   _disembarkTicket(n) {
     this.game.biz.disembark(n.ticketId, { late: !!n.lateTrip });
   }
@@ -3015,20 +3015,7 @@ export class InteriorGame {
       sub: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) ? '0 ◆' : undefined, // bakiye yok + stok yok: durak başına bir çuval bedava
       fn: () => this._vendorBuy(v, it, idx),
     }));
-    // Hesaplaşma: son kart. Tahsil edilecek koçan yoksa pasif (son sefer tablosu görünür)
-    const biz = this.game.biz;
-    const can = biz.collectible > 0;
-    const trip = can ? biz.preview() : biz.lastTrip;
-    const settleIdx = options.length;
-    options.push({
-      icon: '🎫',
-      text: 'Hesaplaşma',
-      detail: '',
-      html: this._tripTableHtml(trip, can),
-      cta: 'Teslim et',
-      disabled: !can,
-      fn: () => this._vendorSettle(v, settleIdx),
-    });
+    const biz = this.game.biz; // koçan teslimi gişede (bkz. _talkToClerk)
     let tabStart = 0;
     const tagTab = (t) => {
       for (let i = tabStart; i < options.length; i++) options[i].tab = t;
@@ -3190,7 +3177,7 @@ export class InteriorGame {
       tagTab('istasyon');
     }
     const tabs = [
-      { id: 'hesap', icon: '🎫', text: 'Hesap' },
+      { id: 'hesap', icon: '🛒', text: 'Tezgâh' },
       { id: 'hat', icon: '🛤️', text: 'Hat' },
       { id: 'depo', icon: '🏭', text: 'Depo' },
       { id: 'personel', icon: '👷', text: 'Personel' },
@@ -3323,18 +3310,48 @@ export class InteriorGame {
     return `<div class="trip">${head}<table>${rows.join('')}${repRow}<tr class="net"><td>Net</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${fmt(Math.abs(t.net))}</td></tr></table></div>`;
   }
 
-  /** Nuri'ye koçanları teslim et: bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */
-  _vendorSettle(v, idx) {
+  // ---------------------------------------------------------------------- gişe (sol peron; bkz. gameplay/TicketBooth.js)
+  /** Gişe ekranı: teslim edilecek koçanlar, bu gişenin bilet başı alış fiyatı, geç kesintisi ve toplam ödeme. Tek düğme: Teslim et. */
+  _talkToClerk(c, line = null) {
+    const biz = this.game.biz;
+    const can = biz.collectible > 0;
+    const fmt = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
+    let html;
+    if (can) {
+      const p = biz.economy.preview(undefined, c.rate);
+      const n = p.completed + p.late;
+      const each = n ? p.gross / n : 0;
+      const voided = biz.voidedThisTrip || 0;
+      const rows = [
+        `<tr><td>🎫</td><td>${p.completed}${p.late ? ` · ⏱ ${p.late}` : ''}${voided ? ` · ✖ ${voided}` : ''}</td></tr>`,
+        `<tr><td>1 🎫</td><td class="pos">${fmt(each)} ◆</td></tr>`,
+        p.refund ? `<tr><td>⏱</td><td class="neg">−${fmt(p.refund)}</td></tr>` : '',
+        `<tr class="net"><td>Toplam</td><td class="pos">+${fmt(p.collect)} ◆</td></tr>`,
+      ];
+      html = `<div class="trip booth-${c.rate >= 1.15 ? 'hi' : c.rate <= 0.92 ? 'lo' : 'mid'}"><table>${rows.join('')}</table></div>`;
+    } else html = this._tripTableHtml(biz.lastTrip, false);
+    const options = [{ icon: '🎫', text: 'Koçan teslimi', detail: '', html, cta: 'Teslim et', disabled: !can, fn: () => this._clerkSettle(c) }];
+    this.openDialog(c, line ?? (can ? 'Buyurun kaptan, koçanları alayım.' : 'Teslim edilecek koçan yok kaptan.'), options, { catalog: true });
+    if (this.dialog) {
+      this.dialog.picked = true; // tek kart: ayrıntı paneli doğrudan açık
+      this._renderDlgOpts();
+    }
+  }
+
+  /** Koçanları gişede teslim et: bu gişenin oranıyla bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */
+  _clerkSettle(c) {
     const g = this.game;
-    const rep = g.biz.settle();
+    const rep = g.biz.settle(c.rate);
     if (!rep) {
       g.sfx.invalid();
-      return this._talkToVendor(v, idx);
+      return this._talkToClerk(c);
     }
     g.persistBusiness();
     g.sfx.chime();
-    this.journalNote('🎫', `Hesaplaşma: net ${rep.net >= 0 ? '+' : '−'}${Math.abs(rep.net)} ◆`, rep.net >= 0);
-    this._talkToVendor(v, idx, 'Hesap tamam kaptan.');
+    g.sfx.ticketPunch?.();
+    c.booth?.happy();
+    this.journalNote('🎫', `Gişe: +${Math.round(rep.income.tickets - rep.expense.refund)} ◆`, true);
+    this._talkToClerk(c, 'Hesap tamam kaptan, iyi yolculuklar.');
   }
 
   _vendorBuy(v, it, idx) {
@@ -3546,6 +3563,8 @@ export class InteriorGame {
         const kind = info.kind === 'buffetTea' ? 'tea' : 'sandwich';
         return `Büfe · ${BUFFET_NAME[kind]} (${this.game.biz.buffet[kind]})`;
       }
+      case 'booth':
+        return this.dialog?.npc === info.c || !this.platform.vendorReach(info.c) ? null : `E — ${info.c.name}`;
       case 'vendor':
         return this.dialog?.npc === info.v || !this.platform.vendorReach(info.v) ? null : `E — ${info.v.name}`;
       case 'stowaway':
@@ -4225,10 +4244,10 @@ export class InteriorGame {
       this.dialog.left -= dt;
       const n = this.dialog.npc;
       // satıcı tezgâhı: azıcık uzaklaşınca kapanır
-      const far = n.vendor
+      const far = n.vendor || n.clerk
         ? this._vendorDist(n) > (this._shopFar ?? 1.8) // büfe: peron koordinatında servis camından uzaklaşma
         : n.view.car !== this.interior.layout.nearestCar(g.fps.pos.u) || Math.abs(g.fps.pos.u - (n.view.car.uCenter + n.seat.z)) > 3.5;
-      const gone = !n.vendor && !this.npcs.includes(n); // büfe satıcısı durağın parçası: kaybolmaz
+      const gone = !n.vendor && !n.clerk && !this.npcs.includes(n); // büfe satıcısı durağın parçası: kaybolmaz
       const strayed = !!this.dialog.story && !gone && this._npcDist(n) > (this._shopFar ?? STORY_FAR);
       if (this.dialog.left <= 0 || far || gone || strayed) this.closeDialog();
     }

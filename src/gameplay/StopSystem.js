@@ -14,6 +14,7 @@ import { buildPlatformArea, PLATFORM_H } from '../interior/PlatformWalk.js';
 import { planQueues, QUEUE } from './PlatformQueue.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
+import { createBooth } from './TicketBooth.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
 import { loungeMul } from '../business/Upgrades.js';
 const SIT_RATE = 1.1; // bankta oturma/kalkma hızı (≈0,9 sn)
@@ -573,6 +574,10 @@ export class StopSystem {
     }
     if (!near) return;
     s.kiosk?.tick(dt);
+    if (s.booth) {
+      s.booth.player = s.player;
+      s.booth.tick(dt);
+    }
     if (s.cat) {
       s._catT = (s._catT || 0) + dt;
       s.cat.tail.rotation.y = Math.sin(s._catT * 1.6) * 0.55;
@@ -752,6 +757,7 @@ export class StopSystem {
     this.scene.add(g);
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
+    stop.booth = createBooth({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H, no }); // sol peron gişesi: koçanlar burada, durağa özel alış oranıyla teslim edilir
     // bekleyen yolcular: iki perona dağılmış
     const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars(), stationMul: loungeMul(lounge) }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
