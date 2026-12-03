@@ -2911,7 +2911,6 @@ export class InteriorGame {
     t.data.done++;
     if (t.data.done >= t.data.total) {
       this.completeTask(t, 150 + 60 * t.data.total, { text: `Bilet turu tamam (${t.data.total} yolcu)` });
-      this.journalNote('🎫', `${t.data.stopName ? `${t.data.stopName} Durağı'ndan` : 'Yeni'} binen ${t.data.total} yolcunun bileti kesildi`, false);
       this.tour = null;
     }
   }
