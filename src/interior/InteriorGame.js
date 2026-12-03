@@ -2663,14 +2663,13 @@ export class InteriorGame {
     if (repEv) g.biz.addReputation(repEv); // memnun +0,5 / kızgın −1
     let token = null;
     if (handover) {
-      stop.group.attach(n.holder); // aynı figür perona geçer
-      n.holder.position.z -= g.trainD; // iç mekân sahnede hep orijinde (dünya z = u); peronda trenin yeri −trainD + u
+      stop.group.attach(n.holder); // dünya konumu korunur (vagon grupları zaten −trainD + u'da): aynı figür perona geçer
       token = {}; // kapı kilidi perondaki figüre devredilir: o uzaklaşana kadar sıradaki kapıya girmez
       g.stops.locks.reassign(DoorLocks.key(L.door.u), n, token);
     } else n.holder.getWorldPosition(_v);
     this.removeNpc(n);
     if (handover) g.stops.adoptLeaver(stop, n.holder, n.figure, side, token);
-    else if (stop?.group) g.stops.addLeaver(stop, side, _v.z - g.trainD, n.variant === 'vip' ? 'vip' : 'normal');
+    else if (stop?.group) g.stops.addLeaver(stop, side, _v.z, n.variant === 'vip' ? 'vip' : 'normal');
     if (n.angry) {
       const line = pick(['Durağımı kaçırdınız kaptan, bir daha sizin treninize binmem!', 'Saatlerdir geri dönmeyi bekliyorum, rezalet!', 'Bir dahaki sefere durağı kaçırmayın kaptan!']);
       g.run.angryLeft = (g.run.angryLeft || 0) + 1;
