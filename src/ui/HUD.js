@@ -56,7 +56,7 @@ export class HUD {
     // peron rozeti (sol üst): peron modunda kalkışa kalan süre; 20 sn altında kırmızı yanıp söner
     this.el.badge = document.createElement('div');
     this.el.badge.className = 'platform-badge hidden';
-    this.root.appendChild(this.el.badge);
+    (this.root.querySelector('.hud-tl') ?? this.root).appendChild(this.el.badge); // sol üst panelin hemen altında
   }
 
   /** Tarif notunu ekranda büyük göster: herhangi bir tık ya da nottan uzaklaşınca kapanır (InteriorGame) */
