@@ -51,11 +51,19 @@ export const STOP = {
   boardTime: 6, // yolcuların inip binmesi için en az bekleme (sn); kalkış şalter kaldırılınca
   departWindow: 180, // yolcular bindikten sonra 'kalkış saati': bu süre içinde kalkmak zamanında sayılır
   overstayNote: 60, // kalkış saatinden bu kadar sonra deftere 'fazla beklendi' notu
-  zoneBefore: PLATFORM_LEN + 30, // engelsiz/makassız bölge: peron boyunca ve öncesinde
+  zoneBefore: PLATFORM_LEN + 70, // engelsiz/makassız bölge: peron boyunca, boğaz birleşmesi ve bir makas çaprazı payı
   zoneAfter: 160, // durak noktasından sonra (kalkıştan sonra kaçılamayacak engel olmasın)
   platformX: 2.15, // peron kenarı trenin şerit ekseninden (yolcu vagonu dış yarı genişliği 1,75 + 0,4 boşluk)
   length: PLATFORM_LEN, // peron boyu: en uzun tren sığar
+  throatLen: 36, // istasyon boğazı: dış raylar orta raya birleşir / çıkışta ayrılır (m)
 };
+
+/** Durak boğazı: durak noktası d'ye göre ray birleşme/ayrılma aralıkları (peronlar her zaman x=0 eksenindedir). */
+export function stopThroat(d) {
+  const mergeEnd = d - STOP.length + 2; // peron rampasının başlamasından hemen önce raylar tek ray olmuş olur
+  const exitStart = d + 10; // peron rampasının bitişinden sonra raylar yeniden ayrılır
+  return { mergeStart: mergeEnd - STOP.throatLen, mergeEnd, exitStart, exitEnd: exitStart + STOP.throatLen };
+}
 
 export const STOP_NAMES = ['Lale Bahçesi', 'Ay Işığı', 'Pamuk Tepe', 'Fener Koyu', 'Mavi Çarşı', 'Kristal Köprü', 'Yıldız Pazarı', 'Sisli Liman', 'Kuş Tüyü', 'Gül Kurusu', 'Bal Peteği', 'Gümüş Su'];
 

@@ -11,6 +11,8 @@ const SEGMENTS = 12;
 const MAX_CROSS = 56;
 const MAX_ARROWS = 96;
 const MAX_ZONES = 24;
+const MAX_THROATS = 4; // aynı anda boğazı çizili durak sayısı
+const THROAT_SEGS = 24; // boğaz çaprazı parça sayısı (her parçada bir travers)
 const FAR_LEN = 1600; // uzak ray uzunluğu (kamera uzak düzlemi 1400 m: ufukta kesilir, sisle kaybolur)
 const FAR_SLEEPER = 1.5;
 
@@ -102,6 +104,14 @@ export class TrackManager {
     this.xSleepers = makeInstanced(box, sleeperMat, MAX_CROSS * SEGMENTS);
     this.xSlots = new Array(MAX_CROSS).fill(null);
 
+    // Durak boğazları: dış raylar orta raya birleşir, çıkışta yeniden ayrılır (durak başına 4 çapraz: 2 giriş + 2 çıkış)
+    this.sRails = makeInstanced(box, railMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
+    this.sGlows = makeInstanced(box, glowMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
+    this.sSleepers = makeInstanced(box, sleeperMat, MAX_THROATS * 4 * THROAT_SEGS);
+    this.throats = new Array(MAX_THROATS).fill(null);
+    this.gaps = []; // dış şeritlerin çizilmediği aralıklar { d0, d1, stopD }
+    this.slotRange = new Array(CHUNK_SLOTS).fill(null);
+
     // Oklar ve sinyaller
     const arrowGeo = new THREE.PlaneGeometry(1.5, 1.5);
     arrowGeo.rotateX(-Math.PI / 2);
@@ -119,7 +129,7 @@ export class TrackManager {
     this.farSleepers = makeInstanced(box, sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
     this.farFrom = null;
     this.group.add(this.farRails, this.farGlows, this.farBeds, this.farSleepers);
-    this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.arrows, this.posts, this.lamps);
+    this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.sRails, this.sGlows, this.sSleepers, this.arrows, this.posts, this.lamps);
     this.slotStyles = new Array(CHUNK_SLOTS).fill(null);
     this.time = 0;
   }
@@ -135,28 +145,52 @@ export class TrackManager {
   }
 
   // ------------------------------------------------------------------ düz raylar
-  populateChunk(slot, start, end, style) {
+  /** Dış şeritlerin (0 ve 2) bu aralıkta görünen parçası: durak boğazı aralıkları çıkarılır. null: hiç görünmez. */
+  _outerSpan(start, end) {
+    let s = start;
+    let e = end;
+    for (const g of this.gaps) {
+      if (g.d1 <= s || g.d0 >= e) continue;
+      if (g.d0 <= s && g.d1 >= e) return null;
+      if (g.d0 > s) e = Math.min(e, g.d0);
+      else s = Math.max(s, g.d1);
+    }
+    return e - s > 0.05 ? [s, e] : null;
+  }
+
+  populateChunk(slot, start, end, style, relayFar = true) {
     this.slotStyles[slot] = style;
-    if (start >= (this.farStyleAt ?? -Infinity)) {
+    this.slotRange[slot] = { start, end };
+    if (relayFar && start >= (this.farStyleAt ?? -Infinity)) {
       this.farStyleAt = start;
       this.farStyle = style;
       this.farFrom = null; // renk değişti: uzak raylar yeniden dizilsin
     }
-    const len = end - start;
-    const zc = -(start + len / 2);
     for (let lane = 0; lane < LANE_COUNT; lane++) {
       const x = laneX(lane);
       const ri = (slot * LANE_COUNT + lane) * 2;
+      const span = lane === 1 ? [start, end] : this._outerSpan(start, end);
+      const sb = (slot * LANE_COUNT + lane) * this.sleepersPerLane;
+      if (!span) {
+        this.rails.setMatrixAt(ri, ZERO);
+        this.rails.setMatrixAt(ri + 1, ZERO);
+        this.glows.setMatrixAt(ri, ZERO);
+        this.glows.setMatrixAt(ri + 1, ZERO);
+        this.beds.setMatrixAt(slot * LANE_COUNT + lane, ZERO);
+        for (let i = 0; i < this.sleepersPerLane; i++) this.sleepers.setMatrixAt(sb + i, ZERO);
+        continue;
+      }
+      const len = span[1] - span[0];
+      const zc = -(span[0] + len / 2);
       setInst(this.rails, ri, x - GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, len + 0.02, style.rail);
       setInst(this.rails, ri + 1, x + GAUGE, RAIL_Y, zc, 0, 0.12, 0.2, len + 0.02, style.rail);
       const gs = Math.max(0.05, style.glowStrength);
       setInst(this.glows, ri, x - GAUGE - 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, len + 0.02, style.glow, gs);
       setInst(this.glows, ri + 1, x + GAUGE + 0.1, RAIL_Y - 0.06, zc, 0, 0.05, 0.05, len + 0.02, style.glow, gs);
       setInst(this.beds, slot * LANE_COUNT + lane, x, -0.12, zc, 0, 2.9, 0.2, len + 0.02, style.bed);
-      const sb = (slot * LANE_COUNT + lane) * this.sleepersPerLane;
       for (let i = 0; i < this.sleepersPerLane; i++) {
         const d = start + i * SLEEPER_STEP + SLEEPER_STEP / 2;
-        if (d > end) {
+        if (d > end || d < span[0] || d > span[1]) {
           this.sleepers.setMatrixAt(sb + i, ZERO);
           continue;
         }
@@ -178,7 +212,94 @@ export class TrackManager {
       for (let i = 0; i < this.sleepersPerLane; i++) this.sleepers.setMatrixAt(sb + i, ZERO);
     }
     this.slotStyles[slot] = null;
+    this.slotRange[slot] = null;
     this._flagAll();
+  }
+
+  // ------------------------------------------------------------------ durak boğazı
+  /**
+   * Durak boğazı: [mergeStart, exitEnd] aralığında yalnız orta ray kalır; dış raylar mergeStart..mergeEnd'de
+   * orta raya birleşir, exitStart..exitEnd'de yeniden ayrılır. Tren aynı eğriyi (crossoverX) takip eder.
+   */
+  addStopThroat(stopD, t, style) {
+    const ti = this.throats.indexOf(null);
+    if (ti < 0 || this.throats.some((e) => e && e.stopD === stopD)) return;
+    const entry = { stopD, t, ti };
+    this.throats[ti] = entry;
+    this.gaps.push({ d0: t.mergeStart, d1: t.exitEnd, stopD });
+    this._writeThroat(entry, style);
+    // zaten çizilmiş chunk'ları dış şeritsiz yeniden yaz
+    for (let slot = 0; slot < CHUNK_SLOTS; slot++) {
+      const r = this.slotRange[slot];
+      if (r && this.slotStyles[slot] && r.end > t.mergeStart && r.start < t.exitEnd) this.populateChunk(slot, r.start, r.end, this.slotStyles[slot], false);
+    }
+  }
+
+  _writeThroat(entry, style) {
+    const { t, ti } = entry;
+    const legs = [
+      [laneX(0), laneX(1), t.mergeStart, t.mergeEnd],
+      [laneX(2), laneX(1), t.mergeStart, t.mergeEnd],
+      [laneX(1), laneX(0), t.exitStart, t.exitEnd],
+      [laneX(1), laneX(2), t.exitStart, t.exitEnd],
+    ];
+    for (let k = 0; k < legs.length; k++) {
+      const [x0, x1, dStart, dEnd] = legs[k];
+      const L = dEnd - dStart;
+      const ci = ti * 4 + k;
+      for (let s = 0; s < THROAT_SEGS; s++) {
+        const t0 = s / THROAT_SEGS;
+        const t1 = (s + 1) / THROAT_SEGS;
+        const d0 = dStart + t0 * L;
+        const d1 = dStart + t1 * L;
+        for (let side = 0; side < 2; side++) {
+          const off = side ? GAUGE : -GAUGE;
+          const xa = crossoverX(x0, x1, t0) + off;
+          const xb = crossoverX(x0, x1, t1) + off;
+          const len = Math.hypot(xb - xa, d1 - d0) + 0.03;
+          const rot = Math.atan2(xb - xa, -(d1 - d0));
+          const idx = (ci * 2 + side) * THROAT_SEGS + s;
+          setInst(this.sRails, idx, (xa + xb) / 2, RAIL_Y + 0.01, -(d0 + d1) / 2, rot, 0.12, 0.2, len, style.rail);
+          setInst(this.sGlows, idx, (xa + xb) / 2 + (side ? 0.1 : -0.1), RAIL_Y - 0.05, -(d0 + d1) / 2, rot, 0.05, 0.05, len, style.glow, Math.max(0.3, style.glowStrength) * 1.3);
+        }
+        const tm = (t0 + t1) / 2;
+        const slope = (crossoverX(x0, x1, tm + 0.01) - crossoverX(x0, x1, tm - 0.01)) / (0.02 * L);
+        setInst(this.sSleepers, ci * THROAT_SEGS + s, crossoverX(x0, x1, tm), 0.06, -(dStart + tm * L), Math.atan(slope), 2.3, 0.14, 0.36, style.sleeper);
+      }
+    }
+    this._flagThroats();
+  }
+
+  _flagThroats() {
+    for (const m of [this.sRails, this.sGlows, this.sSleepers]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  removeStopThroat(entry) {
+    for (let k = 0; k < 4; k++) {
+      const ci = entry.ti * 4 + k;
+      for (let s = 0; s < THROAT_SEGS; s++) {
+        this.sRails.setMatrixAt(ci * 2 * THROAT_SEGS + s, ZERO);
+        this.sRails.setMatrixAt((ci * 2 + 1) * THROAT_SEGS + s, ZERO);
+        this.sGlows.setMatrixAt(ci * 2 * THROAT_SEGS + s, ZERO);
+        this.sGlows.setMatrixAt((ci * 2 + 1) * THROAT_SEGS + s, ZERO);
+        this.sSleepers.setMatrixAt(ci * THROAT_SEGS + s, ZERO);
+      }
+    }
+    this.throats[entry.ti] = null;
+    this.gaps = this.gaps.filter((g) => g.stopD !== entry.stopD);
+    this._flagThroats();
+  }
+
+  /** Verilen mesafeden sonraki durakların boğazlarını kaldır (warp/yeniden üretim). Çağıran sonra chunk'ları yeniden üretir. */
+  clearStopThroatsAfter(d) {
+    for (const e of this.throats) if (e && e.stopD > d) this.removeStopThroat(e);
+  }
+
+  clearAllStopThroats() {
+    for (const e of this.throats) if (e) this.removeStopThroat(e);
   }
 
   _flagAll() {
@@ -329,6 +450,7 @@ export class TrackManager {
 
   update(dt, trainD, now, path, switches) {
     this.time += dt;
+    for (const e of this.throats) if (e && e.t.exitEnd < trainD - 400) this.removeStopThroat(e); // geride kalan boğaz
     const farFrom = (Math.floor(trainD / CHUNK_LENGTH) + CHUNKS_AHEAD + 1) * CHUNK_LENGTH;
     if (farFrom !== this.farFrom) this._layFar(farFrom);
     const pulse = 0.6 + 0.4 * Math.sin(this.time * 10);

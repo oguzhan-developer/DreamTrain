@@ -1,5 +1,5 @@
 // Oyun orkestratörü: bütün sistemleri kurar, birbirine bağlar ve oyun döngüsünü yürütür.
-import { StopSystem, STOP } from '../gameplay/StopSystem.js';
+import { StopSystem, STOP, stopThroat } from '../gameplay/StopSystem.js';
 import { CAR } from '../interior/TrainLayout.js';
 import { BUSINESS } from '../business/BusinessConfig.js';
 import { normalizeResume, RESUME_VERSION } from '../systems/ResumeState.js';
@@ -10,7 +10,7 @@ import { EventBus } from './EventBus.js';
 import { GameLoop } from './GameLoop.js';
 import { GameState, STATE, createRunStats } from './GameState.js';
 import { Random } from './Random.js';
-import { GAME, SCORE, laneX } from '../config/gameConfig.js';
+import { GAME, SCORE } from '../config/gameConfig.js';
 import { BIOMES, getBiomeData } from '../config/biomeConfig.js';
 import { Renderer } from '../rendering/Renderer.js';
 import { FollowCamera } from '../rendering/Camera.js';
@@ -244,7 +244,7 @@ export class Game {
   _spawn(s) {
     switch (s.kind) {
       case 'switch': {
-        // durak bölgesinde makas açılmaz: tren perona hep aynı şeritten yanaşır
+        // durak bölgesinde (boğaz dahil) makas açılmaz: tren perona hep orta şeritten yanaşır
         if (!this.attract && this.stops.blocks(s.zone.d)) break;
         this.switches.add(s.zone);
         const seg = this.world.plan.segmentAt(s.zone.d);
@@ -262,6 +262,8 @@ export class Game {
       case 'crystal':
       case 'orb':
       case 'ring':
+        // durak + boğaz bölgesinde yan şeritte (peron zemininde) toplanabilir üretilmez; orta şerit serbest
+        if (!this.attract && this.stops.blocks(s.d) && (s.lane !== 1 || (s.fromLane !== undefined && s.fromLane !== 1))) break;
         this.collectibles.add(s);
         break;
       case 'station':
@@ -437,6 +439,7 @@ export class Game {
     this.run = createRunStats();
     const calm = Object.values(BIOMES).filter((b) => b.calm).map((b) => b.id);
     const first = this.forcedBiome || (this.save.data.runs === 0 && !attract ? 'clouds' : this.rng.pick(calm));
+    this.world.track.clearAllStopThroats(); // eski durak boğazları (dış şerit boşlukları) yeni dünyaya taşınmasın
     this.world.reset({ firstBiome: first, seed });
     this.generator.reset(0);
     this.train.setPalette(getBiomeData(first).palette);
@@ -594,13 +597,20 @@ export class Game {
   _updateStops(dt, playing) {
     const made = this.stops.plan(this.trainD);
     if (made) this.obstacles.dissolveRange(made.d - STOP.zoneBefore, made.d + STOP.zoneAfter);
-    // peron trenin varacağı şeride yanaşır (durak bölgesinde makas yok, şerit sabit kalır)
-    const lx = laneX(this.path.targetLane);
+    // duraklar her zaman orta şeritte (x=0): peronlar orta rayın iki yanında, dış raylar istasyon boğazında orta raya birleşir.
+    // Tren yan şeritteyse birleşme bölgesinde raylar onu orta şeride götürür (makas gerekmez; bölgede makas açılmaz).
     for (const st of this.stops.stops) {
-      if (st.state !== 'ahead' && st.state !== 'armed') continue;
-      const rem = st.d - this.trainD;
-      if (rem < STOP.zoneBefore) st.group.position.x = lx;
-      else st.group.position.x += (lx - st.group.position.x) * Math.min(1, dt * 1.5);
+      if (!st._throat) {
+        st._throat = stopThroat(st.d);
+        this.world.track.addStopThroat(st.d, st._throat, this._trackStyle(this.world.plan.segmentAt(st.d).id));
+      }
+      st.group.position.x = 0;
+      const t = st._throat; // kaçırılan duraktan da orta rayla geçilir: raylar durağa kadar tektir
+      const path = this.path;
+      if (path.lane !== 1 && !path.transition && this.trainD >= t.mergeStart && this.trainD < t.exitStart) {
+        if (this.trainD < t.mergeEnd) path.beginTransition(1, t.mergeStart, t.mergeEnd - t.mergeStart);
+        else path.lane = 1;
+      }
     }
     const evs = (this._stopEvs ||= []);
     evs.length = 0;
@@ -713,7 +723,7 @@ export class Game {
       // aynı mesafeye konumlan: aynı tohumdan dünya o noktadan devam eder
       this.trainD = d.dist;
       this.distBase = 0;
-      this.path.reset(d.lane ?? 1, this.trainD);
+      this.path.reset(1, this.trainD); // duraklar hep orta şeritte (eski kayıtlarda yan şerit olabilir)
       this.world.warp(this.trainD, d.biome);
       this.generator.restartAt(this.trainD + 30);
       this.obstacles.clearAfter(-1e9);
@@ -1297,6 +1307,7 @@ export class Game {
     this.portals.clearAfter(cut + 1);
     this.switches.clearAfter(cut);
     this.world.track.clearZonesAfter(cut);
+    this.world.track.clearStopThroatsAfter(cut);
     this.director.clearAfter(cut);
     this.world.warp(this.trainD, id);
     this.generator.restartAt(this.trainD + 70);
