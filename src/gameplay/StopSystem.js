@@ -256,6 +256,7 @@ export class StopSystem {
 
   /** Kalkışta yarım kalan her şey kesinleşir: binenler içeridedir, inenler peronda kaybolur, kapı kilitleri bırakılır */
   finalizeDeparture(s) {
+    s.locals?.waveGoodbye();
     for (const w of s.waiting) if (w.walk && !w.walk.entered) this._forceBoard(w);
     for (const w of s.walkers) {
       if (w.lock) this.locks.releaseOwner(w.lock);

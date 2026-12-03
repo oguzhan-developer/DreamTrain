@@ -184,10 +184,33 @@ export class PlatformLocals {
 
   // ------------------------------------------------------------ güncelleme
   /** env: { bands:[{z,half}], others:[{x,z}], player:{x,z}|null, near:boolean (yüz/yürüyüş animasyonu) } */
+  /** Tren kalkarken ayaktaki sakinlerin bir kısmı raya dönüp el sallar (oturanlar yerinde kalır) */
+  waveGoodbye() {
+    for (const l of this.list) {
+      if (l.state === 'sit' || this.rng() > 0.6) continue;
+      const arms = l.fig.userData.limbs?.filter((a) => a.kind === 'arm');
+      if (!arms || !arms.length) continue;
+      const arm = arms[Math.floor(this.rng() * arms.length)].obj;
+      l.wave = { k: -this.rng() * 1.2, dur: 3 + this.rng() * 2, arm, z0: arm.rotation.z };
+    }
+  }
+
   tick(dt, env) {
     const bands = env.bands || [];
     for (const l of this.list) {
-      this._ai(l, dt, bands, env);
+      const wv = l.wave;
+      if (wv) {
+        // durup raya döner (AI bekler), kolu kalkıp sallanır, sonra işine döner
+        wv.k += dt;
+        if (wv.k >= wv.dur) {
+          wv.arm.rotation.z = wv.z0;
+          l.wave = null;
+        }
+        else if (wv.k > 0) {
+          const face = l.fig.position.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+          l.fig.rotation.y += wrap(face - l.fig.rotation.y) * Math.min(1, dt * 4);
+        }
+      } else this._ai(l, dt, bands, env);
       const u = l.fig.userData;
       if ((l.faceT -= dt) <= 0) {
         l.faceT = 8 + this.rng() * 14;
@@ -197,6 +220,12 @@ export class PlatformLocals {
       if (env.near) {
         u.updateWalk?.(dt);
         u.updateFace?.(dt);
+        if (wv && wv.k > 0) {
+          const t = wv.k;
+          const e = Math.min(1, t / 0.4, (wv.dur - t) / 0.5);
+          wv.arm.rotation.x += -2.7 * e; // kol yukarı
+          wv.arm.rotation.z = wv.z0 + 0.45 * Math.sin(t * 9) * e; // bilekten sağa sola sallanır
+        }
       }
     }
   }
