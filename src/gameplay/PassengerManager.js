@@ -498,9 +498,9 @@ const GENERIC_LOOKS = [
         part(PRIM.box, 0x4a3a2a, { p: [0, 1.685, 0.265], r: [0.25, 0, 0], s: [0.28, 0.016, 0.17] }),
         part(PRIM.sphere, 0x4a3a2a, { p: [0, 1.775, -0.05], s: 0.04 }),
         // baston: gövde, uç, kıvrık sap
-        part(PRIM.cyl, 0x4a2a1a, { p: [0.34, 0.44, 0.02], s: [0.032, 0.88, 0.032] }),
-        part(PRIM.cyl, 0xd9a441, { p: [0.34, 0.02, 0.02], s: [0.04, 0.04, 0.04] }),
-        part(new THREE.TorusGeometry(0.05, 0.016, 8, 12, Math.PI), 0x4a2a1a, { p: [0.39, 0.88, 0.02] }),
+        part(PRIM.cyl, 0x4a2a1a, { p: [0.3, 0.44, 0.02], s: [0.032, 0.88, 0.032] }),
+        part(PRIM.cyl, 0xd9a441, { p: [0.3, 0.02, 0.02], s: [0.04, 0.04, 0.04] }),
+        part(new THREE.TorusGeometry(0.05, 0.016, 8, 12, Math.PI), 0x4a2a1a, { p: [0.35, 0.88, 0.02] }),
       ]);
     },
   },
@@ -639,6 +639,36 @@ function figureKit(pose, staticFace = false) {
     if (pose !== 'stand' || staticFace) return kit.mesh(parts, o);
     const limbs = parts.filter((g) => g.userData.fig === 'leg' || g.userData.fig === 'arm' || g.userData.fig === 'hand');
     if (limbs.length < 2) return kit.mesh(parts, o);
+    // elde tutulan eşyalar (baston, bavul, fener, asa): eli kesen yan parça o elin koluyla birlikte sallanır, yoksa kol
+    // yürürken uzaklaşır ve eşya havada kalır. Eşyaya bitişik süsler (baston topuzu, bavul kayışı) de ona katılır.
+    if (ctx.hand) {
+      const [hx, hy, hz] = ctx.hand;
+      const pt = new THREE.Vector3();
+      const held = [];
+      for (const g of parts) {
+        if (g.userData.fig) continue;
+        const b = _bb(g);
+        if (Math.abs((b.min.x + b.max.x) / 2) < 0.18 * (ctx.s || 1)) continue; // gövde ortasındaki giysi/kemer değil
+        const eb = b.clone().expandByScalar(0.08);
+        for (const side of [-1, 1]) {
+          if (!eb.containsPoint(pt.set(side * hx, hy, hz))) continue;
+          Object.assign(g.userData, { fig: 'hand', side });
+          held.push(g);
+          break;
+        }
+      }
+      for (let k = 0; k < held.length; k++) {
+        const hb = _bb(held[k]).clone().expandByScalar(0.05);
+        for (const g of parts) {
+          if (g.userData.fig) continue;
+          _bb(g).getCenter(pt);
+          if (!hb.containsPoint(pt)) continue;
+          Object.assign(g.userData, { fig: 'hand', side: held[k].userData.side });
+          held.push(g);
+        }
+      }
+      limbs.push(...held);
+    }
     // uzvun üstündeki süsler (çizme konçu, paça/kol biyesi, eldeki ip): merkezi uzvun kutusundaysa uzuvla birlikte sallanır
     const boxes = limbs.map((g) => _bb(g).clone().expandByScalar(0.02));
     const c = new THREE.Vector3();
