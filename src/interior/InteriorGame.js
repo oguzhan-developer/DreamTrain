@@ -730,7 +730,7 @@ export class InteriorGame {
         (d.picked
           ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b>${o.html ? o.html : `<span>${escHtml(o.detail)}</span>`}</div>${o.disabled ? '' : `<button class="dlg-buy" data-buy="1">${escHtml(o.cta || 'Satın al')}</button>`}</div>`
           : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
-        `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 && !d.npc.clerk ? `<span class="purse coupon">🎫 ${this.game.biz.collectible}</span>` : ''}</div>`;
+        `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 && !d.npc.clerk ? `<span class="purse coupon">🎫 ${this.game.biz.tickets.collectibles().length}</span>` : ''}</div>`;
       return;
     }
     if (d.story) {
@@ -3323,9 +3323,9 @@ export class InteriorGame {
       const each = n ? p.gross / n : 0;
       const voided = biz.voidedThisTrip || 0;
       const rows = [
-        `<tr><td>🎫</td><td>${p.completed}${p.late ? ` · ⏱ ${p.late}` : ''}${voided ? ` · ✖ ${voided}` : ''}</td></tr>`,
-        `<tr><td>1 🎫</td><td class="pos">${fmt(each)} ◆</td></tr>`,
-        p.refund ? `<tr><td>⏱</td><td class="neg">−${fmt(p.refund)}</td></tr>` : '',
+        `<tr><td>Bilet</td><td>🎫 ${n}${p.late ? ` (⏱ ${p.late})` : ''}${voided ? ` · ✖ ${voided}` : ''}</td></tr>`,
+        `<tr><td>Bilet başı</td><td class="pos">${fmt(each)} ◆</td></tr>`,
+        p.refund ? `<tr><td>Geç kesintisi</td><td class="neg">−${fmt(p.refund)}</td></tr>` : '',
         `<tr class="net"><td>Toplam</td><td class="pos">+${fmt(p.collect)} ◆</td></tr>`,
       ];
       html = `<div class="trip booth-${c.rate >= 1.15 ? 'hi' : c.rate <= 0.92 ? 'lo' : 'mid'}"><table>${rows.join('')}</table></div>`;
