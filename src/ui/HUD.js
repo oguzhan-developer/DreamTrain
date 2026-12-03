@@ -110,17 +110,7 @@ export class HUD {
       } else if (st.state === 'armed') {
         cls = 'armed';
         html = `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-time">${Math.round(rem)} m</div>${gift}`;
-      } else if (st.state === 'stopped') {
-        cls = 'stopped';
-        const ready = g.stops.ready(st);
-        const left = g.stops.departLeft(st);
-
-        const clock = '';
-        if (ready && left < 0 && !st.first) cls = 'stopped urgent';
-        html = ready
-          ? `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-act">Yolcular bindi${st.kiosk ? ' · satıcı büfede' : ''}</div>${clock}<div class="sp-time small">Kalkmak için kabindeki DURAK şalterini kaldır</div>`
-          : `<div class="sp-name">🚉 ${st.name} Durağı</div><div class="sp-time small">Bekle</div>`;
-      }
+      } // perondayken panel yok (sol üstteki peron sayacı yeterli)
     }
     const key = `${cls}|${html}`;
     if (this.cache.stopPanel === key) return;

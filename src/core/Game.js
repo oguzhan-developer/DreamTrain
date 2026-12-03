@@ -804,7 +804,6 @@ export class Game {
         break;
       default:
         this.sfx.invalid();
-        this.bus.emit('popup', { text: 'Yaklaşan durak yok', kind: 'hint' });
     }
   }
 
