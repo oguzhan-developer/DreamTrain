@@ -78,6 +78,114 @@ export class AmbientSounds {
     this.timers = [];
   }
 
+  /**
+   * Peron kalabalığı: 0 = yok, ~0.25 = tren peronda dururken içeriden hafifçe, 1 = peronda. Biyom ambiyansından bağımsız katman;
+   * filtrelenmiş pembe gürültü (uğultu) + sözcük ritminde kısılıp açılan formant bantları + seyrek belirsiz mırıltı hecesi.
+   */
+  setCrowd(level) {
+    if (!this.audio.ready || level === this._crowdLevel) return;
+    this._crowdLevel = level;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    if (level > 0 && !this.crowd) this.crowd = this._buildCrowd();
+    const c = this.crowd;
+    if (!c) return;
+    c.dieAt = level > 0 ? 0 : performance.now() + 4000;
+    c.out.gain.setTargetAtTime(level > 0 ? 0.55 * level : 0.0001, t, level > 0 ? 0.9 : 0.8); // yumuşak aç/kıs
+    c.level = level;
+  }
+
+  _buildCrowd() {
+    const ctx = this.ctx;
+    const out = ctx.createGain();
+    out.gain.value = 0.0001;
+    out.connect(this.audio.ambientBus);
+    const nodes = [out];
+    const add = (...n) => nodes.push(...n);
+    // geniş uğultu
+    const s0 = this._src(this.audio.pink);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    const g0 = ctx.createGain();
+    g0.gain.value = 0.3;
+    s0.connect(lp).connect(g0).connect(out);
+    add(s0, lp, g0);
+    // iki formant bandı, birbirinden bağımsız yavaş (hece hızı) genlik dalgalanması: konuşma dokusu
+    for (const [f, q, rate, depth] of [[480, 2.2, 3.1, 0.16], [1250, 2.8, 4.3, 0.1]]) {
+      const s = this._src(this.audio.pink);
+      s.playbackRate.value = 0.9 + Math.random() * 0.2;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f;
+      bp.Q.value = q;
+      const a = ctx.createGain();
+      a.gain.value = depth;
+      const l = ctx.createOscillator();
+      l.frequency.value = rate;
+      const lg = ctx.createGain();
+      lg.gain.value = depth * 0.85;
+      l.connect(lg).connect(a.gain);
+      l.start();
+      s.connect(bp).connect(a).connect(out);
+      add(s, bp, a, l, lg);
+    }
+    return {
+      out,
+      nodes,
+      level: 0,
+      dieAt: 0,
+      next: 0.8,
+      stop() {
+        for (const n of nodes) {
+          try {
+            n.stop?.();
+            n.disconnect?.();
+          } catch {
+            /* zaten durdu */
+          }
+        }
+      },
+    };
+  }
+
+  /** Seyrek, belirsiz bir mırıltı: 2-4 heceli kısık perde, hoparlör değil insan sesi bandı */
+  _murmur(c) {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const f0 = 95 + Math.random() * 120; // erkek/kadın arası temel perde
+    const form = 500 + Math.random() * 500;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = form;
+    bp.Q.value = 1.4;
+    bp.connect(c.out);
+    const n = 2 + Math.floor(Math.random() * 3);
+    let at = 0;
+    for (let i = 0; i < n; i++) {
+      const d = 0.09 + Math.random() * 0.07;
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0 * (0.9 + Math.random() * 0.25), t + at);
+      o.frequency.linearRampToValueAtTime(f0 * (0.85 + Math.random() * 0.3), t + at + d);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.linearRampToValueAtTime(0.05, t + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + d);
+      o.connect(g).connect(bp);
+      o.start(t + at);
+      o.stop(t + at + d + 0.03);
+      at += d + 0.03 + (i % 2 ? Math.random() * 0.06 : 0);
+    }
+    setTimeout(() => {
+      try {
+        bp.disconnect();
+      } catch {
+        /* yok */
+      }
+    }, (at + 0.3) * 1000);
+  }
+
   _src(buf) {
     const s = this.ctx.createBufferSource();
     s.buffer = buf;
@@ -280,6 +388,21 @@ export class AmbientSounds {
   }
 
   update(dt) {
+    const c = this.crowd;
+    if (c) {
+      if (c.level > 0 && this.audio.ready && (c.next -= dt) <= 0) {
+        c.next = 0.7 + Math.random() * 2.2;
+        try {
+          this._murmur(c);
+        } catch {
+          /* mırıltı hatası sessizce geçilir */
+        }
+      }
+      if (c.dieAt && performance.now() > c.dieAt) {
+        c.stop();
+        this.crowd = null;
+      }
+    }
     if (!this.current || !this.audio.ready) return;
     for (const tm of this.timers) {
       tm.left -= dt;

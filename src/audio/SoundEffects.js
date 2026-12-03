@@ -462,6 +462,16 @@ export class SoundEffects {
     }
   }
 
+  /** Kalkışa hazır istasyon zili: peron çanı, hızlı üç vuruş + tek uzun vuruş (uzaktan, yumuşak; yankılı) */
+  stationBell() {
+    if (!this._ok('stationBell', 4)) return;
+    const t = this.ctx.currentTime;
+    const out = this._g(0.55);
+    out.connect(this.audio.sfxReverb);
+    [0, 0.23, 0.46].forEach((d) => this._inst('bell', 86, t + d, 0.5, 0.6, out));
+    this._inst('bell', 81, t + 0.85, 1.6, 0.7, out);
+  }
+
   /** Bilet zımbası: metal klik ve kağıt hışırtısı */
   ticketPunch() {
     if (!this._ok('punch', 0.2)) return;

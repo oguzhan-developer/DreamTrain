@@ -615,7 +615,14 @@ export class Game {
     const evs = (this._stopEvs ||= []);
     evs.length = 0;
     this.stops.update(dt, this.trainD, this.speed, evs);
+    // peron ambiyansı: perondayken kalabalık uğultusu, durakta trenin içindeyken hafifçe, başka yerde yok (yumuşak geçişle)
+    const here = this.stops.stops.find((x) => x.state === 'stopped');
+    this.ambient.setCrowd(here && playing ? (this.fps.platform ? 1 : 0.22) : 0);
     if (!playing) return;
+    if (here && !here._belled && this.stops.ready(here)) {
+      here._belled = true; // kalkışa hazır olunca tek istasyon zili (kalkışta değil, bir kez)
+      this.sfx.stationBell();
+    }
     for (const e of evs) {
       const st = e.stop;
       switch (e.type) {

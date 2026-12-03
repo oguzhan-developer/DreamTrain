@@ -989,6 +989,7 @@ export function buildPassengerFigure(variant, biome, lookId = null) {
     r = buildPose(look, 'stand');
   }
   r.obj.userData.updateWalk = makeWalker(r.obj, r.obj, r.ctx.limbs || [], false);
+  r.obj.userData.limbs = r.ctx.limbs || []; // kol/bacak pivotları: peron idle hareketleri (saate bakma, oturma) için
   return { look, obj: r.obj };
 }
 

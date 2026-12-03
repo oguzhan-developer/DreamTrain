@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
-import { PlatformLocals, LOCAL } from './PlatformLocals.js';
+import { PlatformLocals, LOCAL, benchSeats } from './PlatformLocals.js';
+import { newIdle, tickIdle, hipHeight, sitY, applySitLegs } from './PlatformIdle.js';
 import { CAR_TYPES, CAR, MAX_PASSENGER_CARS } from '../interior/TrainLayout.js';
 import { turnGait, turnToward } from '../interior/turn.js';
 import { DoorLocks, Q } from '../interior/WalkerQueue.js';
@@ -739,7 +740,7 @@ export class StopSystem {
     const lounge = this.stationLevel(name);
     const loungeMesh = lounge > 0 ? this._addLounge(g, lounge) : null;
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, ...decor };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     // bekleyen yolcular: iki perona dağılmış
     const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars(), stationMul: loungeMul(lounge) }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
@@ -771,10 +772,44 @@ export class StopSystem {
       fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // raya dönük
       g.add(fig);
       const entry = { fig, side, phase: Math.random() * 6, variant, lookId: look.id, biome, name: look.name };
+      // bir kısmı boş bir banka oturmuş bekler (binme sırası gelince kalkar; bkz. boardWaiting)
+      const hip = hipHeight(fig.children[0]);
+      const seat = hip != null && Math.random() < 0.35 ? this._freeSeat(stop, side) : null;
+      if (seat) {
+        Object.assign(entry, { seat, hip, sitB: 1, qPlaced: true }); // qPlaced: kuyruk planı bankta oturanı ışınlamaz
+        fig.position.set(seat.x, sitY(0.9, hip, 0.92, 1), seat.z);
+        fig.rotation.y = (-seat.side * Math.PI) / 2;
+        stop.locals?.seats.set(seat.key, entry);
+      }
       fig.userData.interact = { kind: 'platformNpc', w: entry };
       stop.waiting.push(entry);
     }
     this._planQueue(stop);
+  }
+
+  /** Bekleyen için `side` tarafında boş bir bank koltuğu (kedinin bankı, sakinlerin ve diğer bekleyenlerin koltukları hariç); yoksa null */
+  _freeSeat(stop, side) {
+    const free = [];
+    for (const b of stop.benchList || []) {
+      if (b === stop.catBench) continue;
+      for (const s of benchSeats(b)) if (s.side === side && !stop.locals?.taken(s.key) && !stop.waiting.some((w) => w.seat?.key === s.key)) free.push(s);
+    }
+    return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  /** Oturan bekleyen kalkar: koltuk boşalır, yumuşakça ayağa kalkış `_sitStep` ile sürer (binme gecikmesi bundan uzun) */
+  _unsit(stop, w) {
+    if (stop.locals?.seats.get(w.seat.key) === w) stop.locals.seats.delete(w.seat.key);
+    w.seat = null;
+    w.wasSeat = true;
+  }
+
+  /** Oturma karışımı (0 ayakta .. 1 oturuyor): bacaklar öne kalkar, gövde minder hizasına iner. updateWalk'tan sonra çağrılır */
+  _sitStep(w, dt) {
+    const b0 = w.sitB || 0;
+    w.sitB = w.seat ? Math.min(1, b0 + dt * 3) : Math.max(0, b0 - dt * 3);
+    applySitLegs(w.fig.children[0], w.sitB);
+    if (b0 > 0 || w.sitB > 0) w.fig.position.y = sitY(0.9, w.hip, 0.92, w.sitB);
   }
 
   /** Kuyruk planı için kapıların yerel z'leri: durakta gerçek konum, öncesinde tren durağın önünde duracak varsayımıyla tahmin */
@@ -789,7 +824,7 @@ export class StopSystem {
    * Yeni gelenler doğrudan kuyruk noktasında belirir; eskiler `_queueStep` ile yürüyerek kayar.
    */
   _planQueue(s) {
-    const list = s.waiting.filter((w) => !w.walk && !w.entered);
+    const list = s.waiting.filter((w) => !w.walk && !w.entered && !w.seat); // oturanlar kuyruğa girmez
     if (!list.length) return;
     const doors = this._queueDoors(s);
     const caps = this.doorCaps ? this.doorCaps() : null;
@@ -910,6 +945,7 @@ export class StopSystem {
   _spawnLocals(stop, sh, biome) {
     const lc = new PlatformLocals({ area: sh.area, benches: sh.benches, boards: sh.boards });
     const others = stop.waiting.map((w) => ({ x: w.fig.position.x, z: w.fig.position.z }));
+    for (const w of stop.waiting) if (w.seat) lc.seats.set(w.seat.key, w); // oturan bekleyenlerin koltukları sakinlere/oyuncuya kapalı
     lc.spawn(4 + Math.floor(Math.random() * 4), () => {
       const { obj } = buildNpcFigure(Math.random() < 0.5 ? 'biome' : 'normal', biome);
       stop.group.add(obj);
@@ -962,10 +998,19 @@ export class StopSystem {
   /** Durakta bekleyenlerden en fazla `max` kişi trene doğru yürür; binenlerin sayısını döndürür. Yer yoksa kalanlar peronda bekler. */
   boardWaiting(stop, max = Infinity) {
     let n = 0;
+    // oturanlar en son biner: ayakta bekleyenlerden artan yer kadarı kalkar, kalanlar bankta kalır
+    const seated = stop.waiting.filter((w) => w.seat && !w.walk);
+    if (seated.length) {
+      let room = max - stop.waiting.filter((w) => !w.walk && !w.left && !w.seat).length;
+      for (const w of seated) {
+        if (room-- > 0) this._unsit(stop, w);
+        else w.left = true;
+      }
+    }
     this._planQueue(stop); // kapılar son haliyle (gerçek konum) kuyruk yeniden dizilir
     const doors = this.doorZs().map((z) => z - stop.group.position.z);
     // kuyruğun başındakiler önce biner (kapılar arası dönüşümlü); kuyruksuzlar (eski düzen) sona
-    const order = stop.waiting.filter((w) => !w.walk && !w.left).sort((a, b) => (a.q ? a.q.rank : 99) - (b.q ? b.q.rank : 99));
+    const order = stop.waiting.filter((w) => !w.walk && !w.left && !w.seat).sort((a, b) => (a.q ? a.q.rank : 99) - (b.q ? b.q.rank : 99));
     for (const w of order) {
       if (n >= max) {
         w.left = true; // trene sığmadı: peronda kalır
@@ -983,7 +1028,11 @@ export class StopSystem {
           dz = z;
         }
       }
-      const delay = w.q ? w.q.rank * 0.5 + w.q.door * 0.05 : n * 0.35;
+      const delay = (w.q ? w.q.rank * 0.5 + w.q.door * 0.05 : n * 0.35) + (w.wasSeat ? 0.8 : 0); // kalkış (≈0,35 sn) bitmeden yürümeye başlamaz
+      if (w.idle) {
+        w.idle = null; // yarım kalan idle duruşu sıfırlanır
+        w.fig.children[0].rotation.set(0, 0, 0);
+      }
       w.walk = { phase: 0, edgeX: w.side * (STOP.platformX + 0.35), doorZ: dz, queueU, t: 0, delay, entered: false, side: w.side, variant: w.variant, lookId: w.lookId, biome: w.biome };
       n++;
     }
@@ -1067,6 +1116,7 @@ export class StopSystem {
     for (const w of s.waiting) {
       w.phase += dt;
       w.fig.userData.updateWalk?.(dt);
+      if (w.sitB > 0 || w.seat) this._sitStep(w, dt);
       if (w.walk) {
         const wk = w.walk;
         if ((wk.delay -= dt) > 0 || wk.entered) continue;
@@ -1169,7 +1219,9 @@ export class StopSystem {
         if (w.q) this._queueStep(w, dt, bands);
         w.fig.children[0].rotation.z = Math.sin(w.phase * 1.4) * 0.04;
         // kaçırılan durakta yolcular boynunu büker
-        if (s.state === 'missed' || s.state === 'gone') w.fig.children[0].rotation.x = 0.25;
+        const gone = s.state === 'missed' || s.state === 'gone';
+        if (gone) w.fig.children[0].rotation.x = 0.25;
+        if (w.fig.visible && !w.walk) tickIdle((w.idle ??= newIdle()), w.fig.children[0], dt, w.fig.position.x, w.fig.position.z, !!w.seat, gone ? 0.25 : 0); // saatine bakma, bakınma, ağırlık verme...
       }
     }
     for (const w of s.walkers) {
