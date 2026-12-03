@@ -824,12 +824,14 @@ export default class TimeBiome extends BiomeVisual {
               k.part(B.cylLow, 0x1a1a1a, { p: [0, 1.665, 0], s: [0.5, 0.03, 0.5] }),
               k.part(B.cylLow, 0x1a1a1a, { p: [0, 1.855, 0], s: [0.38, 0.4, 0.38] }),
               k.part(B.torus, 0x8a2a2a, { p: [0, 1.71, 0], r: [Math.PI / 2, 0, 0], s: [0.39, 0.39, 0.5] }),
-              // sağ elde bavul (sap, kemerler, kilit)
-              k.part(B.box, 0x7a4a22, { p: [0.33, 0.46, 0.02], s: [0.14, 0.4, 0.5] }),
-              k.part(B.box, 0x4a2a12, { p: [0.33, 0.52, 0.02], s: [0.152, 0.03, 0.505] }),
-              k.part(B.box, 0x4a2a12, { p: [0.33, 0.4, 0.02], s: [0.152, 0.03, 0.505] }),
-              k.part(B.box, 0xd8b050, { p: [0.33, 0.6, 0.02], s: [0.152, 0.045, 0.06] }),
-              k.part(B.torus, 0x3a2010, { p: [0.33, 0.66, 0.02], r: [0, Math.PI / 2, 0], s: [0.17, 0.17, 0.3] }),
+              // sağ elde bavul (sap, kemerler, kilit): sapı elin içinde, kolla birlikte sallanır
+              ...[
+                k.part(B.box, 0x7a4a22, { p: [0.29, 0.5, 0.02], s: [0.14, 0.4, 0.5] }),
+                k.part(B.box, 0x4a2a12, { p: [0.29, 0.56, 0.02], s: [0.152, 0.03, 0.505] }),
+                k.part(B.box, 0x4a2a12, { p: [0.29, 0.44, 0.02], s: [0.152, 0.03, 0.505] }),
+                k.part(B.box, 0xd8b050, { p: [0.29, 0.64, 0.02], s: [0.152, 0.045, 0.06] }),
+                k.part(B.torus, 0x3a2010, { p: [0.29, 0.72, 0.02], r: [0, Math.PI / 2, 0], s: [0.17, 0.17, 0.3] }),
+              ].map((g) => Object.assign(g, { userData: { ...g.userData, fig: 'hand', side: 1 } })),
               // sol elde baston
               lim(B.cyl, 0x2a1a10, [-0.29, 0.02, 0.11], [-0.29, 0.88, 0.11], 0.03),
               k.part(B.sphere, 0xd8b050, { p: [-0.29, 0.92, 0.11], s: 0.075 }),
