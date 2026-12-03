@@ -358,16 +358,12 @@ export function buildDecor(k) {
     // yarım ay vitray: renkli dilimler
     const vit = [0xe86a5a, 0xf0a84a, 0xf2d65a, 0x7ac47a, 0x5ab4d8, 0x7a7ad8, 0xb86ad0];
     vit.forEach((c, i) => Gl(wedge(i, 7), c, { p: [face + 0.103, H + 2.3, 0], r: [0, 0, PI / 2], s: [1.58, 0.012, 1.58] }));
-    // gişe penceresi: demir parmaklıklı, içi sarı ışıklı, "Gişe" tabelalı
-    F(PRIM.box, 0xf0e2c4, { p: [face + 0.06, H + 1.55, -5.65], s: [0.12, 0.95, 1.12] });
-    Gl(PRIM.box, 0xd8a050, { p: [face + 0.125, H + 1.62, -5.65], s: [0.01, 0.84, 0.9] }); // içeriden sıcak ışık (memurun arkası)
-    // gişe kabini (0,8 m derin): memur içeride, tezgâhın arkasında durur; yanlarda pervaz, üstte saçak, önde seyrek parmaklık
-    F(PRIM.box, C.woodD, { p: [face + 0.4, H + 0.52, -5.65], s: [0.8, 1.04, 1.32] }); // tezgâh gövdesi
-    F(PRIM.box, 0xf0e2c4, { p: [face + 0.42, H + 1.06, -5.65], s: [0.86, 0.06, 1.4] }); // tezgâh tablası (denizlik)
-    for (const e of [-1, 1]) F(PRIM.box, 0xf0e2c4, { p: [face + 0.4, H + 1.62, -5.65 + e * 0.64], s: [0.82, 1.1, 0.08] }); // pervaz
-    F(PRIM.box, C.woodD, { p: [face + 0.44, H + 2.2, -5.65], s: [0.9, 0.07, 1.42] }); // saçak
-    for (let i = 0; i < 4; i++) F(PRIM.cylLow, ink, { p: [face + 0.81, H + 1.88, -5.65 - 0.45 + i * 0.3], s: [0.018, 0.56, 0.018] }); // üst parmaklık (yüz görünür kalır)
-    obs.push({ x0: face, x1: face + 0.88, z0: -5.65 - 0.72, z1: -5.65 + 0.72 }); // kabin peronda yer kaplar
+    // gişe penceresi: duvarda açık bir oyuk (StopSystem gövdesi); içi sıcak ışıklı, çerçeveli, üstte birkaç parmaklık; memur içeride
+    Gl(PRIM.box, 0xd8a050, { p: [face - 0.59, H + 1.6, -5.65], s: [0.01, 1.0, 0.9] }); // iç arka duvar: sıcak ışık
+    for (const e of [-1, 1]) F(PRIM.box, 0xf0e2c4, { p: [face + 0.03, H + 1.6, -5.65 + e * 0.5], s: [0.07, 1.1, 0.1] }); // çerçeve yanları
+    F(PRIM.box, 0xf0e2c4, { p: [face + 0.03, H + 2.15, -5.65], s: [0.07, 0.1, 1.1] }); // çerçeve üstü
+    F(PRIM.box, 0xf0e2c4, { p: [face - 0.22, H + 1.11, -5.65], s: [0.8, 0.05, 1.1] }); // tezgâh (denizlik): içeriden dışarı uzanır
+    for (let i = 0; i < 4; i++) F(PRIM.cylLow, ink, { p: [face + 0.02, H + 1.93, -5.65 - 0.33 + i * 0.22], s: [0.016, 0.34, 0.016] }); // kısa üst parmaklık (yüz açıkta)
     {
       const geo = new THREE.PlaneGeometry(0.9, 0.24);
       remapUv(geo, 0, 0.5);

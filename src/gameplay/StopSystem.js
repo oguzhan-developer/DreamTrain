@@ -419,10 +419,20 @@ export class StopSystem {
       const face = -(px + W); // perona bakan cephe
       P(PRIM.box, C.brick, { p: [bx, (H - 0.12) / 2, 0], s: [5.6, H - 0.12, 20.6] }); // temel (peronla aynı)
       P(PRIM.box, C.stone, { p: [bx, H - 0.06, 0], s: [5.6, 0.12, 20.6] });
-      P(PRIM.box, C.brick, { p: [bx, H + 1.6, 0], s: [5.2, 3.2, 20] });
+      // gövde: ön duvar (0,6 m) gişe açıklığı çevresinde parçalı; memur açıklığın içinde, binada durur (bkz. TicketBooth.js)
+      const G = { z0: -6.1, z1: -5.2, y0: H + 1.1, y1: H + 2.1, d: 0.6 };
+      P(PRIM.box, C.brick, { p: [bx - G.d / 2, H + 1.6, 0], s: [5.2 - G.d, 3.2, 20] });
+      const slab = (z0, z1, y0, y1) => P(PRIM.box, C.brick, { p: [face - G.d / 2, (y0 + y1) / 2, (z0 + z1) / 2], s: [G.d, y1 - y0, z1 - z0] });
+      slab(-10, G.z0, H, H + 3.2);
+      slab(G.z1, 10, H, H + 3.2);
+      slab(G.z0, G.z1, H, G.y0);
+      slab(G.z0, G.z1, G.y1, H + 3.2);
       P(PRIM.box, C.stone, { p: [bx, H + 0.2, 0], s: [5.3, 0.4, 20.1] }); // kaide
       P(PRIM.box, C.cream, { p: [bx, H + 3.25, 0], s: [5.4, 0.22, 20.2] }); // korniş
-      for (let y = H + 0.5; y < H + 3.1; y += 0.18) P(PRIM.box, C.mortar, { p: [face - 0.01, y, 0], s: [0.012, 0.014, 20] });
+      for (let y = H + 0.5; y < H + 3.1; y += 0.18) {
+        if (y < G.y0 || y > G.y1) P(PRIM.box, C.mortar, { p: [face - 0.01, y, 0], s: [0.012, 0.014, 20] });
+        else for (const [z0, z1] of [[-10, G.z0], [G.z1, 10]]) P(PRIM.box, C.mortar, { p: [face - 0.01, y, (z0 + z1) / 2], s: [0.012, 0.014, z1 - z0] }); // gişe açıklığını kesmez
+      }
       for (const z of [-7.5, -3.8, 3.8, 7.5]) {
         P(PRIM.box, C.cream, { p: [face + 0.02, H + 1.75, z], s: [0.08, 1.7, 1.3] });
         P(PRIM.box, C.glass, { p: [face + 0.04, H + 1.75, z], s: [0.06, 1.5, 1.1] });
