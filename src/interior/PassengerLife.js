@@ -276,7 +276,14 @@ export class PassengerLife {
           tu = nb.uCenter + (Math.random() - 0.5) * (nb.len - 3);
           visit = true;
         } else {
-          tu = THREE.MathUtils.clamp(car.uCenter + n.seat.z + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5), car.uStart + 0.9, car.uEnd - 0.9);
+          // vagon uçlarına (eski satıcı tezgâhının yeri, kapı ağzı) gidip beklemez: hedef vagonun iç kısmında, uca taşan yön tersine çevrilir
+          const lo = car.uStart + 2.6;
+          const hi = car.uEnd - 2.6;
+          const su = car.uCenter + n.seat.z;
+          const dist = 1.5 + Math.random() * 2.5;
+          let dir = Math.random() < 0.5 ? -1 : 1;
+          if (su + dir * dist < lo || su + dir * dist > hi) dir = -dir;
+          tu = lo < hi ? THREE.MathUtils.clamp(su + dir * dist, lo, hi) : car.uCenter;
         }
         const blocker = { u0: 0, u1: 0, v0: 0, v1: 0 };
         L.dyn.push(blocker);
