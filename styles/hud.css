@@ -307,6 +307,9 @@ kbd {
 .dialog .shop-sec { grid-column: 1 / -1; margin-top: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--brass-dim); }
 .dialog .shop-card .sc-sub { font-size: 11px; line-height: 1.2; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .dialog .shop-detail .wg-price { font-size: 15px; }
+.dialog .shop-detail .sd-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 3px 14px; margin-top: 3px; }
+.dialog .shop-detail .sd-row { display: flex; align-items: baseline; gap: 6px; color: var(--ink); }
+.dialog .shop-detail .sd-row i { flex: none; width: 18px; text-align: center; font-style: normal; }
 .dialog .shop-detail .trip { display: flex; flex-direction: column; gap: 3px; }
 .dialog .shop-detail .trip-head { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 .dialog .shop-detail .trip table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }

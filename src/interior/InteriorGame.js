@@ -18,6 +18,7 @@ import { Q, DoorLocks } from './WalkerQueue.js';
 import { allocateDoorSeats } from '../gameplay/PlatformQueue.js';
 import { Progress, BoardGate } from './DoorCoordinator.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
+import { itemGuide, routeGuide, wagonGuide, upgradeGuide, buffetGuide, contractGuide, staffGuide, loungeGuide } from './vendorGuide.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
 import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
 import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
@@ -689,11 +690,17 @@ export class InteriorGame {
     if (cursor) this._openShop(el);
     else this._closeShop(el); // seçeneksiz kart: imleç bırakılmışsa bakış kontrolü geri gelir
     this._renderDlgOpts();
-    // harf harf yazı efekti (kısa: replik en çok ~1 sn'de biter)
-    const lineEl = el.querySelector('.dlg-line');
+    this._typeLine(line);
+  }
+
+  /** Repliği harf harf yaz (kısa: en çok ~1 sn'de biter; uzun açıklama biraz daha sürer) */
+  _typeLine(line) {
+    clearInterval(this._typeTimer);
+    const lineEl = document.getElementById('dialog')?.querySelector('.dlg-line');
+    if (!lineEl) return;
     const text = `“${line}”`;
     lineEl.dataset.full = text;
-    const per = Math.max(10, Math.min(26, 1000 / text.length));
+    const per = Math.max(8, Math.min(26, 1000 / text.length));
     let i = 0;
     lineEl.classList.add('typing');
     this._typeTimer = setInterval(() => {
@@ -729,8 +736,8 @@ export class InteriorGame {
           .join('') +
         `</div>`) +
         (d.picked
-          ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b>${o.html ? o.html : `<span>${escHtml(o.detail)}</span>`}</div>${o.disabled ? '' : `<button class="dlg-buy" data-buy="1">${escHtml(o.cta || 'Satın al')}</button>`}</div>`
-          : `<div class="shop-detail empty">Bir ürüne tıkla, ne işe yaradığını göreyim.</div>`) +
+          ? `<div class="shop-detail"><span class="sd-ic">${o.icon}</span><div class="sd-tx"><b>${escHtml(o.text)}</b>${o.info ? `<div class="sd-info">${o.info.map(([e, t]) => `<span class="sd-row"><i>${e}</i>${escHtml(t)}</span>`).join('')}</div>` : o.html ? o.html : `<span>${escHtml(o.detail)}</span>`}</div>${o.disabled ? '' : `<button class="dlg-buy" data-buy="1">${escHtml(o.cta || 'Satın al')}</button>`}</div>`
+          : `<div class="shop-detail empty">Bir karta tıkla, ne işe yaradığını anlatayım.</div>`) +
         `<div class="shop-foot"><span class="purse">◆ ${have}</span>${this.game.biz.collectible > 0 && !d.npc.clerk ? `<span class="purse coupon">🎫 ${this.game.biz.tickets.collectibles().length}</span>` : ''}</div>`;
       return;
     }
@@ -782,11 +789,23 @@ export class InteriorGame {
       }
       const row = e.target.closest('[data-i]');
       if (!row) return;
-      d.sel = Number(row.dataset.i);
-      d.picked = true;
       this.game.sfx.ui({ kind: 'click' });
-      this._renderDlgOpts();
+      this._pickShopCard(Number(row.dataset.i));
     };
+  }
+
+  /** Tezgâhta kart seç: ayrıntı paneli açılır, satıcı seçilen şeyi anlatır */
+  _pickShopCard(i) {
+    const d = this.dialog;
+    const same = d.picked && d.sel === i;
+    d.sel = i;
+    d.picked = true;
+    this._renderDlgOpts();
+    const say = d.options[i]?.say;
+    if (!say || same) return;
+    d.line = say;
+    this.game.sfx.voice({ pitch: d.npc.voicePitch || 1, syllables: Math.min(12, 3 + Math.round(say.length / 9)) });
+    this._typeLine(say);
   }
 
   /** Tezgâh sekmesini değiştir: seçim sıfırlanır, ilk kart imleçte */
@@ -873,18 +892,14 @@ export class InteriorGame {
       const i = d.catalog ? this._visibleOptions()[Number(e.code.slice(5)) - 1] : Number(e.code.slice(5)) - 1;
       if (i == null || !d.options[i]) return;
       if (d.catalog) {
-        d.sel = i; // rakam: önce seçer ve özelliği gösterir; alma düğmeyle/E ile
-        d.picked = true;
-        this._renderDlgOpts();
+        this._pickShopCard(i); // rakam: önce seçer ve anlatır; alma düğmeyle/E ile
       } else this._dialogKey(i);
     } else if (d.catalog && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
       const vis = this._visibleOptions();
       const n = vis.length;
       const pos = Math.max(0, vis.indexOf(d.sel));
-      d.sel = vis[(pos + (e.code === 'ArrowDown' ? 1 : n - 1)) % n];
-      d.picked = true;
       this.game.sfx.ui({ kind: 'click' });
-      this._renderDlgOpts();
+      this._pickShopCard(vis[(pos + (e.code === 'ArrowDown' ? 1 : n - 1)) % n]);
     } else if (d.catalog && d.tabs && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
       const k = d.tabs.findIndex((t) => t.id === d.tab);
       this._vendorTab(d.tabs[(k + (e.code === 'ArrowRight' ? 1 : d.tabs.length - 1)) % d.tabs.length].id);
@@ -3039,6 +3054,7 @@ export class InteriorGame {
       text: it.name,
       detail: it.effect,
       sub: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) ? '0 ◆' : undefined, // bakiye yok + stok yok: durak başına bir çuval bedava
+      ...itemGuide(it, { freeCoal: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) }),
       fn: () => this._vendorBuy(v, it, idx),
     }));
     const biz = this.game.biz; // koçan teslimi gişede (bkz. _talkToClerk)
@@ -3066,6 +3082,7 @@ export class InteriorGame {
         detail: '',
         html: `<span>${cur ? '✔ ' : ''}${r.stops} 🚉 · ◆ ${mul}</span>${lock ? `<span>${lock}</span>` : ''}`,
         cta: 'Seç',
+        ...routeGuide(r, { chk, cur, atStop: !!this.stopStation, reputation: biz.reputation }),
         disabled: !chk.ok || cur || !this.stopStation,
         fn: () => this._vendorSelectRoute(v, id, idx),
       });
@@ -3087,6 +3104,7 @@ export class InteriorGame {
         detail: '',
         html: `<span><b class="wg-price">${w.price} ◆</b></span><span>${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)} ◆</span>`,
         cta: 'Satın al',
+        ...wagonGuide(w, { chk, biz, B: BUSINESS }),
         disabled: !chk.ok,
         fn: () => this._vendorBuyWagon(v, type, idx),
       });
@@ -3109,6 +3127,7 @@ export class InteriorGame {
         detail: '',
         html: `<span>${dots}</span><span>${price == null ? 'MAX' : `<b class="wg-price">${price} ◆</b>`}${lock ? ` ${lock}` : ''}</span>`,
         cta: 'Yükselt',
+        ...upgradeGuide(u, { lvl, max: MAX_LEVEL, chk, U: BUSINESS.upgrades, biz }),
         disabled: !chk.ok,
         fn: () => this._vendorUpgrade(v, id, idx),
       });
@@ -3129,6 +3148,7 @@ export class InteriorGame {
           detail: '',
           html: `<span><b class="wg-price">${price} ◆</b></span><span>${BUFFET_ICON[kind]} ${stock}</span>`,
           cta: 'Satın al',
+          ...buffetGuide(kind, { name: BUFFET_NAME[kind], pack: BUSINESS.buffet.pack, price, stock, max: BUSINESS.buffet.max, sale: buffetSale(kind), balance: biz.balance }),
           disabled: biz.balance < price || stock + BUSINESS.buffet.pack > BUSINESS.buffet.max,
           fn: () => this._vendorBuyBuffet(v, kind, idx),
         });
@@ -3152,6 +3172,7 @@ export class InteriorGame {
           detail: '',
           html: `<span>${chk.reason === 'taken' ? '✔ ' : ''}${o.k} 🚉 · <b class="wg-price">${o.reward} ◆</b></span>${lock ? `<span>${lock}</span>` : ''}`,
           cta: 'Kabul',
+          ...contractGuide(o, { name, chk }),
           disabled: !chk.ok,
           fn: () => this._vendorAcceptContract(v, o, idx),
         });
@@ -3175,6 +3196,7 @@ export class InteriorGame {
         detail: '',
         html: `<span>${hired ? '✔ ' : ''}<b class="wg-price">${wage} ◆</b></span>${lock ? `<span>${lock}</span>` : ''}`,
         cta: hired ? 'İşten çıkar' : 'İşe al',
+        ...staffGuide(s, { hired, chk, work: STAFF_WORK, biz }),
         disabled: !hired && !chk.ok,
         fn: () => this._vendorStaff(v, role, idx),
       });
@@ -3197,6 +3219,7 @@ export class InteriorGame {
         detail: '',
         html: `<span>${dots}</span><span>${price == null ? 'MAX' : `<b class="wg-price">${price} ◆</b>`}</span>`,
         cta: 'Yatırım yap',
+        ...loungeGuide({ name, lvl, max: LOUNGE_MAX, price, boost: BUSINESS.stations.lounge.boost, chk, balance: biz.balance }),
         disabled: !chk.ok,
         fn: () => this._vendorInvest(v, idx),
       });
