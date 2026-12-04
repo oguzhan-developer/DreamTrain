@@ -196,17 +196,18 @@ export class PlatformLocals {
   }
 
   /**
-   * Trenden inen yolcu peron sakini olur: kimi boş banka oturur, kimi bir yöne yürür, kimi bir süre durup bakınır.
-   * fig peron yüzeyinde, stop.group içinde olmalı.
+   * Trenden inen yolcu peron sakini olur. mode: 'sit' boş banka oturur (yer yoksa gezinir), 'wander' dolaşır,
+   * 'rails' raylara dönüp bir süre bekler, sonra o da dolaşır. fig peron yüzeyinde, stop.group içinde olmalı.
    */
-  adopt(fig) {
-    const l = { fig, side: fig.position.x < 0 ? -1 : 1, state: 'idle', t: 0, seat: null, goal: null, target: null, blockT: 0, stuck: 0, faceT: this.rng() * 10 };
+  adopt(fig, mode = 'wander') {
+    const side = fig.position.x < 0 ? -1 : 1;
+    const l = { fig, side, state: 'idle', t: 0, seat: null, goal: null, target: null, blockT: 0, stuck: 0, faceT: this.rng() * 10, look: fig.rotation.y };
     this.list.push(l);
-    const r = this.rng();
     const env = { others: [], player: null };
-    if (r < 0.35) this._decide(l, [], env, true); // banka (boş yer yoksa gezinir)
-    else if (r < 0.75) this._decide(l, [], env); // bir yöne yürür
-    else l.t = 3 + this.rng() * 8; // durup bakınır, sonra işine bakar
+    if (mode === 'rails') {
+      l.look = (-side * Math.PI) / 2; // raylara döner
+      l.t = 8 + this.rng() * 14;
+    } else this._decide(l, [], env, mode === 'sit');
     return l;
   }
 

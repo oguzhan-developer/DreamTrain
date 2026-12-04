@@ -1127,7 +1127,7 @@ export class StopSystem {
     fig.position.set(side * (STOP.platformX + 0.4), 0.9, lz);
     fig.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan uzağa
     stop.group.add(fig);
-    stop.walkers.push({ fig, side, t: 0, adopt: { phase: 1 } });
+    stop.walkers.push({ fig, side, t: 0, adopt: { phase: 0 } });
   }
 
   /**
@@ -1264,20 +1264,6 @@ export class StopSystem {
       if (!w.fig.visible) continue;
       (w.body || w.fig.children[0])?.userData?.updateWalk?.(dt); // inen: bacaklar yürürken sallanır (binenlerle aynı yürüyüş)
       this._animateAdopted(w, dt, s);
-      const a = w.adopt;
-      // kapıdan uzaklaşan inen peron sakini olur (oturur / gezinir / durur); tren duraktayken kaybolmaz
-      if (s.locals && s.state === 'stopped' && a.phase === 1 && !w.lock && a.fade === undefined && (a.travel || 0) > 2.5 && w.body) {
-        const b = w.body;
-        b.userData.updateWalk?.(0);
-        w.fig.position.y = PLATFORM_H;
-        w.fig.updateMatrixWorld(true);
-        s.group.attach(b); // dünya konumu/yönü korunur
-        b.rotation.x = b.rotation.z = 0;
-        b.userData.setPose?.('stand');
-        s.group.remove(w.fig);
-        w.fig.visible = false;
-        s.locals.adopt(b);
-      }
     }
     s.walkers = s.walkers.filter((w) => w.fig.visible || w.fig.parent);
   }
@@ -1354,83 +1340,113 @@ export class StopSystem {
   }
 
   /**
-   * İnen yolcu: eşikten peron lanına iner, sonra durmadan (dönmeden, el sallamadan, beklemeden) peron boyunca ucuna doğru yürür.
-   * Önünde oyuncu ya da başka figür varsa onun etrafından yana kayarak geçer. Yeterince uzaklaşınca ya da peron ucunda küçülerek kaybolur.
+   * İnen yolcu (yalın durum makinesi; figür hep baktığı yöne yürür, asla geri geri gitmez):
+   *  0 iniş: yüzü raydan dışa dönük, eşikten kaldırıma iner (kilit ~1,5 m sonra bırakılır)
+   *  1 dönüş + yürüyüş: sağa ya da sola döner, kaldırım boyunca birkaç metre yürür
+   *  2 sonra peron sakini olur (banka oturur / dolaşır / raylara dönüp bekler); sakin sistemi yoksa raylara dönüp bekler.
+   * Tren duraktayken kaybolmaz; kalkınca hâlâ yürüyenler yumuşakça kaybolur.
    */
   _animateAdopted(w, dt, s = null) {
     const a = w.adopt;
     const f = w.fig.position;
-    const body = w.body || w.fig.children[0];
-    const edge = STOP.platformX + 0.35;
-    const lane = STOP.platformX + 0.95; // peron boyunca yürüyüş lanı (kenardan biraz içeride)
+    const fig = w.fig;
+    w.body ??= fig.children[0];
     w.t += dt;
-    a.t = (a.t || 0) + dt;
     a.px ??= f.x;
     a.pz ??= f.z;
     if (w.lock) {
       w.prog ??= new Progress({ hard: 40 });
       if (w.prog.step(dt, f.x, f.z, false)) {
-        this.locks.releaseOwner(w.lock); // bekçi: kapıdan uzaklaşamadı → kapı serbest (figür kaybolmaz)
+        this.locks.releaseOwner(w.lock); // bekçi: kapı serbest (figür kaybolmaz)
         w.lock = null;
       }
     }
-    // tren peronda durdukça kaybolmaz; kalkınca (ya da durak başka hâle geçince) yumuşakça kaybolur
     if (a.fade === undefined && s && s.state !== 'stopped') {
       a.goneT = (a.goneT || 0) + dt;
       if (a.goneT > 1.5) this._startFade(w);
     }
-    const step = 1.3 * dt;
-    // yolundaki oyuncu / figürlerden yana kayarak kaçınır (hiç beklemez)
-    let ax = 0;
-    let az = 0;
-    const near = (ox, oz) => {
-      const dx = f.x - ox;
-      const dz = f.z - oz;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.001 || d > 0.8) return;
-      ax += (dx / d) * (0.8 - d);
-      az += (dz / d) * (0.8 - d);
-    };
-    if (s?.player) near(s.player.x, s.player.z);
-    if (s) {
-      for (const o of s.waiting) if (o.fig.visible && o.walk && o.walk.delay <= 0) near(o.fig.position.x, o.fig.position.z);
-      for (const o of s.walkers) if (o !== w && o.fig.visible) near(o.fig.position.x, o.fig.position.z);
-    }
+    const out = w.side > 0 ? Math.PI / 2 : -Math.PI / 2; // raydan dışa
+    const curb = STOP.platformX + 1.1; // kaldırımda yürüyüş hattı
+    const half = STOP.length / 2 - 3;
+    let goal = null; // hedef nokta (durak yerel); yoksa durur
     if (a.phase === 0) {
-      // eşikten peron kenarına: basamaktan aşağı iner
-      const off = turnToward(w.fig, w.side > 0 ? Math.PI / 2 : -Math.PI / 2, dt);
-      if (off < 0.25) f.x += w.side * Math.min(1.3 * dt, Math.max(0, edge - Math.abs(f.x)));
-      const k = Math.min(1, Math.max(0, (Math.abs(f.x) - 0.5) / 0.6));
-      f.y += (0.9 + 0.15 * (1 - k) - f.y) * Math.min(1, dt * 8);
-      if (Math.abs(f.x) >= edge - 0.02) a.phase = 1;
-    } else {
-      // peron boyunca en yakın uca doğru, yürüme duruşunda
-      a.dirZ ??= f.z >= 0 ? 1 : -1;
-      f.y = 0.9 + Math.abs(Math.sin(w.t * 9)) * 0.05;
-      const end = Math.abs(f.z) >= STOP.length / 2 - 2.5; // peron ucu: orada durup bekler
-      if (end) a.arrived = true;
-      const off = a.arrived ? 0 : turnToward(w.fig, a.dirZ > 0 ? 0 : Math.PI, dt);
-      if (a.arrived) f.y = 0.9;
-      else if (off < 0.6) {
-        f.z += a.dirZ * step;
-        const lx = w.side * lane;
-        f.x += Math.sign(lx - f.x) * Math.min(Math.abs(lx - f.x), 0.5 * dt);
+      goal = { x: w.side * (curb + 0.6), z: f.z };
+      if (w.side * f.x >= curb - 0.05) {
+        a.phase = 1;
+        a.dirZ = Math.abs(f.z) > half - 4 ? -Math.sign(f.z) : Math.random() < 0.5 ? -1 : 1; // sağa ya da sola
+        a.goalZ = Math.max(-half, Math.min(half, f.z + a.dirZ * (4 + Math.random() * 8)));
       }
+    } else if (a.phase === 1) {
+      goal = { x: w.side * curb, z: a.goalZ };
+      if (Math.abs(f.z - a.goalZ) < 0.3) a.phase = 2;
     }
-    if (a.phase === 1) {
-      // kaçınma yalnız yana (ve ileri) iter: geri itilip geri geri yürüme olmaz; geriye düşen pay yana aktarılır
-      if (a.arrived) az = 0; // uçta duran: yalnız yana kaçar
-      if (az * (a.dirZ ?? 1) < 0) {
-        ax += Math.sign(ax || w.side) * Math.abs(az);
-        az = 0;
+    if (a.phase === 2 && a.fade === undefined) {
+      if (s?.locals && s.state === 'stopped' && w.body && w.body.parent === fig) {
+        // peron sakini olur: aynı figür, dünya konumu/yönü korunur
+        f.y = PLATFORM_H;
+        fig.updateMatrixWorld(true);
+        s.group.attach(w.body);
+        w.body.rotation.x = w.body.rotation.z = 0;
+        w.body.userData.setPose?.('stand');
+        if (w.lock) this.locks.releaseOwner(w.lock);
+        w.lock = null;
+        s.group.remove(fig);
+        fig.visible = false;
+        const r = Math.random();
+        s.locals.adopt(w.body, r < 0.35 ? 'sit' : r < 0.7 ? 'wander' : 'rails');
+        return;
       }
-      f.x += ax * dt * 1.4;
-      f.z += az * dt * 1.4;
-      const sx = w.side * f.x; // peron içinde kalsın (kenar ile arka duvar arası)
-      if (sx < edge) f.x = w.side * edge;
-      else if (sx > STOP.platformX + 3.6) f.x = w.side * (STOP.platformX + 3.6);
+      turnToward(fig, -out, dt); // sakin sistemi yok: raylara dönüp bekler
+      f.y = PLATFORM_H;
     }
-    body.rotation.z = Math.sin(w.t * 6) * 0.03;
+    if (goal) {
+      // önündeki oyuncu / figürlerden kaçınma: hedefi yana kaydırır (geri itme yok)
+      let side = 0;
+      const fx = Math.sin(fig.rotation.y);
+      const fz = Math.cos(fig.rotation.y);
+      const avoid = (ox, oz) => {
+        const dx = ox - f.x;
+        const dz = oz - f.z;
+        const ahead = dx * fx + dz * fz;
+        const lat = dx * fz - dz * fx;
+        if (ahead > 0 && ahead < 1.2 && Math.abs(lat) < 0.6) side += lat >= 0 ? -1 : 1;
+      };
+      if (s?.player) avoid(s.player.x, s.player.z);
+      if (s) {
+        for (const o of s.waiting) if (o.fig.visible && o.walk && o.walk.delay <= 0) avoid(o.fig.position.x, o.fig.position.z);
+        for (const o of s.walkers) if (o !== w && o.fig.visible) avoid(o.fig.position.x, o.fig.position.z);
+      }
+      let gx = goal.x;
+      let gz = goal.z;
+      if (side && !(a.dodgeT > 0) && w.side * f.x > STOP.platformX - 0.2) { // eşikteyken düz iner (kapı ağzında yan yana kaymaz)
+        a.dodge = Math.sign(side); // yön seçimi bir süre korunur (titreşmez)
+        a.dodgeT = 0.9;
+      }
+      if (a.dodgeT > 0) {
+        a.dodgeT -= dt;
+        // engelin yanından geçer: hedef yürüyüş yönüne dik kayar
+        gx = f.x + fx * 1.0 + a.dodge * fz * 0.9;
+        gz = f.z + fz * 1.0 - a.dodge * fx * 0.9;
+        if (a.phase === 0 || w.side * gx < curb - 0.4) gx = w.side * Math.max(w.side * gx, w.side * f.x + 0.3); // trene doğru kaçmaz
+      }
+      const straight = a.phase === 0 && !(a.dodgeT > 0); // eşikten kaldırıma: düz dışarı
+      const head = straight ? out : Math.hypot(gx - f.x, gz - f.z) > 0.05 ? Math.atan2(gx - f.x, gz - f.z) : fig.rotation.y;
+      const off = turnToward(fig, head, dt, 5);
+      const v = 1.25 * Math.max(0, Math.cos(Math.min(off, Math.PI / 2))); // dönerken yavaşlar, hiç geri gitmez
+      if (straight) {
+        if (off < 0.6) f.x += w.side * 1.3 * dt;
+      } else {
+        f.x += Math.sin(fig.rotation.y) * v * dt;
+        f.z += Math.cos(fig.rotation.y) * v * dt;
+      }
+      const k = Math.min(1, Math.max(0, (w.side * f.x - 0.5) / 0.6));
+      const yBase = PLATFORM_H + 0.15 * (1 - k); // eşikten kaldırıma iner
+      f.y = yBase + (v > 0.2 || straight ? Math.abs(Math.sin(w.t * 9)) * 0.05 : 0);
+      const sx = w.side * f.x; // peron içinde kalsın
+      if (sx > STOP.platformX + 3.6) f.x = w.side * (STOP.platformX + 3.6);
+      if (a.phase > 0 && sx < STOP.platformX + 0.35) f.x = w.side * (STOP.platformX + 0.35);
+    }
+    w.body.rotation.z = goal ? Math.sin(w.t * 6) * 0.03 : 0;
     const mv = Math.hypot(f.x - a.px, f.z - a.pz);
     a.walked = (a.walked || 0) + mv;
     a.travel = (a.travel || 0) + mv;
@@ -1439,11 +1455,11 @@ export class StopSystem {
     if (a.fade !== undefined) {
       a.fade += dt;
       const k = Math.max(0.001, 1 - a.fade / 0.5);
-      w.fig.scale.setScalar(k);
-      if (a.fade >= 0.5) w.fig.visible = false;
+      fig.scale.setScalar(k);
+      if (a.fade >= 0.5) fig.visible = false;
     }
-    // kapı kilidi: inen eşikten ~1,5 m uzaklaşınca bırakılır (yürüyüşün bitmesi beklenmez), sıradaki binebilir
-    if (w.lock && (a.travel > 1.5 || !w.fig.visible)) {
+    // kapı kilidi: inen eşikten ~1,5 m uzaklaşınca bırakılır, sıradaki binebilir
+    if (w.lock && (a.travel > 1.5 || !fig.visible)) {
       this.locks.releaseOwner(w.lock);
       w.lock = null;
     }

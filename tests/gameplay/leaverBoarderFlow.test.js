@@ -54,7 +54,7 @@ describe('İnen yolcu: durmadan yürür, yumuşak kaybolur', () => {
         break;
       }
       const moved = L.fig.position.distanceTo(lastPos);
-      stillT = moved < 0.2 * dt && Math.abs(L.fig.position.z) < STOP.length / 2 - 3 ? stillT + dt : 0; // peron ucunda bekler
+      stillT = moved < 0.2 * dt && st.walkers.find((w) => w.fig === L.fig).adopt.phase < 2 ? stillT + dt : 0; // yürüyüşü bitince durup raylara bakar
       maxStill = Math.max(maxStill, stillT);
       lastPos = L.fig.position.clone();
       if (lockFreeAt === null && !ss.locks.owns(L.token)) lockFreeAt = t;
@@ -73,14 +73,13 @@ describe('İnen yolcu: durmadan yürür, yumuşak kaybolur', () => {
     }
     expect(L.fig.visible).toBe(false);
     expect(scaleSeen).toBe(true); // ani değil, küçülerek
-    expect(inward).toBe(false);
   });
 
   it('oyuncu yolunda dursa da beklemez, yana kayıp geçer', () => {
     const { ss, st } = stopEnv();
     const L = leaver(ss, st, 1, -12, { x: STOP.platformX + 0.4, z: -12 });
     const dt = 0.05;
-    for (let t = 0; t < 4; t += dt) {
+    for (let t = 0; t < 6; t += dt) {
       ss.update(dt, 0, 0, []);
       st.state = 'stopped';
     }
