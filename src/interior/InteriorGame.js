@@ -4899,13 +4899,13 @@ export class InteriorGame {
   taskList() {
     const mk = this.masks.passengers();
     const mkDone = mk.filter((n) => n.masked).length;
-    // yolcu görevi: yolcuyla konuşulana dek ne istediği bilinmez, kartta yalnız simge ve 'Yolcu seslendi' görünür
+    // yolcu görevi: yolcuyla konuşulana dek ne istediği bilinmez, kartta yalnız simge ve 'Yolcu seslendi' görünür (vagonu da yazmaz)
     return this.tasks.map((t) => {
       let where = '';
       if (t.type === 'masks') where = 'Koli: kazan dairesi';
       else if (t.type === 'maskCollect') where = [...new Set(mk.filter((n) => n.masked).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Koli: kazan dairesi';
       else if (t.type === 'maskTrouble') where = [...new Set(mk.filter((n) => !n.masked).map((n) => this._carLabel(n.view.car)))].join(', ');
-      if (t.data.npc) where = this._carLabel(t.data.npc.view.car);
+      if (t.data.npc) where = t.data.accepted || t.data.npc.ghost ? this._carLabel(t.data.npc.view.car) : '';
       else if (t.data.fire) where = this._carLabel(t.data.fire.view.car);
       else if (t.data.pane) where = this._carLabel(t.data.pane.car);
       else if (t.type === 'boiler') where = 'Kazan dairesi';
