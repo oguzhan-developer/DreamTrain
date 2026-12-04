@@ -665,17 +665,21 @@ function figureKit(pose, staticFace = false) {
           break;
         }
       }
+      // eşyaya değen parçalar zincirleme katılır (asanın tepesindeki fener, sapın altındaki bavul gövdesi);
+      // gövde ortasındaki giysiler katılmaz
       for (let k = 0; k < held.length; k++) {
         const hb = _bb(held[k]).clone().expandByScalar(0.05);
         for (const g of parts) {
           if (g.userData.fig) continue;
-          _bb(g).getCenter(pt);
-          if (!hb.containsPoint(pt)) continue;
+          const b = _bb(g);
+          b.getCenter(pt);
+          if (!hb.containsPoint(pt) && !(hb.intersectsBox(b) && Math.abs(pt.x) >= 0.18 * (ctx.s || 1))) continue;
           Object.assign(g.userData, { fig: 'hand', side: held[k].userData.side });
           held.push(g);
         }
       }
       limbs.push(...held);
+      ctx.heldBoxes = held.map((g) => ({ box: _bb(g).clone().expandByScalar(0.06), side: g.userData.side }));
     }
     // uzvun üstündeki süsler (çizme konçu, paça/kol biyesi, eldeki ip): merkezi uzvun kutusundaysa uzuvla birlikte sallanır
     const boxes = limbs.map((g) => _bb(g).clone().expandByScalar(0.02));
@@ -693,7 +697,29 @@ function figureKit(pose, staticFace = false) {
     attachLimbs(m, limbs, ctx);
     return m;
   };
-  return { ctx, k: { ...kit, personParts, mesh, glowMesh: (p, i) => kit.glowMesh(prep(p), i), merge: (p) => kit.merge(prep(p)) } };
+  // ışıklı parçalar (fener camı, alev): elde tutulan eşyanın içindeyse o kolun eklemine bağlanır, kolla birlikte sallanır
+  const glowMesh = (p, intensity) => {
+    const parts = prep(p);
+    const arms = pose === 'stand' && ctx.heldBoxes?.length ? (ctx.limbs || []).filter((l) => l.kind === 'arm') : [];
+    if (!arms.length) return kit.glowMesh(parts, intensity);
+    const c = new THREE.Vector3();
+    const rest = [];
+    const bySide = new Map();
+    for (const g of parts) {
+      _bb(g).getCenter(c);
+      const hb = ctx.heldBoxes.find((h) => h.box.containsPoint(c));
+      const arm = hb && arms.find((l) => l.side === hb.side);
+      if (!arm) rest.push(g);
+      else bySide.set(arm, [...(bySide.get(arm) || []), g]);
+    }
+    for (const [arm, gs] of bySide) {
+      const gm = kit.glowMesh(gs, intensity);
+      gm.position.copy(arm.obj.position).multiplyScalar(-1);
+      arm.obj.add(gm);
+    }
+    return rest.length ? kit.glowMesh(rest, intensity) : new THREE.Group();
+  };
+  return { ctx, k: { ...kit, personParts, mesh, glowMesh, merge: (p) => kit.merge(prep(p)) } };
 }
 
 /** Bacak (kalçadan) ve kol+el (omuzdan) pivotlu alt meshler; ctx.limbs = [{ obj, kind, side }] */
