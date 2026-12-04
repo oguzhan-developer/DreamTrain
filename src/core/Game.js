@@ -1349,6 +1349,7 @@ export class Game {
     // İstasyon bonusu: bu biyom boyunca skor ×1.5
     this.scoring.setBonus('biome', this.biomeBonusPending ? 1.5 : 1);
     this.biomeBonusPending = false;
-    this.bus.emit('biome:banner', { id: e.id, name: data.name, subtitle: data.subtitle || (data.micro ? (data.secret ? 'Gizli dünya' : 'Mikro dünya') : ''), loop: this.world.plan.loop });
+    // ilk biyom (oyuna giriş) için ortada isim yazısı çıkmaz
+    if (!e.initial) this.bus.emit('biome:banner', { id: e.id, name: data.name, subtitle: data.subtitle || (data.micro ? (data.secret ? 'Gizli dünya' : 'Mikro dünya') : ''), loop: this.world.plan.loop });
   }
 }
