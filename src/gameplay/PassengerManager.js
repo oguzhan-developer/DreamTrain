@@ -212,8 +212,14 @@ const GENERIC_LOOKS = [
     name: 'Bereli Ressam',
     build: (k) => {
       const R = Math.PI / 2;
+      const P = k.personParts({ body: 0xf4f0e8, legs: 0x2a3a5a, skin: 0xc89070 });
+      // eller (oturuşta öne/dize kayar): palet sol elin üstüne, fırça sağ ele göre yerleşir
+      const hc = (g) => (g.computeBoundingBox(), g.boundingBox.getCenter(new THREE.Vector3()));
+      const [hA, hB] = [hc(P[6]), hc(P[7])];
+      const hL = hA.x < hB.x ? hA : hB;
+      const hR = hA.x < hB.x ? hB : hA;
       return k.mesh([
-        ...k.personParts({ body: 0xf4f0e8, legs: 0x2a3a5a, skin: 0xc89070 }),
+        ...P,
         // çizgili tişört: gövdeye sarılan ince halkalar
         ...[0.86, 0.98, 1.1, 1.22].map((y) => part(PRIM.torus, 0x2a3a6a, { p: [0, y, 0], r: [R, 0, 0], s: [0.49, 0.35, 0.18] })),
         // boyun fuları + düğüm
@@ -232,10 +238,12 @@ const GENERIC_LOOKS = [
         part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), 0xc8323a, { p: [0, 1.63, -0.01], r: [-0.35, 0, -0.2], s: [0.47, 0.3, 0.47] }),
         part(PRIM.cyl, 0x8a1a22, { p: [0.028, 1.775, -0.05], s: [0.03, 0.05, 0.03] }),
         // palet ve fırça
-        part(PRIM.cyl, 0xc89a5a, { p: [-0.38, 0.8, 0.14], s: [0.26, 0.016, 0.2] }),
-        ...[0xff4a4a, 0x4aa8ff, 0xffd34a, 0x4ad87a].map((c, i) => part(PRIM.sphere, c, { p: [-0.44 + (i % 2) * 0.08, 0.812, 0.1 + Math.floor(i / 2) * 0.08], s: 0.045 })),
-        part(PRIM.cyl, 0x6a4a2a, { p: [0.31, 0.86, 0.08], r: [0.6, 0, -0.4], s: [0.014, 0.22, 0.014] }),
-        part(PRIM.sphere, 0x2a2a2a, { p: [0.345, 0.95, 0.04], s: [0.03, 0.05, 0.03] }),
+        // palet: sol elin hemen üstünde, ortası avuçta (elden geride kalmaz)
+        part(PRIM.cyl, 0xc89a5a, { p: [hL.x - 0.05, hL.y + 0.07, hL.z + 0.04], s: [0.26, 0.016, 0.2] }),
+        ...[0xff4a4a, 0x4aa8ff, 0xffd34a, 0x4ad87a].map((c, i) => part(PRIM.sphere, c, { p: [hL.x - 0.11 + (i % 2) * 0.08, hL.y + 0.082, hL.z + Math.floor(i / 2) * 0.08], s: 0.045 })),
+        // fırça: sağ elde, ucu öne-yukarı
+        part(PRIM.cyl, 0x6a4a2a, { p: [hR.x + 0.02, hR.y + 0.07, hR.z + 0.04], r: [0.6, 0, -0.3], s: [0.014, 0.22, 0.014] }),
+        part(PRIM.sphere, 0x2a2a2a, { p: [hR.x + 0.05, hR.y + 0.16, hR.z - 0.01], s: [0.03, 0.05, 0.03] }),
       ]);
     },
   },

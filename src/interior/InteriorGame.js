@@ -359,7 +359,7 @@ export class InteriorGame {
     return t;
   }
 
-  completeTask(t, points = 200, { combo = true, text = null } = {}) {
+  completeTask(t, points = 200, { combo = true, text = null, card = true } = {}) {
     if (!t || t.done) return;
     t.done = true;
     this.tasks = this.tasks.filter((x) => x !== t);
@@ -373,16 +373,17 @@ export class InteriorGame {
     // Yolculuk Defteri: puan yerine sakin bir not
     const npcTask = !!t.data.npc && !t.data.npc.ghost;
     if (npcTask) g.run.happyPassengers = (g.run.happyPassengers || 0) + 1;
-    this.journalNote(TASK_INFO[t.type]?.icon || '✓', text || TASK_INFO[t.type]?.name || 'Görev', npcTask);
+    this.journalNote(TASK_INFO[t.type]?.icon || '✓', text || TASK_INFO[t.type]?.name || 'Görev', npcTask, card);
   }
 
   /** Yolculuk Defteri'ne not düş ve sağ altta kart göster */
-  journalNote(icon, text, happy = false) {
+  /** card=false: deftere yazılır ama ekranda kart çıkmaz (oyuncunun zaten gördüğü olaylar) */
+  journalNote(icon, text, happy = false, card = true) {
     const g = this.game;
     const entry = { icon, text, happy, t: g.runTime || 0 };
     g.run.journal = g.run.journal || [];
     g.run.journal.push(entry);
-    g.bus.emit('journal', entry);
+    if (card) g.bus.emit('journal', entry);
   }
 
   failTask(t, text) {
@@ -2182,7 +2183,7 @@ export class InteriorGame {
     }
     if (newcomers.length) this._startTicketTour(newcomers, stop);
     const left = waiting - boarded;
-    if (boarded) this.journalNote('🚉', `${stop.name} Durağı: ${boarded} yolcu bindi`, false);
+    if (boarded) this.journalNote('🚉', `${stop.name} Durağı: ${boarded} yolcu bindi`, false, false);
     if (left > 0) {
       this.popup(`Tren dolu! ${left} yolcu peronda kaldı`, 'warn');
       this.journalNote('🚉', `${stop.name} Durağı: yer olmadığı için ${left} yolcu binemedi`, false);
@@ -2316,6 +2317,32 @@ export class InteriorGame {
     n.holder.getWorldPosition(_fp);
     this.game.camera.getWorldPosition(_fc);
     if (_fp.distanceToSquared(_fc) < FACE_RANGE * FACE_RANGE) fu.updateFace(dt);
+  }
+
+  /** Adisyon eldeyken bileti kesilmemiş yolcunun balonu öncelikle 🎫 olur (hasta vb. simgenin önüne geçer);
+   *  bilet kesilince ya da adisyon bırakılınca eski balon geri gelir */
+  _ticketBubbleOverride(n, padHeld) {
+    const want = padHeld && (n.ticketPending || n.request === 'ticket') && n.holder.visible && !n.ghost && !n.leaving;
+    const m = n.bubble.material;
+    if (want) {
+      const tk = this._bubble('🎫');
+      if (m.map !== tk) {
+        n._tkPrev = m.map;
+        m.map = tk;
+        m.needsUpdate = true;
+      }
+      n._tkOver = true;
+      n.bubble.visible = true;
+      n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
+    } else if (n._tkOver) {
+      n._tkOver = false;
+      if (n._tkPrev) {
+        m.map = n._tkPrev;
+        m.needsUpdate = true;
+      }
+      n._tkPrev = null;
+      n.bubble.visible = n.holder.visible && !!(n.request || n.moodT > 0 || n.ticketPending);
+    }
   }
 
   _updateMood(n, dt) {
@@ -4269,6 +4296,7 @@ export class InteriorGame {
     g.scoring.setBonus('draft', this.interior.allPanes().some((p) => p.broken) ? 0.8 : 1);
 
     // NPC istekleri ve animasyon
+    const padHeld = this.held?.type === 'ticketPad';
     for (const n of this.npcs) {
       n.phase += dt;
       if (n.boardWalk) {
@@ -4326,6 +4354,7 @@ export class InteriorGame {
         n.bubble.position.y = 1.85 + Math.sin(n.phase * 3) * 0.05;
       }
       if (n.angry && !n.request && !(n.moodT > 0) && Math.random() < dt / 18) this.moodBubble(n, '😠', 4);
+      this._ticketBubbleOverride(n, padHeld);
     }
 
     // Yangınlar: titreme + parçacık + söndürme
@@ -4633,7 +4662,7 @@ export class InteriorGame {
     g.sfx.rumble();
     if (dry) return;
     const bt = this.tasks.find((t) => t.type === 'boiler');
-    if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi' });
+    if (bt && this.pressure > BOILER.lowThreshold + 15) this.completeTask(bt, 120, { text: 'Kazan beslendi', card: false });
   }
 
   /** Kazan kapağı: 0–0.3 açılır, 0.3–0.6 kömür atılır, 0.75–1.1 kapanır */
