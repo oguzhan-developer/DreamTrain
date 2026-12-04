@@ -790,7 +790,6 @@ export class Game {
     this.state.set(STATE.PLAYING);
     this.fps.requestLock(this.renderer.domElement);
     this.bus.emit('run:start', { resumed: true });
-    this.bus.emit('popup', { text: `${d.stopName} Durağı'ndan yolculuğa devam`, kind: 'big' });
   }
 
   /** Kabindeki durak şalteri */

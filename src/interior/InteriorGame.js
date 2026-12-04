@@ -2087,7 +2087,6 @@ export class InteriorGame {
     g.stops.interiorAlighting = () => this._alighting();
     g.sfx.station();
     if (!first) g.run.stopsMade = (g.run.stopsMade || 0) + 1;
-    if (first) this.popup(`${stop.name} Durağı — yolculuk başlıyor, yolcular biniyor`, 'big');
     // İnecekler: işi bitmiş ya da uzun süredir trende olan yolcular (en fazla 2)
     const now = g.runTime || 0;
     void now;
