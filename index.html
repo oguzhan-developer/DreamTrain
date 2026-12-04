@@ -14,8 +14,41 @@
 
       <!-- Yükleme -->
       <div id="loading" class="screen visible">
-        <div class="loading-title">RÜYA TRENİ</div>
-        <div class="loading-bar"><span id="loading-fill"></span></div>
+        <div class="ld-sky"><i class="ld-stars a"></i><i class="ld-stars b"></i><i class="ld-shoot"></i></div>
+        <div class="ld-moon"></div>
+        <div class="ld-hills far"></div>
+        <div class="ld-hills near"></div>
+        <div class="ld-mist"></div>
+        <div class="ld-center">
+          <div class="ld-crest">✦</div>
+          <div class="loading-title">RÜYA TRENİ</div>
+        </div>
+        <div class="ld-track">
+          <div class="ld-rail"></div>
+          <div class="ld-sleepers"></div>
+          <div class="loading-bar"><span id="loading-fill"></span></div>
+          <div class="ld-train">
+            <i class="ld-puff p1"></i><i class="ld-puff p2"></i><i class="ld-puff p3"></i>
+            <svg viewBox="0 0 120 46" aria-hidden="true">
+              <defs>
+                <linearGradient id="ldBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2a0"/><stop offset="1" stop-color="#b9822e"/></linearGradient>
+                <radialGradient id="ldLamp"><stop offset="0" stop-color="#fff6c8"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient>
+              </defs>
+              <circle cx="114" cy="27" r="9" fill="url(#ldLamp)"/>
+              <rect x="2" y="16" width="40" height="18" rx="3" fill="#2a1f4e" stroke="url(#ldBody)" stroke-width="1.6"/>
+              <rect x="8" y="20" width="8" height="6" rx="1.5" fill="#ffd36b"/><rect x="20" y="20" width="8" height="6" rx="1.5" fill="#ffd36b"/><rect x="32" y="20" width="6" height="6" rx="1.5" fill="#ffd36b"/>
+              <rect x="42" y="26" width="6" height="3" fill="#b9822e"/>
+              <rect x="48" y="10" width="20" height="24" rx="2" fill="#2a1f4e" stroke="url(#ldBody)" stroke-width="1.6"/>
+              <rect x="52" y="14" width="10" height="8" rx="1.5" fill="#ffd36b"/>
+              <path d="M66 18 h34 a8 8 0 0 1 8 8 v8 h-42 z" fill="url(#ldBody)"/>
+              <rect x="88" y="6" width="7" height="12" rx="1.5" fill="#2a1f4e" stroke="url(#ldBody)" stroke-width="1.4"/>
+              <path d="M108 30 l8 4 h-10 z" fill="#b9822e"/>
+              <g fill="#1a1430" stroke="#e2b45c" stroke-width="1.4">
+                <circle cx="12" cy="37" r="5"/><circle cx="32" cy="37" r="5"/><circle cx="56" cy="37" r="5"/><circle cx="76" cy="37" r="6"/><circle cx="94" cy="37" r="6"/>
+              </g>
+            </svg>
+          </div>
+        </div>
         <div class="loading-text" id="loading-text">Rüyalar hazırlanıyor…</div>
       </div>
 
