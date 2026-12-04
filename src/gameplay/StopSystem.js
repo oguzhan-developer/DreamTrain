@@ -1190,7 +1190,7 @@ export class StopSystem {
           const d = wk.doorZ - f.z;
           const off = turnToward(w.fig, d > 0 ? 0 : Math.PI, dt);
           const near = Math.abs(d) <= Q.queueGap + step;
-          const have = wk.entryU == null || (near && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk, 'board'));
+          const have = wk.entryU == null || (near && !hold && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk, 'board')); // iniş sürerken (içeride inecek ya da eşikte inen varken) kapıya girilmez
           wk.doorIdle = false;
           if (near && !have) {
             idle = true;
@@ -1350,7 +1350,7 @@ export class StopSystem {
 
   /**
    * İnen yolcu (yalın durum makinesi; figür hep baktığı yöne yürür, asla geri geri gitmez):
-   *  0 iniş: yüzü raydan dışa dönük, eşikten kaldırıma iner (kilit ~1,5 m sonra bırakılır)
+   *  0 iniş: yüzü raydan dışa dönük, eşikten kaldırıma iner (kilit kaldırıma varınca bırakılır)
    *  1 dönüş + yürüyüş: sağa ya da sola döner, kaldırım boyunca birkaç metre yürür
    *  2 sonra peron sakini olur (banka oturur / dolaşır / raylara dönüp bekler); sakin sistemi yoksa raylara dönüp bekler.
    * Tren duraktayken kaybolmaz; kalkınca hâlâ yürüyenler yumuşakça kaybolur.
@@ -1467,8 +1467,8 @@ export class StopSystem {
       fig.scale.setScalar(k);
       if (a.fade >= 0.5) fig.visible = false;
     }
-    // kapı kilidi: inen eşikten ~1,5 m uzaklaşınca bırakılır, sıradaki binebilir
-    if (w.lock && (a.travel > 1.5 || !fig.visible)) {
+    // kapı kilidi: inen kaldırıma varıp kapı hattından çekilince bırakılır, sıradaki ancak o zaman biner
+    if (w.lock && (a.phase >= 1 || a.travel > 3 || !fig.visible)) {
       this.locks.releaseOwner(w.lock);
       w.lock = null;
     }
