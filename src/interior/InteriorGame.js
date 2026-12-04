@@ -4899,6 +4899,7 @@ export class InteriorGame {
   taskList() {
     const mk = this.masks.passengers();
     const mkDone = mk.filter((n) => n.masked).length;
+    // yolcu görevi: yolcuyla konuşulana dek ne istediği bilinmez, kartta yalnız simge ve 'Yolcu seslendi' görünür
     return this.tasks.map((t) => {
       let where = '';
       if (t.type === 'masks') where = 'Koli: kazan dairesi';
@@ -4912,7 +4913,7 @@ export class InteriorGame {
       else if (t.data.stowaway) where = this._carLabel(t.data.stowaway.view?.car);
       else if (t.data.jamCar) where = `${this._carLabel(t.data.jamCar)} arka kapısı`;
       else if (t.type === 'ticketTour') where = [...new Set(t.data.npcs.filter((n) => n.ticketPending).map((n) => this._carLabel(n.view.car)))].join(', ') || 'Adisyon: kabin';
-      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'maskCollect' ? `Maskeleri topla: ${mkDone} yolcuda, elde ${this.masks.hand}` : t.type === 'masks' ? `Yolculara maske tak ${mkDone}/${mk.length}` : t.type === 'maskTrouble' ? `Yolcu rahatsız: ${mk.length - mkDone} maskesiz` : t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : (TASK_INFO[t.type]?.name || t.type) + (t.data.npc && !t.data.accepted && !t.data.npc.ghost ? ' — yolcuyla konuş' : ''), left: t.type === 'boiler' || t.type === 'maskTrouble' || t.type === 'maskCollect' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
+      return { id: t.id, type: t.type, icon: TASK_INFO[t.type]?.icon || '•', name: t.type === 'maskCollect' ? `Maskeleri topla: ${mkDone} yolcuda, elde ${this.masks.hand}` : t.type === 'masks' ? `Yolculara maske tak ${mkDone}/${mk.length}` : t.type === 'maskTrouble' ? `Yolcu rahatsız: ${mk.length - mkDone} maskesiz` : t.type === 'ticketTour' ? `Bilet turu ${t.data.done}/${t.data.total}` : t.data.npc && !t.data.accepted && !t.data.npc.ghost ? 'Yolcu seslendi' : TASK_INFO[t.type]?.name || t.type, left: t.type === 'boiler' || t.type === 'maskTrouble' || t.type === 'maskCollect' ? null : t.left, where, car: t.data.npc?.view.car || t.data.fire?.view.car || t.data.pane?.car || t.data.stowaway?.view?.car || t.data.jamCar || null };
     });
   }
 
