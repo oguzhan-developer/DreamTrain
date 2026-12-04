@@ -800,7 +800,7 @@ export class StopSystem {
       const entry = { fig, side, phase: Math.random() * 6, variant, lookId: look.id, biome, name: look.name };
       // bir kısmı boş bir banka oturmuş bekler (binme sırası gelince kalkar; bkz. boardWaiting)
       const hip = hipHeight(fig.children[0]);
-      const seat = hip != null && Math.random() < 0.35 ? this._freeSeat(stop, side) : null;
+      const seat = hip != null && Math.random() < 0.35 ? this._freeSeat(stop, side, front + 4, front + 16 + span + 8) : null; // yalnız vagonların hizasındaki banklar (uzaktan yürüyüp gelmesin)
       if (seat) {
         // durak görünürken (duruyorken) gelen, koltuğun önünden yavaşça oturur; önceden gelen zaten oturuyordur
         const b = stop.state === 'stopped' ? 0 : 1;
@@ -816,10 +816,10 @@ export class StopSystem {
   }
 
   /** Bekleyen için `side` tarafında boş bir bank koltuğu (kedinin bankı, sakinlerin ve diğer bekleyenlerin koltukları hariç); yoksa null */
-  _freeSeat(stop, side) {
+  _freeSeat(stop, side, z0 = -Infinity, z1 = Infinity) {
     const free = [];
     for (const b of stop.benchList || []) {
-      if (b === stop.catBench) continue;
+      if (b === stop.catBench || b.z < z0 || b.z > z1) continue;
       for (const s of benchSeats(b)) if (s.side === side && !stop.locals?.taken(s.key) && !stop.waiting.some((w) => w.seat?.key === s.key)) free.push(s);
     }
     return free.length ? free[Math.floor(Math.random() * free.length)] : null;
