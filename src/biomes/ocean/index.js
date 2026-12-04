@@ -184,7 +184,7 @@ export default class OceanBiome extends BiomeVisual {
         ...[-1, 1].map((s) => k.part(k.PRIM.cyl, 0x16161a, { p: [s * 0.13, 0.21, 0], s: [0.226, 0.22, 0.226] })),
         // kır saç (arka ve yanlar), kır sakal ve bıyık
         k.part(new THREE.SphereGeometry(0.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), GREY, { p: [0, 1.555, -0.005], r: [-0.7, 0, 0], s: 0.45 }),
-        k.part(new THREE.SphereGeometry(0.5, 16, 8, Math.PI / 2 - 0.9, 1.8, Math.PI * 0.62, Math.PI * 0.3), GREY, { p: [0, 1.55, 0.01], s: [0.47, 0.5, 0.48] }),
+        k.part(new THREE.SphereGeometry(0.5, 16, 8, Math.PI / 2 - 0.9, 1.8, Math.PI * 0.62, Math.PI * 0.3), GREY, { p: [0, 1.55, 0.005], s: [0.44, 0.465, 0.445] }), // sakal yüze oturur (baş yarıçapı 0,21)
         ...[-1, 1].map((s) => k.part(k.PRIM.capsule, GREY, { p: [s * 0.04, 1.515, 0.205], r: [0, 0, s * 1.25], s: [0.034, 0.036, 0.03] })),
         // denizci kasketi: hafif geriye yatık tepe, siper, altın şerit ve çapa rozeti
         k.part(new THREE.CylinderGeometry(0.2, 0.21, 0.14, 20), 0x1a2a40, { p: [0, 1.71, 0], r: [-0.12, 0, 0] }),
@@ -194,20 +194,28 @@ export default class OceanBiome extends BiomeVisual {
         // ağızda pipo
         k.part(k.PRIM.cyl, 0x3a2418, { p: [0.075, 1.484, 0.245], r: [1.86, 0, -0.48], s: [0.016, 0.1, 0.016] }),
         k.part(k.PRIM.cyl, 0x5a3420, { p: [0.1, 1.47, 0.29], s: [0.045, 0.055, 0.045] }),
-        // pirinç gemici feneri: taban, kapak, çatı, dört köşe çubuğu ve sap
+      ]));
+      // pirinç gemici feneri: taban, kapak, çatı, dört köşe çubuğu ve sap. Ayaktayken tek parça olarak sol kolun
+      // eklemine bağlanır (kol sallanınca fenerin tamamı, camı ve ışığıyla birlikte elde sallanır)
+      const lantern = new THREE.Group();
+      lantern.add(k.mesh([
         k.part(k.PRIM.cyl, BRASS, { p: [L[0], L[1] - 0.095, L[2]], s: [0.15, 0.03, 0.15] }),
         k.part(k.PRIM.cyl, BRASS, { p: [L[0], L[1] + 0.092, L[2]], s: [0.15, 0.025, 0.15] }),
         k.part(k.PRIM.cone, BRASS, { p: [L[0], L[1] + 0.13, L[2]], s: [0.12, 0.06, 0.12] }),
         ...[0, 1, 2, 3].map((i) => k.part(k.PRIM.box, BRASS, { p: [L[0] + Math.cos(i * Math.PI / 2 + 0.78) * 0.06, L[1], L[2] + Math.sin(i * Math.PI / 2 + 0.78) * 0.06], s: [0.012, 0.17, 0.012] })),
         k.part(new THREE.TorusGeometry(0.05, 0.008, 4, 12, Math.PI), BRASS, { p: [L[0], L[1] + 0.105, L[2]] }),
       ]));
-      g.add(k.glowMesh([
-        k.part(k.PRIM.cyl, 0xfff2a0, { p: L, s: [0.11, 0.16, 0.11] }),
-        k.part(k.PRIM.sphere, 0xff8a3a, { p: [0.1, 1.5, 0.29], s: 0.03 }), // pipo közü
-      ], 3));
+      lantern.add(k.glowMesh([k.part(k.PRIM.cyl, 0xfff2a0, { p: L, s: [0.11, 0.16, 0.11] })], 3));
       const h = k.halo(0xffe8a0, 0.8, 0.55);
       h.position.set(L[0], L[1], L[2]);
-      g.add(h);
+      lantern.add(h);
+      const body = g.children[0];
+      const _b = new THREE.Box3();
+      const arm = sit ? null : body.children.find((c) => c.isMesh && c.position.y > 1 && Math.sign(_b.setFromBufferAttribute(c.geometry.attributes.position).getCenter(new THREE.Vector3()).x) === Math.sign(hL.x));
+      if (arm) {
+        arm.add(lantern);
+        lantern.position.copy(arm.position).multiplyScalar(-1); // kol ekleminin yerel uzayı = gövde uzayı − eklem konumu
+      } else g.add(lantern);
       return g;
     } },
     { id: 'jellyFolk', name: 'Işıklı Denizanası', build: (k) => {

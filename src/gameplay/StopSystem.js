@@ -1163,8 +1163,13 @@ export class StopSystem {
         const f = w.fig.position;
         wk.prog ??= new Progress();
         if (wk.prog.step(dt, f.x, f.z, !!wk.waitFlag)) {
-          this._forceBoard(w); // bekçi: sınırlı sürede ilerlemedi → kapıya varmış sayılır
-          continue;
+          if (wk.prog.age >= wk.prog.hard) {
+            this._forceBoard(w); // son çare (≈60 sn): kapıya varmış sayılır
+            continue;
+          }
+          // takıldı: ışınlanmaz; kısa süre önündekilerin yanından/içinden geçerek yürümeye devam eder
+          wk.prog.stall = 0;
+          wk.ghostT = Math.max(wk.ghostT || 0, 2.5);
         }
         wk.waitFlag = false;
         if (wk.entryU != null) wk.doorZ = -this._lastTrainD + wk.entryU - s.group.position.z;
