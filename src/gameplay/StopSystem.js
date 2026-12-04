@@ -1135,6 +1135,10 @@ export class StopSystem {
    * `fig` dünya konumu korunarak `stop.group` içine alınmış olmalıdır.
    */
   adoptLeaver(stop, fig, body, side, lock = null) {
+    // attach() vagonun hafif yatışından dolayı dönüşü (π, π−θ, π) gibi çözebilir: rotation.y o zaman ters yön olur
+    // (figür geri geri yürür). Yalnız yatay yönü (yaw) bırak.
+    const e = new THREE.Euler().setFromQuaternion(fig.quaternion, 'YXZ');
+    fig.rotation.set(0, e.y, 0);
     stop.walkers.push({ fig, body, side, t: 0, adopt: { phase: 0, t: 0 }, lock }); // lock: kapı kilidi, inen kapıdan uzaklaşınca bırakılır
   }
 
@@ -1386,7 +1390,7 @@ export class StopSystem {
         f.y = PLATFORM_H;
         fig.updateMatrixWorld(true);
         s.group.attach(w.body);
-        w.body.rotation.x = w.body.rotation.z = 0;
+        w.body.rotation.set(0, new THREE.Euler().setFromQuaternion(w.body.quaternion, 'YXZ').y, 0); // yalnız yaw
         w.body.userData.setPose?.('stand');
         if (w.lock) this.locks.releaseOwner(w.lock);
         w.lock = null;
