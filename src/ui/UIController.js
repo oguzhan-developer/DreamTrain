@@ -70,6 +70,7 @@ export class UIController {
     if (push && this.current) this.stack.push(this.current);
     if (!push) this.stack.length = 0;
     for (const s of SCREENS) $(s).classList.toggle('visible', s === id);
+    $('menu-sky')?.classList.toggle('visible', !!id && this.game.state.is(STATE.MENU));
     this.current = id;
     const first = id && document.querySelector(`#${id} button`);
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 30);
