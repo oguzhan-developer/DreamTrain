@@ -213,7 +213,7 @@ describe('Business: serialize → deserialize', () => {
   });
 
   it('bozuk kayıt güvenli varsayılana döner', () => {
-    expect(sanitizeBusiness(null)).toEqual(defaultBusiness());
+    expect(sanitizeBusiness(null)).toEqual({ ...defaultBusiness(), econV: 2 }); // temizlenmiş kayıt ölçek sürümünü taşır
     const s = sanitizeBusiness({ balance: 'x', settledIds: 'y', stats: 5, ledger: { income: { tips: -3 } } });
     expect(s.balance).toBe(25);
     expect(s.settledIds).toEqual([]);
@@ -320,6 +320,23 @@ describe('SaveSystem v3 migration', () => {
     const s = new SaveSystem(memStore({ [SAVE_KEY]: JSON.stringify({ version: 3, business: { balance: 'abc', settledIds: 7 } }) }));
     expect(s.data.business.balance).toBe(25);
     expect(Array.isArray(s.data.business.settledIds)).toBe(true);
+  });
+
+  it('eski ölçekteki atölye / salon seviyeleri yüklemede bir kez çevrilir; kaydet-yükle döngüsü seviyeleri şişirmez', () => {
+    const store = memStore({ [SAVE_KEY]: JSON.stringify({ version: 3, business: { balance: 40, upgrades: { comfort: 1, kitchen: 0, boiler: 2, cylinder: 3 }, stations: { 'Ay Işığı': { lounge: 1 } } } }) });
+    let s = new SaveSystem(store);
+    let b = new Business(s.data.business);
+    const want = { comfort: 2, kitchen: 0, boiler: 4, cylinder: 5 };
+    expect(b.upgrades).toEqual(want);
+    expect(b.stations).toEqual({ 'Ay Işığı': { lounge: 2 } });
+    for (let i = 0; i < 3; i++) {
+      s.data.business = b.toSave();
+      s.save();
+      s = new SaveSystem(store);
+      b = new Business(s.data.business);
+      expect(b.upgrades).toEqual(want);
+      expect(b.stations).toEqual({ 'Ay Işığı': { lounge: 2 } });
+    }
   });
 
   it('kaydedilen bakiye yeniden yüklenince korunur', () => {

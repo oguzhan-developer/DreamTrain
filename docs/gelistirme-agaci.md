@@ -57,7 +57,7 @@ Dallar: Ateşleme · Su ve depo · Hız · Zirve
 | 💪 Kömür ustası | Ateşleme | 320 | Kürek başına basınç +%15 | Geniş kürek |
 | 💧 Yoğuşturucu | Su ve depo | 40 | Su tüketimi −%8 | — (kök) |
 | ♻️ Buhar geri kazanımı | Su ve depo | 240 | Su tüketimi −%12 | Yoğuşturucu |
-| 📦 Geniş kömürlük | Su ve depo | 160 | Kömür deposu +10 kürek | Yoğuşturucu |
+| 🚰 Pınar borusu | Su ve depo | 160 | Durakta kazana kendiliğinden dolan su +0,3 su/sn | Yoğuşturucu |
 | 🪣 Geniş bidon | Su ve depo | 90 | Bidonun taşıdığı su +%40 | Yoğuşturucu |
 | 🛢️ Yağlı yataklar | Hız | 60 | Tam gaz hızı +0,4 m/s | — (kök) |
 | ⚙️ Hafif biyel | Hız | 300 | Tam gaz hızı +0,6 m/s | Yağlı yataklar |
@@ -141,4 +141,4 @@ Dallar: Kondisyon · Ekipman · Şans · Zirve
 | 🎁 Hediye avcısı | Şans | 300 | Durak hediyesi olasılığı +%20 | Şanslı durak |
 | 🧭 Efsane kaptan | Zirve | 1000 | Koşma hızı +%6; Yedek ilk yardım alışı +1 adet | Maratoncu **ve** Battaniye bohçası |
 
-> Ekipman dalı eskiden söndürücüyü büyütüp hızlı dolduruyordu (Büyük tüp, Hızlı dolum). Söndürücü hiç bitmediği için (15 sn gaz, bir yangın ≈ 1,4 sn'de söner, en çok 3 yangın, elden bırakınca kendiliğinden dolar) bu daireler işe yaramıyordu; aynı kimlikler (`capt_ext1`, `capt_ext2`) Nuri'den alınan çay ve battaniyenin birden çok yolcuya yetmesine dönüştü, böylece eski kayıtlar bozulmaz.
+> Ekipman dalı eskiden söndürücüyü büyütüp hızlı dolduruyordu (Büyük tüp, Hızlı dolum). Söndürücü hiç bitmediği için (15 sn gaz, bir yangın ≈ 1,4 sn'de söner, en çok 3 yangın, elden bırakınca kendiliğinden dolar) bu daireler işe yaramıyordu; aynı kimlikler (`capt_ext1`, `capt_ext2`) Nuri'den alınan çay ve battaniyenin birden çok yolcuya yetmesine dönüştü, böylece eski kayıtlar bozulmaz. Aynı nedenle Lokomotif'teki Geniş kömürlük (+10 kürek) de Pınar borusu oldu (`loco_bunker`): 40 küreklik depo hiç dolmuyordu, çünkü bir durak arası ≈ 4 kürek yanar ve Nuri her durakta sabit fiyatla çuval satar.

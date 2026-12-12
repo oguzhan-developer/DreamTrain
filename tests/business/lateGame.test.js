@@ -59,16 +59,16 @@ describe('yükseltmeler: kurallar ve etkiler', () => {
     expect(comfortHappyStart(u({ comfort: 5 }))).toBeLessThanOrEqual(1.2);
     expect(kitchenMul(u({ kitchen: 1 }))).toBeCloseTo(1.08);
     expect(kitchenMul(u({ kitchen: 5 }))).toBeCloseTo(1.45);
-    expect(topSpeedBonus(u({ cylinder: 1 }))).toBeCloseTo(0.8);
+    expect(topSpeedBonus(u({ cylinder: 1 }))).toBeCloseTo(1);
     expect(topSpeedBonus(u({ cylinder: 5 }))).toBeCloseTo(4.5);
-    expect(drainMultiplier(u({ boiler: 1 }), base)).toBeCloseTo(0.94);
+    expect(drainMultiplier(u({ boiler: 1 }), base)).toBeCloseTo(0.92);
     expect(drainMultiplier(u({ boiler: 5 }), base)).toBeCloseTo(0.64);
     expect(drainMultiplier(u(), base)).toBe(1);
   });
 
   it('yük vagonu ağırlığı: kazan tüketimi +%30 (kazan verimiyle çarpılır)', () => {
     expect(drainMultiplier(sanitizeUpgrades(), [...base, 'freight'])).toBeCloseTo(1.3);
-    expect(drainMultiplier(sanitizeUpgrades({ boiler: 2 }), [...base, 'freight'])).toBeCloseTo(0.87 * 1.3);
+    expect(drainMultiplier(sanitizeUpgrades({ boiler: 2 }), [...base, 'freight'])).toBeCloseTo(0.85 * 1.3);
     expect(drainFactor(2, 3, { mul: 1.3 })).toBeCloseTo(drainFactor(2, 3) * 1.3);
   });
 
@@ -177,7 +177,13 @@ describe('Business: yükseltme satın alma ve kayıt', () => {
     expect(again.upgrades).toEqual(old.upgrades);
     expect(again.stations).toEqual(old.stations);
     expect(old.toSave().econV).toBe(2);
-    expect(new Business({ ...defaultBusiness(), upgrades: { comfort: 1 } }).upgrades.comfort).toBe(1);
+    expect(new Business({ ...defaultBusiness(), econV: 2, upgrades: { comfort: 1 } }).upgrades.comfort).toBe(1);
+    // temizleme tekrarlanabilir: ikinci geçiş seviyeleri bir daha çevirmez
+    const once = sanitizeBusiness({ upgrades: { comfort: 1 }, stations: { A: { lounge: 1 } } });
+    expect(once.econV).toBe(2);
+    expect(sanitizeBusiness(once).upgrades).toEqual(once.upgrades);
+    expect(sanitizeBusiness(once).stations).toEqual(once.stations);
+    expect(new Business(once).upgrades.comfort).toBe(2);
   });
 });
 

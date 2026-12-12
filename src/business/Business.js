@@ -14,7 +14,7 @@ import { sanitizeTree, treeEffects, canUnlock, fxMul } from './SkillTree.js';
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
   const d = defaultBusiness();
-  if (!b || typeof b !== 'object') return d;
+  if (!b || typeof b !== 'object') return { ...d, econV: ECON_V };
   const num = (x, def, min = 0) => (Number.isFinite(x) ? Math.max(min, x) : def);
   const legacy = !(b.econV >= ECON_V); // eski ölçek (atölye 3, bekleme salonu 2 seviye): seviyeler yeni merdivene çevrilir
   const out = {
@@ -34,6 +34,7 @@ export function sanitizeBusiness(b) {
     upgrades: sanitizeUpgrades(legacy ? legacyUpgrades(b.upgrades) : b.upgrades),
     stations: sanitizeStations(legacy ? legacyStations(b.stations) : b.stations),
     tree: sanitizeTree(b.tree),
+    econV: ECON_V, // çıktı artık yeni ölçekte: tekrar temizlenince (SaveSystem + Business) ikinci kez çevrilmez
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
   for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);

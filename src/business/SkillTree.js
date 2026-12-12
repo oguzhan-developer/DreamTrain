@@ -12,7 +12,7 @@ export const FX_INFO = {
   shovel: { icon: '🪨', label: 'Kürek başına basınç', unit: '%' },
   water: { icon: '💧', label: 'Su tüketimi', unit: '%' },
   bucket: { icon: '🪣', label: 'Bidonun taşıdığı su', unit: '%' },
-  coalMax: { icon: '📦', label: 'Kömür deposu', unit: 'kürek' },
+  stopWater: { icon: '🚰', label: 'Durakta kazana kendiliğinden dolan su', unit: 'su/sn' },
   topSpeed: { icon: '🚄', label: 'Tam gaz hızı', unit: 'm/s' },
   fare: { icon: '🎫', label: 'Bilet ücreti', unit: '%' },
   lateRate: { icon: '⏱️', label: 'Geç inen yolcudan alınan ücret', unit: '%' },
@@ -75,7 +75,8 @@ export const TREE_NODES = [
   N('loco_shovel2', 'loco', 'fire', '💪', 'Kömür ustası', 2, 3, 320, { shovel: 0.15 }, ['loco_shovel1'], 'Kömürü ateşin en sıcak yerine atmayı öğrenirsin.'),
   N('loco_water1', 'loco', 'water', '💧', 'Yoğuşturucu', 4, 2, 40, { water: -0.08 }, [], 'Çıkan buharın bir kısmı yeniden suya döner, depo daha geç boşalır.'),
   N('loco_water2', 'loco', 'water', '♻️', 'Buhar geri kazanımı', 5, 1, 240, { water: -0.12 }, ['loco_water1'], 'Kapalı devre boru hattı: kazan suyu çok daha uzun yeter.'),
-  N('loco_bunker', 'loco', 'water', '📦', 'Geniş kömürlük', 5, 2, 160, { coalMax: 10 }, ['loco_water1'], "Kömür deposu büyür; Nuri'den daha çok çuval stoklayabilirsin."),
+  // loco_bunker kimliği eski kayıtlar için korunur: eskiden "Geniş kömürlük"tü (+10 kürek), ama bir durak arası ≈ 4 kürek yandığı ve Nuri her durakta olduğu için 40 kürek hiç dolmuyordu
+  N('loco_bunker', 'loco', 'water', '🚰', 'Pınar borusu', 5, 2, 160, { stopWater: 0.3 }, ['loco_water1'], 'Durakta beklerken peron pınarından kazana boru bağlanır: depo kendiliğinden yavaşça dolar, bidonla daha az koşarsın.'),
   N('loco_bucket', 'loco', 'water', '🪣', 'Geniş bidon', 5, 3, 90, { bucket: 0.4 }, ['loco_water1'], 'Peron çeşmesinden doldurduğun bidon kazana daha çok su taşır.'),
   N('loco_speed1', 'loco', 'speed', '🛢️', 'Yağlı yataklar', 7, 1, 60, { topSpeed: 0.4 }, [], 'Tekerlek yatakları kayar gibi döner; tam gazda tren biraz daha hızlı gider.'),
   N('loco_speed2', 'loco', 'speed', '⚙️', 'Hafif biyel', 7, 3, 300, { topSpeed: 0.6 }, ['loco_speed1'], 'Daha hafif biyel kolları: pistonlar daha hızlı döner, seferler kısalır.'),

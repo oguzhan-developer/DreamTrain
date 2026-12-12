@@ -3429,7 +3429,7 @@ export class InteriorGame {
     recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
-        this.coal = addSack(this.coal, fxAdd(g.biz.fx, 'sackExtra'), this._coalMax()); // çuval = +10 kürek kömür stoğu (ağaç: dolu çuval, geniş kömürlük)
+        this.coal = addSack(this.coal, fxAdd(g.biz.fx, 'sackExtra'), this._coalMax()); // çuval = +10 kürek kömür stoğu (ağaç: dolu çuval)
         g.sfx.coal({ throwIn: true });
         break;
       case 'medkit':
@@ -4179,6 +4179,7 @@ export class InteriorGame {
     const idle = this.stopTimer > 0;
     this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle, mul: g.drainMul() * (idle ? fxMul(g.biz.fx, 'idleDrain') : 1) }));
     this.water = waterAfter(this.water, g.speed * dt * fxMul(g.biz.fx, 'water')); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
+    if (this.stopStation && g.speed < 0.5) this.water = Math.min(WATER.max, this.water + dt * fxAdd(g.biz.fx, 'stopWater')); // ağaç: pınar borusu (durakta depo kendiliğinden dolar; kazan dairesindeki su göstergesi yükselir)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
     }
@@ -4684,7 +4685,7 @@ export class InteriorGame {
 
   /** Kömür deposu üst sınırı, kürek (ağaç: geniş kömürlük) */
   _coalMax() {
-    return COAL.max + fxAdd(this.game.biz.fx, 'coalMax');
+    return COAL.max; // 40 kürek: bir durak arası ≈ 4 kürek yanar, Nuri her durakta (depoyu büyütmek işe yaramaz)
   }
 
   /** Söndürücü gazı, sn (ağaç: büyük tüp) */

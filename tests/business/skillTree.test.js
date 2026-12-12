@@ -115,6 +115,8 @@ describe('Etkiler', () => {
   it('söndürücü daireleri kalktı (söndürücü hiç bitmiyordu); aynı kimlikler işe yarar ekipmana dönüştü, eski kayıt bozulmaz', () => {
     expect(FX_KEYS).not.toContain('extMax');
     expect(FX_KEYS).not.toContain('extRefill');
+    expect(FX_KEYS).not.toContain('coalMax'); // Geniş kömürlük de işe yaramıyordu (40 küreklik depo hiç dolmuyor) → Pınar borusu
+    expect(TREE.loco_bunker.fx).toEqual({ stopWater: 0.3 });
     expect(TREE.capt_ext1.fx).toEqual({ teaServe: 1 });
     expect(TREE.capt_ext2.fx).toEqual({ blanketServe: 1 });
     expect(TREE.capt_legend.fx).not.toHaveProperty('extMax');
@@ -127,7 +129,7 @@ describe('Etkiler', () => {
   it('etki metni', () => {
     expect(fxText('coalDrain', -0.04)).toBe('−%4');
     expect(fxText('topSpeed', 0.4)).toBe('+0,4 m/s');
-    expect(fxText('coalMax', 10)).toBe('+10 kürek');
+    expect(fxText('stopWater', 0.3)).toBe('+0,3 su/sn');
     expect(fxText('tip', 1)).toBe('+1 ◆');
   });
 });
