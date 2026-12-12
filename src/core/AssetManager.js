@@ -3,6 +3,7 @@
 // böylece çok renkli bir model tek çizim çağrısında çizilebilir.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -142,6 +143,39 @@ export function glowTexture() {
   glowTex = new THREE.CanvasTexture(canvas);
   glowTex.colorSpace = THREE.SRGBColorSpace;
   return glowTex;
+}
+
+// Blender'da üretilen modeller (tools/blender → public/models/<ad>.glb)
+const gltfLoader = new GLTFLoader();
+const modelCache = new Map();
+
+/**
+ * public/models/<ad>.glb dosyasını bir kez yükler, her çağrıda yeni bir kopya döndürür.
+ * Geometri ve materyaller kopyalar arasında paylaşılır (disposeTree onları silmez).
+ *   const fener = await loadModel('fener'); scene.add(fener);
+ * @param {string} name
+ * @returns {Promise<THREE.Object3D>}
+ */
+export function loadModel(name) {
+  if (!modelCache.has(name)) {
+    const url = `${import.meta.env.BASE_URL}models/${name}.glb`;
+    modelCache.set(
+      name,
+      gltfLoader.loadAsync(url).then((gltf) => {
+        gltf.scene.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+            o.geometry.userData.shared = true;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) m.userData.shared = true;
+          }
+        });
+        return gltf.scene;
+      }),
+    );
+  }
+  return modelCache.get(name).then((root) => root.clone(true));
 }
 
 /** Bir Object3D ağacını ve kaynaklarını serbest bırakır (paylaşımlı olmayan). */

@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "model": "node tools/blender/build.mjs"
   },
   "dependencies": {
     "@fontsource/cinzel": "5.1.1",

@@ -1,0 +1,304 @@
+"""Rüya Treni — Blender model yardımcıları.
+
+Model betikleri (tools/blender/models/*.py) bu modülü içe aktarır:
+
+    from dtmodel import *
+    reset()
+    m = mat('pirinc', '#c9a227', metal=0.8, rough=0.35)
+    box('govde', size=(1, 0.5, 0.5), loc=(0, 0, 0.25), material=m, bevel=0.03)
+    finish()   # GLB'yi public/models/<ad>.glb'ye, önizlemeyi tools/blender/previews/<ad>.png'ye yazar
+
+Birimler metredir; Blender Z-yukarı, glTF dışa aktarımı otomatik olarak Y-yukarıya çevirir.
+Oyunun stiline uyması için varsayılan gölgelendirme düz (flat) ve renkler dokusuzdur.
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT_DIR = os.path.join(ROOT, 'public', 'models')
+PREVIEW_DIR = os.path.join(ROOT, 'tools', 'blender', 'previews')
+
+_materials = {}
+
+
+def model_name():
+    """Betik dosyasının adı = modelin adı."""
+    argv = sys.argv
+    for i, a in enumerate(argv):
+        if a == '--python' and i + 1 < len(argv):
+            return os.path.splitext(os.path.basename(argv[i + 1]))[0]
+    return 'model'
+
+
+def reset():
+    """Sahneyi tamamen boşaltır."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _materials.clear()
+
+
+def hex_rgb(h):
+    h = h.lstrip('#')
+    srgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    # sRGB -> doğrusal (Blender renkleri doğrusal ister)
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb)
+
+
+def mat(name, color, metal=0.0, rough=0.75, emit=None, emit_strength=1.0, alpha=1.0):
+    """Principled BSDF materyali. emit: parlayan renk (ör. fener camı)."""
+    if name in _materials:
+        return _materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes.get('Principled BSDF')
+    b.inputs['Base Color'].default_value = (*hex_rgb(color), 1)
+    b.inputs['Metallic'].default_value = metal
+    b.inputs['Roughness'].default_value = rough
+    if emit:
+        b.inputs['Emission Color'].default_value = (*hex_rgb(emit), 1)
+        b.inputs['Emission Strength'].default_value = emit_strength
+    if alpha < 1:
+        b.inputs['Alpha'].default_value = alpha
+        try:
+            m.surface_render_method = 'BLENDED'
+        except AttributeError:
+            m.blend_method = 'BLEND'
+    _materials[name] = m
+    return m
+
+
+SMOOTH_ANGLE = 35  # bu açıdan keskin kenarlar sert kalır, gerisi yumuşak gölgelenir
+
+
+def _finish_obj(obj, name, material, bevel, smooth, segments=3):
+    obj.name = name
+    if material:
+        obj.data.materials.clear()
+        obj.data.materials.append(material)
+    if bevel:
+        mod = obj.modifiers.new('bevel', 'BEVEL')
+        mod.width = bevel
+        mod.segments = segments
+        mod.limit_method = 'ANGLE'
+        mod.harden_normals = True
+    _select(obj)
+    if smooth:
+        try:
+            bpy.ops.object.shade_smooth_by_angle(angle=math.radians(SMOOTH_ANGLE))
+        except (AttributeError, RuntimeError):
+            bpy.ops.object.shade_smooth()
+    else:
+        bpy.ops.object.shade_flat()
+    return obj
+
+
+def _select(obj):
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
+def box(name, size=(1, 1, 1), loc=(0, 0, 0), rot=(0, 0, 0), material=None, bevel=0.0, smooth=True):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=[math.radians(r) for r in rot])
+    o = bpy.context.active_object
+    o.scale = size
+    bpy.ops.object.transform_apply(scale=True)
+    return _finish_obj(o, name, material, bevel, smooth)
+
+
+def cyl(name, r=0.5, h=1, loc=(0, 0, 0), rot=(0, 0, 0), sides=48, material=None, bevel=0.0, smooth=True, r2=None):
+    """Silindir; r2 verilirse koni/kesik koni olur."""
+    if r2 is None:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=sides, radius=r, depth=h, location=loc,
+                                            rotation=[math.radians(x) for x in rot])
+    else:
+        bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=r, radius2=r2, depth=h, location=loc,
+                                        rotation=[math.radians(x) for x in rot])
+    o = bpy.context.active_object
+    return _finish_obj(o, name, material, bevel, smooth)
+
+
+def sphere(name, r=0.5, loc=(0, 0, 0), material=None, smooth=True, segs=48, rings=24, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=r, location=loc)
+    o = bpy.context.active_object
+    o.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    return _finish_obj(o, name, material, 0, smooth)
+
+
+def torus(name, R=0.5, r=0.08, loc=(0, 0, 0), rot=(0, 0, 0), material=None, smooth=True, major=64, minor=16):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=major, minor_segments=minor,
+                                     location=loc, rotation=[math.radians(x) for x in rot])
+    o = bpy.context.active_object
+    return _finish_obj(o, name, material, 0, smooth)
+
+
+def lathe(name, profile, loc=(0, 0, 0), sides=64, material=None, smooth=True, cap=True):
+    """Profil döndürme (torna). profile: alttan üste [(yarıçap, z), ...] noktaları.
+    Fener gövdesi, baca, vazo, kubbe gibi dönel parçalar için."""
+    import bmesh
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rings = []
+    for (r, z) in profile:
+        ring = []
+        for i in range(sides):
+            a = 2 * math.pi * i / sides
+            ring.append(bm.verts.new((r * math.cos(a), r * math.sin(a), z)))
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        a, b = rings[k], rings[k + 1]
+        for i in range(sides):
+            j = (i + 1) % sides
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    if cap:
+        if profile[0][0] > 1e-6:
+            bm.faces.new(list(reversed(rings[0])))
+        if profile[-1][0] > 1e-6:
+            bm.faces.new(rings[-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    o.location = loc
+    bpy.context.collection.objects.link(o)
+    _select(o)
+    return _finish_obj(o, name, material, 0, smooth)
+
+
+def array_around(obj, count):
+    """Nesneyi dünya Z ekseni etrafında count kez çoğaltır (ör. kafes çubukları)."""
+    copies = [obj]
+    for i in range(1, count):
+        c = obj.copy()
+        c.data = obj.data.copy()
+        c.modifiers.clear()
+        for m in obj.modifiers:
+            nm = c.modifiers.new(m.name, m.type)
+            for attr in ('width', 'segments', 'limit_method', 'harden_normals'):
+                if hasattr(m, attr):
+                    setattr(nm, attr, getattr(m, attr))
+        bpy.context.collection.objects.link(c)
+        rot = Euler((0, 0, 2 * math.pi * i / count))
+        loc = Vector(obj.location)
+        loc.rotate(rot)
+        c.location = loc
+        c.rotation_euler = (Matrix.Rotation(rot.z, 4, 'Z') @ obj.rotation_euler.to_matrix().to_4x4()).to_euler()
+        copies.append(c)
+    return copies
+
+
+def join(name, objs):
+    """Nesneleri tek nesnede birleştirir (çizim çağrısını azaltır)."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = name
+    return o
+
+
+def _apply_modifiers():
+    for o in bpy.context.scene.objects:
+        if o.type != 'MESH':
+            continue
+        _select(o)
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def stats():
+    tris = 0
+    for o in bpy.context.scene.objects:
+        if o.type == 'MESH':
+            o.data.calc_loop_triangles()
+            tris += len(o.data.loop_triangles)
+    return tris
+
+
+def export_glb(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True,
+                              export_yup=True, export_cameras=False, export_lights=False)
+
+
+def render_preview(path, res=768, samples=48):
+    """Üç-çeyrek açıdan Cycles (CPU) ile önizleme çizer."""
+    scene = bpy.context.scene
+    objs = [o for o in scene.objects if o.type == 'MESH']
+    mn = Vector((1e9, 1e9, 1e9))
+    mx = Vector((-1e9, -1e9, -1e9))
+    for o in objs:
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            mn = Vector(map(min, mn, w))
+            mx = Vector(map(max, mx, w))
+    center = (mn + mx) / 2
+    radius = (mx - mn).length / 2 or 1
+
+    cam_data = bpy.data.cameras.new('cam')
+    cam_data.lens = 50
+    cam = bpy.data.objects.new('cam', cam_data)
+    scene.collection.objects.link(cam)
+    direction = Vector((1.0, -1.25, 0.8)).normalized()
+    cam.location = center + direction * radius * 3.4
+    cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.camera = cam
+
+    def light(name, kind, energy, loc, size=1.0):
+        d = bpy.data.lights.new(name, kind)
+        d.energy = energy
+        if kind == 'AREA':
+            d.size = size * radius * 2
+        o = bpy.data.objects.new(name, d)
+        o.location = center + Vector(loc) * radius * 3
+        o.rotation_euler = (center - o.location).to_track_quat('-Z', 'Y').to_euler()
+        scene.collection.objects.link(o)
+
+    light('key', 'AREA', 600 * radius * radius, (1.2, -0.8, 1.4), 1.0)
+    light('fill', 'AREA', 200 * radius * radius, (-1.4, -0.6, 0.6), 1.5)
+    light('rim', 'AREA', 350 * radius * radius, (-0.3, 1.5, 1.0), 0.8)
+
+    world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.09, 0.1, 0.14, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
+    scene.world = world
+
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    try:
+        scene.cycles.use_denoising = True
+    except AttributeError:
+        pass
+    scene.render.resolution_x = res
+    scene.render.resolution_y = res
+    scene.render.film_transparent = False
+    scene.view_settings.view_transform = 'AgX' if 'AgX' in [i.identifier for i in scene.view_settings.bl_rna.properties['view_transform'].enum_items] else 'Filmic'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+
+
+def finish(name=None, preview=True):
+    """Değiştiricileri uygular, GLB'yi dışa aktarır, önizleme çizer."""
+    name = name or model_name()
+    _apply_modifiers()
+    glb = os.path.join(OUT_DIR, name + '.glb')
+    export_glb(glb)
+    size_kb = os.path.getsize(glb) / 1024
+    print(f'[model] {name}: {stats()} üçgen, {size_kb:.1f} KB -> {glb}')
+    if preview and not os.environ.get('MODEL_NO_PREVIEW'):
+        png = os.path.join(PREVIEW_DIR, name + '.png')
+        render_preview(png)
+        print(f'[model] önizleme -> {png}')
