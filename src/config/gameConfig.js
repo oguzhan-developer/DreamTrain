@@ -109,7 +109,7 @@ export const ACTION_LABELS = {
   crouch: 'Eğil',
   interact: 'Etkileşim',
   drop: 'Eşyayı bırak',
-  map: 'Tren haritası',
+  map: 'Harita ve geliştirmeler',
   pause: 'Duraklat',
   mute: 'Ses aç/kapat',
   debug: 'Debug paneli',

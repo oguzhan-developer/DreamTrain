@@ -86,5 +86,6 @@ export function defaultBusiness() {
     contracts: [],
     upgrades: { comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 }, // vagon / lokomotif yükseltme seviyeleri (0–3)
     stations: {}, // durak adı → { lounge: 0–2 }
+    tree: [], // geliştirme ağacında açılmış daireler (bkz. SkillTree.js)
   };
 }

@@ -4,6 +4,7 @@
 
 import { MAX_PASSENGER_CARS, sanitizeCars } from './Cars.js';
 import { BUSINESS } from './BusinessConfig.js';
+import { fxMul } from './SkillTree.js';
 
 export { MAX_PASSENGER_CARS, sanitizeCars };
 
@@ -25,6 +26,9 @@ export const CATALOG_ORDER = ['passenger', 'dining', 'observation', 'collection'
 
 const count = (types, t) => types.filter((x) => x === t).length;
 
+/** Vagonun güncel fiyatı (◆): katalog fiyatı × geliştirme ağacının vagon indirimi */
+export const wagonPrice = (type, business) => Math.round((WAGONS[type]?.price ?? 0) * fxMul(business?.fx, 'wagonPrice'));
+
 /**
  * Satın alınabilir mi? business: { balance, reputation } (Business örneği ya da düz nesne).
  * layoutTypes: trendeki gerçek vagon türleri (kabin/kazan dâhil olabilir).
@@ -37,7 +41,7 @@ export function canBuy(type, business, layoutTypes = []) {
   if (count(layoutTypes, type) >= w.max) return { ok: false, reason: 'max' };
   if (w.requires) for (const [t, n] of Object.entries(w.requires)) if (count(layoutTypes, t) < n) return { ok: false, reason: 'requires' };
   if ((business?.reputation ?? 0) < w.reputation) return { ok: false, reason: 'reputation' };
-  if ((business?.balance ?? 0) < w.price) return { ok: false, reason: 'balance' };
+  if ((business?.balance ?? 0) < wagonPrice(type, business)) return { ok: false, reason: 'balance' };
   return { ok: true, reason: null };
 }
 
@@ -49,7 +53,7 @@ export function buy(type, business, layoutTypes = [], attach = () => true) {
   const chk = canBuy(type, business, layoutTypes);
   if (!chk.ok) return chk;
   if (!attach()) return { ok: false, reason: 'attach' };
-  const price = WAGONS[type].price;
+  const price = wagonPrice(type, business);
   if (!business.purchase(price)) return { ok: false, reason: 'balance' };
   return { ok: true, price };
 }

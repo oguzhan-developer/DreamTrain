@@ -55,12 +55,13 @@ export function totalWage(staff) {
 }
 
 /** Maaş sırası: her personel için bakiye yetiyorsa öder; yetmeyen işten ayrılır. spend(amount) → bool. */
-export function payWages(staff, spend) {
+export function payWages(staff, spend, mul = 1) {
   let paid = 0;
   const quit = [];
   for (const r of STAFF_ORDER) {
     if (!staff?.[r]) continue;
-    if (spend(STAFF[r].wage)) paid = Math.round((paid + STAFF[r].wage) * 100) / 100;
+    const wage = Math.round(STAFF[r].wage * mul * 100) / 100; // mul: geliştirme ağacı maaş indirimi
+    if (spend(wage)) paid = Math.round((paid + wage) * 100) / 100;
     else quit.push(r);
   }
   return { paid, quit };

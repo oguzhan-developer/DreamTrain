@@ -3,6 +3,7 @@
 // Satın alma bir YATIRIM'dır (sefer defterine yazılmaz; bkz. Business.purchase). Sayılar BusinessConfig.BUSINESS.upgrades / .stations.
 import { BUSINESS } from './BusinessConfig.js';
 import { WAGONS } from './WagonCatalog.js';
+import { fxMul } from './SkillTree.js';
 
 const U = BUSINESS.upgrades;
 export const MAX_LEVEL = U.maxLevel;
@@ -53,7 +54,7 @@ export function canUpgrade(id, business, layoutTypes = []) {
   const lvl = business?.upgrades?.[id] ?? 0;
   if (lvl >= MAX_LEVEL) return { ok: false, reason: 'max' };
   if (d.requires && !layoutTypes.includes(d.requires)) return { ok: false, reason: 'requires', need: d.requires };
-  const price = upgradePrice(id, lvl, { passengerCars: count(layoutTypes, 'passenger') });
+  const price = Math.round(upgradePrice(id, lvl, { passengerCars: count(layoutTypes, 'passenger') }) * fxMul(business?.fx, 'workshop')); // ağaç: usta atölyesi
   if ((business?.balance ?? 0) < price) return { ok: false, reason: 'balance', price };
   return { ok: true, reason: null, price };
 }
@@ -105,7 +106,7 @@ export function canInvest(name, business) {
   if (typeof name !== 'string' || !name) return { ok: false, reason: 'unknown' };
   const lvl = loungeLevel(business?.stations, name);
   if (lvl >= LOUNGE_MAX) return { ok: false, reason: 'max' };
-  const price = loungePrice(lvl);
+  const price = Math.round(loungePrice(lvl) * fxMul(business?.fx, 'invest')); // ağaç: müteahhit indirimi
   if ((business?.balance ?? 0) < price) return { ok: false, reason: 'balance', price };
   return { ok: true, reason: null, price };
 }

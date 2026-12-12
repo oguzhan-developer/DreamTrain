@@ -28,7 +28,7 @@ export class MainMenu {
     const b = this.game.input.bindings;
     const k = (a) => b[a].map((c) => `<kbd>${keyLabel(c)}</kbd>`).join(' / ');
     const cards = [
-      ['Trenin içindesin', `Bütün yolculuk trenin içinde geçer. ${k('forward')} ${k('left')} ${k('back')} ${k('right')} ile yürü, fareyle bak, ${k('run')} koş, ${k('crouch')} eğil. Vagonlar arasında kapılardan geç. ${k('map')} ile tren haritasını aç.`],
+      ['Trenin içindesin', `Bütün yolculuk trenin içinde geçer. ${k('forward')} ${k('left')} ${k('back')} ${k('right')} ile yürü, fareyle bak, ${k('run')} koş, ${k('crouch')} eğil. Vagonlar arasında kapılardan geç. ${k('map')} ile haritayı ve geliştirme ağacını aç.`],
       ['Makas kararı', 'Yaklaşan makas her vagondaki <b>sinyal panosunda</b> ve üstteki göstergede geri sayımla görünür. Panodaki ⚠ işaretleri hangi şeritte tehlike, ◆ işaretleri hangisinde kristal/prizma olduğunu söyler. Kabine koş ve <b>SOL / DÜZ / SAĞ</b> kollarından birini çek. Kol çekilmezse tren düz gider.'],
       ['Makas türleri', 'Tek · Çift · Zincir (art arda) · Titrek (kol yönü yakalayınca kilitlenir) · Gecikmeli (en az 3 sn önce çek) · Hızlı (geç duyurulur) · Gizli (son anda belirir). Son 4 saniyede doğru karar <b>MÜKEMMEL</b> sayılır.'],
       ['Kazan ve fren', `Kazan dairesindeki standdan <b>küreği al</b>, kömüre tıklayıp küreği doldur (${k('interact')}), kazan kapağına at; kürek elindeyken istediğin kadar tekrarla. İşin bitince küreği standına geri bırak (kürek yalnızca standa bırakılır). Basınç düşerse tren yavaşlar. Kabindeki <b>fren</b> treni yavaşlatıp düşünmeye zaman kazandırır.`],

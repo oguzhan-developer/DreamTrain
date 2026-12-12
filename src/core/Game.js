@@ -2,6 +2,8 @@
 import { StopSystem, STOP, stopThroat } from '../gameplay/StopSystem.js';
 import { CAR } from '../interior/TrainLayout.js';
 import { BUSINESS } from '../business/BusinessConfig.js';
+import { fxMul, fxAdd } from '../business/SkillTree.js';
+import { setVendorFx } from '../interior/vendorItems.js';
 import { normalizeResume, RESUME_VERSION } from '../systems/ResumeState.js';
 const CAR_GAP = CAR.gap;
 import { Tutorial } from '../interior/Tutorial.js';
@@ -102,7 +104,9 @@ export class Game {
     this.stops.trainLen = () => this.interior.layout.length;
     this.stops.reputation = () => this.biz.reputation;
     this.stops.passengerCars = () => Math.max(1, this.interior.layout.passengerCars.length);
-    this.stops.demandMul = () => routeOf(this.biz.route).demand;
+    this.stops.demandMul = () => routeOf(this.biz.route).demand * fxMul(this.biz.fx, 'demand'); // ağaç: afiş, gazete, radyo
+    this.stops.giftMul = () => fxMul(this.biz.fx, 'gift');
+    setVendorFx(() => this.biz.fx); // Nuri'nin fiyatları ve tabelası ağaçtaki indirimleri okur
     this.stops.stationLevel = (name) => this.biz.stationLevel(name); // bekleme salonu yatırımı (durak adına göre)
     this.stops.gap = () => gapRange(this.biz.route);
     // vagon kapıları (körük ortaları) dünya z'si: tren önü -trainD'de, vagonlar arkada
@@ -175,8 +179,9 @@ export class Game {
     // Tren içi (FPS)
     this.interior = new TrainInterior(this.scene);
     this.fps = new FirstPersonController(this.camera, this.input);
+    this.fps.fx = () => this.biz.fx;
     this.fps.onLockChange = (locked) => {
-      if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause && !this.inside?.cursorMode) this.pause(); // imleç serbest (satıcı tezgâhı, yolcu sohbeti): duraklatma yok
+      if (!locked && this.state.is(STATE.PLAYING) && !this.noAutoPause && !this.inside?.cursorMode && !this.menuOpen) this.pause(); // imleç serbest (satıcı tezgâhı, yolcu sohbeti, Tab menüsü): duraklatma yok
     };
     this.inside = new InteriorGame(this);
     this.tutorial = new Tutorial(this.save);
@@ -546,12 +551,17 @@ export class Game {
       return;
     }
     if (action === 'pause') {
+      if (this.menuOpen) {
+        this.bus.emit('menu:close', {}); // Esc: önce Tab menüsü kapanır
+        return;
+      }
       if (this.state.is(STATE.PLAYING)) this.pause();
       else if (this.state.is(STATE.PAUSED)) this.resume();
       return;
     }
     if (!this.state.is(STATE.PLAYING) || this.deadTimer >= 0) return;
     this.unlockAudio();
+    if (this.menuOpen && action !== 'map' && action !== 'throttleUp' && action !== 'throttleDown') return; // menü açıkken etkileşim yok
     switch (action) {
       case 'interact':
         this.inside.interact();
@@ -843,7 +853,7 @@ export class Game {
     // Hız artık gaz kolundan gelir (zorluk süreyle hızı artırmaz). Olay hız çarpanı (hız tüneli) yalnızca geçici etkidir.
     const armed = this.stops.stops.some((s) => s.state === 'armed');
     const notch = this.autopilot ? NOTCH_COUNT - 1 : this.inside.throttle;
-    let v = driveTarget(notch, { pressureFactor: this.inside.speedFactor(), topBonus: topSpeedBonus(this.biz.upgrades) }) * this.difficulty.speedMultiplier;
+    let v = driveTarget(notch, { pressureFactor: this.inside.speedFactor(), topBonus: topSpeedBonus(this.biz.upgrades) + fxAdd(this.biz.fx, 'topSpeed') }) * this.difficulty.speedMultiplier;
     // Durak şalteri çekiliyse tren durağa otomatik yanaşır (gaz 0 olsa da sürünerek varır; fren eğrisi frenlemeyi yönetir)
     if (armed) v = Math.max(v, 4);
     v = Math.min(v, this.stops.speedLimit(this.trainD));
@@ -875,7 +885,7 @@ export class Game {
 
   /** Kazan tüketim çarpanı: kazan verimi yükseltmesi × ağır vagonlar (yük vagonu +%30) */
   drainMul() {
-    return drainMultiplier(this.biz.upgrades, this.interior.layout.extraTypes());
+    return drainMultiplier(this.biz.upgrades, this.interior.layout.extraTypes()) * fxMul(this.biz.fx, 'coalDrain'); // ağaç: ateşleme dalı
   }
 
   /** Varışta sabit gelirler: posta ve yük vagonu */
@@ -898,12 +908,12 @@ export class Game {
   /** Hasar = onarım gideri. Kısa popup: -6 ◆ */
   chargeRepair(amount) {
     this.biz.addReputation('damage');
-    return this.chargeExpense(repairWithStaff(amount, this.biz.staff), 'repair', { popup: true }); // teknisyen: −%30
+    return this.chargeExpense(Math.round(repairWithStaff(amount, this.biz.staff) * fxMul(this.biz.fx, 'repair') * 100) / 100, 'repair', { popup: true }); // teknisyen: −%30; ağaç: onarım kiti
   }
 
   /** Durağa varışta bakım: lokomotif + her vagon (bakiye yetmezse kalanı ödenir) */
   chargeMaintenance() {
-    return this.chargeExpense(maintenanceWithStaff(maintenanceCost(this.interior.layout.extraTypes()), this.biz.staff), 'maintenance'); // teknisyen: −%40
+    return this.chargeExpense(Math.round(maintenanceWithStaff(maintenanceCost(this.interior.layout.extraTypes()), this.biz.staff) * fxMul(this.biz.fx, 'maint') * 100) / 100, 'maintenance'); // teknisyen: −%40; ağaç: bakım dalı
   }
 
   /** Varışta personel maaşı (sessiz); bakiye yetmeyen personel ayrılır */

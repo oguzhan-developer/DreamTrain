@@ -20,7 +20,8 @@ import { Progress, BoardGate } from './DoorCoordinator.js';
 import { VENDOR_ITEMS, vendorPrice } from './vendorItems.js';
 import { itemGuide, routeGuide, wagonGuide, upgradeGuide, buffetGuide, contractGuide, staffGuide, loungeGuide } from './vendorGuide.js';
 import { recordBuy } from '../gameplay/Kiosk.js';
-import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier } from '../business/WagonCatalog.js';
+import { WAGONS, CATALOG_ORDER, canBuy, buy, capacityOf, fareMultiplier, wagonPrice } from '../business/WagonCatalog.js';
+import { fxMul, fxAdd } from '../business/SkillTree.js';
 import { DEFAULT_NOTCH, NOTCH_COUNT, clampNotch, drainFactor } from '../business/TrainPhysics.js';
 import { saleFor, dishCost, BUFFET_KINDS, BUFFET_ICON, BUFFET_NAME, buffetPackPrice, buffetSale, nextSnackDelay, pickSnackKind, canAskSnack } from '../business/FoodSales.js';
 import { BUSINESS } from '../business/BusinessConfig.js';
@@ -234,7 +235,7 @@ export class InteriorGame {
     this._noteKey = null;
     this._sizzleT = 0;
     this._smokeT = 0;
-    this.extFuel = EXT_MAX;
+    this.extFuel = this._extMax();
     this.lantern = false;
     for (const p of this.sprayParts || []) p.grp.remove(p.spr);
     this.sprayParts = [];
@@ -567,7 +568,7 @@ export class InteriorGame {
     bubble.visible = false;
     holder.add(bubble);
     v.group.add(holder);
-    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: comfortHappyStart(this.game.biz.upgrades), phase: Math.random() * 6, ghost: variant === 'ghost' };
+    const npc = { holder, figure: obj, bubble, seat: s, view: v, variant, name: look.name, request: null, task: null, askIn: 3 + Math.random() * 3, happy: Math.min(1.2, comfortHappyStart(this.game.biz.upgrades) + fxAdd(this.game.biz.fx, 'happyStart')), phase: Math.random() * 6, ghost: variant === 'ghost' };
     npc.uid = Math.random().toString(36).slice(2, 9); // bilet kaydındaki yolcu kimliği
     npc.ticketId = null; // kesilmiş biletin kimliği (yoksa biletsiz)
     npc.voicePitch = 0.75 + Math.random() * 0.7; // her yolcunun kendi ses perdesi
@@ -950,7 +951,7 @@ export class InteriorGame {
       const wasAngry = !!n.angry;
       this.setHeld(null);
       n.angry = false;
-      n.happy = Math.min(1.2, (n.happy ?? 1) + 0.4);
+      n.happy = Math.min(1.2, (n.happy ?? 1) + 0.4 * fxMul(this.game.biz.fx, 'care'));
       (n.story ??= newStoryState()).flags.tea = true; // hikâye koşulu: çay ikram edildi
       this.moodBubble(n, '☕', 5);
       this.game.sfx.chime();
@@ -975,7 +976,7 @@ export class InteriorGame {
         return this._resolveRequest(n, 250, `${n.name} battaniyeyle iyileşti`);
       }
       n.angry = false;
-      n.happy = Math.min(1.2, (n.happy ?? 1) + 0.35);
+      n.happy = Math.min(1.2, (n.happy ?? 1) + 0.35 * fxMul(this.game.biz.fx, 'care'));
       this.moodBubble(n, '🧣', 5);
       this.openDialog(n, pick(['Ne düşünceli! Tam üşüyordum, teşekkürler.', 'Oh, sıcacık… Sağ olun kaptan.']));
       this.journalNote('🧣', `${n.name} battaniye ikramına sevindi`, false);
@@ -1712,7 +1713,7 @@ export class InteriorGame {
     this.setHeld(null);
     g.sfx.plateClink?.();
     const tip = tipFor(grade, d.biome);
-    const sale = Math.round(saleFor(d.recipeId, grade) * kitchenMul(g.biz.upgrades) * 10) / 10; // çiğ / yanık yemekte satış ücreti yok; mutfak yükseltmesi +%15 / seviye
+    const sale = Math.round(saleFor(d.recipeId, grade) * kitchenMul(g.biz.upgrades) * fxMul(g.biz.fx, 'foodSale') * 10) / 10; // çiğ / yanık yemekte satış ücreti yok; mutfak yükseltmesi +%15 / seviye
     if (sale > 0 && g.earnPrisms(sale, 'food')) {
       g.persistBusiness();
       this.popup(`+${sale} ◆`, 'gold');
@@ -2396,16 +2397,16 @@ export class InteriorGame {
   /** İstenen çay / sandviç yolcuya verildi: satış ücreti ('food' geliri) */
   _serveSnack(n, kind, { auto = false } = {}) {
     const g = this.game;
-    const price = Math.round(buffetSale(kind) * kitchenMul(g.biz.upgrades) * 10) / 10;
+    const price = Math.round(buffetSale(kind) * kitchenMul(g.biz.upgrades) * fxMul(g.biz.fx, 'buffetSale') * 10) / 10;
     if (!auto) this.setHeld(null);
     n.snack = null;
-    n.snackIn = nextSnackDelay();
+    n.snackIn = this._snackDelay();
     g.sfx.plateClink?.();
     if (g.earnPrisms(price, 'food')) {
       g.persistBusiness();
       this.popup(`+${price} ◆`, 'gold');
     }
-    n.happy = Math.min(1.2, (n.happy ?? 1) + 0.15);
+    n.happy = Math.min(1.2, (n.happy ?? 1) + 0.15 * fxMul(g.biz.fx, 'care'));
     this.moodBubble(n, kind === 'tea' ? '☕' : '😋', 4);
     if (auto) return undefined; // garson: diyalog açılmaz
     this.openDialog(n, kind === 'tea' ? pick(['Eline sağlık kaptan, tam istediğim!', 'Sıcacık çay, bir tanesiniz!']) : pick(['Ellerinize sağlık, tam zamanında!', 'Sandviç harika görünüyor, sağ olun.']), []);
@@ -2441,10 +2442,10 @@ export class InteriorGame {
       }
       return;
     }
-    n.snackIn ??= nextSnackDelay();
+    n.snackIn ??= this._snackDelay();
     n.snackIn -= dt;
     if (n.snackIn > 0) return;
-    n.snackIn = nextSnackDelay();
+    n.snackIn = this._snackDelay();
     if (n.request || n.ticketPending || n.act || n.boarding || n.sleeping || !n.holder.visible || !['passenger', 'vip'].includes(n.view?.car?.type)) return;
     if (!canAskSnack({ hasDining: L.has('dining'), active: this.npcs.filter((x) => x.snack).length })) return;
     n.snack = { kind: pickSnackKind(), left: BUSINESS.buffet.waitSec };
@@ -2723,7 +2724,7 @@ export class InteriorGame {
       ? pick(['Harika bir yolculuktu, teşekkürler kaptan!', 'Her şey için sağ olun, size bir prizma bıraktım!', 'Bir daha yine sizin treninize bineceğim!'])
       : pick(['Vardık sonunda, iyi günler.', 'Hoşça kalın kaptan.', 'Yolculuk fena değildi.']);
     if (helped) {
-      g.earnPrisms(1, 'tips');
+      g.earnPrisms(1 + fxAdd(g.biz.fx, 'tip'), 'tips'); // ağaç: cömert yolcular
       g.sfx.crystal({ variant: 'prism' });
     }
     g.sfx.voice({ pitch: n.voicePitch || 1, syllables: 5 });
@@ -3030,7 +3031,7 @@ export class InteriorGame {
         g.earnPrisms(3, 'other');
         break;
       case 'coal':
-        this.coal = addSack(this.coal);
+        this.coal = addSack(this.coal, 0, this._coalMax());
         break;
       default:
         break;
@@ -3054,7 +3055,7 @@ export class InteriorGame {
       text: it.name,
       detail: it.effect,
       sub: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) ? '0 ◆' : undefined, // bakiye yok + stok yok: durak başına bir çuval bedava
-      ...itemGuide(it, { freeCoal: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) }),
+      ...itemGuide(it, { freeCoal: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance), sack: COAL.sackShovels + fxAdd(this.game.biz.fx, 'sackExtra'), roll: 4 + fxAdd(this.game.biz.fx, 'roll'), medkits: 1 + fxAdd(this.game.biz.fx, 'medkit') }),
       fn: () => this._vendorBuy(v, it, idx),
     }));
     const biz = this.game.biz; // koçan teslimi gişede (bkz. _talkToClerk)
@@ -3094,17 +3095,18 @@ export class InteriorGame {
       const chk = canBuy(type, biz, types);
       const idx = options.length;
       const cap = capacityOf(type);
+      const wp = wagonPrice(type, biz); // ağaç: vagon kampanyası
       const fmt = (x) => String(x).replace('.', ',');
       options.push({
         icon: w.icon,
         text: w.name,
         group: i === 0 ? 'Vagon Deposu' : null,
-        sub: `${w.price} ◆`,
+        sub: `${wp} ◆`,
         sub2: `${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)}`,
         detail: '',
-        html: `<span><b class="wg-price">${w.price} ◆</b></span><span>${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)} ◆</span>`,
+        html: `<span><b class="wg-price">${wp} ◆</b></span><span>${cap ? `${cap.icon} ${cap.n} · ` : ''}🔧 ${fmt(w.upkeep)} ◆</span>`,
         cta: 'Satın al',
-        ...wagonGuide(w, { chk, biz, B: BUSINESS }),
+        ...wagonGuide({ ...w, price: wp }, { chk, biz, B: BUSINESS }),
         disabled: !chk.ok,
         fn: () => this._vendorBuyWagon(v, type, idx),
       });
@@ -3137,7 +3139,7 @@ export class InteriorGame {
     if (types.includes('dining')) {
       BUFFET_KINDS.forEach((kind, i) => {
         const idx = options.length;
-        const price = buffetPackPrice(kind);
+        const price = biz.buffetPrice(kind); // ağaç: toptan büfe
         const stock = biz.buffet[kind];
         options.push({
           icon: BUFFET_ICON[kind],
@@ -3209,7 +3211,7 @@ export class InteriorGame {
       const chk = name ? canInvest(name, biz) : { ok: false };
       const idx = options.length;
       const dots = '●'.repeat(lvl) + '○'.repeat(LOUNGE_MAX - lvl);
-      const price = loungePrice(lvl);
+      const price = lvl >= LOUNGE_MAX ? null : Math.round(loungePrice(lvl) * fxMul(biz.fx, 'invest')); // ağaç: müteahhit indirimi
       options.push({
         icon: '🪑',
         text: 'Bekleme salonu',
@@ -3367,7 +3369,7 @@ export class InteriorGame {
     const fmt = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
     let html;
     if (can) {
-      const p = biz.economy.preview(undefined, c.rate);
+      const p = biz.economy.preview(undefined, c.rate * fxMul(biz.fx, 'booth'));
       const n = p.completed + p.late;
       const each = n ? p.gross / n : 0;
       const voided = biz.voidedThisTrip || 0;
@@ -3390,7 +3392,7 @@ export class InteriorGame {
   /** Koçanları gişede teslim et: bu gişenin oranıyla bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */
   _clerkSettle(c) {
     const g = this.game;
-    const rep = g.biz.settle(c.rate);
+    const rep = g.biz.settle(c.rate * fxMul(g.biz.fx, 'booth')); // ağaç: gişe dostluğu
     if (!rep) {
       g.sfx.invalid();
       return this._talkToClerk(c);
@@ -3427,11 +3429,11 @@ export class InteriorGame {
     recordBuy(v.buys, it.id);
     switch (it.id) {
       case 'coal':
-        this.coal = addSack(this.coal); // çuval = +10 kürek kömür stoğu
+        this.coal = addSack(this.coal, fxAdd(g.biz.fx, 'sackExtra'), this._coalMax()); // çuval = +10 kürek kömür stoğu (ağaç: dolu çuval, geniş kömürlük)
         g.sfx.coal({ throwIn: true });
         break;
       case 'medkit':
-        this.spareMedkit = (this.spareMedkit || 0) + 1;
+        this.spareMedkit = (this.spareMedkit || 0) + 1 + fxAdd(g.biz.fx, 'medkit');
         break;
       case 'tea':
         this.setHeld('tea');
@@ -3440,10 +3442,10 @@ export class InteriorGame {
         this.setHeld('blanket');
         break;
       case 'ticketRoll':
-        this.spareTickets = (this.spareTickets || 0) + 4;
+        this.spareTickets = (this.spareTickets || 0) + 4 + fxAdd(g.biz.fx, 'roll');
         break;
       case 'extTube':
-        this.extFuel = EXT_MAX;
+        this.extFuel = this._extMax();
         break;
       case 'plank':
         this.setHeld('plank');
@@ -4179,8 +4181,8 @@ export class InteriorGame {
     // basınç durakta da (daha yavaş) düşer: beklemek bedava değil
     // tüketim: gaz kademesi × vagon sayısı; durakta beklerken rölanti
     const idle = this.stopTimer > 0;
-    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle, mul: g.drainMul() }));
-    this.water = waterAfter(this.water, g.speed * dt); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
+    this.pressure = Math.max(0, this.pressure - BOILER.drainPerSec * dt * drainFactor(g.wagonCount(), g.autopilot ? NOTCH_COUNT - 1 : this.throttle, { idle, mul: g.drainMul() * (idle ? fxMul(g.biz.fx, 'idleDrain') : 1) }));
+    this.water = waterAfter(this.water, g.speed * dt * fxMul(g.biz.fx, 'water')); // su mesafeyle azalır (duraklatınca update çalışmaz: tüketim ilerlemez)
     if (this.pressure < BOILER.lowThreshold && !this.tasks.some((t) => t.type === 'boiler')) {
       this.addTask('boiler', {}, 9999);
     }
@@ -4389,7 +4391,7 @@ export class InteriorGame {
       }
     }
     // söndürücü yalnızca sol tıkla sıkılır (E standdan alırken püskürtmesin)
-    if (this.held?.type !== 'extinguisher') this.extFuel = Math.min(EXT_MAX, this.extFuel + dt * 0.4); // standda yavaşça dolar
+    if (this.held?.type !== 'extinguisher') this.extFuel = Math.min(this._extMax(), this.extFuel + dt * 0.4 * fxMul(g.biz.fx, 'extRefill')); // standda yavaşça dolar (ağaç: büyük tüp, hızlı dolum)
     else if (g.input.isDown('use') && this.extFuel <= 0 && !(this._extWarn > 0)) {
       this._extWarn = 3;
       this.popup("Söndürücü boş — Nuri'den dolum tüpü al ya da standa asıp bekle", 'warn');
@@ -4639,11 +4641,11 @@ export class InteriorGame {
     if (s.stoker && stokerShouldShovel(this.pressure, this.coal) && canRaisePressure(this.water)) {
       T.stoker -= dt;
       if (T.stoker <= 0) {
-        T.stoker = STAFF_WORK.stoker.every;
+        T.stoker = STAFF_WORK.stoker.every * fxMul(g.biz.fx, 'stoker', 0.2);
         const r = takeCoal(this.coal);
         if (r.ok) {
           this.coal = r.stock;
-          this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+          this.pressure = Math.min(BOILER.max, this.pressure + this._shovelGain());
           g.sfx.coal({ throwIn: true });
         }
       }
@@ -4651,7 +4653,7 @@ export class InteriorGame {
     if (s.conductor) {
       T.conductor -= dt;
       if (T.conductor <= 0) {
-        T.conductor = STAFF_WORK.conductor.every;
+        T.conductor = STAFF_WORK.conductor.every * fxMul(g.biz.fx, 'helpers', 0.2);
         const n = this.npcs.find((x) => x.ticketPending && !x.ghost && !x.leaving && !x.boarding && x.holder.visible);
         if (n) {
           this._issueTicket(n);
@@ -4664,11 +4666,31 @@ export class InteriorGame {
     if (s.waiter && this.interior.layout.has('dining')) {
       T.waiter -= dt;
       if (T.waiter <= 0) {
-        T.waiter = STAFF_WORK.waiter.every;
+        T.waiter = STAFF_WORK.waiter.every * fxMul(g.biz.fx, 'helpers', 0.2);
         const n = this.npcs.find((x) => x.snack && !x.ghost && !x.leaving && x.holder.visible && g.biz.buffet[x.snack.kind] > 0);
         if (n && g.biz.takeBuffet(n.snack.kind)) this._serveSnack(n, n.snack.kind, { auto: true });
       }
     }
+  }
+
+  /** Bir kürekte basınç artışı (ağaç: geniş kürek, kömür ustası) */
+  _shovelGain() {
+    return BOILER.shovel * fxMul(this.game.biz.fx, 'shovel');
+  }
+
+  /** Kömür deposu üst sınırı, kürek (ağaç: geniş kömürlük) */
+  _coalMax() {
+    return COAL.max + fxAdd(this.game.biz.fx, 'coalMax');
+  }
+
+  /** Söndürücü gazı, sn (ağaç: büyük tüp) */
+  _extMax() {
+    return EXT_MAX * fxMul(this.game.biz.fx, 'extMax');
+  }
+
+  /** Yolcunun bir sonraki atıştırmalık isteğine kalan süre (ağaç: vitrin dolabı) */
+  _snackDelay() {
+    return nextSnackDelay() * fxMul(this.game.biz.fx, 'snack', 0.3);
   }
 
   /** Kazanı besle: basınç artar, kürek boşalır */
@@ -4676,7 +4698,7 @@ export class InteriorGame {
     const g = this.game;
     // su yetersizse kazan buhar yapmaz: kömür boşa gider, basınç artmaz
     const dry = !canRaisePressure(this.water);
-    if (!dry) this.pressure = Math.min(BOILER.max, this.pressure + BOILER.shovel);
+    if (!dry) this.pressure = Math.min(BOILER.max, this.pressure + this._shovelGain());
     else this.popup('💧 Su yok — basınç çıkmıyor', 'warn');
     g.tutorial?.complete('coal');
     g.sfx.coal({ throwIn: true });
@@ -4893,7 +4915,7 @@ export class InteriorGame {
       p.t += dt;
       if (!p.done && p.t >= BUCKET.pourAt) {
         p.done = true;
-        const r = pourBucket(this.bucket, this.water);
+        const r = pourBucket(this.bucket, this.water, WATER.bucket * fxMul(g.biz.fx, 'bucket')); // ağaç: geniş bidon
         if (r) {
           this.bucket = r.bucket;
           this.water = r.water;

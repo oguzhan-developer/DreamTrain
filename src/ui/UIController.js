@@ -1,6 +1,7 @@
 // Arayüz denetleyicisi: ekran geçişleri, buton eylemleri, açılır yazılar, bantlar ve bildirimler.
 import { STATE } from '../core/GameState.js';
 import { HUD } from './HUD.js';
+import { GameMenu } from './GameMenu.js';
 import { MainMenu } from './MainMenu.js';
 import { SettingsMenu } from './SettingsMenu.js';
 import { CollectionMenu } from './CollectionMenu.js';
@@ -15,6 +16,7 @@ export class UIController {
     this.game = game;
     game.ui = this;
     this.hud = new HUD(game);
+    this.gameMenu = new GameMenu(game, this.hud); // Tab: harita + geliştirme ağacı
     this.main = new MainMenu(game);
     this.settings = new SettingsMenu(game, this);
     this.collection = new CollectionMenu(game);
@@ -78,6 +80,7 @@ export class UIController {
 
   onState(next) {
     const playing = next === STATE.PLAYING;
+    if (!playing) this.gameMenu.close({ relock: false }); // duraklatma / yolculuk sonu: Tab menüsü kapanır
     this.hud.show(playing || next === STATE.PAUSED);
     if (next === STATE.MENU) {
       this.main.refresh();
@@ -192,6 +195,7 @@ export class UIController {
   update(dt) {
     const st = this.game.state.state;
     if (st === STATE.PLAYING || st === STATE.PAUSED) this.hud.update(dt);
+    this.gameMenu.update();
     if (this.fpsEl) {
       this._ft = (this._ft || 0) + dt;
       if (this._ft > 0.5) {

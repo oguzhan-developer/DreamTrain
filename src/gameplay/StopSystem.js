@@ -82,8 +82,8 @@ export const STOP_GIFTS = {
   coal: { name: 'Kömür Sandığı', icon: '♨', desc: 'Kazan tam dolar' },
 };
 const GIFT_CHANCE = 0.45;
-function pickGift() {
-  if (Math.random() > GIFT_CHANCE) return null;
+function pickGift(mul = 1) {
+  if (Math.random() > Math.min(0.9, GIFT_CHANCE * mul)) return null; // mul: geliştirme ağacı (şanslı durak, hediye avcısı)
   const ids = Object.keys(STOP_GIFTS);
   return ids[Math.floor(Math.random() * ids.length)];
 }
@@ -116,6 +116,7 @@ export class StopSystem {
     this.reputation = () => 0; // Game bağlar: işletme itibarı (bekleyen yolcu sayısını hafifçe artırır)
     this.passengerCars = () => 1; // Game bağlar: trendeki yolcu vagonu sayısı (talep vagonla ölçeklenir)
     this.demandMul = () => 1; // Game bağlar: seçili rotanın talep çarpanı
+    this.giftMul = () => 1; // Game bağlar: durak hediyesi olasılık çarpanı (geliştirme ağacı)
     this.stationLevel = () => 0; // Game bağlar: durak adına göre bekleme salonu seviyesi (0–2)
     this.gap = () => ({ min: STOP.gapMin, max: STOP.gapMax }); // Game bağlar: seçili rotanın durak aralığı (m)
     this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
@@ -734,7 +735,7 @@ export class StopSystem {
   _create(d, name) {
     const no = this.made++;
     if (this.headless) {
-      const stop = { no, d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift() };
+      const stop = { no, d, name, group: new THREE.Group(), state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(this.giftMul()) };
       this.stops.push(stop);
       return stop;
     }
@@ -765,7 +766,7 @@ export class StopSystem {
     const lounge = this.stationLevel(name);
     const loungeMesh = lounge > 0 ? this._addLounge(g, lounge) : null;
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(this.giftMul()), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     stop.booth = createBooth({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H, no }); // sol peron gişesi: koçanlar burada, durağa özel alış oranıyla teslim edilir
     // bekleyen yolcular: iki perona dağılmış

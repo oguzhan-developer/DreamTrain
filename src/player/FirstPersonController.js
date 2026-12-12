@@ -2,6 +2,7 @@
 // dünya dönüşünden türetilir, böylece tren şerit değiştirirken veya yalpalarken oyuncu kaymaz.
 import * as THREE from 'three';
 import { PLAYER } from '../config/gameConfig.js';
+import { fxMul } from '../business/SkillTree.js';
 import { CAR } from '../interior/TrainLayout.js';
 import { moveOnPlatform, PLATFORM_H } from '../interior/PlatformWalk.js';
 
@@ -41,6 +42,7 @@ export class FirstPersonController {
     this.pitch = -0.05;
     this.crouch = 0;
     this.stamina = PLAYER.stamina;
+    this.fx = () => null; // Game bağlar: geliştirme ağacı etkileri (yürüme, koşma, dayanıklılık)
     this.bobT = 0;
     this.speedNow = 0;
     this.stagger = 0;
@@ -111,6 +113,11 @@ export class FirstPersonController {
     if (document.pointerLockElement) document.exitPointerLock?.();
   }
 
+  /** Koşu dayanıklılığının üst sınırı, sn (geliştirme ağacı: derin nefes) */
+  staminaMax() {
+    return PLAYER.stamina * fxMul(this.fx(), 'stamina');
+  }
+
   /** Çarpışmada sendeleme */
   hitStagger(strength = 1) {
     this.stagger = Math.max(this.stagger, strength);
@@ -164,11 +171,12 @@ export class FirstPersonController {
     this.crouch += ((crouching ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
     // tükenince nefeslenene kadar (%30) koşamaz: shift basılıyken koş-yürü titremesi olmasın
     if (this.stamina <= 0.1) this.exhausted = true;
-    else if (this.exhausted && this.stamina >= PLAYER.stamina * 0.3) this.exhausted = false;
+    else if (this.exhausted && this.stamina >= this.staminaMax() * 0.3) this.exhausted = false;
     const wantRun = inp.isDown('run') && f > 0 && !crouching && !this.exhausted;
     if (wantRun) this.stamina = Math.max(0, this.stamina - dt);
-    else this.stamina = Math.min(PLAYER.stamina, this.stamina + dt * PLAYER.staminaRegen);
-    let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed : PLAYER.walkSpeed;
+    else this.stamina = Math.min(this.staminaMax(), this.stamina + dt * PLAYER.staminaRegen);
+    const fx = this.fx();
+    let speed = crouching ? PLAYER.crouchSpeed : wantRun ? PLAYER.runSpeed * fxMul(fx, 'run') : PLAYER.walkSpeed * fxMul(fx, 'walk');
     const len = Math.hypot(f, s) || 1;
     // ileri = -z yerel = u azalır
     const sin = Math.sin(this.yaw);

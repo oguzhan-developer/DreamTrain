@@ -203,7 +203,7 @@ export function drawPriceBoard(ctx, lines, title = "Nuri'nin Büfesi") {
     const y = top + rowH * (i + 0.5);
     chalk(l.icon, 26, y, 34, '#fff', 'left', 44, 'normal');
     chalk(l.name, 76, y - 1, 29, '#f6ecd2', 'left', 258);
-    const price = `${l.price} ◆`;
+    const price = `${String(l.price).replace('.', ',')} ◆`;
     chalk(price, W - 26, y - 1, 34, l.bought ? '#ffd36b' : '#bfe6ff', 'right');
     // noktalı yol
     ctx.font = `bold 29px ${FONT}`;

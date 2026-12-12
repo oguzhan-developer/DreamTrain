@@ -2,6 +2,7 @@
 // Fiyat o ziyarette aynı ürünün her alışında artar; yeni ziyarette sayaç sıfırlanır.
 
 import { BUSINESS } from '../business/BusinessConfig.js';
+import { fxMul } from '../business/SkillTree.js';
 
 export const PRICE_STEP = 0.5;
 
@@ -18,9 +19,20 @@ export const VENDOR_ITEMS = [
 ];
 
 /** Güncel fiyat: taban × (1 + 0,5 × o ziyaretteki alış sayısı), yuvarlanmış (en az 1). `flat` ürünler (kömür çuvalı) sabit fiyatlıdır. */
-export function vendorPrice(item, bought = 0) {
-  if (item.flat) return item.base;
-  return Math.max(1, Math.round(item.base * (1 + PRICE_STEP * bought)));
+let fxSource = () => null;
+/** Game bağlar: işletmenin geliştirme ağacı etkileri (pazarlık, sabit fiyat, kömür toptancısı). Boşsa fiyatlar değişmez. */
+export function setVendorFx(fn) {
+  fxSource = typeof fn === 'function' ? fn : () => null;
+}
+
+/**
+ * Güncel fiyat. fx: geliştirme ağacı etkileri (varsayılan: Game'in bağladığı kaynak).
+ * İndirim yoksa eski tam sayı fiyat; indirimde 0,1 ◆ hassasiyet (yüzde 3 gibi küçük indirimler de görünsün).
+ */
+export function vendorPrice(item, bought = 0, fx = fxSource()) {
+  const base = item.flat ? item.base * fxMul(fx, 'coalSack') : Math.max(1, Math.round(item.base * (1 + PRICE_STEP * fxMul(fx, 'priceStep', 0) * bought)));
+  const m = fxMul(fx, 'shop');
+  return base === item.base && m === 1 ? base : Math.max(0.5, Math.round(base * m * 10) / 10);
 }
 
 // Geriye uyumluluk: taban fiyatlar

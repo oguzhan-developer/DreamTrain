@@ -30,8 +30,8 @@ export function takeCoal(stock) {
 }
 
 /** Çuval alınca stoğa eklenir (üst sınırı aşmaz) */
-export function addSack(stock) {
-  return Math.min(COAL.max, (stock || 0) + COAL.sackShovels);
+export function addSack(stock, extra = 0, max = COAL.max) {
+  return Math.min(max, (stock || 0) + COAL.sackShovels + extra); // extra / max: geliştirme ağacı (dolu çuval, geniş kömürlük)
 }
 
 export const coalSackPrice = () => BUSINESS.costs.coalSack;

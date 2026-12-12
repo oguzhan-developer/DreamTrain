@@ -9,6 +9,7 @@ import { clampRep, repDelta, pickFareClass } from './Reputation.js';
 import { sanitizeContracts, canAccept, resolveArrival, resolveMiss, offersFor } from './Contracts.js';
 import { STAFF, sanitizeStaff, canHire, payWages } from './Staff.js';
 import { sanitizeUpgrades, sanitizeStations, canUpgrade, canInvest, loungeLevel, comfortFareMul, UPGRADES } from './Upgrades.js';
+import { sanitizeTree, treeEffects, canUnlock, fxMul } from './SkillTree.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
 export function sanitizeBusiness(b) {
@@ -31,6 +32,7 @@ export function sanitizeBusiness(b) {
     contracts: sanitizeContracts(b.contracts, BUSINESS.contracts.maxActive + BUSINESS.post.slots),
     upgrades: sanitizeUpgrades(b.upgrades),
     stations: sanitizeStations(b.stations),
+    tree: sanitizeTree(b.tree),
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
   for (const k of Object.keys(out.stats)) out.stats[k] = num(b.stats?.[k], 0);
@@ -66,7 +68,24 @@ export class Business {
     this.contracts = b.contracts; // aktif posta sözleşmeleri [{ id, toNo, dueNo, reward }]
     this.upgrades = b.upgrades; // { comfort, kitchen, boiler, cylinder } seviye 0–3
     this.stations = b.stations; // durak adı → { lounge: 1–2 }
+    this.tree = b.tree; // geliştirme ağacında açılmış daireler (SkillTree.js)
+    this._applyTree();
     this.voidedThisTrip = 0;
+  }
+
+  /** Ağaç etkilerini yeniden topla (yükleme ve her açılışta): this.fx, geç bilet tahsilat oranı */
+  _applyTree() {
+    this.fx = treeEffects(this.tree);
+    this.tickets.lateRate = Math.min(1, BUSINESS.lateRate * fxMul(this.fx, 'lateRate'));
+  }
+
+  /** Geliştirme ağacında bir daire aç: önkoşul + bakiye; bedel yatırım olarak düşer (sefer defterine yazılmaz). Başarıda true. */
+  unlockNode(id) {
+    const chk = canUnlock(id, this.tree, this.balance);
+    if (!chk.ok || !this.purchase(chk.cost, { car: false })) return false;
+    this.tree = sanitizeTree([...this.tree, id]);
+    this._applyTree();
+    return true;
   }
 
   get balance() {
@@ -93,7 +112,10 @@ export class Business {
   /** İtibar olayı: delta uygulanır (0–100), seferlik toplama eklenir. Uygulanan değişimi döner. */
   addReputation(event) {
     const before = this.reputation;
-    this.reputation = clampRep(before + (typeof event === 'number' ? event : repDelta(event)));
+    let delta = typeof event === 'number' ? event : repDelta(event);
+    if (delta > 0) delta *= fxMul(this.fx, 'repGain');
+    else if (delta < 0) delta *= fxMul(this.fx, 'repLoss', 0);
+    this.reputation = clampRep(before + delta);
     const d = Math.round((this.reputation - before) * 100) / 100;
     this.repTrip = Math.round((this.repTrip + d) * 100) / 100;
     return d;
@@ -129,15 +151,18 @@ export class Business {
 
   /** Durakta sunulan teklifler (ödül posta vagonuyla çarpılmış) */
   offers(stopNo) {
-    const m = this.contractMul;
+    const m = this.contractMul * fxMul(this.fx, 'contract');
     return offersFor(stopNo).map((o) => ({ ...o, reward: Math.round(o.reward * m * 10) / 10 }));
   }
 
   /** Varışta sabit gelirler: posta vagonu ('contract'), yük vagonu ('other'). Kazancı döner. */
   arrivalCargo() {
     let n = 0;
-    if (this.cars.includes('post') && this.earn(BUSINESS.post.perArrival, 'contract')) n += BUSINESS.post.perArrival;
-    if (this.cars.includes('freight') && this.earn(BUSINESS.freight.perArrival, 'other')) n += BUSINESS.freight.perArrival;
+    const m = fxMul(this.fx, 'cargo'); // ağaç: navlun pazarlığı
+    const post = Math.round(BUSINESS.post.perArrival * m * 10) / 10;
+    const freight = Math.round(BUSINESS.freight.perArrival * m * 10) / 10;
+    if (this.cars.includes('post') && this.earn(post, 'contract')) n += post;
+    if (this.cars.includes('freight') && this.earn(freight, 'other')) n += freight;
     return n;
   }
 
@@ -210,7 +235,7 @@ export class Business {
 
   /** Varışta maaşlar: bakiye yetmeyen personel ayrılır. { paid, quit: [rol] } */
   payStaff() {
-    const r = payWages(this.staff, (w) => this.spend(w, 'staff'));
+    const r = payWages(this.staff, (w) => this.spend(w, 'staff'), fxMul(this.fx, 'wages'));
     for (const role of r.quit) this.staff[role] = false;
     return r;
   }
@@ -230,8 +255,14 @@ export class Business {
   }
 
   /** Büfe paketi satın al (bakiye yetmezse false; malzeme gideri) */
+  /** Büfe paketi fiyatı (ağaç: toptan büfe indirimi) */
+  buffetPrice(kind) {
+    const p = BUSINESS.buffet.price[kind];
+    return p == null ? null : Math.round(p * fxMul(this.fx, 'buffetPack') * 10) / 10;
+  }
+
   buyBuffet(kind) {
-    const price = BUSINESS.buffet.price[kind];
+    const price = this.buffetPrice(kind);
     if (price == null || this.buffet[kind] + BUSINESS.buffet.pack > BUSINESS.buffet.max) return false;
     if (!this.spend(price, 'supplies')) return false;
     this.buffet[kind] += BUSINESS.buffet.pack;
@@ -264,7 +295,7 @@ export class Business {
    *  Ücret çarpanı = gözlem bonusu (info.fareMul) × rota ücreti; sınıf itibara göre seçilir (Standart eşikten sonra yarı yarıya). */
   issueTicket(info) {
     const cls = info.cls ?? pickFareClass(this.reputation, this.rand, BUSINESS.standardAt);
-    return this.tickets.issue({ ...info, cls, fareMul: (info.fareMul ?? 1) * routeOf(this.route).fare * comfortFareMul(this.upgrades) });
+    return this.tickets.issue({ ...info, cls, fareMul: (info.fareMul ?? 1) * routeOf(this.route).fare * comfortFareMul(this.upgrades) * fxMul(this.fx, 'fare') });
   }
 
   /** Yolcu indi. ticketId yoksa/yok sayılıysa biletsizdir (void). late: durak kaçırıldı. Sonuç durumu döner. */
@@ -319,6 +350,7 @@ export class Business {
       contracts: this.contracts.map((c) => ({ ...c })),
       upgrades: { ...this.upgrades },
       stations: JSON.parse(JSON.stringify(this.stations)),
+      tree: this.tree.slice(),
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,

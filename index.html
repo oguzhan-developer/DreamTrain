@@ -108,7 +108,23 @@
         <div id="held-hud" class="held-hud hidden"></div>
         <div id="tutorial" class="tutorial hidden"></div>
         <div id="dialog" class="dialog hidden"></div>
-        <div id="train-map" class="train-map hidden"></div>
+        <div id="game-menu" class="game-menu hidden">
+          <div class="gm-panel orn">
+            <div class="gm-head">
+              <div class="gm-tabs"><div class="gm-tab" data-gtab="map" role="tab">🗺️<span>Harita</span></div><div class="gm-tab" data-gtab="tree" role="tab">🌳<span>Geliştirmeler</span></div></div>
+              <span class="gm-purse hidden"></span>
+              <div class="gm-close" data-close role="button" title="Kapat (Tab)" aria-label="Kapat">✕</div>
+            </div>
+            <div class="gm-page" data-page="map"><div id="train-map" class="gm-map"></div></div>
+            <div class="gm-page hidden" data-page="tree">
+              <div class="gt-cats"></div>
+              <div class="gt-wrap">
+                <div class="gt-canvas"><svg class="gt-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="gt-nodes"></div></div>
+                <div class="gt-detail"></div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div id="lock-hint" class="lock-hint hidden">Oyuna dönmek için tıkla</div>
         <div class="hud-bc">
           <div class="whistle-wrap"><div class="whistle-ring" id="hud-whistle">♪</div><small id="hud-whistle-key">Düdük ipi</small></div>

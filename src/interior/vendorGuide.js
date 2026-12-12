@@ -7,21 +7,26 @@ const pct = (x) => `%${Math.round(x * 100)}`;
 const CAR_NAME = { passenger: 'yolcu vagonu', dining: 'yemekli vagon', observation: 'gözlem vagonu', collection: 'koleksiyon vagonu', vip: 'VIP vagonu', post: 'posta vagonu', freight: 'yük vagonu' };
 
 // ------------------------------------------------------------------------------------------------ tezgâh
+const WORD = ['sıfır', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on', 'on bir', 'on iki', 'on üç', 'on dört'];
+const word = (n) => WORD[n] ?? String(n);
+const cap = (s) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
 const ITEM_SAY = {
-  coal: 'Kazan kömürle döner kaptan! Bir çuval depoya on kürek kömür koyar; küreği alıp kazana atarsın.',
-  medkit: 'Cebinde dursun: hasta yolcu çıkınca çantaya koşmadan oracıkta iyileştirirsin. Tek kullanımlık.',
+  coal: (c) => `Kazan kömürle döner kaptan! Bir çuval depoya ${word(c.sack)} kürek kömür koyar; küreği alıp kazana atarsın.`,
+  medkit: (c) => `Cebinde dursun: hasta yolcu çıkınca çantaya koşmadan oracıkta iyileştirirsin. ${c.medkits > 1 ? `${cap(word(c.medkits))} hastaya yeter.` : 'Tek kullanımlık.'}`,
   tea: 'Taze demlendi! Somurtan ya da kızgın bir yolcuya ikram et, keyfi yerine gelir.',
   blanket: 'Kalın yün battaniye. Üşüyen ya da hasta yolcuya ver, çabucak toparlanır, gönlü olur.',
-  ticketRoll: 'Yedek adisyon rulosu. Kabindeki standa dönmeden dört bilet daha kesersin.',
+  ticketRoll: (c) => `Yedek adisyon rulosu. Kabindeki standa dönmeden ${word(c.roll)} bilet daha kesersin.`,
   extTube: 'Söndürücün boşaldıysa bu tüple ağzına kadar doldurursun. Yangına hazırlıklı ol!',
   plank: 'Sağlam meşe tahta. Bir şeye çarpıp cam kırılırsa pencereyi bununla kapatırsın.',
   lantern: 'Karanlık yerlerde ve lambalar sönünce vagonlar daha aydınlık olur. Yolculuk bitene dek yanar.',
   maskCrate: 'Okyanusun altında yolcular maske ister. Bu koli kazan dairesindeki kutuya altı maske koyar.',
 };
 
-export function itemGuide(it, { freeCoal = false } = {}) {
+/** sack / roll / medkits: geliştirme ağacına göre çuvaldaki kürek, ruloda bilet, yedek ilk yardım adedi */
+export function itemGuide(it, { freeCoal = false, sack = 10, roll = 4, medkits = 1 } = {}) {
+  const s = ITEM_SAY[it.id];
   return {
-    say: ITEM_SAY[it.id] || it.effect,
+    say: (typeof s === 'function' ? s({ sack, roll, medkits }) : s) || it.effect,
     info: [freeCoal ? ['🎁', 'Kesen boş ve kömürün yok: bu çuval bedava!'] : ['🪧', 'Fiyatı büfenin tabelasında yazar']],
   };
 }

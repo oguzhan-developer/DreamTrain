@@ -25,9 +25,9 @@ export function fillBucket(b) {
 export const canPour = (b, water) => b.at === 'hand' && b.full && water < WATER.fullAt;
 
 /** Depoya boşalt: { bucket, water, added } ya da null (dolu bidon elde değil / depo dolu) */
-export function pourBucket(b, water) {
+export function pourBucket(b, water, amount = WATER.bucket) {
   if (!canPour(b, water)) return null;
-  const next = clamp(water + WATER.bucket, 0, WATER.max);
+  const next = clamp(water + amount, 0, WATER.max);
   return { bucket: { ...b, full: false }, water: next, added: next - water };
 }
 

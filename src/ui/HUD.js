@@ -41,10 +41,7 @@ export class HUD {
       void this.el.whistle.offsetWidth;
       this.el.whistle.classList.add('blow');
     });
-    game.bus.on('map:toggle', () => {
-      this.mapOpen = !this.mapOpen;
-      this.el.map.classList.toggle('hidden', !this.mapOpen);
-    });
+    // harita Tab menüsünün ilk sekmesidir (bkz. GameMenu): mapOpen orada ayarlanır
     // Yolculuk Defteri kartları (sağ alt): görev bitince kısa bir not
     this.el.journal = $('journal');
     this.el.held = $('held-hud');
@@ -195,7 +192,7 @@ export class HUD {
     // koşu dayanıklılığı: koştukça azalan, dinlenince dolan çizgi (doluyken soluk)
     const stEl = (this._stEl ??= document.getElementById('hud-stamina'));
     if (stEl) {
-      const k = Math.max(0, Math.min(1, (g.fps.stamina ?? PLAYER.stamina) / PLAYER.stamina));
+      const k = Math.max(0, Math.min(1, (g.fps.stamina ?? PLAYER.stamina) / g.fps.staminaMax()));
       const w = `${(k * 100).toFixed(1)}%`;
       if (this.cache.stam !== w) {
         this.cache.stam = w;
@@ -330,7 +327,7 @@ export class HUD {
         else if (k === 'bucketStand') add(car, 'gear', `<b class="${held === 'bucket' || held === 'bucketFull' ? 'off' : ''}" title="Bidon standı">🪣</b>`);
       });
     }
-    let html = '<div class="map-title">TREN HARİTASI <small>(baş → son)</small></div><div class="map-row">';
+    let html = '<div class="map-row">';
     for (const car of layout.cars) {
       const w = (car.len / total) * 100;
       const m = marks.get(car);
