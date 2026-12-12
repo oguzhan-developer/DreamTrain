@@ -9,6 +9,7 @@ const CAR_GAP = CAR.gap;
 import { Tutorial } from '../interior/Tutorial.js';
 import * as THREE from 'three';
 import { EventBus } from './EventBus.js';
+import { setLodScale } from './AssetManager.js';
 import { GameLoop } from './GameLoop.js';
 import { GameState, STATE, createRunStats } from './GameState.js';
 import { Random } from './Random.js';
@@ -383,6 +384,7 @@ export class Game {
     this.particles.setQuality(q);
     this.lighting.setShadows(q.shadows);
     this.world.biomes.setQuality(q.particles);
+    setLodScale(q.lodScale ?? 1, this.scene); // Blender modellerinin LOD geçiş mesafeleri
     this.perf.scale = 1;
     this.renderer.resize();
   }

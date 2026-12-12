@@ -137,4 +137,4 @@ for o in bpy.context.scene.objects:
         if m.type == 'BEVEL' and m.width < 0.03:
             m.segments = 2
 
-finish()
+finish(budget=5000)

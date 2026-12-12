@@ -374,9 +374,10 @@ export class TrainInterior {
     this._setPose(pivot, level / (angles.length - 1), (a) => (pivot.rotation.x = a0 + (a1 - a0) * a), { instant, dur: 0.3 });
   }
 
-  update(dt, playerU = null, otherUs = [], activeSideDoorZs = []) {
+  update(dt, playerU = null, otherUs = [], activeSideDoorZs = [], cullFar = false) {
     this.time += dt;
     this._updateTweens(dt);
+    this._cullCars(cullFar ? playerU : null);
     // Kayar kapılar: oyuncu yaklaşınca açılır, uzaklaşınca yumuşakça kapanır
     for (const car of this.layout.cars) {
       const view = this.views.get(car.id);
@@ -420,6 +421,22 @@ export class TrainInterior {
         p.mesh.position.y = CAR.floorY + (CAR.winSill + CAR.winTop) / 2 - p.slide;
       }
     }
+  }
+
+  /**
+   * Performans: oyuncu trenin içindeyken yalnızca bulunduğu vagon ve iki komşusu çizilir
+   * (aradaki kapalı uç duvarlar ötesini zaten gizler). playerU null ise hepsi görünür (peron, dış görünüm).
+   */
+  _cullCars(playerU) {
+    const cars = this.layout.cars;
+    let idx = -1;
+    if (playerU != null) {
+      idx = cars.findIndex((c) => playerU >= c.uStart - CAR.gap && playerU <= c.uEnd + CAR.gap);
+    }
+    cars.forEach((car, i) => {
+      const view = this.views.get(car.id);
+      if (view) view.group.visible = idx < 0 || Math.abs(i - idx) <= 1;
+    });
   }
 
   /** Bütün vagonlardaki sinyal panolarını çiz (paylaşılan doku). */

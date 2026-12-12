@@ -31,4 +31,4 @@ lathe('baca_sapka', [(0.0, 0.372), (0.048, 0.372), (0.05, 0.378), (0.03, 0.392),
 # Taşıma kulpu
 torus('kulp', R=0.06, r=0.007, loc=(0, 0, 0.45), rot=(90, 0, 0), material=pirinc)
 
-finish()
+finish(budget=10000)

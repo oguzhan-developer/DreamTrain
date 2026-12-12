@@ -63,4 +63,4 @@ for y in (-0.7, 0.0, 0.7):
     parts.append(tube_path('sp2', spiral(-0.12, -0.075, 0.035, 0.008, math.pi + 0.5, 1.25, 9, y), r=0.004, sides=4, material=pirinc))
 
 join('pirinc_raf', parts)
-finish()
+finish(budget=4500)

@@ -12,5 +12,26 @@ npm run model -- fener --no-preview
 - Yardımcılar `dtmodel.py`: `mat`, `box`, `cyl`, `sphere`, `torus`, `lathe` (profil döndürme),
   `array_around`, `join`, `finish`. Birim metre, Z yukarı.
 - Varsayılan kalite: 48 kenarlı silindirler, 3 segmentli pah, 35°'ye göre yumuşak gölgeleme.
-- Oyunda: `import { loadModel } from '../core/AssetManager.js'` → `const o = await loadModel('fener')`.
+- Oyunda: manifest'teki tüm modeller açılışta `preloadModels()` ile yüklenir. Kullanım (eşzamanlı):
+  `import { bakeModel, hasModel } from '../core/AssetManager.js'` →
+  `const o = bakeModel('koltuk', [matris1, matris2, ...])` — kopyalar materyal başına tek mesh'te birleşir;
+  LOD'u olan model `THREE.LOD` döner (mesafe: `LOD_DISTANCES`, kalite ayarının `lodScale`'i ile çarpılır).
+  `hasModel(ad)` false ise prosedürel yedeği kullanın.
 - Blender başka yerdeyse `BLENDER_PATH` ortam değişkenini verin.
+
+## Bütçe, LOD, sıkıştırma, manifest
+
+- **Üçgen bütçesi:** `finish(budget=5000)` — LOD0 üçgeni bütçeyi aşarsa `[model] UYARI: <ad> bütçeyi aşıyor (<tris> > <budget>)`
+  yazılır; `build.mjs` sonda sarı özet uyarı verir (çıkış kodu yine 0). Bütçeler: koltuk 5000, tavan_lambasi 3500,
+  bagaj_rafi 4500, pencere_masasi 3200, fener 10000.
+- **Otomatik LOD:** `finish(lods=True)` (varsayılan) LOD0'a ek olarak `<ad>.lod1.glb` (~%45 üçgen) ve `<ad>.lod2.glb`
+  (~%15) üretir (nesne başına Decimate/COLLAPSE). 40 üçgenden küçük nesneler decimate edilmez; LOD2'de bbox köşegeni
+  modelin %3'ünden küçük parçalar (vida, düğme) silinir. Küçük nesnesi çok olan modellerde (koltuk) oran hedefin üstünde
+  kalabilir. Materyal adları, orijin, ölçü ve yön LOD'larda aynıdır. Önizleme yalnızca LOD0'dan çizilir.
+  Kapatmak için `finish(lods=False)`.
+- **Sıkıştırma:** `build.mjs` her GLB'yi `gltfpack -c -noq -km -kn` ile meshopt sıkıştırır (`-noq`: vertex konumları
+  nicemlenmez; `-km`: materyal adları korunur). Materyal adları öncesi/sonrası karşılaştırılır, değişirse sıkıştırma atlanır.
+  gltfpack kurulu değilse ya da başarısız olursa uyarı verilir, ham GLB kalır. (Windows'ta gltfpack çıkışta bazen libuv
+  assertion'ı verir; dosya tam yazıldıysa kabul edilir.) Oyunda `MeshoptDecoder` gerekir.
+- **Manifest:** her çalışmadan sonra `public/models/manifest.json` yeniden üretilir:
+  `{ "<ad>": { "lods": 0-2, "tris": [lod0, lod1, lod2] } }`. Tek model derlenince diğerlerinin tris değeri korunur.

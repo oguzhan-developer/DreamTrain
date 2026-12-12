@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -145,68 +146,67 @@ export function glowTexture() {
   return glowTex;
 }
 
-// Blender'da üretilen modeller (tools/blender → public/models/<ad>.glb)
+// ─── Blender modelleri (tools/blender → public/models) ───────────────────────────────
+// Her model: <ad>.glb (LOD0) + isteğe bağlı <ad>.lod1.glb / <ad>.lod2.glb, meshopt sıkıştırmalı.
+// public/models/manifest.json hangi modellerin ve kaç LOD'un olduğunu söyler.
 const gltfLoader = new GLTFLoader();
-const modelCache = new Map();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+const MODEL_URL = (file) => `${import.meta.env.BASE_URL}models/${file}`;
 
-/**
- * public/models/<ad>.glb dosyasını bir kez yükler, her çağrıda yeni bir kopya döndürür.
- * Geometri ve materyaller kopyalar arasında paylaşılır (disposeTree onları silmez).
- *   const fener = await loadModel('fener'); scene.add(fener);
- * @param {string} name
- * @returns {Promise<THREE.Object3D>}
- */
-export function loadModel(name) {
-  if (!modelCache.has(name)) {
-    const url = `${import.meta.env.BASE_URL}models/${name}.glb`;
-    modelCache.set(
-      name,
-      gltfLoader.loadAsync(url).then((gltf) => {
-        gltf.scene.traverse((o) => {
-          if (o.isMesh) {
-            o.castShadow = true;
-            o.receiveShadow = true;
-            o.geometry.userData.shared = true;
-            const mats = Array.isArray(o.material) ? o.material : [o.material];
-            for (const m of mats) m.userData.shared = true;
-          }
-        });
-        return gltf.scene;
-      }),
-    );
-  }
-  return modelCache.get(name).then((root) => root.clone(true));
-}
-
-// Önceden yüklenmiş modeller: ad -> [{ geo, mat }] (geometri modelin kendi uzayında, düğüm dönüşümleri uygulanmış)
+// ad -> [lod0, lod1, lod2]; her seviye [{ geo, mat }] (geometri modelin kendi uzayında)
 const bakedSources = new Map();
+// Kalite ayarına bağlı LOD mesafe çarpanı (düşük kalitede sade sürüme daha erken geçilir)
+let lodScale = 1;
+
+function extractParts(gltf, mats) {
+  gltf.scene.updateMatrixWorld(true);
+  const list = [];
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const key of Object.keys(geo.attributes)) if (key !== 'position' && key !== 'normal') geo.deleteAttribute(key);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    // Aynı adlı materyal LOD'lar arasında tek örnek: tek çizim durumu, tek renk ayarı
+    let mat = mats.get(o.material.name);
+    if (!mat) {
+      mat = o.material;
+      mat.metalness = Math.min(mat.metalness, 0.75); // ortam haritası yok: oyunun metal görünümüyle eşle
+      mat.userData.shared = true;
+      mats.set(mat.name, mat);
+    }
+    list.push({ geo, mat });
+  });
+  return list;
+}
 
 /**
  * Modelleri oyun kurulmadan önce yükler; ardından bakeModel eşzamanlı kullanılabilir.
- * Yüklenemeyen model atlanır (çağıran kod prosedürel yedeğe düşer).
- * @param {string[]} names
+ * names verilmezse manifest'teki tüm modeller yüklenir. Yüklenemeyen model atlanır
+ * (çağıran kod prosedürel yedeğe düşer).
+ * @param {string[]} [names]
  */
 export async function preloadModels(names) {
+  let manifest = {};
+  try {
+    const r = await fetch(MODEL_URL('manifest.json'));
+    if (r.ok) manifest = await r.json();
+  } catch {
+    /* manifest yok: yalnız LOD0 denenir */
+  }
+  const list = names || Object.keys(manifest);
   await Promise.all(
-    names.map((name) =>
-      gltfLoader
-        .loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`)
-        .then((gltf) => {
-          gltf.scene.updateMatrixWorld(true);
-          const list = [];
-          gltf.scene.traverse((o) => {
-            if (!o.isMesh) return;
-            const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-            for (const key of Object.keys(geo.attributes)) if (key !== 'position' && key !== 'normal') geo.deleteAttribute(key);
-            const mat = o.material;
-            mat.metalness = Math.min(mat.metalness, 0.75); // ortam haritası yok: oyunun metal görünümüyle eşle
-            mat.userData.shared = true;
-            list.push({ geo, mat });
-          });
-          bakedSources.set(name, list);
-        })
-        .catch((e) => console.warn(`[model] ${name} yüklenemedi`, e)),
-    ),
+    list.map(async (name) => {
+      try {
+        const lods = manifest[name]?.lods ?? 0;
+        const files = [`${name}.glb`];
+        for (let k = 1; k <= lods; k++) files.push(`${name}.lod${k}.glb`);
+        const mats = new Map();
+        const gltfs = await Promise.all(files.map((f) => gltfLoader.loadAsync(MODEL_URL(f))));
+        bakedSources.set(name, gltfs.map((g) => extractParts(g, mats)));
+      } catch (e) {
+        console.warn(`[model] ${name} yüklenemedi`, e);
+      }
+    }),
   );
 }
 
@@ -215,15 +215,7 @@ export function hasModel(name) {
   return bakedSources.has(name);
 }
 
-/**
- * Bir modelin birçok kopyasını materyal başına TEK mesh'te birleştirir (az çizim çağrısı).
- * @param {string} name
- * @param {THREE.Matrix4[]} matrices her kopyanın dönüşümü
- * @returns {THREE.Group|null} çocuklar: materyal başına bir mesh (mesh.name = materyal adı)
- */
-export function bakeModel(name, matrices) {
-  const list = bakedSources.get(name);
-  if (!list || !matrices.length) return null;
+function bakeLevel(list, matrices) {
   const byMat = new Map();
   for (const { geo, mat } of list) {
     const arr = byMat.get(mat) || [];
@@ -240,6 +232,40 @@ export function bakeModel(name, matrices) {
     group.add(mesh);
   }
   return group;
+}
+
+/** Varsayılan LOD geçiş mesafeleri (m): LOD1'e, LOD2'ye */
+export const LOD_DISTANCES = [14, 30];
+
+/**
+ * Bir modelin birçok kopyasını materyal başına TEK mesh'te birleştirir (az çizim çağrısı).
+ * Modelin LOD'ları varsa THREE.LOD döner: kameraya uzaklığa göre sade sürüme geçer
+ * (mesafe LOD nesnesinin orijinine, yani çağıranın grubunun orijinine göre ölçülür).
+ * @param {string} name
+ * @param {THREE.Matrix4[]} matrices her kopyanın dönüşümü
+ * @param {{ distances?: number[] }} [opts]
+ * @returns {THREE.Object3D|null} her seviyede materyal başına bir mesh (mesh.name = materyal adı)
+ */
+export function bakeModel(name, matrices, { distances = LOD_DISTANCES } = {}) {
+  const levels = bakedSources.get(name);
+  if (!levels || !matrices.length) return null;
+  if (levels.length === 1) return bakeLevel(levels[0], matrices);
+  const lod = new THREE.LOD();
+  lod.userData.lodBase = [0, ...distances];
+  levels.forEach((list, i) => lod.addLevel(bakeLevel(list, matrices), (lod.userData.lodBase[i] ?? 0) * lodScale));
+  return lod;
+}
+
+/**
+ * LOD mesafe çarpanını ayarlar ve verilen ağaçtaki mevcut LOD'lara uygular.
+ * Kalite ayarı değişince çağrılır (düşük < 1 < yüksek).
+ */
+export function setLodScale(scale, root = null) {
+  lodScale = scale;
+  root?.traverse((o) => {
+    if (!o.isLOD || !o.userData.lodBase) return;
+    o.levels.forEach((lv, i) => (lv.distance = (o.userData.lodBase[i] ?? 0) * scale));
+  });
 }
 
 /** Bir Object3D ağacını ve kaynaklarını serbest bırakır (paylaşımlı olmayan). */

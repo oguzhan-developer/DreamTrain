@@ -10,8 +10,7 @@ import { bakeModel, hasModel } from '../core/AssetManager.js';
 
 const { part, merge, PRIM } = kit;
 
-/** Blender'da üretilen vagon modelleri (public/models). Oyun kurulmadan önce yüklenir; yoksa prosedürel yedek. */
-export const CAR_MODELS = ['koltuk', 'tavan_lambasi', 'bagaj_rafi', 'pencere_masasi'];
+// Blender modelleri (public/models) oyun kurulmadan önce yüklenir; yüklenemeyen model için prosedürel yedek kullanılır.
 const _mx = new THREE.Matrix4();
 /** Konum + Y ekseni dönüşü matrisi */
 function placeAt(x, y, z, rotY = 0) {
@@ -182,11 +181,15 @@ function lamps(group, len, start = 1.6) {
   for (let z = -len / 2 + start; z < len / 2 - 0.5; z += 2.8) {
     const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2.2) });
     if (useModel) {
-      // Blender lambası: cam kısmı (lamba_cam) kendi materyalini alır, açıp kapatılabilir
-      const model = bakeModel('tavan_lambasi', [placeAt(0, F + H, z)]);
-      const bulb = model.getObjectByName('lamba_cam');
+      // Blender lambası: cam kısmı (lamba_cam) her LOD seviyesinde bu lambanın materyalini alır, açıp kapatılabilir.
+      // Model lambanın kendi konumunda durur: LOD mesafesi lambaya göre ölçülür.
+      const model = bakeModel('tavan_lambasi', [new THREE.Matrix4()], { distances: [8, 20] });
+      model.position.set(0, F + H, z);
+      const glassParts = [];
+      model.traverse((o) => o.isMesh && o.name === 'lamba_cam' && glassParts.push(o));
+      const bulb = glassParts[0];
       if (bulb) {
-        bulb.material = lit;
+        for (const o of glassParts) o.material = lit;
         group.add(model);
         const lamp = { mesh: bulb, on: true };
         interactable(bulb, { kind: 'lamp', lamp });

@@ -4515,7 +4515,8 @@ export class InteriorGame {
         walkerUs.push(n.boardWalk.entryU);
       }
     }
-    this.interior.update(dt, this.game.fps.pos.u, walkerUs, activeSideDoors);
+    // Peronda pencerelerden tüm vagonlar görünür; içerideyken uzak vagonlar çizilmez
+    this.interior.update(dt, this.game.fps.pos.u, walkerUs, activeSideDoors, !this.platform.active);
   }
 
   /** Söndürücü spreyi: parçacıklar oyuncunun bulunduğu vagonun yerel uzayında yaşar,

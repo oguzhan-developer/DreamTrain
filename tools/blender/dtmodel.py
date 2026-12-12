@@ -290,18 +290,71 @@ def render_preview(path, res=768, samples=48):
     bpy.data.objects.remove(cam)
 
 
-def finish(name=None, preview=True):
-    """Değiştiricileri uygular, GLB'yi dışa aktarır, önizleme çizer."""
+LOD_RATIOS = (0.45, 0.15)   # LOD1, LOD2 hedef üçgen oranı
+LOD_MIN_TRIS = 40           # bundan küçük nesnelerde decimate atlanır
+LOD2_DROP_FRAC = 0.03       # LOD2'de bbox köşegeni modelin %3'ünden küçük parçalar silinir
+
+
+def _mesh_objs():
+    return [o for o in bpy.context.scene.objects if o.type == 'MESH']
+
+
+def _tri_count(o):
+    o.data.calc_loop_triangles()
+    return len(o.data.loop_triangles)
+
+
+def _diag(o):
+    pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    mn = Vector(map(min, *pts))
+    mx = Vector(map(max, *pts))
+    return (mx - mn).length
+
+
+def make_lod(sources, ratio, drop_small, model_diag):
+    """sources: {nesne_adı: orijinal mesh}. Her nesneyi orijinal meshten ratio oranında sadeleştirir.
+    Nesne adı, materyaller, orijin ve dönüşümler aynı kalır."""
+    for o in list(_mesh_objs()):
+        o.data = sources[o.name].copy()
+        if drop_small and _diag(o) < model_diag * LOD2_DROP_FRAC:
+            bpy.data.objects.remove(o)
+            continue
+        if _tri_count(o) < LOD_MIN_TRIS:
+            continue
+        _select(o)
+        m = o.modifiers.new('lod', 'DECIMATE')
+        m.decimate_type = 'COLLAPSE'
+        m.ratio = ratio
+        bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def finish(name=None, preview=True, budget=None, lods=True):
+    """Değiştiricileri uygular, GLB'yi (+ LOD'ları) dışa aktarır, önizleme çizer.
+    budget: LOD0 üçgen bütçesi; aşılırsa uyarı yazar."""
     name = name or model_name()
     _apply_modifiers()
     glb = os.path.join(OUT_DIR, name + '.glb')
     export_glb(glb)
     size_kb = os.path.getsize(glb) / 1024
-    print(f'[model] {name}: {stats()} üçgen, {size_kb:.1f} KB -> {glb}')
+    tris0 = stats()
+    print(f'[model] {name}: {tris0} üçgen, {size_kb:.1f} KB -> {glb}')
+    if budget is not None and tris0 > budget:
+        print(f'[model] UYARI: {name} bütçeyi aşıyor ({tris0} > {budget})')
     if preview and not os.environ.get('MODEL_NO_PREVIEW'):
         png = os.path.join(PREVIEW_DIR, name + '.png')
         render_preview(png)
         print(f'[model] önizleme -> {png}')
+    if lods:
+        sources = {o.name: o.data.copy() for o in _mesh_objs()}
+        model_diag = max((_diag(o) for o in _mesh_objs()), default=0)
+        pts = [o.matrix_world @ Vector(c) for o in _mesh_objs() for c in o.bound_box]
+        if pts:
+            model_diag = (Vector(map(max, *pts)) - Vector(map(min, *pts))).length
+        for k, ratio in enumerate(LOD_RATIOS, start=1):
+            make_lod(sources, ratio, drop_small=(k == 2), model_diag=model_diag)
+            path = os.path.join(OUT_DIR, f'{name}.lod{k}.glb')
+            export_glb(path)
+            print(f'[model] {name} lod{k}: {stats()} üçgen, {os.path.getsize(path) / 1024:.1f} KB -> {path}')
 
 
 def tube_path(name, pts, r=0.005, material=None, closed=False, sides=6, smooth=True):

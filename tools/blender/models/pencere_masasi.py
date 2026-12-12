@@ -70,4 +70,4 @@ for y in (-0.12, 0.12):
     parts.append(sphere('kol_top', r=0.009, loc=(-0.08, y, -T - 0.015), segs=10, rings=6, material=pirinc))
 
 join('pirinc_aksam', parts)
-finish()
+finish(budget=3200)

@@ -43,4 +43,4 @@ lathe('alt_kapak', [(0.0, -0.272), (0.04, -0.272), (0.04, -0.278), (0.028, -0.28
 sphere('topuz', r=0.016, loc=(0, 0, -0.298), material=pirinc, segs=14, rings=8, scale=(1, 1, 1.15))
 torus('topuz_halka', R=0.016, r=0.004, loc=(0, 0, -0.285), material=koyu, major=16, minor=6)
 
-finish()
+finish(budget=3500)
