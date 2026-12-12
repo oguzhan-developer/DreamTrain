@@ -118,7 +118,7 @@ export class StopSystem {
     this.passengerCars = () => 1; // Game bağlar: trendeki yolcu vagonu sayısı (talep vagonla ölçeklenir)
     this.demandMul = () => 1; // Game bağlar: seçili rotanın talep çarpanı
     this.giftMul = () => 1; // Game bağlar: durak hediyesi olasılık çarpanı (geliştirme ağacı)
-    this.stationLevel = () => 0; // Game bağlar: durak adına göre bekleme salonu seviyesi (0–2)
+    this.stationLevel = () => 0; // Game bağlar: durak adına göre bekleme salonu seviyesi (0–4)
     this.gap = () => ({ min: STOP.gapMin, max: STOP.gapMax }); // Game bağlar: seçili rotanın durak aralığı (m)
     this.doorZs = () => []; // Game bağlar: vagon kapılarının (körüklerin) dünya z'leri
     this.doorCaps = null; // Game bağlar (isteğe bağlı): kapı başına yanındaki vagonlardaki boş koltuk sayısı (kuyruk dağılımı)
@@ -958,7 +958,7 @@ export class StopSystem {
     return extra;
   }
 
-  /** Bekleme salonu yatırımı: peronda küçük kulübe (seviye 2'de ek bank). Yalnızca görsel ipucu. */
+  /** Bekleme salonu yatırımı: peronda küçük kulübe; her seviyede büyür (2: ikinci bank ve fener, 3: arka cam duvar ve saksılar, 4: alınlık, iki fener, minder). Seviyeyi kulübenin kendisi gösterir. */
   _addLounge(g, lvl) {
     const side = 1;
     const x = side * (STOP.platformX + 3.3);
@@ -973,6 +973,23 @@ export class StopSystem {
     if (lvl >= 2) {
       parts.push(part(PRIM.box, 0x6a4428, { p: [x - 0.5, 0.45, z], s: [0.4, 0.08, 2.6] }));
       parts.push(part(PRIM.cyl, 0xd9a441, { p: [x, 2.0, z + 1.7], s: [0.08, 0.3, 0.08] })); // fener
+    }
+    if (lvl >= 3) {
+      parts.push(part(PRIM.box, 0x9fc4e8, { p: [x + 0.62, 1.45, z], s: [0.05, 1.1, 3.1] })); // arka cam duvar (rüzgârlık)
+      parts.push(part(PRIM.box, 0xd9a441, { p: [x + 0.62, 2.02, z], s: [0.07, 0.05, 3.2] })); // cam üst pervazı
+      parts.push(part(PRIM.box, 0xd9a441, { p: [x + 0.62, 0.88, z], s: [0.07, 0.05, 3.2] })); // cam alt pervazı
+      for (const dz of [-1.75, 1.75]) {
+        parts.push(part(PRIM.cyl, 0x8a4a2a, { p: [x - 0.6, 0.18, z + dz], s: [0.28, 0.36, 0.28] })); // saksı
+        parts.push(part(PRIM.sphere, 0x4f9a5a, { p: [x - 0.6, 0.5, z + dz], s: 0.22 })); // çalı
+        parts.push(part(PRIM.sphere, 0xf2a7c3, { p: [x - 0.55, 0.62, z + dz + 0.06], s: 0.07 })); // çiçek
+      }
+    }
+    if (lvl >= 4) {
+      parts.push(part(PRIM.box, 0x2a4a7a, { p: [x - 0.85, 2.55, z], s: [0.06, 0.4, 2.2] })); // alınlık (perona bakan)
+      parts.push(part(PRIM.box, 0xd9a441, { p: [x - 0.88, 2.55, z], s: [0.02, 0.3, 2.0] })); // alınlık pirinç levha
+      parts.push(part(PRIM.sphere, 0xd9a441, { p: [x, 2.78, z], s: 0.12 })); // çatı topuzu
+      parts.push(part(PRIM.cyl, 0xd9a441, { p: [x, 2.0, z - 1.7], s: [0.08, 0.3, 0.08] })); // ikinci fener
+      for (const bx of [x + 0.5, x - 0.5]) parts.push(part(PRIM.box, 0xb0384a, { p: [bx, 0.51, z], s: [0.36, 0.05, 2.5] })); // bordo minderler
     }
     const m = kit.mesh(parts);
     m.userData.own = true;

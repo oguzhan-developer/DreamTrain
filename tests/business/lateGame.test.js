@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
 import { WAGONS, CATALOG_ORDER, canBuy, sanitizeCars } from '../../src/business/WagonCatalog.js';
 import { Business, sanitizeBusiness } from '../../src/business/Business.js';
-import { UPGRADE_ORDER, MAX_LEVEL, canUpgrade, upgradePrice, comfortFareMul, comfortHappyStart, kitchenMul, topSpeedBonus, drainMultiplier, sanitizeUpgrades, sanitizeStations, loungeMul, loungePrice, canInvest } from '../../src/business/Upgrades.js';
+import { UPGRADE_ORDER, MAX_LEVEL, canUpgrade, upgradePrice, comfortFareMul, comfortHappyStart, kitchenMul, topSpeedBonus, drainMultiplier, sanitizeUpgrades, sanitizeStations, loungeMul, loungePrice, canInvest, LOUNGE_MAX } from '../../src/business/Upgrades.js';
 import { notchSpeed, drainFactor, driveTarget, NOTCH_COUNT, NOTCH_SPEED } from '../../src/business/TrainPhysics.js';
 import { demandRange, waitingPassengers } from '../../src/business/PassengerDemand.js';
 import { offersFor, canAccept } from '../../src/business/Contracts.js';
@@ -62,18 +62,22 @@ describe('yükseltmeler: kurallar ve etkiler', () => {
   it('bozuk kayıt güvenli biçime gelir', () => {
     expect(sanitizeUpgrades({ comfort: 9, kitchen: -2, boiler: 'x', cylinder: 2.7 })).toEqual({ comfort: 3, kitchen: 0, boiler: 0, cylinder: 2 });
     expect(sanitizeUpgrades(null)).toEqual({ comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 });
-    expect(sanitizeStations({ 'Ay Işığı': { lounge: 5 }, Boş: { lounge: 0 }, '': { lounge: 1 }, X: 3 })).toEqual({ 'Ay Işığı': { lounge: 2 } });
+    expect(sanitizeStations({ 'Ay Işığı': { lounge: 9 }, Boş: { lounge: 0 }, '': { lounge: 1 }, X: 3 })).toEqual({ 'Ay Işığı': { lounge: 4 } });
     expect(sanitizeStations('x')).toEqual({});
   });
 });
 
 describe('istasyon yatırımı: bekleme salonu', () => {
-  it('seviye 1–2: bekleyen yolcu +%25 / +%50, tavan da esner', () => {
-    expect([0, 1, 2].map(loungeMul)).toEqual([1, 1.25, 1.5]);
+  it('4 seviye, ilki 50 ◆: bekleyen yolcu +%10 / +%25 / +%40 / +%60, fiyat seviyeyle artar, tavan da esner', () => {
+    expect(LOUNGE_MAX).toBe(4);
+    expect(loungePrice(0)).toBe(50);
+    for (let l = 1; l < LOUNGE_MAX; l++) expect(loungePrice(l)).toBeGreaterThan(loungePrice(l - 1));
+    expect(loungePrice(LOUNGE_MAX)).toBeNull();
+    expect([0, 1, 2, 3, 4].map(loungeMul)).toEqual([1, 1.1, 1.25, 1.4, 1.6]);
     const a = demandRange(40, 1, 5);
-    const b = demandRange(40, 1, 5, loungeMul(2));
-    expect(b.max).toBeGreaterThanOrEqual(Math.floor(a.max * 1.45));
-    expect(b.max).toBeLessThanOrEqual(Math.ceil(a.max * 1.55));
+    const b = demandRange(40, 1, 5, loungeMul(4));
+    expect(b.max).toBeGreaterThanOrEqual(Math.floor(a.max * 1.55));
+    expect(b.max).toBeLessThanOrEqual(Math.ceil(a.max * 1.65));
     expect(demandRange(40, 1, 5, 1)).toEqual(a);
     // tavan: 5 vagonda %40 × 80 = 32; salonla 48
     expect(demandRange(100, 3, 5).max).toBe(32);
@@ -81,19 +85,18 @@ describe('istasyon yatırımı: bekleme salonu', () => {
     expect(waitingPassengers({ reputation: 40, cars: 3, stationMul: 1.5, rand: () => 0.999 })).toBeGreaterThan(waitingPassengers({ reputation: 40, cars: 3, rand: () => 0.999 }));
   });
 
-  it('durak adına göre kayıt; en çok 2 seviye; bakiye kuralı; deftere yazılmaz', () => {
+  it('durak adına göre kayıt; en çok 4 seviye; bakiye kuralı; deftere yazılmaz', () => {
     expect(STOP_NAMES).toHaveLength(BUSINESS.stations.count);
     const b = new Business();
-    b.economy.balance = 1000;
+    b.economy.balance = 2000;
     expect(b.stationLevel('Ay Işığı')).toBe(0);
-    expect(b.investStation('Ay Işığı')).toBe(true);
-    expect(b.investStation('Ay Işığı')).toBe(true);
+    for (let i = 0; i < 4; i++) expect(b.investStation('Ay Işığı')).toBe(true);
     expect(b.investStation('Ay Işığı')).toBe(false); // azami
-    expect(b.stationLevel('Ay Işığı')).toBe(2);
+    expect(b.stationLevel('Ay Işığı')).toBe(4);
     expect(b.stationLevel('Pamuk Tepe')).toBe(0);
-    expect(b.balance).toBe(1000 - loungePrice(0) - loungePrice(1));
+    expect(b.balance).toBe(2000 - loungePrice(0) - loungePrice(1) - loungePrice(2) - loungePrice(3));
     expect(Object.values(b.economy.ledger.expense).reduce((x, y) => x + y, 0)).toBe(0);
-    expect(b.stats.upgradesBought).toBe(2);
+    expect(b.stats.upgradesBought).toBe(4);
     b.economy.balance = 1;
     expect(canInvest('Pamuk Tepe', b).reason).toBe('balance');
     expect(b.investStation('Pamuk Tepe')).toBe(false);
@@ -243,9 +246,9 @@ describe('ekonomi modeli: yeni hedeflerin etkisi', () => {
     expect(c.fuel).toBeGreaterThan(a.fuel);
   });
 
-  it('bekleme salonu: bütün duraklarda seviye 2 → yolcu ve gelir artar', () => {
+  it('bekleme salonu: bütün duraklarda en üst seviye → yolcu ve gelir artar', () => {
     const a = avgTrip({ cars: { passenger: 3 } });
-    const b = avgTrip({ cars: { passenger: 3 }, lounge: Array(12).fill(2) });
+    const b = avgTrip({ cars: { passenger: 3 }, lounge: Array(12).fill(LOUNGE_MAX) });
     expect(b.pax / a.pax).toBeGreaterThan(1.3);
     expect(b.gross).toBeGreaterThan(a.gross * 1.3);
   });
@@ -303,7 +306,7 @@ describe('ekonomi modeli: geç oyun hedef eğrisi (orta oyuncu)', () => {
       expect(row.balance).toBeGreaterThanOrEqual(0);
       for (const t of ['vip', 'post', 'freight']) expect(row.cars[t]).toBeLessThanOrEqual(1);
       for (const id of UPGRADE_ORDER) expect(row.up[id]).toBeLessThanOrEqual(3);
-      for (const l of row.lounge) expect(l).toBeLessThanOrEqual(2);
+      for (const l of row.lounge) expect(l).toBeLessThanOrEqual(LOUNGE_MAX);
     }
     expect(S.miles.vip).not.toBeNull();
   });

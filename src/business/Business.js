@@ -67,7 +67,7 @@ export class Business {
     this.staff = b.staff; // { stoker, conductor, waiter, technician } boolean
     this.contracts = b.contracts; // aktif posta sözleşmeleri [{ id, toNo, dueNo, reward }]
     this.upgrades = b.upgrades; // { comfort, kitchen, boiler, cylinder } seviye 0–3
-    this.stations = b.stations; // durak adı → { lounge: 1–2 }
+    this.stations = b.stations; // durak adı → { lounge: 1–4 }
     this.tree = b.tree; // geliştirme ağacında açılmış daireler (SkillTree.js)
     this._applyTree();
     this.voidedThisTrip = 0;

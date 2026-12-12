@@ -41,8 +41,8 @@ export const BUSINESS = {
     boiler: { prices: [900, 1500, 2300], drain: 0.12 }, // seviye başına kazan tüketimi −%12
     cylinder: { prices: [1000, 1700, 2600], topSpeed: 1.5 }, // seviye başına tam gaz hedef hızı +1,5 m/s
   },
-  // İstasyon yatırımı (yalnızca bulunulan durak, durak adına göre): bekleme salonu seviye 1–2 = o durakta bekleyen yolcu +%25 / +%50
-  stations: { count: 12, lounge: { prices: [330, 620], boost: [0.25, 0.5] } },
+  // İstasyon yatırımı (yalnızca bulunulan durak, durak adına göre): bekleme salonu seviye 1–4 = o durakta bekleyen yolcu +%10 / +%25 / +%40 / +%60
+  stations: { count: 12, lounge: { prices: [50, 200, 450, 850], boost: [0.1, 0.25, 0.4, 0.6] } },
   // Yeni pahalı vagonlar: VIP (az koltuk, ücret ×3; boşken yolcuların `pref` oranı VIP koltuğu seçer), posta (sözleşme yuvası +2, ödül ×1,5, varışta sabit gelir), yük (varışta 'other' geliri)
   vip: { fare: 3, seats: 8, pref: 0.3 },
   post: { slots: 2, rewardMul: 1.5, perArrival: 3 },
@@ -85,7 +85,7 @@ export function defaultBusiness() {
     staff: { stoker: false, conductor: false, waiter: false, technician: false },
     contracts: [],
     upgrades: { comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 }, // vagon / lokomotif yükseltme seviyeleri (0–3)
-    stations: {}, // durak adı → { lounge: 0–2 }
+    stations: {}, // durak adı → { lounge: 0–4 }
     tree: [], // geliştirme ağacında açılmış daireler (bkz. SkillTree.js)
   };
 }

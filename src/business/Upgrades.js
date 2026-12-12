@@ -80,7 +80,7 @@ const L = BUSINESS.stations.lounge;
 export const LOUNGE_MAX = L.prices.length;
 export const loungeIcon = '🪑';
 
-/** Kayıttaki istasyon kaydını güvenli biçime getirir: { 'Ad': { lounge: 1–2 } } (sıfır seviyeler atılır, en fazla `count` × 4 kayıt) */
+/** Kayıttaki istasyon kaydını güvenli biçime getirir: { 'Ad': { lounge: 1–LOUNGE_MAX } } (sıfır seviyeler atılır, en fazla `count` × 4 kayıt) */
 export function sanitizeStations(s) {
   const out = {};
   if (!s || typeof s !== 'object') return out;
@@ -96,7 +96,7 @@ export function sanitizeStations(s) {
 }
 
 export const loungeLevel = (stations, name) => stations?.[name]?.lounge ?? 0;
-/** Bekleme salonu seviyesine göre o duraktaki bekleyen yolcu çarpanı (1 / 1,25 / 1,5) */
+/** Bekleme salonu seviyesine göre o duraktaki bekleyen yolcu çarpanı (1 / 1,1 / 1,25 / 1,4 / 1,6) */
 export const loungeMul = (lvl) => 1 + (L.boost[Math.max(0, Math.min(LOUNGE_MAX, lvl | 0)) - 1] ?? 0);
 /** Bir sonraki bekleme salonu seviyesinin bedeli; azami seviyedeyse null */
 export const loungePrice = (lvl) => (lvl >= LOUNGE_MAX ? null : L.prices[lvl]);
