@@ -2500,8 +2500,8 @@ export class InteriorGame {
       this._snapBoarder(n);
       return;
     }
-    // kapıdan ≈1 m içeri girince kapı kilidi bırakılır: sıradaki yolcu girebilir
-    if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > 0.55))) {
+    // körük boşluğundan koridora ≈0,8 m girince kapı kilidi ve geçiş kaydı bırakılır: karşı kaldırımdaki sıra başlayabilir
+    if (b.owner && b.entryZ != null && (b.phase >= 2 || (b.phase === 1 && Math.abs(p.z - b.entryZ) > 0.8))) {
       this.game.stops.locks.releaseOwner(b.owner);
       b.owner = null;
     }

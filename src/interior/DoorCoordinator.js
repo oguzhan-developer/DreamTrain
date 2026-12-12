@@ -2,6 +2,8 @@
 //  - Her kapının tek yetkili sırası vardır (FIFO): önce inenler, sonra binenler; eşikte aynı anda en fazla 1 kişi.
 //  - Kapı seçimi yük dengelidir (pickDoor): yakınlık + o kapıdaki sıra uzunluğu.
 //  - Progress: yürüyücünün ilerlemesini izler; sınırlı sürede ilerlemezse "takıldı" der (çağıran hedefe yumuşakça yerleştirir).
+//  - Karşılıklı kaldırımlar: bir körük kapısına iki perondan binen varsa önce FIRST_SIDE (sol peron) biner, karşı taraf sırada bekler.
+//    Eşikten giren binen, körük boşluğundan çıkana dek "geçişte" sayılır (cross); karşı yön o sürede kapıya giremez (ortada çarpışma olmaz).
 // Düz kilitler (tür verilmeyen tryAcquire) koltuk sırası diz boşluğu gibi sıra gerektirmeyen yerler içindir.
 
 export const DOOR = {
@@ -11,7 +13,11 @@ export const DOOR = {
   hardMax: 60, // bir biniş/iniş yürüyüşü en çok bu kadar sürer (kuyrukta beklemek dahil)
   speedEps: 0.15, // bundan yavaşsa "ilerlemiyor" (m/sn)
   loadPenalty: 3, // kapıdaki her kişi için ek maliyet (m)
+  crossMax: 10, // körükte geçiş kaydı en çok bu kadar sn tutulur (iç yürüyüş bitmezse güvence)
 };
+
+/** Karşılıklı kaldırımlardan binişte önce binen taraf: trenin gidiş yönüne göre sol peron (x < 0) */
+export const FIRST_SIDE = -1;
 
 export const BOARD = {
   alightMax: 25, // inenlerin bitmesi en çok bu kadar beklenir; sonra biniş yine de başlar (kilitlenme güvencesi)
@@ -61,6 +67,7 @@ export class DoorLocks {
     this.map = new Map(); // key → { owner, t }
     this.queues = new Map(); // key → [{ owner, prio, seq, idle }]
     this.claims = new Map(); // owner → key (henüz sıraya girmemiş ama o kapıya yönelmiş)
+    this.cross = new Map(); // owner → { key, side, t }: eşikten girmiş, körük boşluğundan henüz çıkmamış binen
     this.seq = 0;
   }
 
@@ -71,8 +78,9 @@ export class DoorLocks {
   /**
    * Kilidi alır (boşsa ve sıra sendeyse ya da zaten sahibiyse). Alamazsa false.
    * kind: 'leave' | 'board' → kapı sırası (inen önce, sonra giriş sırasına göre); verilmezse düz kilit.
+   * side: binenin peron tarafı (−1 / 1; verilmezse owner.side). Karşı taraf körükteyken ya da sıra öbür taraftayken binen giremez.
    */
-  tryAcquire(key, owner, kind = null) {
+  tryAcquire(key, owner, kind = null, side = owner?.side ?? 0) {
     const e = this.map.get(key);
     if (e?.owner === owner) return true;
     if (!kind) {
@@ -84,18 +92,50 @@ export class DoorLocks {
     if (!q) this.queues.set(key, (q = []));
     let me = q.find((x) => x.owner === owner);
     if (!me) {
-      me = { owner, prio: kind === 'leave' ? 0 : 1, seq: ++this.seq, idle: 0 };
+      me = { owner, prio: kind === 'leave' ? 0 : 1, seq: ++this.seq, idle: 0, side: kind === 'board' ? Math.sign(side || 0) : 0 };
       q.push(me);
     }
     me.idle = 0;
     if (e) return false; // kapı dolu: sırada bekler
-    let head = q[0];
-    for (const x of q) if (x.prio < head.prio || (x.prio === head.prio && x.seq < head.seq)) head = x;
+    const turn = this.turnOf(key);
+    // körükte karşı yönde yürüyen varken girilmez: inen için herhangi bir binen, binen için öbür taraftan binen
+    if (me.prio === 0 ? this.crossing(key) : turn && me.side && me.side !== turn) return false;
+    // sıra başı: inenler önce; binenlerden yalnızca sırası gelen taraf (taraf bilinmeyen her zaman uygun)
+    let head = null;
+    for (const x of q) {
+      if (x.prio === 1 && turn && x.side && x.side !== turn) continue;
+      if (!head || x.prio < head.prio || (x.prio === head.prio && x.seq < head.seq)) head = x;
+    }
     if (head !== me) return false;
     this._unqueue(owner);
     this.claims.delete(owner);
     this.map.set(key, { owner, t: 0 });
+    if (kind === 'board') this.cross.set(owner, { key, side: me.side, t: 0 });
     return true;
+  }
+
+  /** Bu kapının körük boşluğunda geçişi süren binen var mı? */
+  crossing(key) {
+    for (const c of this.cross.values()) if (c.key === key) return true;
+    return false;
+  }
+
+  /**
+   * Kapının sırası hangi tarafta: körükte geçen varsa onun tarafı (akış sürer); yoksa o kapıya yönelmiş/sıradaki binenlerden
+   * FIRST_SIDE (sol) varsa o, yoksa öbür taraf. 0: kısıt yok (binen yok ya da tarafı bilinmiyor).
+   */
+  turnOf(key) {
+    for (const c of this.cross.values()) if (c.key === key && c.side) return c.side;
+    let first = false;
+    let other = 0;
+    const see = (side) => {
+      const s = Math.sign(side || 0);
+      if (s === FIRST_SIDE) first = true;
+      else if (s) other = s;
+    };
+    for (const x of this.queues.get(key) || []) if (x.prio === 1) see(x.side);
+    for (const [o, k] of this.claims) if (k === key) see(o?.side);
+    return first ? FIRST_SIDE : other;
   }
 
   /** Bu sahip herhangi bir kilidi tutuyor mu? */
@@ -114,6 +154,7 @@ export class DoorLocks {
   release(key, owner) {
     const e = this.map.get(key);
     if (e && e.owner === owner) this.map.delete(key);
+    if (this.cross.get(owner)?.key === key) this.cross.delete(owner); // açıkça bırakan geçmiş sayılır
   }
 
   /** Kilidin sahibini devret (iç yürüyenden perondaki figüre vb.) */
@@ -122,12 +163,16 @@ export class DoorLocks {
     if (e && e.owner === from) e.owner = to;
   }
 
-  /** Sahibin tuttuğu tüm kilitleri bırakır; sıradan ve niyet kaydından da düşer */
-  releaseOwner(owner) {
+  /**
+   * Sahibin tuttuğu tüm kilitleri bırakır; sıradan ve niyet kaydından da düşer.
+   * keepCross: binen basamaktan içeri adım atınca kapı aynı taraftan sıradakine açılır ama körükten çıkana dek geçişte sayılır.
+   */
+  releaseOwner(owner, { keepCross = false } = {}) {
     if (!owner) return;
     for (const [k, e] of this.map) if (e.owner === owner) this.map.delete(k);
     this._unqueue(owner);
     this.claims.delete(owner);
+    if (!keepCross) this.cross.delete(owner);
   }
 
   _unqueue(owner) {
@@ -181,12 +226,14 @@ export class DoorLocks {
       }
       if (!q.length) this.queues.delete(k);
     }
+    for (const [o, c] of this.cross) if ((c.t += dt) > DOOR.crossMax) this.cross.delete(o);
   }
 
   clear() {
     this.map.clear();
     this.queues.clear();
     this.claims.clear();
+    this.cross.clear();
   }
 
   /** Hata ayıklama: kapı → { holder, queue } */
@@ -197,9 +244,13 @@ export class DoorLocks {
     return out;
   }
 
-  /** Kapı anahtarı: aynı körük kapısı için hep aynı sayı (iki yan kapı da aynı kilidi paylaşır) */
+  /**
+   * Kapı anahtarı: aynı körük kapısı için hep aynı sayı (iki yan kapı da aynı kilidi paylaşır).
+   * Kapı u'su öndeki vagondan (uEnd + körük/2) ya da arkadakinden (uStart − körük/2) hesaplanabilir; ikisi kayan nokta
+   * gürültüsüyle farklıdır (70,45 / 70,4499…). Önce gürültü silinir, sonra 0,1 m'ye yuvarlanır: iki hesap aynı anahtarı verir.
+   */
   static key(u) {
-    return Math.round(u * 10);
+    return Math.round(Math.round(u * 1000) / 100);
   }
 }
 

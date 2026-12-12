@@ -1191,7 +1191,7 @@ export class StopSystem {
           const d = wk.doorZ - f.z;
           const off = turnToward(w.fig, d > 0 ? 0 : Math.PI, dt);
           const near = Math.abs(d) <= Q.queueGap + step;
-          const have = wk.entryU == null || (near && !hold && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk, 'board')); // iniş sürerken (içeride inecek ya da eşikte inen varken) kapıya girilmez
+          const have = wk.entryU == null || (near && !hold && this.locks.tryAcquire(DoorLocks.key(wk.entryU), wk, 'board', w.side)); // iniş sürerken (içeride inecek ya da eşikte inen varken) kapıya girilmez; karşı kaldırımda önce sol peron biner
           wk.doorIdle = false;
           if (near && !have) {
             idle = true;
@@ -1210,7 +1210,7 @@ export class StopSystem {
           f.z += Math.sign(wk.doorZ - f.z) * Math.min(Math.abs(wk.doorZ - f.z), step);
           f.y = 0.9 + Math.min(0.15, (wk.t += dt) * 0.25) + Math.abs(Math.sin(w.phase * 9)) * 0.04; // basamak → vagon zemini
           // basamağa çıkınca kapı sıradakine açılır: arkadaki ≈1 m geriden akar (kapıda duraksama yok)
-          if (Math.abs(f.x) < Math.abs(wk.edgeX) - 1.0 && !this.interiorAlighting?.() && !(this.locks.queues.get(DoorLocks.key(wk.entryU)) || []).some((x) => x.prio === 0)) this.locks.releaseOwner(wk);
+          if (Math.abs(f.x) < Math.abs(wk.edgeX) - 1.0 && !this.interiorAlighting?.() && !(this.locks.queues.get(DoorLocks.key(wk.entryU)) || []).some((x) => x.prio === 0)) this.locks.releaseOwner(wk, { keepCross: true }); // körükten çıkana dek geçişte: karşı taraf beklemeye devam eder
           if (Math.abs(f.x) <= 0.45) {
             wk.enteredX = f.x;
             w.fig.visible = false;
@@ -1278,10 +1278,12 @@ export class StopSystem {
     s.walkers = s.walkers.filter((w) => w.fig.visible || w.fig.parent);
   }
 
-  /** Kapı kilidi başkasında ya da sırada önümde biri var mı? */
+  /** Kapı kilidi başkasında ya da sırada önümde biri var mı? (sıra karşı kaldırımdaysa da meşru bekleme) */
   _lockBusy(wk) {
     if (wk.entryU == null) return false;
     const key = DoorLocks.key(wk.entryU);
+    const turn = this.locks.turnOf(key);
+    if (turn && wk.side && turn !== Math.sign(wk.side)) return true;
     const h = this.locks.holder(key);
     if (h && h !== wk) return true;
     const q = this.locks.queueOf(key);
