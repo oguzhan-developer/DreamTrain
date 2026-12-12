@@ -142,7 +142,7 @@ function geos() {
   chev.lineTo(-0.07, 0.15);
   chev.lineTo(0.03, 0);
   chev.closePath();
-  const beamH = 1.6;
+  const beamH = 1.2; // göz hizasının (1,65) altında: üstünde dururken oyuncu sütunun içinden bakmaz
   _geo = {
     base: sh(new THREE.CylinderGeometry(r + 0.1, r + 0.14, 0.05, 40)),
     rim: sh(new THREE.TorusGeometry(r + 0.07, 0.035, 8, 48).rotateX(Math.PI / 2)),
@@ -249,7 +249,7 @@ export function createJumpPads({ parent, px, H }) {
           c.material.opacity = Math.min(1, 0.25 + w * (0.45 + h * 0.3) + f * 0.5);
         });
         p.beam.material.opacity = Math.min(0.9, 0.08 + 0.05 * pulse + h * 0.22 + f * 0.6);
-        p.beam.scale.set(1, 1 + h * 0.25 + f * 0.6, 1);
+        p.beam.scale.set(1, 1 + f * 0.25, 1);
       }
     },
     /** Kalkış/inişte zıplatıcı parlar */

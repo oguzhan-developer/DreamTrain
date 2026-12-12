@@ -95,7 +95,8 @@ export class KeyboardInput {
     const action = this.actionFor(e.code);
     if (!action) return;
     // Boşluk: oyunda (zıplama) varsayılan kaydırmayı engelle; menüde odaklı düğmenin Boşluk'la basılması bozulmasın
-    const nativeSpace = e.code === 'Space' && (!this.enabled || !!e.target?.closest?.('button, [role="button"], a, summary'));
+    const btn = e.target?.closest?.('button, [role="button"], a, summary');
+    const nativeSpace = e.code === 'Space' && (!this.enabled || (!!btn && btn.offsetParent !== null)); // gizli ekranda odakta kalmış düğme sayılmaz
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'F3', 'Tab'].includes(e.code) && !nativeSpace) e.preventDefault();
     this.down.add(e.code);
     if (e.repeat) return;
