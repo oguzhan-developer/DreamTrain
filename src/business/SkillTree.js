@@ -44,8 +44,8 @@ export const FX_INFO = {
   walk: { icon: '👟', label: 'Yürüme hızı', unit: '%' },
   run: { icon: '🏃', label: 'Koşma hızı', unit: '%' },
   stamina: { icon: '🫁', label: 'Koşu dayanıklılığı', unit: '%' },
-  extMax: { icon: '🧯', label: 'Söndürücü kapasitesi', unit: '%' },
-  extRefill: { icon: '💨', label: 'Söndürücünün standda dolma hızı', unit: '%' },
+  teaServe: { icon: '🫖', label: "Nuri'nin bir çayıyla ikram edilen yolcu", unit: 'yolcu' },
+  blanketServe: { icon: '🧺', label: "Nuri'nin bir battaniye alışıyla ısınan yolcu", unit: 'yolcu' },
   medkit: { icon: '💊', label: 'Yedek ilk yardım alışı', unit: 'adet' },
   roll: { icon: '🧾', label: 'Rulo başına bilet', unit: 'bilet' },
   gift: { icon: '🎁', label: 'Durak hediyesi olasılığı', unit: '%' },
@@ -131,13 +131,14 @@ export const TREE_NODES = [
   N('capt_run2', 'capt', 'body', '🦵', 'Maratoncu', 2, 1, 300, { run: 0.08, walk: 0.04 }, ['capt_run1'], 'Uzun koridorlar artık kısa gelir.'),
   N('capt_walk2', 'capt', 'body', '🥾', 'Rahat ayakkabı', 1, 3, 120, { walk: 0.06 }, ['capt_walk1'], 'Yumuşak tabanlı ayakkabılar: yürüyüşün hızlanır.'),
   N('capt_stamina', 'capt', 'body', '🫁', 'Derin nefes', 2, 3, 220, { stamina: 0.3 }, ['capt_walk2'], 'Nefesin daha geç tükenir; daha uzun süre koşabilirsin.'),
-  N('capt_ext1', 'capt', 'gear', '🧯', 'Büyük tüp', 4, 2, 35, { extMax: 0.3 }, [], 'Söndürücü daha uzun süre sıkar.'),
-  N('capt_ext2', 'capt', 'gear', '💨', 'Hızlı dolum', 5, 1, 140, { extRefill: 1 }, ['capt_ext1'], 'Standına astığın söndürücü çok daha hızlı dolar.'),
+  // capt_ext1 / capt_ext2 kimlikleri eski kayıtlar bozulmasın diye korunur (eskiden söndürücü daireleriydi; söndürücü hiç bitmediği için işe yaramıyordu)
+  N('capt_ext1', 'capt', 'gear', '🫖', 'Termos', 4, 2, 35, { teaServe: 1 }, [], "Nuri'den aldığın çay termosa konur: bir yerine iki yolcuya ikram edersin."),
+  N('capt_ext2', 'capt', 'gear', '🧺', 'Battaniye bohçası', 5, 1, 140, { blanketServe: 1 }, ['capt_ext1'], "Nuri'nin battaniyesi bohçayla gelir: bir alışta iki yolcuyu ısıtırsın."),
   N('capt_medkit', 'capt', 'gear', '💊', 'Çifte ecza', 5, 2, 120, { medkit: 1 }, ['capt_ext1'], "Nuri'den aldığın yedek ilk yardımla bir hasta daha iyileştirirsin."),
   N('capt_roll', 'capt', 'gear', '🧾', 'Kalın rulo', 5, 3, 90, { roll: 2 }, ['capt_ext1'], 'Yedek adisyon rulosuyla kabine dönmeden daha çok bilet kesersin.'),
   N('capt_luck1', 'capt', 'luck', '🍀', 'Şanslı durak', 7, 1, 80, { gift: 0.15 }, [], 'Duraklarda hediye sandığı bulma ihtimalin artar.'),
   N('capt_luck2', 'capt', 'luck', '🎁', 'Hediye avcısı', 7, 3, 300, { gift: 0.2 }, ['capt_luck1'], 'Görevliler hediye sandığını daha sık bırakır.'),
-  N('capt_legend', 'capt', 'peak', '🧭', 'Efsane kaptan', 3.5, 0, 1000, { run: 0.06, extMax: 0.2 }, ['capt_run2', 'capt_ext2'], 'Kondisyon ve ekipman ustalığı birleşir: acil durumda ilk sen yetişirsin.', true),
+  N('capt_legend', 'capt', 'peak', '🧭', 'Efsane kaptan', 3.5, 0, 1000, { run: 0.06, medkit: 1 }, ['capt_run2', 'capt_ext2'], 'Kondisyon ve ekipman ustalığı birleşir: hasta yolcuya koşarak yetişir, yedek ilk yardımla bir hasta daha iyileştirirsin.', true),
 ];
 
 export const TREE = Object.fromEntries(TREE_NODES.map((n) => [n.id, n]));

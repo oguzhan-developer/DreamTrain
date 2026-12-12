@@ -33,13 +33,15 @@ export const BUSINESS = {
   // Posta sözleşmeleri (bkz. Contracts.js): durakta 2 teklif, ödül = base + perStop·k ◆ (k = hedefe durak sayısı)
   contracts: { offers: 2, maxActive: 2, maxHops: 3, reputation: 15, base: 3, perStop: 2 },
 
-  // Geç oyun yatırımları (bkz. Upgrades.js, tasarım §12). prices: seviye başına bedel (◆); comfort bedeli yolcu vagonu sayısıyla çarpılır.
+  // Atölye yükseltmeleri (bkz. Upgrades.js, tasarım §12): 5 seviye. İlk seviye ilk seferlerde alınabilir (2–3 seferin kârı),
+  // son seviyeler geç oyunun para yutağıdır. prices: seviye bedeli (◆; konfor bedeli yolcu vagonu sayısıyla çarpılır).
+  // Etki dizileri birikimlidir: i. eleman = (i+1). seviyedeki toplam etki (bekleme salonunun `boost` dizisi gibi).
   upgrades: {
-    maxLevel: 3,
-    comfort: { prices: [300, 520, 820], fare: 0.1, happy: 0.05 }, // seviye başına bilet ücreti +%10, yolcu memnuniyeti başlangıcı +0,05
-    kitchen: { prices: [700, 1150, 1750], food: 0.15 }, // seviye başına yemek / büfe satışı +%15
-    boiler: { prices: [900, 1500, 2300], drain: 0.12 }, // seviye başına kazan tüketimi −%12
-    cylinder: { prices: [1000, 1700, 2600], topSpeed: 1.5 }, // seviye başına tam gaz hedef hızı +1,5 m/s
+    maxLevel: 5,
+    comfort: { prices: [30, 90, 240, 520, 820], fare: [0.05, 0.1, 0.16, 0.23, 0.3], happy: [0.03, 0.06, 0.09, 0.12, 0.15] }, // bilet ücreti, yolcunun biniş memnuniyeti
+    kitchen: { prices: [45, 160, 450, 1150, 1750], food: [0.08, 0.17, 0.26, 0.35, 0.45] }, // yemek / büfe satışı
+    boiler: { prices: [40, 180, 600, 1500, 2300], drain: [0.06, 0.13, 0.2, 0.28, 0.36] }, // kazan tüketimindeki azalma
+    cylinder: { prices: [50, 200, 650, 1700, 2600], topSpeed: [0.8, 1.7, 2.6, 3.5, 4.5] }, // tam gaz hedef hızına eklenen m/s
   },
   // İstasyon yatırımı (yalnızca bulunulan durak, durak adına göre): bekleme salonu seviye 1–4 = o durakta bekleyen yolcu +%10 / +%25 / +%40 / +%60
   stations: { count: 12, lounge: { prices: [50, 200, 450, 850], boost: [0.1, 0.25, 0.4, 0.6] } },
@@ -56,6 +58,9 @@ export const BUSINESS = {
 };
 
 export const FARE_CLASSES = Object.keys(BUSINESS.fare);
+
+/** Kayıt ölçeği sürümü: 2 = 5 seviyeli atölye + 4 seviyeli bekleme salonu. Eski kayıtlar (3 / 2 seviye) yüklenirken çevrilir (Business.sanitizeBusiness). */
+export const ECON_V = 2;
 
 export function emptyLedger() {
   const l = { income: {}, expense: {} };
@@ -84,8 +89,9 @@ export function defaultBusiness() {
     settledIds: [],
     staff: { stoker: false, conductor: false, waiter: false, technician: false },
     contracts: [],
-    upgrades: { comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 }, // vagon / lokomotif yükseltme seviyeleri (0–3)
+    upgrades: { comfort: 0, kitchen: 0, boiler: 0, cylinder: 0 }, // vagon / lokomotif yükseltme seviyeleri (0–5)
     stations: {}, // durak adı → { lounge: 0–4 }
     tree: [], // geliştirme ağacında açılmış daireler (bkz. SkillTree.js)
+    econV: ECON_V,
   };
 }

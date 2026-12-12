@@ -13,20 +13,18 @@ const cap = (s) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
 const ITEM_SAY = {
   coal: (c) => `Kazan kömürle döner kaptan! Bir çuval depoya ${word(c.sack)} kürek kömür koyar; küreği alıp kazana atarsın.`,
   medkit: (c) => `Cebinde dursun: hasta yolcu çıkınca çantaya koşmadan oracıkta iyileştirirsin. ${c.medkits > 1 ? `${cap(word(c.medkits))} hastaya yeter.` : 'Tek kullanımlık.'}`,
-  tea: 'Taze demlendi! Somurtan ya da kızgın bir yolcuya ikram et, keyfi yerine gelir.',
-  blanket: 'Kalın yün battaniye. Üşüyen ya da hasta yolcuya ver, çabucak toparlanır, gönlü olur.',
+  tea: (c) => `Taze demlendi! Somurtan ya da kızgın bir yolcuya ikram et, keyfi yerine gelir.${c.teas > 1 ? ` Termosunla ${word(c.teas)} yolcuya yeter.` : ''}`,
+  blanket: (c) => `Kalın yün battaniye. Üşüyen ya da hasta yolcuya ver, çabucak toparlanır, gönlü olur.${c.blankets > 1 ? ` Bohçanda ${word(c.blankets)} tane gelir.` : ''}`,
   ticketRoll: (c) => `Yedek adisyon rulosu. Kabindeki standa dönmeden ${word(c.roll)} bilet daha kesersin.`,
-  extTube: 'Söndürücün boşaldıysa bu tüple ağzına kadar doldurursun. Yangına hazırlıklı ol!',
-  plank: 'Sağlam meşe tahta. Bir şeye çarpıp cam kırılırsa pencereyi bununla kapatırsın.',
   lantern: 'Karanlık yerlerde ve lambalar sönünce vagonlar daha aydınlık olur. Yolculuk bitene dek yanar.',
   maskCrate: 'Okyanusun altında yolcular maske ister. Bu koli kazan dairesindeki kutuya altı maske koyar.',
 };
 
-/** sack / roll / medkits: geliştirme ağacına göre çuvaldaki kürek, ruloda bilet, yedek ilk yardım adedi */
-export function itemGuide(it, { freeCoal = false, sack = 10, roll = 4, medkits = 1 } = {}) {
+/** sack / roll / medkits / teas / blankets: geliştirme ağacına göre çuvaldaki kürek, ruloda bilet, yedek ilk yardım, çay ve battaniyenin yettiği yolcu */
+export function itemGuide(it, { freeCoal = false, sack = 10, roll = 4, medkits = 1, teas = 1, blankets = 1 } = {}) {
   const s = ITEM_SAY[it.id];
   return {
-    say: (typeof s === 'function' ? s({ sack, roll, medkits }) : s) || it.effect,
+    say: (typeof s === 'function' ? s({ sack, roll, medkits, teas, blankets }) : s) || it.effect,
     info: [freeCoal ? ['🎁', 'Kesen boş ve kömürün yok: bu çuval bedava!'] : ['🪧', 'Fiyatı büfenin tabelasında yazar']],
   };
 }
@@ -114,19 +112,23 @@ export function wagonGuide(w, { chk, biz, B }) {
 
 // ------------------------------------------------------------------------------------------------ depo: atölye
 const UPGRADE_SAY = {
-  comfort: 'Konfor: koltuklara kılıf, süs, halı… Yolcular daha memnun biner ve bilete daha çok verir.',
-  kitchen: 'Mutfak: daha iyi tencere tava. Yemek ve büfe satışından daha çok kazanırsın.',
+  comfort: 'Konfor: koltuk kılıfı, pirinç başlık, halı, masa lambası, kadife perde… Yolcular daha memnun biner ve bilete daha çok verir.',
+  kitchen: 'Mutfak: daha iyi tencere tava; masalara örtü, şamdan, çiçek, lamba… Yemek ve büfe satışından daha çok kazanırsın.',
   boiler: 'Kazan verimi: aynı kömürle daha uzun gidersin; kazana daha seyrek kürek atarsın.',
   cylinder: 'Silindir: lokomotif tam gazda daha hızlı gider, seferler kısalır.',
 };
 
 export function upgradeGuide(u, { lvl, max, chk, U, biz }) {
-  const eff = {
-    comfort: ['🎫', `Her seviye bilet geliri +${pct(U.comfort.fare)}, memnuniyet artar`],
-    kitchen: ['🍲', `Her seviye yemek/büfe satışı +${pct(U.kitchen.food)}`],
-    boiler: ['♨️', `Her seviye kömür tüketimi −${pct(U.boiler.drain)}`],
-    cylinder: ['💨', `Her seviye en yüksek hız +${num(U.cylinder.topSpeed)} m/sn`],
+  // etki dizileri birikimli (BusinessConfig.upgrades): şimdiki toplam → bir sonraki seviyedeki toplam
+  const [icon, label, arr, show] = {
+    comfort: ['🎫', 'Bilet geliri', U.comfort.fare, (v) => `+${pct(v)}`],
+    kitchen: ['🍲', 'Yemek/büfe satışı', U.kitchen.food, (v) => `+${pct(v)}`],
+    boiler: ['♨️', 'Kömür tüketimi', U.boiler.drain, (v) => `−${pct(v)}`],
+    cylinder: ['💨', 'En yüksek hız', U.cylinder.topSpeed, (v) => `+${num(v)} m/sn`],
   }[u.id];
+  const at = (l) => (l > 0 ? arr[l - 1] : 0);
+  const fmt = (l) => (l > 0 ? show(at(l)) : u.id === 'cylinder' ? '0 m/sn' : '%0');
+  const eff = [icon, `${label} ${fmt(lvl)}${lvl < max ? ` → ${fmt(lvl + 1)}` : ''}`];
   const info = [['📶', `Seviye ${lvl} / ${max}`], eff];
   if (chk.price != null) info.push(['◆', `Sonraki seviye ${chk.price} prizma${u.perCar ? ' (yolcu vagonu sayısıyla artar)' : ''}`]);
   if (chk.reason === 'max') info.push(['🏁', 'En üst seviyede']);

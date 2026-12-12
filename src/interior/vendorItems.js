@@ -1,5 +1,6 @@
 // Seyyar satıcı Nuri'nin ürün tablosu: fiyat (prizma) ve etki tek yerde.
 // Fiyat o ziyarette aynı ürünün her alışında artar; yeni ziyarette sayaç sıfırlanır.
+// Yalnız trende bulunmayan ya da tükenen şeyler satılır: söndürücü kendiliğinden dolar (dolum tüpü yok), tahta kazan dairesinde bedava yığında.
 
 import { BUSINESS } from '../business/BusinessConfig.js';
 import { fxMul } from '../business/SkillTree.js';
@@ -12,8 +13,6 @@ export const VENDOR_ITEMS = [
   { id: 'tea', icon: '☕', name: 'Çay', base: 1, effect: 'Bir yolcuya ikram et: morali yükselir, kızgınlığı geçer.', thanks: 'Taze demlendi! Kime götürürseniz gönlü olur.' },
   { id: 'blanket', icon: '🧣', name: 'Battaniye', base: 2, effect: 'Üşüyen ya da hasta yolcuyu hızla iyileştirir, moralini yükseltir.', thanks: 'Yumuşacık, kalın bir battaniye. Hasta yolcu çok sever.' },
   { id: 'ticketRoll', icon: '🧾', name: 'Adisyon kağıdı rulosu', base: 1, effect: 'Yedek bilet kağıdı: kabine dönmeden 4 bilet kesersin.', thanks: 'Yedek rulo hazır, 4 bilet kesersiniz.' },
-  { id: 'extTube', icon: '🧯', name: 'Söndürücü dolum tüpü', base: 2, effect: 'Söndürücünün gazını tamamen doldurur.', thanks: 'Söndürücünüz dolu, yangına hazırsınız!' },
-  { id: 'plank', icon: '🪵', name: 'Tahta', base: 1, effect: 'Kırık pencereyi kapatmak için.', thanks: 'Sağlam meşe. Kırık cama iyi gider.' },
   { id: 'lantern', icon: '🏮', name: 'Fener', base: 3, effect: 'Karanlık biyomlarda ve lambalar sönükken ışığı güçlendirir (yolculuk boyunca).', thanks: 'Karanlıkta yolunuzu gösterir, iyi yolculuklar!' },
   { id: 'maskCrate', icon: '😷', name: 'Maske kolisi', base: 2, effect: 'Kazan dairesindeki maske kolisini 6 maskeyle doldurur (Okyanus görevi).', thanks: 'Koliyi doldurdum, altı maske daha. Su altında işe yarar.' },
 ];

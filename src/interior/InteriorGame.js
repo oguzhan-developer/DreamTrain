@@ -226,6 +226,7 @@ export class InteriorGame {
     this.gift = null;
     this.spareMedkit = 0;
     this.spareTickets = 0; // adisyon kağıdı rulosundan kalan bilet
+    this.careLeft = 0; // eldeki Nuri çayının / battaniyesinin yeteceği yolcu (termos, bohça)
     this.masks?.reset(); // Okyanus maske görevi: koli, el ve görev durumu
     this.stove = new Stove(); // yemekli vagon ocağı
     this.stoveOrder = null; // ocakta pişen siparişin görevi
@@ -949,7 +950,7 @@ export class InteriorGame {
     // --- çay ikramı (görevi olsun olmasın)
     if (h === 'tea') {
       const wasAngry = !!n.angry;
-      this.setHeld(null);
+      this._spendCare();
       n.angry = false;
       n.happy = Math.min(1.2, (n.happy ?? 1) + 0.4 * fxMul(this.game.biz.fx, 'care'));
       (n.story ??= newStoryState()).flags.tea = true; // hikâye koşulu: çay ikram edildi
@@ -966,7 +967,7 @@ export class InteriorGame {
     }
     // --- battaniye: hasta yolcuyu hızla iyileştirir, diğerlerinin morali yükselir
     if (h === 'blanket') {
-      this.setHeld(null);
+      this._spendCare();
       this.game.sfx.chime();
       (n.story ??= newStoryState()).flags.blanket = true;
       if (n.request === 'sick') {
@@ -3055,7 +3056,7 @@ export class InteriorGame {
       text: it.name,
       detail: it.effect,
       sub: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance) ? '0 ◆' : undefined, // bakiye yok + stok yok: durak başına bir çuval bedava
-      ...itemGuide(it, { freeCoal: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance), sack: COAL.sackShovels + fxAdd(this.game.biz.fx, 'sackExtra'), roll: 4 + fxAdd(this.game.biz.fx, 'roll'), medkits: 1 + fxAdd(this.game.biz.fx, 'medkit') }),
+      ...itemGuide(it, { freeCoal: it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, this.game.biz.balance), sack: COAL.sackShovels + fxAdd(this.game.biz.fx, 'sackExtra'), roll: 4 + fxAdd(this.game.biz.fx, 'roll'), medkits: 1 + fxAdd(this.game.biz.fx, 'medkit'), teas: 1 + fxAdd(this.game.biz.fx, 'teaServe'), blankets: 1 + fxAdd(this.game.biz.fx, 'blanketServe') }),
       fn: () => this._vendorBuy(v, it, idx),
     }));
     const biz = this.game.biz; // koçan teslimi gişede (bkz. _talkToClerk)
@@ -3064,8 +3065,29 @@ export class InteriorGame {
       for (let i = tabStart; i < options.length; i++) options[i].tab = t;
       tabStart = options.length;
     };
-    tagTab('hesap');
     const types = this.interior.layout.cars.map((c) => c.type);
+    // Büfe: yemekli vagon varsa çay / sandviç paketi (stok Nuri'den alınır; tezgâh malı)
+    if (types.includes('dining')) {
+      BUFFET_KINDS.forEach((kind, i) => {
+        const idx = options.length;
+        const price = biz.buffetPrice(kind); // ağaç: toptan büfe
+        const stock = biz.buffet[kind];
+        options.push({
+          icon: BUFFET_ICON[kind],
+          text: `${BUFFET_NAME[kind]} ×${BUSINESS.buffet.pack}`,
+          group: i === 0 ? 'Büfe' : null,
+          sub: `${price} ◆`,
+          sub2: `Stok ${stock}`,
+          detail: '',
+          html: `<span><b class="wg-price">${price} ◆</b></span><span>${BUFFET_ICON[kind]} ${stock}</span>`,
+          cta: 'Satın al',
+          ...buffetGuide(kind, { name: BUFFET_NAME[kind], pack: BUSINESS.buffet.pack, price, stock, max: BUSINESS.buffet.max, sale: buffetSale(kind), balance: biz.balance }),
+          disabled: biz.balance < price || stock + BUSINESS.buffet.pack > BUSINESS.buffet.max,
+          fn: () => this._vendorBuyBuffet(v, kind, idx),
+        });
+      });
+    }
+    tagTab('hesap');
     // Hat: rotalar (yalnızca durakta seçilir; kilitliler soluk kart + kilit nedeni)
     ROUTE_ORDER.forEach((id, i) => {
       const r = ROUTES[id];
@@ -3135,28 +3157,6 @@ export class InteriorGame {
       });
     });
     tagTab('depo');
-    // Büfe: yemekli vagon varsa çay / sandviç paketi (stok Nuri'den alınır)
-    if (types.includes('dining')) {
-      BUFFET_KINDS.forEach((kind, i) => {
-        const idx = options.length;
-        const price = biz.buffetPrice(kind); // ağaç: toptan büfe
-        const stock = biz.buffet[kind];
-        options.push({
-          icon: BUFFET_ICON[kind],
-          text: `${BUFFET_NAME[kind]} ×${BUSINESS.buffet.pack}`,
-          group: i === 0 ? 'Büfe' : null,
-          sub: `${price} ◆`,
-          sub2: `Stok ${stock}`,
-          detail: '',
-          html: `<span><b class="wg-price">${price} ◆</b></span><span>${BUFFET_ICON[kind]} ${stock}</span>`,
-          cta: 'Satın al',
-          ...buffetGuide(kind, { name: BUFFET_NAME[kind], pack: BUSINESS.buffet.pack, price, stock, max: BUSINESS.buffet.max, sale: buffetSale(kind), balance: biz.balance }),
-          disabled: biz.balance < price || stock + BUSINESS.buffet.pack > BUSINESS.buffet.max,
-          fn: () => this._vendorBuyBuffet(v, kind, idx),
-        });
-      });
-    }
-    tagTab('personel');
     // Sözleşme: durakta 2 posta teklifi (itibar kilidi; en fazla 2 aktif)
     const stopNo = this.stopStation?.no;
     if (stopNo != null) {
@@ -3410,7 +3410,7 @@ export class InteriorGame {
     const freeCoal = it.id === 'coal' && !v.freeCoal && freeCoalSack(this.coal, g.biz.balance); // takılıp kalmasın: durak başına bir çuval bedava
     const price = freeCoal ? 0 : vendorPrice(it, v.buys[it.id] || 0);
     const again = (line) => this._talkToVendor(v, idx, line);
-    if (['tea', 'blanket', 'plank'].includes(it.id) && this.held) {
+    if (['tea', 'blanket'].includes(it.id) && this.held) {
       g.sfx.invalid();
       return again('Eliniz dolu kaptan, önce elinizdekini bırakın.');
     }
@@ -3437,18 +3437,14 @@ export class InteriorGame {
         break;
       case 'tea':
         this.setHeld('tea');
+        this.careLeft = 1 + fxAdd(g.biz.fx, 'teaServe'); // ağaç: termos (bir çay birden çok yolcuya)
         break;
       case 'blanket':
         this.setHeld('blanket');
+        this.careLeft = 1 + fxAdd(g.biz.fx, 'blanketServe'); // ağaç: battaniye bohçası
         break;
       case 'ticketRoll':
         this.spareTickets = (this.spareTickets || 0) + 4 + fxAdd(g.biz.fx, 'roll');
-        break;
-      case 'extTube':
-        this.extFuel = this._extMax();
-        break;
-      case 'plank':
-        this.setHeld('plank');
         break;
       case 'lantern':
         this.lantern = true;
@@ -4391,10 +4387,10 @@ export class InteriorGame {
       }
     }
     // söndürücü yalnızca sol tıkla sıkılır (E standdan alırken püskürtmesin)
-    if (this.held?.type !== 'extinguisher') this.extFuel = Math.min(this._extMax(), this.extFuel + dt * 0.4 * fxMul(g.biz.fx, 'extRefill')); // standda yavaşça dolar (ağaç: büyük tüp, hızlı dolum)
+    if (this.held?.type !== 'extinguisher') this.extFuel = Math.min(this._extMax(), this.extFuel + dt * 0.4); // elden bırakınca yavaşça dolar (15 sn gaz; bir yangın ≈ 1,4 sn'de söner)
     else if (g.input.isDown('use') && this.extFuel <= 0 && !(this._extWarn > 0)) {
-      this._extWarn = 3;
-      this.popup("Söndürücü boş — Nuri'den dolum tüpü al ya da standa asıp bekle", 'warn');
+      this._extWarn = 0.5; // boş: ağızdan kuru bir püf çıkar, tık sesi gelir (yazı yok); standa asınca dolar
+      this._sputterWant = true;
       g.sfx.invalid();
     }
     if (this._extWarn > 0) this._extWarn -= dt;
@@ -4523,7 +4519,8 @@ export class InteriorGame {
 
   /** Söndürücü spreyi: parçacıklar oyuncunun bulunduğu vagonun yerel uzayında yaşar,
    *  böylece tren hızla ilerlerken geride kalmaz ve tam bakılan yöne gider. */
-  _emitSpray(camPos, camDir) {
+  /** dry: boş söndürücünün kuru püfü (tek, gri, yavaş ve kısa ömürlü bulut) */
+  _emitSpray(camPos, camDir, dry = false) {
     const view = this.interior.viewOf(this.interior.layout.nearestCar(this.game.fps.pos.u));
     if (!view) return;
     const grp = view.group;
@@ -4537,15 +4534,16 @@ export class InteriorGame {
     dirL.copy(aim.sub(nozzle)).normalize().applyQuaternion(this._sprayQ).normalize();
     grp.worldToLocal(nozzle);
     this.sprayParts ??= [];
-    for (let k = 0; k < 3; k++) {
-      const spr = kit.halo(0xffffff, 0.2, 0.75);
+    for (let k = 0; k < (dry ? 1 : 3); k++) {
+      const spr = kit.halo(dry ? 0xa8a8a8 : 0xffffff, dry ? 0.14 : 0.2, 0.75);
       spr.material = spr.material.clone();
       spr.material.blending = THREE.NormalBlending;
       spr.position.copy(nozzle);
       grp.add(spr);
-      const sp = 6 + Math.random() * 2.5;
+      const sp = dry ? 0.8 + Math.random() * 0.5 : 6 + Math.random() * 2.5;
       const vel = new THREE.Vector3(dirL.x + (Math.random() - 0.5) * 0.16, dirL.y + (Math.random() - 0.5) * 0.16, dirL.z + (Math.random() - 0.5) * 0.16).multiplyScalar(sp);
-      this.sprayParts.push({ spr, grp, vel, life: 0.55, max: 0.55 });
+      const life = dry ? 0.35 : 0.55;
+      this.sprayParts.push({ spr, grp, vel, life, max: life });
     }
   }
 
@@ -4606,6 +4604,12 @@ export class InteriorGame {
       this.game.sfx.voice({ pitch: (n.voicePitch || 1) * 1.25, syllables: 6 });
       this.popup(`${n.name}: "${pick(['Yangın! Yardım edin!', 'Kapı açılmıyor, kurtarın bizi!', 'Kaptan, çabuk olun!'])}"`, 'warn');
     }
+  }
+
+  /** Nuri'nin çayı / battaniyesi bir yolcuya verildi: termos / bohçada kalan varsa elde kalır, sonuncusunda el boşalır */
+  _spendCare() {
+    this.careLeft = Math.max(0, (this.careLeft || 1) - 1);
+    if (!this.careLeft) this.setHeld(null);
   }
 
   /** Levye ile sıkışan kapıyı zorlayarak aç (kısa animasyon) */
@@ -4685,7 +4689,7 @@ export class InteriorGame {
 
   /** Söndürücü gazı, sn (ağaç: büyük tüp) */
   _extMax() {
-    return EXT_MAX * fxMul(this.game.biz.fx, 'extMax');
+    return EXT_MAX;
   }
 
   /** Yolcunun bir sonraki atıştırmalık isteğine kalan süre (ağaç: vitrin dolabı) */
@@ -4822,10 +4826,11 @@ export class InteriorGame {
     const bt = bv ? bv.tilt : 0;
     this.hand.position.set(0.32 + bobX + this._swayX - st * 0.08 - bt * 0.1, -0.3 + bobY + this._swayY - 0.32 * (1 - k) + st * 0.06 + bt * 0.06, -0.55 - st * 0.28 - bt * 0.12);
     this.hand.rotation.set(-0.5 * (1 - k) - st * 0.45 - bt * 0.9, 0, 0);
-    if (this._sprayWant) {
-      this._sprayWant = false;
+    if (this._sprayWant || this._sputterWant) {
+      const dry = !this._sprayWant;
+      this._sprayWant = this._sputterWant = false;
       g.camera.updateMatrixWorld(true);
-      this._emitSpray(g.camera.getWorldPosition(_v), g.camera.getWorldDirection(_dir));
+      this._emitSpray(g.camera.getWorldPosition(_v), g.camera.getWorldDirection(_dir), dry);
     }
 
     // Oyuncu ışığı

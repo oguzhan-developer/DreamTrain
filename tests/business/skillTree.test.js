@@ -112,6 +112,18 @@ describe('Etkiler', () => {
     expect(fxMul({ coalDrain: -5 }, 'coalDrain')).toBe(0.1);
   });
 
+  it('söndürücü daireleri kalktı (söndürücü hiç bitmiyordu); aynı kimlikler işe yarar ekipmana dönüştü, eski kayıt bozulmaz', () => {
+    expect(FX_KEYS).not.toContain('extMax');
+    expect(FX_KEYS).not.toContain('extRefill');
+    expect(TREE.capt_ext1.fx).toEqual({ teaServe: 1 });
+    expect(TREE.capt_ext2.fx).toEqual({ blanketServe: 1 });
+    expect(TREE.capt_legend.fx).not.toHaveProperty('extMax');
+    const saved = ['capt_walk1', 'capt_run1', 'capt_run2', 'capt_ext1', 'capt_ext2', 'capt_medkit', 'capt_roll', 'capt_legend'];
+    expect(sanitizeTree(saved).sort()).toEqual(saved.slice().sort());
+    expect(treeEffects(['capt_ext1', 'capt_ext2']).teaServe).toBe(1);
+    expect(fxText('teaServe', 1)).toBe('+1 yolcu');
+  });
+
   it('etki metni', () => {
     expect(fxText('coalDrain', -0.04)).toBe('−%4');
     expect(fxText('topSpeed', 0.4)).toBe('+0,4 m/s');

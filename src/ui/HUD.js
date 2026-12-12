@@ -335,7 +335,7 @@ export class HUD {
       html += `<div class="map-car ${car.type} ${here ? 'here' : ''}" style="flex:${w}"><span>${names[car.type]}${car.index ? ' ' + car.index : ''}</span><i>${m.task.join('')}${m.find.join('')}</i><u>${m.gear.join('')}</u>${here ? '<em>▼ SEN</em>' : ''}</div>`;
     }
     html += '</div>';
-    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya', blanket: 'Battaniye', mask: `Maske ×${ig.masks?.hand || 0}` }[held];
+    const heldName = { shovel: 'Kürek', shovelCoal: 'Kürek (kömürlü)', extinguisher: 'Söndürücü', medkit: 'İlk yardım çantası', ticketPad: 'Adisyon kağıdı', crowbar: 'Levye', tea: ig.careLeft > 1 ? `Çay ×${ig.careLeft}` : 'Çay', suitcase: 'Bavul', camera: 'Fotoğraf makinesi', plank: 'Tahta', lostItem: 'Kayıp eşya', blanket: ig.careLeft > 1 ? `Battaniye ×${ig.careLeft}` : 'Battaniye', mask: `Maske ×${ig.masks?.hand || 0}` }[held];
     html += `<div class="map-legend">❗ seslenen yolcu · 📍 aranan eşyanın yeri · 👤 kaçak yolcu · 🎭 maskesiz yolcu · 🧯✚🧾😷⛏ standlar (soluksa boş)${heldName ? ` · <b>Elinde: ${heldName}</b>` : ''}</div>`;
     const z = g.switches.activeZone();
     if (z && z.windowOpen) {

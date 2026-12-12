@@ -1,6 +1,6 @@
 // İşletme: ekonomi + bilet muhasebesi + kalıcılık köprüsü (saf mantık; Three.js ve DOM yok).
 // Oyun tek bir `game.biz` nesnesi tutar; InteriorGame yalnızca olay çağırır.
-import { BUSINESS, defaultBusiness, defaultStats, emptyLedger } from './BusinessConfig.js';
+import { BUSINESS, ECON_V, defaultBusiness, defaultStats, emptyLedger } from './BusinessConfig.js';
 import { TicketSystem, TICKET } from './TicketSystem.js';
 import { EconomySystem } from './EconomySystem.js';
 import { sanitizeCars } from './Cars.js';
@@ -8,7 +8,7 @@ import { ROUTES, routeOf, sanitizeRoute, sanitizeLeg, canSelect } from './Routes
 import { clampRep, repDelta, pickFareClass } from './Reputation.js';
 import { sanitizeContracts, canAccept, resolveArrival, resolveMiss, offersFor } from './Contracts.js';
 import { STAFF, sanitizeStaff, canHire, payWages } from './Staff.js';
-import { sanitizeUpgrades, sanitizeStations, canUpgrade, canInvest, loungeLevel, comfortFareMul, UPGRADES } from './Upgrades.js';
+import { sanitizeUpgrades, sanitizeStations, canUpgrade, canInvest, loungeLevel, comfortFareMul, UPGRADES, legacyUpgrades, legacyStations } from './Upgrades.js';
 import { sanitizeTree, treeEffects, canUnlock, fxMul } from './SkillTree.js';
 
 /** Kayıttan okunan `business` bloğunu güvenli biçime getirir (eksik/bozuk alanlar varsayılanla doldurulur). */
@@ -16,6 +16,7 @@ export function sanitizeBusiness(b) {
   const d = defaultBusiness();
   if (!b || typeof b !== 'object') return d;
   const num = (x, def, min = 0) => (Number.isFinite(x) ? Math.max(min, x) : def);
+  const legacy = !(b.econV >= ECON_V); // eski ölçek (atölye 3, bekleme salonu 2 seviye): seviyeler yeni merdivene çevrilir
   const out = {
     balance: num(b.balance, d.balance),
     reputation: clampRep(Number.isFinite(b.reputation) ? b.reputation : d.reputation),
@@ -30,8 +31,8 @@ export function sanitizeBusiness(b) {
     ticketSeq: Math.floor(num(b.ticketSeq, 0)),
     staff: sanitizeStaff(b.staff),
     contracts: sanitizeContracts(b.contracts, BUSINESS.contracts.maxActive + BUSINESS.post.slots),
-    upgrades: sanitizeUpgrades(b.upgrades),
-    stations: sanitizeStations(b.stations),
+    upgrades: sanitizeUpgrades(legacy ? legacyUpgrades(b.upgrades) : b.upgrades),
+    stations: sanitizeStations(legacy ? legacyStations(b.stations) : b.stations),
     tree: sanitizeTree(b.tree),
     settledIds: Array.isArray(b.settledIds) ? b.settledIds.filter((x) => typeof x === 'string').slice(-BUSINESS.settledIdsMax) : [],
   };
@@ -66,7 +67,7 @@ export class Business {
     this.buffet = b.buffet; // { tea, sandwich }
     this.staff = b.staff; // { stoker, conductor, waiter, technician } boolean
     this.contracts = b.contracts; // aktif posta sözleşmeleri [{ id, toNo, dueNo, reward }]
-    this.upgrades = b.upgrades; // { comfort, kitchen, boiler, cylinder } seviye 0–3
+    this.upgrades = b.upgrades; // { comfort, kitchen, boiler, cylinder } seviye 0–5
     this.stations = b.stations; // durak adı → { lounge: 1–4 }
     this.tree = b.tree; // geliştirme ağacında açılmış daireler (SkillTree.js)
     this._applyTree();
@@ -178,7 +179,7 @@ export class Business {
     return true;
   }
 
-  /** Bu durağın bekleme salonu seviyesi (0–2) */
+  /** Bu durağın bekleme salonu seviyesi (0–4) */
   stationLevel(name) {
     return loungeLevel(this.stations, name);
   }
@@ -351,6 +352,7 @@ export class Business {
       upgrades: { ...this.upgrades },
       stations: JSON.parse(JSON.stringify(this.stations)),
       tree: this.tree.slice(),
+      econV: ECON_V,
       ledger: e.ledger,
       tripNo: e.tripNo,
       ticketSeq: this.tickets.seq,

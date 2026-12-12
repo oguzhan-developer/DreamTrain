@@ -133,10 +133,12 @@ Dallar: Kondisyon · Ekipman · Şans · Zirve
 | 🦵 Maratoncu | Kondisyon | 300 | Koşma hızı +%8; Yürüme hızı +%4 | Koşucu |
 | 🥾 Rahat ayakkabı | Kondisyon | 120 | Yürüme hızı +%6 | Hafif adım |
 | 🫁 Derin nefes | Kondisyon | 220 | Koşu dayanıklılığı +%30 | Rahat ayakkabı |
-| 🧯 Büyük tüp | Ekipman | 35 | Söndürücü kapasitesi +%30 | — (kök) |
-| 💨 Hızlı dolum | Ekipman | 140 | Söndürücünün standda dolma hızı +%100 | Büyük tüp |
-| 💊 Çifte ecza | Ekipman | 120 | Yedek ilk yardım alışı +1 adet | Büyük tüp |
-| 🧾 Kalın rulo | Ekipman | 90 | Rulo başına bilet +2 bilet | Büyük tüp |
+| 🫖 Termos | Ekipman | 35 | Nuri'nin bir çayıyla ikram edilen yolcu +1 | — (kök) |
+| 🧺 Battaniye bohçası | Ekipman | 140 | Nuri'nin bir battaniye alışıyla ısınan yolcu +1 | Termos |
+| 💊 Çifte ecza | Ekipman | 120 | Yedek ilk yardım alışı +1 adet | Termos |
+| 🧾 Kalın rulo | Ekipman | 90 | Rulo başına bilet +2 bilet | Termos |
 | 🍀 Şanslı durak | Şans | 80 | Durak hediyesi olasılığı +%15 | — (kök) |
 | 🎁 Hediye avcısı | Şans | 300 | Durak hediyesi olasılığı +%20 | Şanslı durak |
-| 🧭 Efsane kaptan | Zirve | 1000 | Koşma hızı +%6; Söndürücü kapasitesi +%20 | Maratoncu **ve** Hızlı dolum |
+| 🧭 Efsane kaptan | Zirve | 1000 | Koşma hızı +%6; Yedek ilk yardım alışı +1 adet | Maratoncu **ve** Battaniye bohçası |
+
+> Ekipman dalı eskiden söndürücüyü büyütüp hızlı dolduruyordu (Büyük tüp, Hızlı dolum). Söndürücü hiç bitmediği için (15 sn gaz, bir yangın ≈ 1,4 sn'de söner, en çok 3 yangın, elden bırakınca kendiliğinden dolar) bu daireler işe yaramıyordu; aynı kimlikler (`capt_ext1`, `capt_ext2`) Nuri'den alınan çay ve battaniyenin birden çok yolcuya yetmesine dönüştü, böylece eski kayıtlar bozulmaz.

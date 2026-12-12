@@ -4,6 +4,7 @@ import { BIOMES, MICRO_BIOMES } from '../config/biomeConfig.js';
 import { STATE } from '../core/GameState.js';
 import { offersFor } from '../business/Contracts.js';
 import { WATER } from '../business/OperatingCosts.js';
+import { MAX_LEVEL, LOUNGE_MAX } from '../business/Upgrades.js';
 
 export class DebugSystem {
   constructor(game) {
@@ -164,19 +165,19 @@ export class DebugSystem {
         if (v) game.persistBusiness();
         return !!v;
       },
-      /** Test: yükseltme seviyesi ayarla (kurallar ve bakiye atlanır; 0–3). Örn. __RT.upgrade('comfort', 2); argümansız: tüm seviyeler */
+      /** Test: yükseltme seviyesi ayarla (kurallar ve bakiye atlanır; 0–5). Örn. __RT.upgrade('comfort', 2); argümansız: tüm seviyeler */
       upgrade: (id, level) => {
         if (id !== undefined && game.biz.upgrades[id] !== undefined) {
-          game.biz.upgrades[id] = Math.max(0, Math.min(3, Math.floor(+level) || 0));
+          game.biz.upgrades[id] = Math.max(0, Math.min(MAX_LEVEL, Math.floor(+level) || 0));
           game.interior.setUpgrades(game.biz.upgrades);
           game.persistBusiness();
         }
         return { ...game.biz.upgrades };
       },
-      /** Test: durak bekleme salonu seviyesi (0–2; kurallar atlanır). Örn. __RT.invest('Ay Işığı', 2); argümansız: tüm istasyonlar */
+      /** Test: durak bekleme salonu seviyesi (0–4; kurallar atlanır). Örn. __RT.invest('Ay Işığı', 2); argümansız: tüm istasyonlar */
       invest: (name, level) => {
         if (typeof name === 'string' && name) {
-          const l = Math.max(0, Math.min(2, Math.floor(+level) || 0));
+          const l = Math.max(0, Math.min(LOUNGE_MAX, Math.floor(+level) || 0));
           if (l) game.biz.stations[name] = { lounge: l };
           else delete game.biz.stations[name];
           game.persistBusiness();

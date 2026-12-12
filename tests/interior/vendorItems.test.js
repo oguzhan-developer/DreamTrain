@@ -2,9 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { VENDOR_ITEMS, vendorPrice } from '../../src/interior/vendorItems.js';
 
 describe('satıcı fiyatları', () => {
-  it('en az 8 ürün ve benzersiz kimlik', () => {
-    expect(VENDOR_ITEMS.length).toBeGreaterThanOrEqual(8);
+  it('en az 7 ürün ve benzersiz kimlik', () => {
+    expect(VENDOR_ITEMS.length).toBeGreaterThanOrEqual(7);
     expect(new Set(VENDOR_ITEMS.map((i) => i.id)).size).toBe(VENDOR_ITEMS.length);
+  });
+
+  it('trende zaten bedava olan ya da hiç tükenmeyen şey satılmaz: söndürücü dolum tüpü (söndürücü kendiliğinden dolar), tahta (kazan dairesinde yığın)', () => {
+    const ids = VENDOR_ITEMS.map((i) => i.id);
+    expect(ids).not.toContain('extTube');
+    expect(ids).not.toContain('plank');
   });
 
   it('aynı ürün her alışta pahalılaşır', () => {

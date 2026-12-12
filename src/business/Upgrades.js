@@ -60,19 +60,24 @@ export function canUpgrade(id, business, layoutTypes = []) {
 }
 
 // ---------------------------------------------------------------------------------------------- etkiler
-/** Bilet ücreti çarpanı (konfor): +%10 / seviye, tüm yolcu vagonlarına uygulanır */
-export const comfortFareMul = (up) => 1 + U.comfort.fare * level(up?.comfort);
-/** Yolcunun başlangıç memnuniyeti (1 + 0,05 / seviye; üst sınır oyundaki 1,2) */
-export const comfortHappyStart = (up) => Math.min(1.2, 1 + U.comfort.happy * level(up?.comfort));
-/** Yemek / büfe satış çarpanı (mutfak): +%15 / seviye */
-export const kitchenMul = (up) => 1 + U.kitchen.food * level(up?.kitchen);
-/** Tam gaz hedef hızına eklenen m/s (silindir) */
-export const topSpeedBonus = (up) => U.cylinder.topSpeed * level(up?.cylinder);
-/** Kazan tüketim çarpanı: kazan verimi (−%12 / seviye) × yük vagonu gibi ağır vagonlar (WAGONS[t].drainExtra) */
+/** Birikimli etki dizisinden seviyenin toplam etkisi (0. seviyede 0) */
+const atLevel = (arr, lvl) => (lvl > 0 ? arr[Math.min(lvl, arr.length) - 1] : 0);
+const MAIN_FX = { comfort: U.comfort.fare, kitchen: U.kitchen.food, boiler: U.boiler.drain, cylinder: U.cylinder.topSpeed };
+/** Yükseltmenin o seviyedeki ana etkisi: konfor bilet ücreti, mutfak satış (oran), kazan tüketim azalması (oran), silindir m/s */
+export const upgradeEffect = (id, lvl) => atLevel(MAIN_FX[id] ?? [], level(lvl));
+/** Bilet ücreti çarpanı (konfor; 5. seviyede +%30), tüm yolcu vagonlarına uygulanır */
+export const comfortFareMul = (up) => 1 + atLevel(U.comfort.fare, level(up?.comfort));
+/** Yolcunun başlangıç memnuniyeti (5. seviyede 1,15; üst sınır oyundaki 1,2) */
+export const comfortHappyStart = (up) => Math.min(1.2, 1 + atLevel(U.comfort.happy, level(up?.comfort)));
+/** Yemek / büfe satış çarpanı (mutfak; 5. seviyede +%45) */
+export const kitchenMul = (up) => 1 + atLevel(U.kitchen.food, level(up?.kitchen));
+/** Tam gaz hedef hızına eklenen m/s (silindir; 5. seviyede +4,5) */
+export const topSpeedBonus = (up) => atLevel(U.cylinder.topSpeed, level(up?.cylinder));
+/** Kazan tüketim çarpanı: kazan verimi (5. seviyede −%36) × yük vagonu gibi ağır vagonlar (WAGONS[t].drainExtra) */
 export function drainMultiplier(up, layoutTypes = []) {
   let extra = 0;
   for (const t of layoutTypes) extra += WAGONS[t]?.drainExtra ?? 0;
-  return Math.max(0.1, 1 - U.boiler.drain * level(up?.boiler)) * (1 + extra);
+  return Math.max(0.1, 1 - atLevel(U.boiler.drain, level(up?.boiler))) * (1 + extra);
 }
 
 // ---------------------------------------------------------------------------------------------- istasyon yatırımları
@@ -96,6 +101,27 @@ export function sanitizeStations(s) {
 }
 
 export const loungeLevel = (stations, name) => stations?.[name]?.lounge ?? 0;
+
+/**
+ * Eski kayıt ölçeği (ECON_V < 2: atölye 3, bekleme salonu 2 seviyeydi) → yeni seviye.
+ * Her eski seviye, etkisi eskisinden az olmayan en yakın yeni seviyeye gider (konfor 1 → 2: +%10 → +%10, 2 → 4, 3 → 5).
+ */
+export const LEGACY_LEVEL = [0, 2, 4, 5];
+export function legacyUpgrades(u) {
+  if (!u || typeof u !== 'object') return u;
+  const out = { ...u };
+  for (const id of UPGRADE_ORDER) if (Number.isFinite(u[id]) && u[id] >= 1 && u[id] <= 3) out[id] = LEGACY_LEVEL[Math.floor(u[id])];
+  return out;
+}
+export function legacyStations(s) {
+  if (!s || typeof s !== 'object') return s;
+  const out = {};
+  for (const [name, rec] of Object.entries(s)) {
+    const l = rec && typeof rec === 'object' ? rec.lounge : null;
+    out[name] = Number.isFinite(l) && l >= 1 && l <= 2 ? { ...rec, lounge: LEGACY_LEVEL[Math.floor(l)] } : rec;
+  }
+  return out;
+}
 /** Bekleme salonu seviyesine göre o duraktaki bekleyen yolcu çarpanı (1 / 1,1 / 1,25 / 1,4 / 1,6) */
 export const loungeMul = (lvl) => 1 + (L.boost[Math.max(0, Math.min(LOUNGE_MAX, lvl | 0)) - 1] ?? 0);
 /** Bir sonraki bekleme salonu seviyesinin bedeli; azami seviyedeyse null */

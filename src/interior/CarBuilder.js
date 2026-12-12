@@ -2004,18 +2004,49 @@ export function applyCarUpgrades(view, up) {
       parts.push(part(PRIM.box, 0x7a1426, { p: [0, F + 0.014, 0], s: [0.7, 0.01, car.len - 1.0] })); // koridor halısı
       for (const s of [-1, 1]) parts.push(part(PRIM.box, BRASS, { p: [s * 0.36, F + 0.02, 0], s: [0.03, 0.01, car.len - 1.0] }));
     }
+    // pencere başına (bagaj rafları pencerelerin üstündedir): 4. seviye masa lambası, 5. seviye kadife perde
+    for (const r of up.comfort >= 4 ? view.racks || [] : []) {
+      const side = Math.sign(r.x);
+      const lx = side * (hw - 0.2);
+      parts.push(part(PRIM.cyl, BRASS, { p: [lx, F + 0.785, r.z + 0.1], s: [0.09, 0.03, 0.09] })); // lamba ayağı
+      parts.push(part(PRIM.cyl, BRASS, { p: [lx, F + 0.9, r.z + 0.1], s: [0.025, 0.22, 0.025] }));
+      parts.push(part(PRIM.sphere, 0xffe6a0, { p: [lx, F + 0.99, r.z + 0.1], s: 0.06 })); // ampul
+      parts.push(part(PRIM.cone, 0x2f6b4a, { p: [lx, F + 1.04, r.z + 0.1], s: [0.2, 0.12, 0.2] })); // yeşil abajur
+      if (up.comfort >= 5) {
+        const cx = side * (hw - 0.07);
+        for (const dz of [-1, 1]) {
+          const cz = r.z + dz * (CAR.winW / 2 + 0.04);
+          parts.push(part(PRIM.box, 0x1e6b70, { p: [cx, F + 1.6, cz], s: [0.05, 1.6, 0.2] })); // turkuaz kadife perde (bordo duvardan ayrılsın)
+          parts.push(part(PRIM.box, BRASS, { p: [cx, F + 1.3, cz], s: [0.07, 0.04, 0.22] })); // pirinç perde bağı
+        }
+        parts.push(part(PRIM.box, 0x1e6b70, { p: [cx, F + CAR.winTop + 0.02, r.z], s: [0.05, 0.2, CAR.winW + 0.5] })); // saçak
+        parts.push(part(PRIM.box, BRASS, { p: [side * (hw - 0.1), F + CAR.winTop - 0.08, r.z], s: [0.02, 0.025, CAR.winW + 0.5] })); // saçağın pirinç şeridi
+      }
+    }
   } else if (car.type === 'dining' && up.kitchen > 0) {
     const x = hw - 0.42;
     for (const tz of DINING_TABLE_Z) {
-      parts.push(part(PRIM.box, up.kitchen >= 3 ? 0xf6e8c8 : 0xf4f4ff, { p: [x, F + 0.742, tz], s: [0.84, 0.012, 0.76] })); // masa örtüsü
-      parts.push(part(PRIM.box, up.kitchen >= 3 ? 0x2a4a8a : 0xc03a3a, { p: [x, F + 0.742, tz], s: [0.84, 0.014, 0.12] })); // şerit
+      const fine = up.kitchen >= 4; // krem örtü, lacivert şerit, altın tabaklar
+      parts.push(part(PRIM.box, fine ? 0xf6e8c8 : 0xf4f4ff, { p: [x, F + 0.742, tz], s: [0.84, 0.012, 0.76] })); // masa örtüsü
+      parts.push(part(PRIM.box, fine ? 0x2a4a8a : 0xc03a3a, { p: [x, F + 0.742, tz], s: [0.84, 0.014, 0.12] })); // şerit
       if (up.kitchen >= 2) {
         parts.push(part(PRIM.cyl, BRASS, { p: [x, F + 0.82, tz + 0.2], s: [0.05, 0.14, 0.05] })); // şamdan
         parts.push(part(PRIM.sphere, 0xffd070, { p: [x, F + 0.92, tz + 0.2], s: [0.035, 0.06, 0.035] }));
       }
       if (up.kitchen >= 3) {
+        parts.push(part(PRIM.cyl, 0x5a8fc8, { p: [x + 0.25, F + 0.815, tz - 0.05], s: [0.08, 0.14, 0.08] })); // cam vazo
+        parts.push(part(PRIM.sphere, 0x4f9a5a, { p: [x + 0.25, F + 0.9, tz - 0.05], s: 0.08 })); // yapraklar
+        parts.push(part(PRIM.sphere, 0xf2a7c3, { p: [x + 0.23, F + 0.94, tz - 0.03], s: 0.06 })); // çiçek
+        parts.push(part(PRIM.sphere, 0xffd36b, { p: [x + 0.27, F + 0.93, tz - 0.08], s: 0.05 }));
+      }
+      if (fine) {
         parts.push(part(PRIM.cyl, GOLD, { p: [x, F + 0.76, tz - 0.12], s: [0.26, 0.015, 0.26] })); // altın tabak
         parts.push(part(PRIM.cyl, GOLD, { p: [x, F + 0.76, tz + 0.02], s: [0.2, 0.015, 0.2] }));
+      }
+      if (up.kitchen >= 5) {
+        parts.push(part(PRIM.cyl, BRASS, { p: [x, F + 2.78, tz], s: [0.02, 0.75, 0.02] })); // tavandan sarkan lamba
+        parts.push(part(PRIM.sphere, 0xffe6a0, { p: [x, F + 2.3, tz], s: 0.09 }));
+        parts.push(part(PRIM.cone, BRASS, { p: [x, F + 2.36, tz], s: [0.32, 0.16, 0.32] }));
       }
     }
   }
