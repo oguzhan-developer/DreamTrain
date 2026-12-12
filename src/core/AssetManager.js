@@ -178,6 +178,70 @@ export function loadModel(name) {
   return modelCache.get(name).then((root) => root.clone(true));
 }
 
+// Önceden yüklenmiş modeller: ad -> [{ geo, mat }] (geometri modelin kendi uzayında, düğüm dönüşümleri uygulanmış)
+const bakedSources = new Map();
+
+/**
+ * Modelleri oyun kurulmadan önce yükler; ardından bakeModel eşzamanlı kullanılabilir.
+ * Yüklenemeyen model atlanır (çağıran kod prosedürel yedeğe düşer).
+ * @param {string[]} names
+ */
+export async function preloadModels(names) {
+  await Promise.all(
+    names.map((name) =>
+      gltfLoader
+        .loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`)
+        .then((gltf) => {
+          gltf.scene.updateMatrixWorld(true);
+          const list = [];
+          gltf.scene.traverse((o) => {
+            if (!o.isMesh) return;
+            const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+            for (const key of Object.keys(geo.attributes)) if (key !== 'position' && key !== 'normal') geo.deleteAttribute(key);
+            const mat = o.material;
+            mat.metalness = Math.min(mat.metalness, 0.75); // ortam haritası yok: oyunun metal görünümüyle eşle
+            mat.userData.shared = true;
+            list.push({ geo, mat });
+          });
+          bakedSources.set(name, list);
+        })
+        .catch((e) => console.warn(`[model] ${name} yüklenemedi`, e)),
+    ),
+  );
+}
+
+/** Model önceden yüklendiyse true. */
+export function hasModel(name) {
+  return bakedSources.has(name);
+}
+
+/**
+ * Bir modelin birçok kopyasını materyal başına TEK mesh'te birleştirir (az çizim çağrısı).
+ * @param {string} name
+ * @param {THREE.Matrix4[]} matrices her kopyanın dönüşümü
+ * @returns {THREE.Group|null} çocuklar: materyal başına bir mesh (mesh.name = materyal adı)
+ */
+export function bakeModel(name, matrices) {
+  const list = bakedSources.get(name);
+  if (!list || !matrices.length) return null;
+  const byMat = new Map();
+  for (const { geo, mat } of list) {
+    const arr = byMat.get(mat) || [];
+    for (const m of matrices) arr.push(geo.clone().applyMatrix4(m));
+    byMat.set(mat, arr);
+  }
+  const group = new THREE.Group();
+  for (const [mat, geos] of byMat) {
+    const g = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (geos.length > 1) for (const x of geos) x.dispose();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.name = mat.name;
+    group.add(mesh);
+  }
+  return group;
+}
+
 /** Bir Object3D ağacını ve kaynaklarını serbest bırakır (paylaşımlı olmayan). */
 export function disposeTree(obj) {
   obj.traverse((o) => {

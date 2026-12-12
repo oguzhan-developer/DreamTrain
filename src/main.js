@@ -10,6 +10,8 @@ import '../styles/animations.css';
 import { Game } from './core/Game.js';
 import { UIController } from './ui/UIController.js';
 import { DebugSystem } from './systems/DebugSystem.js';
+import { preloadModels } from './core/AssetManager.js';
+import { CAR_MODELS } from './interior/CarBuilder.js';
 
 const fill = document.getElementById('loading-fill');
 const text = document.getElementById('loading-text');
@@ -37,6 +39,7 @@ async function boot() {
     setP(0.2);
     await new Promise((r) => setTimeout(r, 0));
     text.textContent = 'Dünyalar katlanıyor…';
+    await preloadModels(CAR_MODELS);
     const game = new Game(document.getElementById('game-container'));
     setP(0.6);
     new UIController(game);

@@ -6,8 +6,17 @@ import { kit } from '../biomes/kit.js';
 import { CAR } from './TrainLayout.js';
 import { TRAIN_SKINS } from '../train/TrainSkins.js';
 import { INGREDIENTS } from './KitchenSystem.js';
+import { bakeModel, hasModel } from '../core/AssetManager.js';
 
 const { part, merge, PRIM } = kit;
+
+/** Blender'da üretilen vagon modelleri (public/models). Oyun kurulmadan önce yüklenir; yoksa prosedürel yedek. */
+export const CAR_MODELS = ['koltuk', 'tavan_lambasi', 'bagaj_rafi', 'pencere_masasi'];
+const _mx = new THREE.Matrix4();
+/** Konum + Y ekseni dönüşü matrisi */
+function placeAt(x, y, z, rotY = 0) {
+  return _mx.makeRotationY(rotY).setPosition(x, y, z).clone();
+}
 const F = CAR.floorY;
 const H = CAR.height;
 // Vagon başına genişlik: buildCar her vagon için ayarlar
@@ -169,8 +178,23 @@ function lamps(group, len, start = 1.6) {
   const list = [];
   const geo = kit.merge([part(PRIM.sphere, 0xffffff, { s: [0.32, 0.18, 0.32] })]);
   const capGeo = kit.merge([part(PRIM.cyl, BRASS, { s: [0.2, 0.06, 0.2] })]);
+  const useModel = hasModel('tavan_lambasi');
   for (let z = -len / 2 + start; z < len / 2 - 0.5; z += 2.8) {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2.2) }));
+    const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(2.2) });
+    if (useModel) {
+      // Blender lambası: cam kısmı (lamba_cam) kendi materyalini alır, açıp kapatılabilir
+      const model = bakeModel('tavan_lambasi', [placeAt(0, F + H, z)]);
+      const bulb = model.getObjectByName('lamba_cam');
+      if (bulb) {
+        bulb.material = lit;
+        group.add(model);
+        const lamp = { mesh: bulb, on: true };
+        interactable(bulb, { kind: 'lamp', lamp });
+        list.push(lamp);
+        continue;
+      }
+    }
+    const m = new THREE.Mesh(geo, lit);
     m.position.set(0, F + H - 0.2, z);
     const cap = new THREE.Mesh(capGeo, kit.metal());
     cap.position.set(0, F + H - 0.06, z);
@@ -1244,14 +1268,22 @@ function buildPassenger(car, skin, tex) {
   const SXc = HW - 0.42; // koltuk merkezi
   const SW = 0.72; // koltuk genişliği
   const inner = SXc - SW / 2; // koltuğun koridora bakan kenarı
+  // Blender modelleri varsa kopyalar materyal başına tek mesh'te toplanır
+  const seatM = hasModel('koltuk') ? [] : null;
+  const tableM = hasModel('pencere_masasi') ? [] : null;
+  const rackM = hasModel('bagaj_rafi') ? [] : null;
   for (const wz of windows) {
     for (const side of [-1, 1]) {
       for (const dz of [-0.5, 0.5]) {
         const zc = wz + dz;
         const back = dz < 0 ? -1 : 1;
-        parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
-        parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
-        parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+        if (seatM) {
+          seatM.push(placeAt(side * SXc, F, zc, back > 0 ? 0 : Math.PI)); // modelin arkalığı +z'de
+        } else {
+          parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
+          parts.push(part(PRIM.box, SEAT, { p: [side * SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
+          parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+        }
         seats.push({ x: side * SXc, z: zc, facing: back > 0 ? Math.PI : 0, side, npc: null, car }); // arkalığa sırtını verir (figür +z'ye bakar)
         // oyuncu boş koltuğa oturabilsin: minderin üstünde görünmez tıklama kutusu
         const seatHit = new THREE.Mesh(new THREE.BoxGeometry(SW - 0.1, 0.4, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
@@ -1259,14 +1291,21 @@ function buildPassenger(car, skin, tex) {
         group.add(seatHit);
         interactable(seatHit, { kind: 'passengerSeat', seat: seats[seats.length - 1] });
       }
-      parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] })); // pencere masası
-      // bagaj rafı
-      parts.push(part(PRIM.box, BRASS, { p: [side * (HW - 0.25), F + 2.55, wz], s: [0.45, 0.03, 1.7] }));
+      // pencere masası ve bagaj rafı (modellerde duvar +x tarafında; sol duvar için 180° döner)
+      const rot = side > 0 ? 0 : Math.PI;
+      if (tableM) tableM.push(placeAt(side * (HW - 0.16), F + 0.77, wz, rot));
+      else parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz], s: [0.32, 0.04, 0.4] }));
+      if (rackM) rackM.push(placeAt(side * (HW - 0.225), F + 2.565, wz, rot));
+      else parts.push(part(PRIM.box, BRASS, { p: [side * (HW - 0.25), F + 2.55, wz], s: [0.45, 0.03, 1.7] }));
     }
     car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: inner - 0.02, v1: HW + 0.1 });
     car.blockers.push({ u0: wz + len / 2 - 0.8, u1: wz + len / 2 + 0.8, v0: -HW - 0.1, v1: -inner + 0.02 });
   }
   group.add(kit.mesh(parts));
+  for (const [name, mats] of [['koltuk', seatM], ['pencere_masasi', tableM], ['bagaj_rafi', rackM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, -len / 2 + 0.45, car);
   pullCord(group, 0, car);

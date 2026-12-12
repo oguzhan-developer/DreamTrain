@@ -248,7 +248,7 @@ def render_preview(path, res=768, samples=48):
     cam_data.lens = 50
     cam = bpy.data.objects.new('cam', cam_data)
     scene.collection.objects.link(cam)
-    direction = Vector((1.0, -1.25, 0.8)).normalized()
+    direction = Vector(globals().get('PREVIEW_DIR_VEC', (1.0, -1.25, 0.8))).normalized()
     cam.location = center + direction * radius * 3.4
     cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam
@@ -302,3 +302,45 @@ def finish(name=None, preview=True):
         png = os.path.join(PREVIEW_DIR, name + '.png')
         render_preview(png)
         print(f'[model] önizleme -> {png}')
+
+
+def tube_path(name, pts, r=0.005, material=None, closed=False, sides=6, smooth=True):
+    """Noktalardan geçen ince boru (kıvrım, spiral, çerçeve için). pts: [(x, y, z), ...]; sides 4+2k."""
+    cu = bpy.data.curves.new(name, 'CURVE')
+    cu.dimensions = '3D'
+    sp = cu.splines.new('POLY')
+    sp.points.add(len(pts) - 1)
+    for p, (x, y, z) in zip(sp.points, pts):
+        p.co = (x, y, z, 1)
+    sp.use_cyclic_u = closed
+    cu.bevel_depth = r
+    cu.bevel_resolution = max(0, (sides - 4) // 2)
+    cu.use_fill_caps = True
+    o = bpy.data.objects.new(name, cu)
+    bpy.context.collection.objects.link(o)
+    _select(o)
+    bpy.ops.object.convert(target='MESH')
+    o = bpy.context.active_object
+    return _finish_obj(o, name, material, 0, smooth)
+
+
+def extrude_poly(name, pts, z0, z1, material=None, bevel=0.0, smooth=True):
+    """XY çokgenini (saat yönü tersi) z0..z1 arasında kalınlaştırır."""
+    import bmesh
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    lo = [bm.verts.new((x, y, z0)) for x, y in pts]
+    hi = [bm.verts.new((x, y, z1)) for x, y in pts]
+    n = len(pts)
+    bm.faces.new(list(reversed(lo)))
+    bm.faces.new(hi)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    _select(o)
+    return _finish_obj(o, name, material, bevel, smooth)
