@@ -39,12 +39,36 @@
       1244
     ]
   },
+  "kazan": {
+    "lods": 2,
+    "tris": [
+      13916,
+      6253,
+      2059
+    ]
+  },
+  "kazan_dairesi_ici": {
+    "lods": 2,
+    "tris": [
+      9608,
+      4316,
+      1288
+    ]
+  },
   "koltuk": {
     "lods": 2,
     "tris": [
       4636,
       3248,
       1872
+    ]
+  },
+  "komurluk": {
+    "lods": 2,
+    "tris": [
+      3952,
+      2512,
+      872
     ]
   },
   "makinist_koltugu": {
@@ -61,6 +85,22 @@
       3072,
       1386,
       461
+    ]
+  },
+  "su_deposu": {
+    "lods": 2,
+    "tris": [
+      4996,
+      2829,
+      714
+    ]
+  },
+  "tahta_yigini": {
+    "lods": 2,
+    "tris": [
+      2372,
+      1064,
+      352
     ]
   },
   "tavan_lambasi": {
