@@ -7,6 +7,14 @@
       558
     ]
   },
+  "durak_salteri_govde": {
+    "lods": 2,
+    "tris": [
+      2128,
+      1064,
+      376
+    ]
+  },
   "fener": {
     "lods": 2,
     "tris": [
@@ -15,12 +23,36 @@
       1462
     ]
   },
+  "kabin_ici": {
+    "lods": 2,
+    "tris": [
+      15044,
+      6742,
+      2152
+    ]
+  },
+  "kabin_konsolu": {
+    "lods": 2,
+    "tris": [
+      8224,
+      3689,
+      1244
+    ]
+  },
   "koltuk": {
     "lods": 2,
     "tris": [
       4636,
       3248,
       1872
+    ]
+  },
+  "makinist_koltugu": {
+    "lods": 2,
+    "tris": [
+      4402,
+      2611,
+      783
     ]
   },
   "pencere_masasi": {

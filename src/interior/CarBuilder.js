@@ -741,15 +741,29 @@ function buildCab(car, skin, tex) {
   // burun (dış): cab-forward lokomotif ön çıkıntısı
   parts.push(part(new THREE.CylinderGeometry(1.2, 1.45, 1.6, 20).rotateX(Math.PI / 2), skin.body, { p: [0, F - 0.1, -len / 2 - 0.7] }));
   parts.push(part(PRIM.box, skin.trim, { p: [0, F - 0.65, -len / 2 - 1.3], r: [0.6, 0, 0], s: [2.6, 0.3, 0.6] }));
+  // Blender modelleri (yoksa prosedürel yedek). Modellerin orijini: kabin ön duvarının zemin ortası / koltuk tabanı.
+  const z0 = -len / 2;
+  const addModel = (name, x, y, z) => {
+    const m = bakeModel(name, [new THREE.Matrix4()]);
+    if (!m) return false;
+    m.position.set(x, y, z);
+    group.add(m);
+    return true;
+  };
   // kontrol konsolu
-  parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.48, -len / 2 + 0.55], s: [HW * 2, 0.96, 0.9] }));
-  parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.18, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
-  parts.push(part(PRIM.box, BRASS, { p: [0, F + 1.05, -len / 2 + 0.98], s: [HW * 2, 0.04, 0.05] }));
+  if (!addModel('kabin_konsolu', 0, F, z0)) {
+    parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.48, -len / 2 + 0.55], s: [HW * 2, 0.96, 0.9] }));
+    parts.push(part(PRIM.box, DARK, { p: [0, F + 1.02, -len / 2 + 0.6], r: [-0.18, 0, 0], s: [HW * 2 - 0.1, 0.06, 0.8] }));
+    parts.push(part(PRIM.box, BRASS, { p: [0, F + 1.05, -len / 2 + 0.98], s: [HW * 2, 0.04, 0.05] }));
+  }
   // makinist koltuğu
-  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.72, -len / 2 + 2.3], s: [0.6, 0.12, 0.55] })); // yüksek makinist koltuğu
-  parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 1.08, -len / 2 + 2.55], s: [0.6, 0.62, 0.1] }));
-  parts.push(part(PRIM.box, DARK, { p: [-0.75, F + 0.3, -len / 2 + 2.05], s: [0.4, 0.04, 0.1] })); // ayak dayama
-  parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.33, -len / 2 + 2.3], s: [0.08, 0.66, 0.08] }));
+  if (!addModel('makinist_koltugu', -0.75, F, z0 + 2.3)) {
+    parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 0.72, -len / 2 + 2.3], s: [0.6, 0.12, 0.55] })); // yüksek makinist koltuğu
+    parts.push(part(PRIM.box, SEAT, { p: [-0.75, F + 1.08, -len / 2 + 2.55], s: [0.6, 0.62, 0.1] }));
+    parts.push(part(PRIM.box, DARK, { p: [-0.75, F + 0.3, -len / 2 + 2.05], s: [0.4, 0.04, 0.1] })); // ayak dayama
+    parts.push(part(PRIM.cyl, DARK, { p: [-0.75, F + 0.33, -len / 2 + 2.3], s: [0.08, 0.66, 0.08] }));
+  }
+  addModel('kabin_ici', 0, F, z0); // ön cam çerçevesi, tavan kirişleri, borular, vanalar, saat, fener (yoksa cabDecor çizer)
   group.add(kit.mesh(parts));
   // koltuk: oturulabilir (görünmez tıklama kutusu)
   const seatHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
@@ -819,7 +833,7 @@ function buildCab(car, skin, tex) {
   const stopLever = new THREE.Group();
   const SLz = -len / 2 + 3.05; // koltuğun yanında-arkasında: oturunca önü kapatmaz
   const TEAL = 0x18b8c8;
-  const pedestal = kit.mesh([
+  const pedestal = bakeModel('durak_salteri_govde', [new THREE.Matrix4()]) || kit.mesh([
     part(PRIM.box, DARK, { p: [0, 0.45, 0], s: [0.3, 0.9, 0.3] }),
     ...[0, 1, 2, 3].map((i) => part(PRIM.box, i % 2 ? 0x1a1a1e : 0xf2c94c, { p: [0, 0.07 + i * 0.1, 0.152], r: [0, 0, 0.6], s: [0.3, 0.05, 0.005] })),
     part(PRIM.box, BRASS, { p: [0, 0.92, 0], s: [0.34, 0.04, 0.34] }),
@@ -960,6 +974,9 @@ function cabDecor(group, len) {
   const CREAM_W = 0xf4e6c4;
   const MAHOG = 0x7a3f22;
   const RED_C = 0x8a2a3a;
+  const hasConsole = hasModel('kabin_konsolu');
+  const hasDressing = hasModel('kabin_ici');
+  if (!hasConsole) {
   // konsol ön yüzü: pirinç çerçeveli ahşap dolgu panelleri + alt süpürgelik + perçinler
   P.push(part(PRIM.box, BRASS, { p: [0, F + 0.06, z0 + 1.008], s: [HW * 2, 0.07, 0.03] }));
   P.push(part(PRIM.box, BRASS, { p: [0, F + 0.93, z0 + 1.008], s: [HW * 2, 0.04, 0.03] }));
@@ -977,6 +994,8 @@ function cabDecor(group, len) {
   }
   // üst eğik panelin arka kenarına perçin sırası
   for (let i = 0; i < 14; i++) P.push(part(PRIM.sphere, BRASS, { p: [-HW + 0.12 + i * ((HW * 2 - 0.24) / 13), F + 0.985, z0 + 0.22], s: 0.022 }));
+  }
+  if (!hasDressing) {
   // ön cam çerçevesi: yan sütunlar + üst kiriş (görüşü kapatmayacak kadar ince) ve pirinç pervaz
   P.push(part(PRIM.box, WOOD_D, { p: [0, F + 2.55, z0 + 0.05], s: [HW * 2, 0.1, 0.08] }));
   P.push(part(PRIM.box, BRASS, { p: [0, F + 2.495, z0 + 0.06], s: [HW * 2, 0.02, 0.05] }));
@@ -1026,9 +1045,12 @@ function cabDecor(group, len) {
     P.push(part(PRIM.box, MAHOG, { p: [0, F + H - 0.05, z0 + z], s: [HW * 2, 0.1, 0.14] }));
     P.push(part(PRIM.box, BRASS, { p: [0, F + H - 0.105, z0 + z], s: [HW * 2, 0.012, 0.16] }));
   }
+  }
   // makinist koltuğu: pirinç perçinli yastık kenarı ve kırmızı armatür şeridi
+  if (!hasModel('makinist_koltugu')) {
   P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 0.78, z0 + 2.3 + 0.285], s: [0.6, 0.025, 0.02] }));
   P.push(part(PRIM.box, BRASS, { p: [-0.75, F + 1.4, z0 + 2.6], s: [0.6, 0.025, 0.02] }));
+  }
   // zemin: kırmızı halı şeridi, krem kenarlıklı (z-fighting'e karşı hafif yüksek)
   P.push(part(PRIM.box, CREAM_W, { p: [-0.1, F + 0.008, z0 + 2.3], s: [1.5, 0.012, 3.1] }));
   P.push(part(PRIM.box, RED_C, { p: [-0.1, F + 0.014, z0 + 2.3], s: [1.38, 0.012, 2.98] }));
@@ -1037,10 +1059,10 @@ function cabDecor(group, len) {
   group.add(kit.mesh(P, { metal: true }));
   // sıcak parlayan parçalar: konsol köşe ışık mücevherleri + tavandan sarkan fener
   const G = [];
-  for (const sx of [-1, 1]) G.push(part(PRIM.sphere, 0xffb347, { p: [sx * (HW - 0.12), F + 1.15, z0 + 0.98], s: 0.035 }));
-  G.push(part(PRIM.cyl, 0xffd9a0, { p: [0.15, F + 2.88, z0 + 0.9], s: [0.12, 0.16, 0.12] }));
-  group.add(kit.glowMesh(G, 1.8));
-  group.add(kit.mesh([
+  if (!hasConsole) for (const sx of [-1, 1]) G.push(part(PRIM.sphere, 0xffb347, { p: [sx * (HW - 0.12), F + 1.15, z0 + 0.98], s: 0.035 }));
+  if (!hasDressing) G.push(part(PRIM.cyl, 0xffd9a0, { p: [0.15, F + 2.88, z0 + 0.9], s: [0.12, 0.16, 0.12] }));
+  if (G.length) group.add(kit.glowMesh(G, 1.8));
+  if (!hasDressing) group.add(kit.mesh([
     part(PRIM.cyl, BRASS, { p: [0.15, F + 3.09, z0 + 0.9], s: [0.02, 0.2, 0.02] }),
     part(PRIM.cyl, BRASS, { p: [0.15, F + 2.79, z0 + 0.9], s: [0.15, 0.03, 0.15] }),
     part(PRIM.cyl, BRASS, { p: [0.15, F + 2.97, z0 + 0.9], s: [0.14, 0.02, 0.14] }),
