@@ -3,3 +3,4 @@ dist
 *.log
 .vite
 .claude/
+__pycache__/
