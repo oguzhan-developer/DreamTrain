@@ -21,6 +21,8 @@ const H = CAR.height;
 // Vagon başına genişlik: buildCar her vagon için ayarlar
 let HW = CAR.halfWidth;
 let OH = CAR.outerHalf;
+// buildCar sırasında kabuk parçalarının toplandığı dizi (shell/endWall buraya yazar)
+let shellSink = null;
 
 const WOOD = 0x6a4428;
 const WOOD_D = 0x4a2e1a;
@@ -108,6 +110,7 @@ function outerSkin(parts, side, z0, z1, windows, winW, skin) {
 
 /** Uç duvar (kapılı veya kapısız), z konumunda */
 function endWall(parts, z, door, skin, windowed = false) {
+  if (shellSink) parts = shellSink;
   const t = CAR.wall;
   if (door) {
     const dh = CAR.doorHalf;
@@ -128,6 +131,7 @@ function endWall(parts, z, door, skin, windowed = false) {
 
 /** Ortak kabuk: zemin, tavan, çatı, alt şasi, yan duvarlar */
 function shell(parts, len, skin, { windows, winW = CAR.winW, glassRoof = false }) {
+  if (shellSink) parts = shellSink;
   const z0 = -len / 2;
   const z1 = len / 2;
   parts.push(part(PRIM.box, WOOD, { p: [0, F - 0.08, 0], s: [OH * 2, 0.16, len] }));
@@ -164,6 +168,7 @@ function glassPanes(group, len, windows, winW, car) {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(winW, CAR.winTop - CAR.winSill), glass());
       g.rotation.y = Math.PI / 2;
       g.position.set(side * (HW + 0.02), F + (CAR.winSill + CAR.winTop) / 2, wz);
+      g.userData.shell = true; // uzaktayken de çizilir (bkz. buildCar)
       group.add(g);
       const pane = { mesh: g, side, z: wz, open: 0, broken: false, car, id: `${car.id}:${side}:${wz.toFixed(1)}` };
       interactable(g, { kind: 'window', pane });
@@ -1106,6 +1111,16 @@ function buildBoiler(car, skin, tex) {
   const BR = 0.39; // kazan yarıçapı
   const bz0 = -len / 2 + 0.15; // kazan ön ucu vagon sonu duvarına dayalı (boşluk yok)
   const bz1 = len / 2 - 2.75;
+  // Blender modelleri (orijin: vagonun zemin merkezi / nesnenin taban merkezi); yüklenemezse prosedürel yedek
+  const addModel = (name, x, z) => {
+    const m = bakeModel(name, [new THREE.Matrix4()]);
+    if (!m) return false;
+    m.position.set(x, F, z);
+    group.add(m);
+    return true;
+  };
+  addModel('kazan_dairesi_ici', 0, 0); // tavan kirişleri, buhar borusu, zemin plakası, raf
+  if (!addModel('kazan', 0, 0)) {
   parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
   for (let z = bz0 + 0.4; z < bz1; z += 0.9) parts.push(part(new THREE.TorusGeometry(BR + 0.01, 0.03, 6, 22), BRASS, { p: [BX, F + 0.95, z] }));
   parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.22, (bz0 + bz1) / 2], s: [BR * 2, 0.44, bz1 - bz0] }));
@@ -1114,16 +1129,17 @@ function buildBoiler(car, skin, tex) {
   parts.push(part(PRIM.cyl, BRASS, { p: [BX, F + H - 0.04, bz0 + 0.6], s: [0.34, 0.08, 0.34] }));
   // ateş kutusu (kazanın arka ucu)
   parts.push(part(PRIM.box, DARK, { p: [BX, F + 0.75, bz1 + 0.15], s: [BR * 2, 1.1, 0.3] }));
+  }
   // kömür deposu: sol arka köşe, ateş kutusunun hemen arkasında
   const cz = len / 2 - 0.75;
-  parts.push(part(PRIM.box, WOOD_D, { p: [-0.9, F + 0.4, cz], s: [0.8, 0.8, 0.9] }));
+  if (!addModel('komurluk', -0.9, cz)) parts.push(part(PRIM.box, WOOD_D, { p: [-0.9, F + 0.4, cz], s: [0.8, 0.8, 0.9] }));
   // kömür yığını: ayrı mesh (stok azaldıkça küçülür, bitince kaybolur; bkz. TrainInterior.setFuel)
   const lumps = [];
   for (let i = 0; i < 12; i++) lumps.push(part(PRIM.dodeca, 0x1a1a1e, { p: [-0.25 + (i % 4) * 0.16, 0.04 + (i % 3) * 0.05, -0.3 + Math.floor(i / 4) * 0.28], s: 0.17 }));
   const coalPile = kit.mesh(lumps);
   coalPile.position.set(-0.9, F + 0.8, cz);
   // tahta yığını: sağ duvara dayalı
-  for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 2.6], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
+  if (!addModel('tahta_yigini', 1.12, -len / 2 + 2.6)) for (let i = 0; i < 5; i++) parts.push(part(PRIM.box, 0xb08050, { p: [1.12, F + 0.08 + i * 0.07, -len / 2 + 2.6], r: [0, (i % 2) * 0.06, 0], s: [0.24, 0.06, 1.4] }));
   group.add(kit.mesh(parts));
   group.add(coalPile);
   car.blockers.push({ u0: 0, u1: bz1 + len / 2 + 0.32, v0: -1.4, v1: BX + BR + 0.04 }); // kazan + ateş kutusu
@@ -1240,7 +1256,7 @@ function buildBoiler(car, skin, tex) {
   // SU DEPOSU: bidon standının hemen yanında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
   const tz = -len / 2 + 0.5; // ön duvara yakın, arada az boşluk
   const tank = new THREE.Group();
-  tank.add(kit.mesh([
+  tank.add(bakeModel('su_deposu', [new THREE.Matrix4()]) || kit.mesh([
     part(PRIM.cyl, 0x3f6f8f, { p: [0, 0.36, 0], s: [0.54, 0.72, 0.54] }), // gövde
     ...[0.14, 0.58].map((y) => part(new THREE.TorusGeometry(0.275, 0.012, 6, 22), BRASS, { p: [0, y, 0], r: [Math.PI / 2, 0, 0] })), // bantlar
     part(PRIM.cyl, 0x8a8f99, { p: [0, 0.74, 0], s: [0.56, 0.04, 0.56] }), // üst plaka
@@ -1874,9 +1890,23 @@ export function buildSlidingDoor(len) {
 export function buildCar(car, skin, tex, ctx = {}) {
   HW = car.hw || CAR.halfWidth;
   OH = HW + (CAR.outerHalf - CAR.halfWidth);
+  shellSink = [];
   try {
-    return buildCarInner(car, skin, tex, ctx);
+    const view = buildCarInner(car, skin, tex, ctx);
+    // Kabuk (zemin, duvar, tavan, çatı, camlar) grupta kalır; geri kalan her şey view.contents'e taşınır.
+    // İçerideyken uzak vagonlarda yalnızca contents gizlenir: tren dışarıdan hep tam görünür.
+    const contents = new THREE.Group();
+    for (const child of [...view.group.children]) if (!child.userData.shell) contents.add(child);
+    view.group.add(contents);
+    if (shellSink.length) {
+      const shellMesh = kit.mesh(shellSink);
+      shellMesh.userData.shell = true;
+      view.group.add(shellMesh);
+    }
+    view.contents = contents;
+    return view;
   } finally {
+    shellSink = null;
     HW = CAR.halfWidth;
     OH = CAR.outerHalf;
   }

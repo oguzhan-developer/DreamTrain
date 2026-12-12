@@ -435,7 +435,8 @@ export class TrainInterior {
     }
     cars.forEach((car, i) => {
       const view = this.views.get(car.id);
-      if (view) view.group.visible = idx < 0 || Math.abs(i - idx) <= 1;
+      // kabuk hep çizilir (dışarıdan/virajda boşluk görünmesin); yalnızca iç eşyalar gizlenir
+      if (view) (view.contents || view.group).visible = idx < 0 || Math.abs(i - idx) <= 1;
     });
   }
 
