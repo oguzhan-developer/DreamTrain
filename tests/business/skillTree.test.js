@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { TREE_NODES, TREE, TREE_CATS, FX_KEYS, nodesOf, isRoot, canUnlock, nodeState, sanitizeTree, treeEffects, emptyEffects, fxMul, fxText, reqMet } from '../../src/business/SkillTree.js';
 import { Business } from '../../src/business/Business.js';
 import { defaultBusiness } from '../../src/business/BusinessConfig.js';
+import { VENDOR_ITEMS, vendorPrice } from '../../src/interior/vendorItems.js';
 
 describe('Geliştirme ağacı verisi', () => {
   it('onlarca daire, her biri bir sekmeye ve o sekmenin bir dalına ait', () => {
@@ -116,6 +117,24 @@ describe('Etkiler', () => {
     expect(fxText('topSpeed', 0.4)).toBe('+0,4 m/s');
     expect(fxText('coalMax', 10)).toBe('+10 kürek');
     expect(fxText('tip', 1)).toBe('+1 ◆');
+  });
+});
+
+describe('Nuri fiyatları', () => {
+  const item = (id) => VENDOR_ITEMS.find((i) => i.id === id);
+  it('ağaç boşken fiyatlar aynen', () => {
+    expect(vendorPrice(item('tea'), 0, treeEffects([]))).toBe(1);
+    expect(vendorPrice(item('coal'), 3, treeEffects([]))).toBe(5);
+  });
+  it('pazarlık: her ürün %3 ucuzlar (1 ◆ da)', () => {
+    const fx = treeEffects(['trade_haggle1']);
+    expect(vendorPrice(item('tea'), 0, fx)).toBe(0.97);
+    expect(vendorPrice(item('medkit'), 0, fx)).toBe(1.94);
+  });
+  it('kömür toptancısı çuvalı, sabit fiyat tekrar alıştaki artışı ucuzlatır', () => {
+    expect(vendorPrice(item('coal'), 0, treeEffects(['trade_haggle1', 'trade_coal1']))).toBe(3.88);
+    const step = treeEffects(['trade_haggle1', 'trade_haggle2', 'trade_step']);
+    expect(vendorPrice(item('medkit'), 2, step)).toBeLessThan(vendorPrice(item('medkit'), 2, treeEffects(['trade_haggle1', 'trade_haggle2'])));
   });
 });
 

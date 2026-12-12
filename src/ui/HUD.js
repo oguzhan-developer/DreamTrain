@@ -232,7 +232,7 @@ export class HUD {
     if (this.cache.promptDim !== !!g.inside.promptDim) this.el.prompt.classList.toggle('dim', (this.cache.promptDim = !!g.inside.promptDim));
     const hov = !!g.inside.hover;
     if (this.cache.hov !== hov) this.el.cross.classList.toggle('hot', (this.cache.hov = hov));
-    const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause && !g.inside.cursorMode;
+    const lockHint = g.state.state === 'playing' && !g.fps.locked && !g.noAutoPause && !g.inside.cursorMode && !g.menuOpen;
     if (this.cache.lockHint !== lockHint) this.el.lock.classList.toggle('hidden', !(this.cache.lockHint = lockHint));
     this._updateStopPanel();
     // İlk oyun ipucu

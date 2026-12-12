@@ -27,12 +27,12 @@ export function setVendorFx(fn) {
 
 /**
  * Güncel fiyat. fx: geliştirme ağacı etkileri (varsayılan: Game'in bağladığı kaynak).
- * İndirim yoksa eski tam sayı fiyat; indirimde 0,1 ◆ hassasiyet (yüzde 3 gibi küçük indirimler de görünsün).
+ * İndirim yoksa eski tam sayı fiyat; indirimde 0,01 ◆ hassasiyet (yüzde 3 indirim 1 ◆'lık üründe de görünsün: 0,97).
  */
 export function vendorPrice(item, bought = 0, fx = fxSource()) {
   const base = item.flat ? item.base * fxMul(fx, 'coalSack') : Math.max(1, Math.round(item.base * (1 + PRICE_STEP * fxMul(fx, 'priceStep', 0) * bought)));
   const m = fxMul(fx, 'shop');
-  return base === item.base && m === 1 ? base : Math.max(0.5, Math.round(base * m * 10) / 10);
+  return base === item.base && m === 1 ? base : Math.max(0.5, Math.round(base * m * 100) / 100);
 }
 
 // Geriye uyumluluk: taban fiyatlar
