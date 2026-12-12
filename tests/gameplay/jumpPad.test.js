@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import * as THREE from 'three';
 import { StopSystem, STOP, PLATFORM_LEN } from '../../src/gameplay/StopSystem.js';
-import { JUMP, padSpots, padAt, canJump, looksAcross, hopPose, hopCover, landingSpot, onPad, nudgeOffPad } from '../../src/gameplay/JumpPad.js';
+import { JUMP, padSpots, padAt, canJump, looksAcross, hopPose, landingSpot, onPad, nudgeOffPad, trainSpan, trainBlocks } from '../../src/gameplay/JumpPad.js';
 import { inside, PLATFORM_H } from '../../src/interior/PlatformWalk.js';
 import { pickWanderTarget, PlatformLocals } from '../../src/gameplay/PlatformLocals.js';
 import { BOOTH } from '../../src/business/BoothRate.js';
@@ -86,7 +86,7 @@ describe('Koşullar (canJump)', () => {
   });
 });
 
-describe('Yay biçimi (hopPose + hopCover)', () => {
+describe('Yay biçimi (hopPose)', () => {
   const [A, B] = padSpots(px);
   const eye0 = PLATFORM_H + PLAYER.eyeHeight;
 
@@ -105,38 +105,53 @@ describe('Yay biçimi (hopPose + hopCover)', () => {
     }
   });
 
-  it('görünürken kamera saçağın altında; tren hizasında ekran tamamen beyaz; beyazlık kısa', () => {
-    let white = 0;
+  it('ekran hiç örtülmez: kamera yay boyunca saçak danteli ve çatının altında kalır; gözle görülür sıçrayış', () => {
     let rise = 0;
     let fov = 0;
-    const dk = 0.0005;
-    for (let k = 0; k <= 1; k += dk) {
+    let maxStep = 0;
+    let lastX = A.x;
+    for (let k = 0; k <= 1; k += 0.0005) {
       const h = hopPose(k);
       const x = A.x + (B.x - A.x) * h.s;
-      const c = hopCover(x);
-      const y = eye0 + h.dy;
+      expect(eye0 + h.dy, `k=${k.toFixed(3)}`).toBeLessThan(4.4); // saçak danteli ≈4,46, çatı alt yüzü daha yukarıda
       rise = Math.max(rise, h.dy);
       fov = Math.max(fov, h.fov);
-      if (Math.abs(x) < JUMP.coverFull) expect(c, `k=${k.toFixed(3)} x=${x.toFixed(2)}`).toBeGreaterThan(0.999); // vagon ve saçak hizası hiç görünmez
-      if (c < 0.999) expect(y, `k=${k.toFixed(3)}`).toBeLessThan(4.4); // saçak dantelinin (≈4,46) ve çatı alt yüzünün altında
-      if (c >= 0.999) white += dk * JUMP.dur;
+      maxStep = Math.max(maxStep, Math.abs(x - lastX));
+      lastX = x;
     }
-    expect(rise).toBeGreaterThan(1.2); // gözle görülür sıçrayış
+    expect(rise).toBeGreaterThan(1.2);
     expect(fov).toBeGreaterThan(5);
-    expect(white).toBeGreaterThan(0.15);
-    expect(white).toBeLessThan(0.35); // ışınlanma hissi: kısa parıltı
+    // doğal kavis: yatay hız ortada uçların en çok ≈2 katı (önceki "ortada fırla" biçimi yok)
+    const v = (k) => hopPose(k + 0.001).s - hopPose(k).s;
+    const mid = (JUMP.crouch + JUMP.land) / 2;
+    expect(v(mid) / v(JUMP.crouch + 0.002)).toBeLessThan(2.2);
+  });
+});
+
+describe('Tren yolu kapatınca zıplanmaz (trainSpan + trainBlocks)', () => {
+  const front = -PLATFORM_LEN / 2 + 6; // duran trenin önü (durak yerel z)
+  it('kısa tren zıplatıcı hizasına ulaşmaz: yol açık; uzun tren hizayı kapatır: yol kapalı', () => {
+    const at = (len) => ({ z0: front, z1: front + len });
+    expect(trainBlocks(at(40))).toBe(false);
+    expect(trainBlocks(at(60))).toBe(false); // arka ucu z ≈ −6
+    expect(trainBlocks(at(70))).toBe(false); // arka ucu z = 4: zıplatıcı bölgesinin (6 ± 0,9) 1,1 m önünde biter, yol açık
+    expect(trainBlocks(at(72))).toBe(true); // arka ucu z = 6: zıplatıcıların arası kapalı
+    expect(trainBlocks(at(120))).toBe(true);
+    expect(trainBlocks({ z0: JUMP.z + JUMP.r + JUMP.trainPad + 0.1, z1: 80 })).toBe(false); // tren zıplatıcının ötesinde başlıyor
   });
 
-  it('örtü: peronda 0, tren hizasında 1, arada tekdüze', () => {
-    expect(hopCover(A.x)).toBe(0);
-    expect(hopCover(0)).toBe(1);
-    expect(hopCover(JUMP.coverFull)).toBe(1);
-    expect(hopCover(-JUMP.coverIn)).toBe(0);
-    let last = 0;
-    for (let x = 3.5; x >= 0; x -= 0.05) {
-      expect(hopCover(x)).toBeGreaterThanOrEqual(last);
-      last = hopCover(x);
-    }
+  it('trainSpan: duran trenin önü durağın ön ucunda, arkası uzunluk kadar geride', () => {
+    const d = 5000;
+    const gz = -d + PLATFORM_LEN / 2 - 6; // StopSystem: durak grubu konumu
+    const sp = trainSpan(d, gz, 50);
+    expect(sp.z0).toBeCloseTo(front, 6);
+    expect(sp.z1).toBeCloseTo(front + 50, 6);
+  });
+
+  it('canJump: yol kapalıyken null', () => {
+    const pads = padSpots(px);
+    expect(canJump({ pads, pos: { x: pads[0].x, z: pads[0].z }, yaw: -Math.PI / 2, blocked: true })).toBeNull();
+    expect(canJump({ pads, pos: { x: pads[0].x, z: pads[0].z }, yaw: -Math.PI / 2, blocked: false })).not.toBeNull();
   });
 });
 
@@ -256,8 +271,10 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     const { PlatformMode } = await import('../../src/interior/PlatformMode.js');
     const held = new Set(['forward']); // ileri tuşu basılı: zıplarken konumu değiştirmemeli
     const fps = new FirstPersonController(new THREE.PerspectiveCamera(70, 1.6, 0.06, 1000), { isDown: (a) => held.has(a) });
-    const stop = { state: 'stopped', group: new THREE.Group(), waiting: [], walkers: [], area: sh.area, pads: { flares: [], flare(s) { this.flares.push(s); }, tick() {} } };
-    const sfx = { calls: [], spring() { this.calls.push('spring'); }, whoosh() {}, sparkle() { this.calls.push('sparkle'); }, footstep() {}, door() {} };
+    const stop = { state: 'stopped', group: new THREE.Group(), waiting: [], walkers: [], area: sh.area, pads: { flares: [], denies: [], flare(s) { this.flares.push(s); }, deny(s) { this.denies.push(s); }, tick() {} } };
+    stop.group.position.z = PLATFORM_LEN / 2 - 6; // trainD = 0 iken trenin önü durağın ön ucunda (z = −L/2 + 6)
+    const sfx = { calls: [], spring() { this.calls.push('spring'); }, whoosh() {}, sparkle() { this.calls.push('sparkle'); }, footstep() { this.calls.push('footstep'); }, door() {} };
+    let trainLen = 40; // kısa tren: zıplatıcı hizasına ulaşmaz
     const game = {
       fps,
       sfx,
@@ -265,7 +282,7 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
       deadTimer: -1,
       trainD: 0,
       interior: { layout: { cars: [{ uStart: 0, uCenter: 3 }, { uStart: 8, uCenter: 12 }] } },
-      stops: { stops: [stop], locks: new DoorLocks(), departLeft: () => null },
+      stops: { stops: [stop], locks: new DoorLocks(), departLeft: () => null, trainLen: () => trainLen },
       particles: { glow: { emit() {} } },
     };
     const ig = { dialog: null, telescope: null, popup() {}, closeDialog() {} };
@@ -278,13 +295,13 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     const frame = (dt = 1 / 60) => {
       pm.update(dt);
       fps.update(dt, layout, interior, { canMove: true });
-      pm.postCamera();
     };
     frame();
-    return { fps, pm, stop, sfx, game, ig, L, R, frame, els, held };
+    const setTrain = (n) => (trainLen = n);
+    return { fps, pm, stop, sfx, game, ig, L, R, frame, els, held, setTrain };
   }
 
-  it('Boşluk: karşı perona sıçrar; tren hizasında örtü tam; ileri tuşu konumu bozmaz; iner, bekleme sonrası geri zıplanır', async () => {
+  it('Boşluk: karşı perona sıçrar; ekran örtülmez; ileri tuşu konumu bozmaz; sessiz iner, bekleme sonrası geri zıplanır', async () => {
     const { fps, pm, stop, sfx, L, R, frame, held } = await env();
     expect(pm.hint?.act).toBe('jump');
     expect(pm.hint.text).toBe('Boşluk — Karşı perona zıpla');
@@ -293,15 +310,12 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     expect(sfx.calls).toContain('spring');
     expect(stop.pads.flares).toEqual([-1]);
     let t = 0;
-    let maxCover = 0;
     let maxY = 0;
     while (fps.trans && t < 3) {
       frame();
       t += 1 / 60;
-      const x = fps.camera.position.x;
       maxY = Math.max(maxY, fps.camera.position.y);
-      maxCover = Math.max(maxCover, fps.hopCover);
-      if (Math.abs(x) < JUMP.coverFull) expect(pm.coverEl.style.opacity).toBe('1');
+      expect(fps.camera.position.y).toBeLessThan(4.4); // saçağın altında
       if (!fps.trans) break; // bu karede indi
       expect(pm.hint).toBeNull(); // zıplarken ipucu yok
       expect(pm.interact(null)).toBe(true); // E/sol tık geçişte tüketilir
@@ -309,7 +323,7 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     }
     expect(t).toBeGreaterThan(JUMP.dur - 0.05);
     expect(t).toBeLessThan(JUMP.dur + 0.1);
-    expect(maxCover).toBe(1);
+    expect(pm.coverEl).toBeUndefined(); // ekranı örten katman hiç oluşmaz
     expect(maxY).toBeGreaterThan(PLATFORM_H + PLAYER.eyeHeight + 1.2);
     // iniş karesi: ileri tuşu bütün sıçrayış boyunca basılıydı ama konum tam hedefte (havada yürünmez)
     expect(fps.platform.pos.x).toBeCloseTo(R.x, 6);
@@ -317,8 +331,7 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     expect(fps.camera.position.x).toBeCloseTo(R.x, 2);
     held.clear();
     frame();
-    expect(pm.coverEl.style.display).toBe('none');
-    expect(sfx.calls).toContain('sparkle');
+    expect(sfx.calls).toEqual(['spring']); // iniş sessiz (yalnız kalkışta yay sesi)
     expect(stop.pads.flares).toEqual([-1, 1]);
     // inişten hemen sonra bekleme süresi: karşıya bakarken bile zıplamaz
     fps.yaw = Math.PI / 2;
@@ -329,6 +342,29 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     while (fps.trans) frame();
     frame();
     expect(fps.platform.pos.x).toBeCloseTo(L.x, 6);
+  });
+
+  it('uzun tren aradaki rayı kapatınca: ipucu yok, zıplamaz, basınca zıplatıcı sarsılır; tren kısalınca yine zıplanır', async () => {
+    const { fps, pm, stop, sfx, frame, setTrain, L } = await env();
+    setTrain(110); // arka ucu zıplatıcı hizasının ötesinde
+    frame();
+    expect(pm.hint?.act).not.toBe('jump');
+    expect(stop.padHot).toBe(0);
+    expect(pm.padsBlocked(stop)).toBe(true);
+    expect(pm.jump()).toBe(false);
+    expect(fps.trans).toBeNull();
+    expect(stop.pads.denies).toEqual([-1]); // yazı yok: zıplatıcı "olmaz" diye sarsılır
+    expect(sfx.calls).toEqual([]);
+    fps.yaw = Math.PI / 2; // ters bakarken basınca sarsılmaz (zıplama zaten istenmemiş)
+    expect(pm.jump()).toBe(false);
+    expect(stop.pads.denies).toEqual([-1]);
+    fps.yaw = -Math.PI / 2;
+    setTrain(40);
+    frame();
+    expect(pm.hint?.act).toBe('jump');
+    expect(pm.jump()).toBe(true);
+    while (fps.trans) frame();
+    expect(fps.platform.pos.x).toBeCloseTo(-L.x, 6);
   });
 
   it('diyalog açıkken, otururken ya da ters bakarken zıplamaz', async () => {
@@ -345,7 +381,7 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     expect(pm.jump()).toBe(true);
   });
 
-  it('zıplarken tren kalkarsa: iniş tamamlanır, sonra oyuncu trene alınır; takılı örtü/durum kalmaz', async () => {
+  it('zıplarken tren kalkarsa: iniş tamamlanır, sonra oyuncu trene alınır; takılı durum kalmaz', async () => {
     const { fps, pm, stop, frame } = await env();
     expect(pm.jump()).toBe(true);
     for (let i = 0; i < 20; i++) frame();
@@ -355,7 +391,6 @@ describe('Uçtan uca: gerçek kamera denetleyicisi + peron modu', () => {
     for (let i = 0; i < 60; i++) frame();
     expect(fps.trans).toBeNull();
     expect(pm.hop).toBeNull();
-    expect(pm.coverEl.style.display).toBe('none');
     expect(fps.hopFov).toBe(0);
   });
 });

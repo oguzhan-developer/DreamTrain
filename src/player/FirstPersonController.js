@@ -5,7 +5,7 @@ import { PLAYER } from '../config/gameConfig.js';
 import { fxMul } from '../business/SkillTree.js';
 import { CAR } from '../interior/TrainLayout.js';
 import { moveOnPlatform, PLATFORM_H } from '../interior/PlatformWalk.js';
-import { hopPose, hopCover } from '../gameplay/JumpPad.js';
+import { hopPose } from '../gameplay/JumpPad.js';
 
 const _q = new THREE.Quaternion();
 const _qLook = new THREE.Quaternion();
@@ -56,7 +56,6 @@ export class FirstPersonController {
     this.platform = null; // peron modu: { stop, area, pos: {x, z} } (durak grubunun yerel uzayı)
     this.trans = null; // inme/binme geçişi: { t, dur, from, hop }
     this.hopFov = 0; // peron zıplatıcısı: havadayken görüş açısı artışı
-    this.hopCover = 0; // peron zıplatıcısı: trenin üstünden geçerken ekranı örten parıltı (0..1)
   }
 
   /** Kamera ~dur sn'de (smoothstep) yeni konuma süzülür; girdi o sürece kilitli */
@@ -243,14 +242,10 @@ export class FirstPersonController {
         _p.lerpVectors(tr.from, _p, h.s);
         _p.y += h.dy;
         this.hopFov = h.fov;
-        this.hopCover = this.platform ? hopCover(_p.x - this.platform.stop.group.position.x) : 0; // örtü kameranın gerçek konumundan
       } else _p.lerpVectors(tr.from, _p, k * k * (3 - 2 * k));
       if (k >= 1) this.trans = null;
     }
-    if (!this.trans?.hop) {
-      this.hopFov = 0;
-      this.hopCover = 0;
-    }
+    if (!this.trans?.hop) this.hopFov = 0;
     const shake = o.shake || 0;
     _p.x += (Math.random() - 0.5) * shake * 0.08;
     _p.y += (Math.random() - 0.5) * shake * 0.08;

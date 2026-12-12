@@ -11,7 +11,8 @@ Durakta peronda gezerken oyuncu trenin etrafından dolaşmadan karşı perona ge
 
 Kod: `src/gameplay/JumpPad.js` (mantık + görsel), `PlatformMode.jump()`, `FirstPersonController.hop()`, testler `tests/gameplay/jumpPad.test.js`. Prompttan farklar:
 - Yer: z = 6, x = ±3,8 (z = 4 kolon/konsol hizasıydı). Gişeden ≈11,6 m, büfe camından ≈11 m.
-- Yay: peron çatısı (alt yüzü ≈4,5 m, saçak x ≈ 1,9) trenin tavanının (≈5,05 m) üstünü kapattığı için trenin üstünden görünür bir yay çatıdan geçmeden çizilemez. Oyuncu saçağın altında ≈1,4 m yükselir; kameranın gerçek x'i tren hizasına girince (|x| < 2,2) ekran tamamen beyaz "rüya parıltısı" olur (≈0,26 sn), karşı tarafta inişe geçerken açılır.
+- Yay: peron çatısı (alt yüzü ≈4,5 m, saçak x ≈ 1,9) trenin tavanından (≈5,05 m) alçakta ve trenin üstüne uzanıyor; trenin üstünden görünür bir yay çizilemez. Bu yüzden tren zıplatıcıların arasındaki rayı kapatıyorsa (uzun tren) zıplanmaz: iki zıplatıcı da kırmızıya döner, oklar akmayı keser, basınca zıplatıcı yana sarsılır (ekrana yazı yok). Yol açıkken oyuncu saçağın altında ≈1,6 m yükselip rayların üstünden karşıya iner; ekran hiç örtülmez (ilk sürümdeki beyaz parıltı kullanıcı isteğiyle kaldırıldı).
+- Ses: yalnız kalkışta yay sesi; iniş sessiz (zıplatıcı parlar, parçacıklar yükselir).
 - Zıplama mevcut inme/binme geçişinin (`fps.trans`) üstüne kurulu: hareket kilidi, duraklatma, geçişte E'nin tüketilmesi ve tren kalkarsa kurtarma hazır gelir.
 - Boşluk menüde ya da odaklı düğmede `preventDefault` edilmez (düğmeler Boşluk'la basılmaya devam eder).
 

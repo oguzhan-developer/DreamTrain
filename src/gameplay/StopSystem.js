@@ -15,7 +15,7 @@ import { planQueues, QUEUE } from './PlatformQueue.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { createBooth } from './TicketBooth.js';
-import { createJumpPads, noStandBoxes, noStandSpots, nudgeOffPad, onPad, JUMP } from './JumpPad.js';
+import { createJumpPads, noStandBoxes, noStandSpots, nudgeOffPad, onPad, trainSpan, trainBlocks, JUMP } from './JumpPad.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
 import { loungeMul } from '../business/Upgrades.js';
 const SIT_RATE = 1.1; // bankta oturma/kalkma hızı (≈0,9 sn)
@@ -586,7 +586,7 @@ export class StopSystem {
     }
     if (!near) return;
     s.kiosk?.tick(dt);
-    s.pads?.tick(dt, s.padHot || 0);
+    if (s.pads) s.pads.tick(dt, s.padHot || 0, trainBlocks(trainSpan(trainD, s.group.position.z, this.trainLen()))); // tren aradaki rayı kapatınca kırmızı
     if (s.booth) {
       s.booth.player = s.player;
       s.booth.tick(dt);
