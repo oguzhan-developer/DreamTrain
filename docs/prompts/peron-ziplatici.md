@@ -7,6 +7,14 @@ Durakta peronda gezerken oyuncu trenin etrafından dolaşmadan karşı perona ge
 - Oyuncu zıplatıcının üstüne gelir, **karşı perona bakar** ve **Boşluk** tuşuna basar.
 - Trenin üstünden yay çizerek, **ışınlanır gibi zıplayarak** karşıdaki zıplatıcının üstüne iner.
 
+## Uygulama notu (uygulandı)
+
+Kod: `src/gameplay/JumpPad.js` (mantık + görsel), `PlatformMode.jump()`, `FirstPersonController.hop()`, testler `tests/gameplay/jumpPad.test.js`. Prompttan farklar:
+- Yer: z = 6, x = ±3,8 (z = 4 kolon/konsol hizasıydı). Gişeden ≈11,6 m, büfe camından ≈11 m.
+- Yay: peron çatısı (alt yüzü ≈4,5 m, saçak x ≈ 1,9) trenin tavanının (≈5,05 m) üstünü kapattığı için trenin üstünden görünür bir yay çatıdan geçmeden çizilemez. Oyuncu saçağın altında ≈1,4 m yükselir; kameranın gerçek x'i tren hizasına girince (|x| < 2,2) ekran tamamen beyaz "rüya parıltısı" olur (≈0,26 sn), karşı tarafta inişe geçerken açılır.
+- Zıplama mevcut inme/binme geçişinin (`fps.trans`) üstüne kurulu: hareket kilidi, duraklatma, geçişte E'nin tüketilmesi ve tren kalkarsa kurtarma hazır gelir.
+- Boşluk menüde ya da odaklı düğmede `preventDefault` edilmez (düğmeler Boşluk'la basılmaya devam eder).
+
 ## Mevcut yapı (okumadan başlama)
 
 - **Peron modu:** `src/interior/PlatformMode.js`.

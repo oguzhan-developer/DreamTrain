@@ -585,6 +585,9 @@ export class Game {
       case 'throttleDown':
         this.inside.setThrottle(this.inside.throttle - 1);
         break;
+      case 'jump':
+        this.inside.platform.jump(); // peron zıplatıcısı: koşullar tutmazsa bir şey olmaz
+        break;
       default:
         break;
     }

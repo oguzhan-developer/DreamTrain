@@ -52,7 +52,7 @@ export function segmentClear(area, a, b, radius = LOCAL.radius, bands = []) {
 }
 
 /** Gezinti hedefi: from'un aynı peron tarafında, yakın, düz yolu açık, kapı bantlarının ve diğer figürlerin dışında. Yoksa null */
-export function pickWanderTarget(area, from, rng, { bands = [], others = [], maxDist = 14, tries = 10 } = {}) {
+export function pickWanderTarget(area, from, rng, { bands = [], others = [], maxDist = 14, tries = 10, noStand = [] } = {}) {
   const side = from.x < 0 ? -1 : 1;
   const x0 = area.platformX + 1.0;
   const x1 = area.platformX + area.width - 0.8;
@@ -64,6 +64,7 @@ export function pickWanderTarget(area, from, rng, { bands = [], others = [], max
     if (Math.hypot(x - from.x, z - from.z) < 2) continue;
     if (bands.some((d) => Math.abs(z - d.z) < d.half + 0.3)) continue;
     if (others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.9)) continue;
+    if (noStand.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue; // zıplatıcının üstünde durulmaz
     if (!inside(area, x, z, LOCAL.radius)) continue;
     if (!segmentClear(area, from, t, LOCAL.radius, bands.filter((d) => Math.abs(from.z - d.z) >= d.half))) continue;
     return t;
@@ -83,6 +84,7 @@ export class PlatformLocals {
     this.list = [];
     this.seats = new Map(); // koltuk anahtarı -> sahip (sakin ya da 'player')
     this.all = benches.flatMap(benchSeats);
+    this.noStand = []; // durulmayacak daireler [{ x, z, r }] (zıplatıcılar); yürüyerek üstünden geçilebilir
   }
 
   taken = (key) => this.seats.has(key);
@@ -120,6 +122,7 @@ export class PlatformLocals {
           if (!inside(this.area, x, z, LOCAL.radius)) continue;
           if (this.list.some((o) => o.state !== 'sit' && Math.hypot(o.fig.position.x - x, o.fig.position.z - z) < 1.2)) continue;
           if (others.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2)) continue;
+          if (this.noStand.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue;
           fig.position.x = x;
           fig.position.y = PLATFORM_H;
           fig.position.z = z;
@@ -385,7 +388,7 @@ export class PlatformLocals {
         return;
       }
     }
-    const t = pickWanderTarget(this.area, here, this.rng, { bands, others, maxDist: inBand ? 6 : 14 });
+    const t = pickWanderTarget(this.area, here, this.rng, { bands, others, maxDist: inBand ? 6 : 14, noStand: this.noStand });
     if (t) {
       l.target = t;
       l.state = 'walk';

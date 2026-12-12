@@ -4792,6 +4792,7 @@ export class InteriorGame {
       this.promptDim = !!pm.hint.dim;
       pm.act = pm.hint.act ? pm.hint : null;
     }
+    pm.postCamera(); // zıplatıcı: trenin üstünden geçerken parıltı örtüsü
     if (this.telescope) {
       this.hover = null;
       this.prompt = 'E: Teleskoptan ayrıl · fareyle etrafa bak';

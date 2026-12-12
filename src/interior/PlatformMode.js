@@ -9,6 +9,8 @@ import { doorPockets, nearestDoor, WALK } from './PlatformWalk.js';
 import { STOP } from '../gameplay/StopSystem.js';
 import { KIOSK } from '../gameplay/Kiosk.js';
 import { BOOTH } from '../business/BoothRate.js';
+import { JUMP, padSpots, canJump, landingSpot } from '../gameplay/JumpPad.js';
+import { keyLabel } from '../input/KeyboardInput.js';
 
 const HINT_ZONE = 0.85; // körük kapısı merkezine bu kadar yakınken iniş ipucu
 const WARN_AT = 20; // kalkışa bu kadar sn kala uyarı
@@ -31,6 +33,9 @@ export class PlatformMode {
     this.doors = []; // peronda: [{ u, z }] (z: durak yerel uzayında)
     this.lockKey = null;
     this.left = null;
+    this.hop = null; // zıplama sürüyor: { stop, to: side, x, z }
+    this.jumpCool = 0;
+    this._setCover(0);
     this._bird = 4;
     this._chime = 25;
     this.game.stops?.locks?.releaseOwner(this.token);
@@ -66,6 +71,8 @@ export class PlatformMode {
     const g = this.game;
     const fps = g.fps;
     if (this._doorHold > 0) this._doorHold -= dt;
+    if (this.jumpCool > 0) this.jumpCool -= dt;
+    if (this.hop && !fps.trans) this._landed(); // zıplama bitti: iniş efekti
     // geçiş bitince kapı kilidi bırakılır
     if (this.lockKey != null && !fps.trans) {
       g.stops.locks.release(this.lockKey, this.token);
@@ -73,6 +80,7 @@ export class PlatformMode {
     }
     const pl = fps.platform;
     if (!pl) {
+      this.hop = null;
       this.left = null;
       this.hint = fps.trans ? null : this._trainHint();
       return;
@@ -99,7 +107,9 @@ export class PlatformMode {
     pl.area = area;
     stop.player = { x: pl.pos.x, z: pl.pos.z };
     if (!fps.seated && stop.locals?.playerSeat) stop.locals.releasePlayer(); // kalkınca koltuk boşalır
-    this.hint = fps.trans || fps.seated ? null : this._platformHint(area, pl);
+    const jump = fps.trans || fps.seated ? null : this._jumpPlan();
+    stop.padHot = jump ? jump.from.side : 0; // üstünde durulan ve karşıya bakılan zıplatıcı parlar
+    this.hint = fps.trans || fps.seated ? null : jump ? { act: 'jump', text: `${keyLabel(g.input.bindings.jump?.[0] || 'Space')} — Karşı perona zıpla`, dim: false } : this._platformHint(area, pl);
     this._tags(stop, pl);
     // kalkış uyarısı
     const left = g.stops.departLeft(stop);
@@ -193,6 +203,80 @@ export class PlatformMode {
     return { act: 'board', text: 'E — Trene bin', dim: false, u: door.u, side: d.side };
   }
 
+  // ---------------------------------------------------------------- zıplatıcı
+  /** Zıplama şimdi yapılabilir mi? { from, to } ya da null (koşulların hepsi burada; Boşluk tuşu bunu yeniden hesaplar) */
+  _jumpPlan() {
+    const g = this.game;
+    const fps = g.fps;
+    const pl = fps.platform;
+    if (!pl) return null;
+    const busy = !!fps.trans || !!fps.seated || !!this.ig.dialog || !!this.ig.telescope || g.deadTimer >= 0 || this.jumpCool > 0 || pl.stop.state !== 'stopped' || !g.stops.stops.includes(pl.stop);
+    return canJump({ pads: padSpots(STOP.platformX), pos: pl.pos, yaw: fps.yaw, busy });
+  }
+
+  /** Boşluk: zıplatıcının üstünde karşı perona bakarken trenin üstünden karşı perona sıçrar. true: zıpladı */
+  jump() {
+    const plan = this._jumpPlan();
+    if (!plan) return false;
+    const g = this.game;
+    const fps = g.fps;
+    const pl = fps.platform;
+    const stop = pl.stop;
+    const at = landingSpot(pl.area, plan.to, pl.area?.dyn || []);
+    const from = { x: pl.pos.x, z: pl.pos.z };
+    fps.hop(at.x, at.z, JUMP.dur);
+    stop.player = { x: at.x, z: at.z };
+    stop.padHot = 0;
+    this.hop = { stop, side: plan.to.side, x: at.x, z: at.z };
+    this.hint = null;
+    stop.pads?.flare(plan.from.side);
+    g.sfx.spring?.();
+    g.sfx.whoosh?.();
+    this._burst(stop, from, 0x9fe0ff);
+    return true;
+  }
+
+  _landed() {
+    const h = this.hop;
+    this.hop = null;
+    this.jumpCool = JUMP.cool;
+    const g = this.game;
+    if (!g.fps.platform || g.fps.platform.stop !== h.stop) return;
+    h.stop.pads?.flare(h.side);
+    g.sfx.sparkle?.();
+    g.sfx.footstep?.({ run: true });
+    this._burst(h.stop, h, 0xffd36b);
+  }
+
+  /** Zıplatıcıdan yukarı parlak parçacıklar (durak yerel x, z) */
+  _burst(stop, p, color) {
+    const gp = stop.group.position;
+    this.game.particles?.glow?.emit({ x: gp.x + p.x, y: gp.y + 1.0, z: gp.z + p.z, count: 22, speed: 2.2, dir: [0, 2.2, 0], spread: [0.45, 0.1, 0.45], color, color2: 0xffffff, life: 0.8, size: 0.1, gravity: -0.6 });
+  }
+
+  /** Kamera bu karede yerleşince: trenin üstünden geçerken ekranı örten rüya parıltısı (kameranın gerçek konumundan) */
+  postCamera() {
+    this._setCover(this.game.fps.hopCover || 0);
+  }
+
+  _setCover(v) {
+    if (!this.coverEl) {
+      if (!v || typeof document === 'undefined') return;
+      const el = document.createElement('div');
+      // menülerin (z 30) altında, HUD'un (z 10) üstünde: duraklatınca menü örtünün üstünde kalır
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:20;opacity:0;display:none;background:radial-gradient(circle at 50% 50%,#ffffff 0%,#f6f9ff 38%,#d8e9ff 72%,#b4cfff 100%);';
+      document.body.appendChild(el);
+      this.coverEl = el;
+    }
+    const el = this.coverEl;
+    if (v <= 0.001) {
+      if (el.style.display !== 'none') el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'block';
+    el.style.opacity = String(Math.min(1, v));
+  }
+
   /** Yan kapı yalnızca oyuncu E ile inip binerken açılır, geçişten kısa süre sonra kendiliğinden kapanır */
   openDoorZs(out) {
     if (this._doorHold > 0 && this._doorU != null) out.push(-this.game.trainD + this._doorU);
@@ -226,7 +310,11 @@ export class PlatformMode {
     if (fps.seated) fps.stand();
     pl.stop?.locals?.releasePlayer();
     this._lock(h.u);
-    if (pl.stop) pl.stop.player = null;
+    if (pl.stop) {
+      pl.stop.player = null;
+      pl.stop.padHot = 0;
+    }
+    this.hop = null;
     fps.leavePlatform(h.u, 0, fade ? 0.05 : 0.6);
     g.sfx.door?.({ open: true });
     this._doorU = h.u;

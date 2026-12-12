@@ -15,6 +15,7 @@ import { planQueues, QUEUE } from './PlatformQueue.js';
 import { buildDecor, flowerPalette, biomeNight, decalAtlas, makeBoardTexture, drawBoard } from './PlatformDecor.js';
 import { kioskParts, createKiosk } from './Kiosk.js';
 import { createBooth } from './TicketBooth.js';
+import { createJumpPads, noStandBoxes, noStandSpots, nudgeOffPad, onPad, JUMP } from './JumpPad.js';
 import { waitingPassengers } from '../business/PassengerDemand.js';
 import { loungeMul } from '../business/Upgrades.js';
 const SIT_RATE = 1.1; // bankta oturma/kalkma hızı (≈0,9 sn)
@@ -585,6 +586,7 @@ export class StopSystem {
     }
     if (!near) return;
     s.kiosk?.tick(dt);
+    s.pads?.tick(dt, s.padHot || 0);
     if (s.booth) {
       s.booth.player = s.player;
       s.booth.tick(dt);
@@ -769,6 +771,7 @@ export class StopSystem {
     const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(this.giftMul()), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     stop.booth = createBooth({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H, no }); // sol peron gişesi: koçanlar burada, durağa özel alış oranıyla teslim edilir
+    stop.pads = createJumpPads({ parent: decor.decor, px: STOP.platformX, H: PLATFORM_H }); // gişe ile büfe arasında karşılıklı zıplatıcılar (bkz. JumpPad.js)
     // bekleyen yolcular: iki perona dağılmış
     const n = waitingPassengers({ reputation: this.reputation(), demandMul: this.demandMul(), cars: this.passengerCars(), stationMul: loungeMul(lounge) }); // 3–6 (itibarla hafif artan), bkz. business/PassengerDemand.js
     // tren önü yerelde -L/2+6'da; yolcu vagonları kabin+kazandan sonra başlar, trenin o anki boyu kadar uzanır
@@ -796,6 +799,7 @@ export class StopSystem {
       const { holder: fig, look } = this._figure(variant, biome);
       const lz = front + 16 + Math.random() * span; // yerel z: vagon hizaları
       fig.position.set(side * (STOP.platformX + 1.4 + Math.random() * 1.2), 0.9, lz);
+      nudgeOffPad(STOP.platformX, fig.position); // zıplatıcının üstünde beklenmez
       fig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // raya dönük
       g.add(fig);
       const entry = { fig, side, phase: Math.random() * 6, variant, lookId: look.id, biome, name: look.name };
@@ -874,7 +878,7 @@ export class StopSystem {
       length: L,
       platformX: px,
       area: s.area || null,
-      blockers: [{ x0: px + 2, x1: px + 4.3, z0: L / 2 - 10.5, z1: L / 2 - 5.5 }], // bekleme salonu kulübesi (yatırım sonradan gelebilir)
+      blockers: [{ x0: px + 2, x1: px + 4.3, z0: L / 2 - 10.5, z1: L / 2 - 5.5 }, ...noStandBoxes(px)], // bekleme salonu kulübesi (yatırım sonradan gelebilir); zıplatıcıların üstünde kuyruk olmaz
       caps,
     });
     list.forEach((w, i) => {
@@ -979,6 +983,7 @@ export class StopSystem {
   /** Peron sakinleri: trene binmeyen 9-13 kişi; ~%55'i bankta oturur, kalanı gezinir. Ad balonu ve etkileşim yok (yalnızca yanlarına oturulur). */
   _spawnLocals(stop, sh, biome) {
     const lc = new PlatformLocals({ area: sh.area, benches: sh.benches, boards: sh.boards });
+    lc.noStand = noStandSpots(STOP.platformX); // sakinler zıplatıcının üstünde durmaz (yürüyüp geçebilir)
     const others = stop.waiting.map((w) => ({ x: w.fig.position.x, z: w.fig.position.z }));
     for (const w of stop.waiting) if (w.seat) lc.seats.set(w.seat.key, w); // oturan bekleyenlerin koltukları sakinlere/oyuncuya kapalı
     lc.spawn(9 + Math.floor(Math.random() * 5), () => { // kalabalık, canlı peron
@@ -1387,6 +1392,7 @@ export class StopSystem {
         a.phase = 1;
         a.dirZ = Math.abs(f.z) > half - 4 ? -Math.sign(f.z) : Math.random() < 0.5 ? -1 : 1; // sağa ya da sola
         a.goalZ = Math.max(-half, Math.min(half, f.z + a.dirZ * (4 + Math.random() * 8)));
+        if (onPad(STOP.platformX, w.side * curb, a.goalZ, JUMP.keep + 0.2)) a.goalZ = JUMP.z + a.dirZ * (JUMP.r + JUMP.keep + 0.9); // zıplatıcının üstünde durmaz
       }
     } else if (a.phase === 1) {
       goal = { x: w.side * curb, z: a.goalZ };

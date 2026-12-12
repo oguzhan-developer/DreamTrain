@@ -320,5 +320,5 @@ describe('Kuyruk kapısı = biniş kapısı (gerçek _spawnWaiting + kuyruk plan
       expect(t, `seed ${seed}`).toBeLessThan(60);
       for (const w of items) expect(Math.abs(w.pathStart.z - w.walk.doorZ), `seed ${seed}`).toBeLessThan(4);
     }
-  });
+  }, 20000); // 15 tohumlu ağır benzetim: tek başına ≈2,5 sn, tam takımın paralel yükünde 5 sn'yi aşabilir
 });

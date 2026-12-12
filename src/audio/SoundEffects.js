@@ -341,6 +341,15 @@ export class SoundEffects {
     n.f.frequency.exponentialRampToValueAtTime(2500, t + 1.1);
   }
 
+  /** Peron zıplatıcısı: yay "boing" sesi (yukarı kayan tını, kısa metal tıkırtı) */
+  spring() {
+    if (!this._ok('spring', 0.3)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sine', 150, 560, t, 0.34, 0.28);
+    this._tone('triangle', 300, 1100, t + 0.012, 0.24, 0.07);
+    this._noise(t, 0.05, 'bandpass', 2400, 3, 0.1);
+  }
+
   sparkle() {
     if (!this._ok('sparkle', 0.2)) return;
     const t = this.ctx.currentTime;

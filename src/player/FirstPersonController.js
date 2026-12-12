@@ -5,6 +5,7 @@ import { PLAYER } from '../config/gameConfig.js';
 import { fxMul } from '../business/SkillTree.js';
 import { CAR } from '../interior/TrainLayout.js';
 import { moveOnPlatform, PLATFORM_H } from '../interior/PlatformWalk.js';
+import { hopPose, hopCover } from '../gameplay/JumpPad.js';
 
 const _q = new THREE.Quaternion();
 const _qLook = new THREE.Quaternion();
@@ -53,12 +54,14 @@ export class FirstPersonController {
     this.seated = null; // { u, v, eye, standU, standV }
     this.seatBlend = 0;
     this.platform = null; // peron modu: { stop, area, pos: {x, z} } (durak grubunun yerel uzayı)
-    this.trans = null; // inme/binme geçişi: { t, dur, from }
+    this.trans = null; // inme/binme geçişi: { t, dur, from, hop }
+    this.hopFov = 0; // peron zıplatıcısı: havadayken görüş açısı artışı
+    this.hopCover = 0; // peron zıplatıcısı: trenin üstünden geçerken ekranı örten parıltı (0..1)
   }
 
   /** Kamera ~dur sn'de (smoothstep) yeni konuma süzülür; girdi o sürece kilitli */
-  beginTransition(dur = 0.6) {
-    this.trans = { t: 0, dur, from: this.camera.position.clone() };
+  beginTransition(dur = 0.6, hop = false) {
+    this.trans = { t: 0, dur, from: this.camera.position.clone(), hop };
     this.velocity = { u: 0, v: 0 };
     this.push = { u: 0, v: 0 };
   }
@@ -75,6 +78,17 @@ export class FirstPersonController {
     this.platform = null;
     this.pos.u = u;
     this.pos.v = v;
+  }
+
+  /**
+   * Peron zıplatıcısı: karşı perondaki (x, z) noktasına yay çizerek sıçrar (durak yerel uzayı). Konum hemen hedefe yazılır;
+   * kamera geçiş boyunca hopPose biçimiyle oraya uçar. Girdi geçiş süresince kilitli, duraklatınca animasyon da durur.
+   */
+  hop(x, z, dur) {
+    if (!this.platform) return;
+    this.beginTransition(dur, true);
+    this.platform.pos.x = x;
+    this.platform.pos.z = z;
   }
 
   /** Koltuğa otur: göz alçalır, yürüme kapanır; hareket tuşuna basınca kalkılır */
@@ -223,8 +237,19 @@ export class FirstPersonController {
       const tr = this.trans;
       tr.t += dt;
       const k = Math.min(1, tr.t / tr.dur);
-      _p.lerpVectors(tr.from, _p, k * k * (3 - 2 * k));
+      if (tr.hop) {
+        // zıplama: yatayda uçlarda yavaş/ortada hızlı ilerler, dikeyde çömelme → yay → iniş yaylanması
+        const h = hopPose(k);
+        _p.lerpVectors(tr.from, _p, h.s);
+        _p.y += h.dy;
+        this.hopFov = h.fov;
+        this.hopCover = this.platform ? hopCover(_p.x - this.platform.stop.group.position.x) : 0; // örtü kameranın gerçek konumundan
+      } else _p.lerpVectors(tr.from, _p, k * k * (3 - 2 * k));
       if (k >= 1) this.trans = null;
+    }
+    if (!this.trans?.hop) {
+      this.hopFov = 0;
+      this.hopCover = 0;
     }
     const shake = o.shake || 0;
     _p.x += (Math.random() - 0.5) * shake * 0.08;
@@ -239,7 +264,7 @@ export class FirstPersonController {
 
     // FOV: teleskop ve koşu
     const base = this.baseFov || 74;
-    const targetFov = this.zoom > 0.5 ? 24 : wantRun ? base + 6 : base;
+    const targetFov = (this.zoom > 0.5 ? 24 : wantRun ? base + 6 : base) + this.hopFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
       this.camera.updateProjectionMatrix();

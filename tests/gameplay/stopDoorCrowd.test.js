@@ -122,7 +122,7 @@ describe('Durak kapı kalabalığı (headless StopSystem)', () => {
       expect(o.t, `seed ${seed}`).toBeLessThan(280);
       expect(env.ss.locks.map.size).toBe(0);
     }
-  });
+  }, 20000); // 30 tohumlu ağır benzetim: tek başına ≈1,5 sn, tam takımın paralel yükünde 5 sn'yi aşabilir
 
   it('kapı önünde donup kalan oyuncu bile kalıcı tıkanma yapmaz: yolcu yanından geçip içeri girer', () => {
     // oyuncu ilk kapının tam önünde peron kenarında durur
