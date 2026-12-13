@@ -208,6 +208,36 @@ export class DebugSystem {
       },
       /** Bir yolcuya hemen görev verdir (şimdilik: 'meal' = yemek siparişi). */
       forceTask: (type = 'meal') => game.inside.forceTask(type),
+      /**
+       * Trende Blender modelinden gelmeyen görünür mesh'leri listeler (hedef: boş liste).
+       * İstisna: userData.procedural = '<neden>' taşıyanlar (cam, efekt vb.) ayrı listelenir; görünmez tıklama kutuları sayılmaz.
+       */
+      trainAudit: () => {
+        const roots = [game.inside?.root || game.interior?.root, game.train?.loco?.group || game.train?.loco, game.train?.wagons?.group].filter((r) => r?.traverse);
+        const missing = new Map();
+        const allowed = new Map();
+        for (const root of roots) {
+          root.traverse((o) => {
+            if (!o.isMesh || !o.visible) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            if (mats.every((m) => !m || m.visible === false || (m.opacity === 0 && m.transparent))) return;
+            if (o.userData.fromModel || o.geometry?.userData?.fromModel) return;
+            let car = '';
+            let named = o.name || '';
+            let kind = o.userData.interact?.kind || '';
+            for (let p = o.parent; p; p = p.parent) {
+              if (!car && p.name?.startsWith('car:')) car = p.name.slice(4);
+              if (!named && p.name && !p.name.startsWith('car:')) named = p.name;
+              if (!kind && p.userData.interact?.kind) kind = p.userData.interact.kind;
+            }
+            const key = `${car || '-'} / ${kind ? `[${kind}] ` : ''}${named || '?'} (${o.geometry?.type || 'geo'}, ${o.geometry?.attributes?.position?.count || 0}v)`;
+            if (kind === 'npc') return; // yolcular karakter: tren tasarımının parçası değil
+            if (o.userData.procedural) allowed.set(`${o.userData.procedural}: ${key}`, (allowed.get(`${o.userData.procedural}: ${key}`) || 0) + 1);
+            else missing.set(key, (missing.get(key) || 0) + 1);
+          });
+        }
+        return { missing: Object.fromEntries(missing), allowed: Object.fromEntries(allowed) };
+      },
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),
     };
     window.__RT = this.api;

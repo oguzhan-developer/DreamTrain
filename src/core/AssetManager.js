@@ -47,16 +47,19 @@ export function part(geo, color, t = {}) {
     if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key);
   }
   if (!g.attributes.normal) g.computeVertexNormals();
+  if (geo.userData.fromModel) g.userData.fromModel = true; // Blender kaynağı işareti korunur (bkz. trainAudit)
   return g;
 }
 
-/** Parçaları tek geometride birleştirir. */
+/** Parçaları tek geometride birleştirir. Parçaların hepsi Blender kaynaklıysa sonuç da öyle işaretlenir. */
 export function merge(parts) {
   const valid = parts.filter(Boolean);
   if (!valid.length) return new THREE.BufferGeometry();
+  const fromModel = valid.every((p) => p.userData.fromModel);
   const g = mergeGeometries(valid, false);
   for (const p of valid) p.dispose();
   g.computeBoundingSphere();
+  if (fromModel) g.userData.fromModel = true;
   return g;
 }
 
@@ -237,6 +240,32 @@ export function modelGeometries(name, lod = 0) {
     out[k] = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
     if (geos.length > 1) for (const g of geos) g.dispose();
     out[k].computeBoundingSphere();
+    out[k].userData.fromModel = true;
+  }
+  return out;
+}
+
+/**
+ * Modelin materyal yuvalarını vertex-color parçalara çevirir (part() çıktısı gibi; shellSink / kit.mesh ile birleşir).
+ * colors: materyal adı → renk (örn. { body: skin.body, trim: skin.trim }); listede olmayan yuvalar modeldeki rengini alır.
+ * Kaplama (skin) renkli kabuk gibi tek çizim çağrısında birleşmesi gereken modeller için. Model yoksa null.
+ * @param {string} name
+ * @param {Record<string, number|string|THREE.Color>} [colors]
+ * @param {{p?:number[], r?:number[], s?:number[]|number}} [t] dönüşüm (part ile aynı)
+ * @returns {THREE.BufferGeometry[]|null}
+ */
+export function modelParts(name, colors = {}, t = {}) {
+  const levels = bakedSources.get(name);
+  if (!levels) return null;
+  const out = [];
+  const seen = new Map();
+  for (const { geo, mat } of levels[0]) {
+    if (!seen.has(mat.name)) seen.set(mat.name, mat.color ? mat.color.getHex() : 0xffffff);
+    const col = colors[mat.name] ?? seen.get(mat.name);
+    const src = geo.clone();
+    src.userData.fromModel = true;
+    out.push(part(src, col, t));
+    src.dispose();
   }
   return out;
 }
@@ -253,8 +282,10 @@ function bakeLevel(list, matrices) {
     const g = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
     if (geos.length > 1) for (const x of geos) x.dispose();
     g.computeBoundingSphere();
+    g.userData.fromModel = true;
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = mat.name;
+    mesh.userData.fromModel = true;
     group.add(mesh);
   }
   return group;

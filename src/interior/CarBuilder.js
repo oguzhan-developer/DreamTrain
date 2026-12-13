@@ -2057,13 +2057,15 @@ function addExteriorModels(view, car) {
       const w = pane.mesh.geometry?.parameters?.width || CAR.winW;
       q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, pane.side > 0 ? 0 : Math.PI);
       return new THREE.Matrix4().compose(
-        new THREE.Vector3(pane.side * (OH + 0.025), F + (CAR.winSill + CAR.winTop) / 2, pane.z),
+        // Kaplama dış yüzü OH+0.025: çerçeve 3 mm dışarıda (taban yüzü kaplamayla aynı düzlemde titreşmesin)
+        new THREE.Vector3(pane.side * (OH + 0.028), F + (CAR.winSill + CAR.winTop) / 2, pane.z),
         q,
-        // 6 mm içe: pirinç dudak, kaplamanın pencere kenarı yüzünü örter (aynı düzlemde titreşme olmaz)
+        // 6 mm içe: pirinç dudak, kaplamanın pencere kenarı yüzünü örter
         new THREE.Vector3(1, (1.5 - 0.012) / 1.5, (w - 0.012) / 1.6),
       );
     });
-    put(bakeModel('pencere_cercevesi', mats, d));
+    // Tek seviye (LOD yok): 560 üçgenlik çerçevede LOD geçişi kenarlarda atlama yapıyordu
+    put(bakeModel('pencere_cercevesi', mats, { distances: [1e6, 1e6] }));
   }
   if (!ROOF_GEAR_SKIP.has(car.type)) {
     const n = len >= 9 ? 3 : 2;
@@ -2079,6 +2081,7 @@ export function buildCar(car, skin, tex, ctx = {}) {
   shellSink = [];
   try {
     const view = buildCarInner(car, skin, tex, ctx);
+    view.group.name = `car:${car.type}`; // trainAudit etiketi
     addExteriorModels(view, car);
     // Kabuk (zemin, duvar, tavan, çatı, camlar) grupta kalır; geri kalan her şey view.contents'e taşınır.
     // İçerideyken uzak vagonlarda yalnızca contents gizlenir: tren dışarıdan hep tam görünür.
