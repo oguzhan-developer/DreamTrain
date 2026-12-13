@@ -184,6 +184,15 @@ export class DebugSystem {
         }
         return JSON.parse(JSON.stringify(game.biz.stations));
       },
+      /** Test: gişede teslim edilecek n tamamlanmış koçan ekle (seferde inmiş yolcu biletleri). Gişe tutarını döndürür. Örn. __RT.tickets(40) */
+      tickets: (n = 10) => {
+        const no = game.stops?.made || 1;
+        for (let i = 0; i < n; i++) {
+          const t = game.biz.issueTicket({ name: `Test ${i + 1}`, fromNo: no - 1, toNo: no });
+          game.biz.tickets.complete(t.id);
+        }
+        return game.biz.collectible;
+      },
       /** Test: büfe stoğunu doldur (n adet çay + sandviç) ve stoğu döndür. Örn. __RT.buffet(5) */
       buffet: (n = 5) => {
         game.biz.buffet.tea += n;

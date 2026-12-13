@@ -58,6 +58,7 @@ export class Business {
     this.tickets.settledIds = b.settledIds.slice();
     this.economy = new EconomySystem({ tickets: this.tickets, balance: b.balance });
     this.economy.deserialize({ balance: b.balance, ledger: b.ledger, tripNo: b.tripNo, lastTrip: b.lastTrip });
+    this.counterCash = 0; // gişe tezgâhında duran, henüz alınmamış koçan parası (kayıtta bakiyeye katılır)
     this.reputation = b.reputation;
     this.route = b.route; // seçili rota kimliği (Routes.js)
     this.routeLeg = b.routeLeg; // rotada tamamlanan durak sayısı
@@ -92,6 +93,27 @@ export class Business {
 
   get balance() {
     return this.economy.balance;
+  }
+
+  /**
+   * Gişe ödemesi tezgâha konur: settle() geliri deftere yazar; bu tutar oyuncu parayı alana kadar bakiyeden ayrı durur.
+   * Gelir defteri değişmez (gelir zaten yazıldı), yalnızca bakiye ile tezgâh arasında taşınır.
+   */
+  holdCash(amount) {
+    const a = Math.min(Math.max(0, amount || 0), this.economy.balance);
+    if (!(a > 0)) return 0;
+    this.economy.balance = Math.round((this.economy.balance - a) * 100) / 100;
+    this.counterCash = Math.round((this.counterCash + a) * 100) / 100;
+    return a;
+  }
+
+  /** Tezgâhtaki parayı al (amount yoksa hepsi): bakiyeye geçer. Alınan tutar döner. */
+  releaseCash(amount = this.counterCash) {
+    const a = Math.min(Math.max(0, amount || 0), this.counterCash);
+    if (!(a > 0)) return 0;
+    this.counterCash = Math.round((this.counterCash - a) * 100) / 100;
+    this.economy.balance = Math.round((this.economy.balance + a) * 100) / 100;
+    return a;
   }
   get pending() {
     return this.economy.pending;
@@ -339,7 +361,7 @@ export class Business {
   toSave() {
     const e = this.economy.serialize();
     return {
-      balance: e.balance,
+      balance: Math.round((e.balance + (this.counterCash || 0)) * 100) / 100, // tezgâhta kalan para kaybolmaz
       reputation: this.reputation,
       route: this.route,
       routeLeg: this.routeLeg,

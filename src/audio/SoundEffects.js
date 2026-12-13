@@ -409,6 +409,18 @@ export class SoundEffects {
     }
   }
 
+  /** Gişe tezgâhından para alma: art arda madeni para şıngırtısı */
+  coinPickup() {
+    if (!this._ok('coinPickup', 0.2)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const f = 2600 + Math.random() * 1400;
+      this._tone('sine', f, f * 0.98, t + i * 0.045, 0.12, 0.05);
+      this._noise(t + i * 0.045, 0.03, 'highpass', 5000, 0.7, 0.04);
+    }
+    this._tone('triangle', 1320, 1760, t + 0.24, 0.18, 0.06); // cebe girer
+  }
+
   /** Pınar vanası: el çarkının metal gıcırtısı (açarken yükselen, kapatırken alçalan) */
   valve({ open = true } = {}) {
     if (!this._ok('valve', 0.2)) return;

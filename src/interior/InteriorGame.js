@@ -2308,6 +2308,7 @@ export class InteriorGame {
     this._settleDoors();
     this._wait = null;
     this.stopTimer = 0;
+    this._clearBoothCash(this.stopStation);
     this.stopStation = null;
     if (this.dialog?.npc?.vendor || this.dialog?.npc?.clerk) this.closeDialog(); // tezgâh açıksa kapanır
     if (this.gift) {
@@ -3391,6 +3392,7 @@ export class InteriorGame {
   /** Koçanları gişede teslim et: bu gişenin oranıyla bakiyeye geçer, sefer defteri kapanır, kalıcı kayıt yazılır */
   _clerkSettle(c) {
     const g = this.game;
+    const before = g.biz.balance;
     const rep = g.biz.settle(c.rate * fxMul(g.biz.fx, 'booth')); // ağaç: gişe dostluğu
     if (!rep) {
       g.sfx.invalid();
@@ -3399,9 +3401,33 @@ export class InteriorGame {
     g.persistBusiness();
     g.sfx.cashRegister?.(); // tek ses: kasa (zil ayrıca çalınmaz, çift/yankılı duyuluyordu)
     c.booth?.happy();
-    c.booth?.payout();
+    // ödeme tezgâha konur: oyuncu paraları alınca bakiyeye geçer (kayıtta ve kalkışta kendiliğinden bakiyeye katılır)
+    const paid = c.booth ? g.biz.holdCash(g.biz.balance - before) : 0;
+    c.booth?.payout(paid);
     this.journalNote('🎫', `Gişe: +${Math.round(rep.income.tickets - rep.expense.refund)} ◆`, true);
     this._talkToClerk(c, 'Hesap tamam kaptan, iyi yolculuklar.');
+  }
+
+  /** Gişe tezgâhındaki parayı al: paralar ele uçar, tutar bakiyeye (prizma) geçer */
+  _takeBoothCash(c) {
+    const g = this.game;
+    const b = c?.booth;
+    if (!b || !(b.cash > 0)) return;
+    const pl = g.fps.platform;
+    const gp = pl?.stop.group.position;
+    g.camera.getWorldPosition(_v);
+    const to = new THREE.Vector3(_v.x - (gp?.x || 0), _v.y - 0.35, _v.z - (gp?.z || 0));
+    const a = b.take(to);
+    g.biz.releaseCash(a);
+    g.persistBusiness();
+    g.sfx.coinPickup?.();
+  }
+
+  /** Kalkış: gişe tezgâhında alınmadan kalan para bakiyeye geçer */
+  _clearBoothCash(stop) {
+    const a = stop?.booth?.clearCash?.() || 0;
+    if (a > 0) this.game.biz.releaseCash(a);
+    if (this.game.biz.counterCash > 0) this.game.biz.releaseCash();
   }
 
   _vendorBuy(v, it, idx) {
@@ -3519,8 +3545,8 @@ export class InteriorGame {
     // Öncelik: kristal > (kristalı/isteği olan) pencere > diğerleri. Yolcunun gövdesi pencerenin önünü kapatmasın.
     const crystal = found.find((f) => f.info.kind === 'windowCrystal' && f.info.c.pane.open);
     if (crystal) return crystal; // pencere açıksa kristal her şeyden önce gelir (kapalıyken cam açılabilmeli)
-    const valve = found.find((f) => f.info.kind === 'fountainValve');
-    if (valve) return valve; // pınarın el çarkı gövde kutusunun içinde: çarka bakılınca o seçilir
+    const inner = found.find((f) => f.info.kind === 'fountainValve' || f.info.kind === 'boothCash');
+    if (inner) return inner; // pınarın el çarkı ve gişe tezgâhındaki para, kendi gövde/pencere kutusunun içinde: bakılınca onlar seçilir
     // İstenen pencere ile oyuncu arasında yalnızca yolcu gövdeleri / koltuk kutuları varsa (karşılıklı oturan iki yolcunun
     // arasından ya da üzerinden bakılan cam) pencere seçilir; arada başka bir etkileşim nesnesi varsa o önde kalır.
     const wanted = (f) => {
@@ -3544,6 +3570,8 @@ export class InteriorGame {
         return 'Gaz Kolu';
       case 'platformWater':
         return 'Su Pınarı';
+      case 'boothCash':
+        return info.c?.booth?.cash > 0 ? 'Para' : null;
       case 'fountainValve':
         return 'Vana';
       case 'hoseInlet':

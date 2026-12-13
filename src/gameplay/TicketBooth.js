@@ -13,7 +13,7 @@ let _hitGeo = null;
 /**
  * Durağa gişe memurunu ve etkileşim kutusunu ekler.
  * @param {{group:THREE.Group, decor:THREE.Group, px:number, W:number, H:number, no:number}} o
- * @returns booth: { clerk, entry, rate, react(name, secs), happy(), tick(dt) }
+ * @returns booth: { clerk, rate, cash, react(name, secs), happy(), payout(amount), take(to), tick(dt) }
  */
 export function createBooth({ group, decor, px, W, H, no }) {
   const face = -(px + W); // bina cephesi (sol peron dış kenarı)
@@ -38,7 +38,13 @@ export function createBooth({ group, decor, px, W, H, no }) {
   const rate = boothRate(no);
   const clerk = { name: 'Gişe Memuru', clerk: true, voicePitch: 1.1, holder, figure: obj, rate, window: { x: face + 0.45, z }, booth: null };
   hit.userData.interact = { kind: 'booth', c: clerk };
-  const entry = { fig: holder, clerk: true, name: clerk.name };
+  // tezgâhtaki para: teslimden sonra paralar tezgâhta durur, oyuncu alınca bakiyeye geçer (yalnız para varken seçilir)
+  const cashHit = new THREE.Mesh(_hitGeo, _hitMat);
+  cashHit.position.set(face + 0.02, H + 1.17, z);
+  cashHit.scale.set(0.5, 0.14, 0.62);
+  cashHit.visible = false;
+  cashHit.userData.interact = { kind: 'boothCash', c: clerk };
+  group.add(cashHit);
   let t = Math.random() * 20;
   let faceLeft = 0;
   let look = 0; // oyuncuya dönme (0..1)
@@ -47,8 +53,9 @@ export function createBooth({ group, decor, px, W, H, no }) {
   const TOP = H + 1.135; // tezgâh tablası üstü
   const booth = {
     clerk,
-    entry,
     rate,
+    /** Tezgâhta duran, henüz alınmamış para (◆) */
+    cash: 0,
     /** Oyuncunun konumu (durak yerel); yakınsa memur ona döner */
     player: null,
     react(name, secs) {
@@ -62,8 +69,10 @@ export function createBooth({ group, decor, px, W, H, no }) {
       booth._nod = 1.2;
     },
     _nod: 0,
-    /** Teslim: camın altından tezgâh üstünde oyuncuya doğru kayan madeni paralar */
-    payout() {
+    /** Teslim: camın altından tezgâh üstünde oyuncuya doğru kayan madeni paralar; alınana kadar tezgâhta durur (yığın tutarla büyür) */
+    payout(amount = 0) {
+      booth.cash = Math.round((booth.cash + Math.max(0, amount)) * 100) / 100;
+      cashHit.visible = booth.cash > 0;
       if (!_coinGeo) {
         _coinGeo = modelGeometries('gise_para')?.para || null; // Blender madeni parası (ø 0,15; ekseni y)
         if (_coinGeo) _coinGeo.userData.shared = true;
@@ -72,33 +81,62 @@ export function createBooth({ group, decor, px, W, H, no }) {
       _coinMat ??= new THREE.MeshStandardMaterial({ color: 0xf2c24a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2800 });
       for (const c of coins) decor.remove(c.m);
       coins.length = 0;
-      for (let i = 0; i < 6; i++) {
+      const n = Math.max(3, Math.min(12, Math.ceil(booth.cash / 3)));
+      for (let i = 0; i < n; i++) {
         const m = new THREE.Mesh(_coinGeo, _coinMat);
         m.userData.keep = true;
         m.visible = false;
         decor.add(m);
-        coins.push({ m, t: -0.3 - i * 0.11, dz: (Math.random() - 0.5) * 0.36, stack: i % 3, spin: Math.random() * 6 });
+        coins.push({ m, t: -0.3 - i * 0.11, dz: (Math.random() - 0.5) * 0.36, stack: Math.floor(i / 3), spin: Math.random() * 6, fly: null });
       }
+    },
+    /** Oyuncu parayı alır: paralar to'ya (durak yereli, oyuncunun eli) uçup kaybolur. Alınan tutar döner. */
+    take(to) {
+      const a = booth.cash;
+      booth.cash = 0;
+      cashHit.visible = false;
+      coins.forEach((c, i) => {
+        c.t = Math.max(c.t, 0.4);
+        c.fly = { t: -i * 0.035, from: c.m.position.clone(), to };
+      });
+      return a;
+    },
+    /** Kalkış: tezgâhta kalan para (oyuncu almadıysa) gösterimden kalkar; tutarı çağıran bakiyeye geçirir */
+    clearCash() {
+      const a = booth.cash;
+      booth.cash = 0;
+      cashHit.visible = false;
+      for (const c of coins) decor.remove(c.m);
+      coins.length = 0;
+      return a;
     },
     /** Boşta: deftere yazar (kol), ara sıra başını kaldırıp bakar; oyuncu yakınsa ona döner */
     tick(dt) {
       t += dt;
-      // kayan paralar: 0,4 sn'de pencere altından öne kayar, yığılır, 1,6 sn sonra küçülüp kaybolur
+      // kayan paralar: 0,4 sn'de pencere altından öne kayar ve yığılır; oyuncu alınca eline doğru uçup küçülerek kaybolur
       for (let i = coins.length - 1; i >= 0; i--) {
         const c = coins[i];
+        if (c.fly) {
+          c.fly.t += dt;
+          const k = Math.max(0, Math.min(1, c.fly.t / 0.3));
+          c.m.position.lerpVectors(c.fly.from, c.fly.to, k * k);
+          c.m.position.y += Math.sin(k * Math.PI) * 0.15;
+          c.m.rotation.x += dt * 14;
+          c.m.scale.setScalar(1 - k * 0.7);
+          if (k >= 1) {
+            decor.remove(c.m);
+            coins.splice(i, 1);
+          }
+          continue;
+        }
         c.t += dt;
         if (c.t < 0) continue;
         const k = Math.min(1, c.t / 0.4);
         const e = 1 - (1 - k) * (1 - k) * (1 - k);
         c.m.visible = true;
-        c.m.position.set(face - 0.25 + e * 0.38, TOP + 0.003 + (k >= 1 ? c.stack * 0.019 : 0), z + c.dz * (0.4 + 0.6 * e));
+        c.m.position.set(face - 0.25 + e * 0.38, TOP + 0.003 + (k >= 1 ? (c.stack % 4) * 0.019 : 0), z + c.dz * (0.4 + 0.6 * e));
         c.m.rotation.set(k < 1 ? Math.sin(c.t * 40) * 0.08 : 0, c.spin + e * 3, 0);
-        const fade = c.t > 2 ? Math.max(0, 1 - (c.t - 2) / 0.35) : 1;
-        c.m.scale.setScalar(fade);
-        if (fade <= 0) {
-          decor.remove(c.m);
-          coins.splice(i, 1);
-        }
+        c.m.scale.setScalar(1);
       }
       const p = booth.player;
       const near = p && Math.hypot(p.x - clerk.window.x, p.z - z) < 4;

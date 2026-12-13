@@ -348,6 +348,10 @@ export class PlatformMode {
         return true;
       }
       if (k === 'platformNpc') return true; // ilk sürümde diyalog yok
+      if (k === 'boothCash') {
+        this.ig._takeBoothCash(hv.info.c); // tezgâhtaki koçan parası: alınca prizmaya geçer
+        return true;
+      }
       if (k === 'booth') {
         if (this.vendorReach(hv.info.c)) this.ig._talkToClerk(hv.info.c); // gişe: koçan teslimi
         return true;
