@@ -18,11 +18,12 @@ const CPL = 1.6; // boru_ucu rakoru bu ölçekle: sapı kalın boruya oturur
 const TAIL = 0.135 * CPL; // rakor ağzından boru çıkışına
 const SURFACE = PLATFORM_H + 0.016; // peron taşlarının en yüksek yüzeyi (döşeme kabartmaları ≈ 0,913)
 const GROUND = SURFACE + R;
-const HANG_Y = 0.5; // vagonda sarkan ucun ağzı: vagon ile peron arasındaki boşlukta, ray seviyesinin üstünde
+const HANG_Y = R + 0.006; // vagonda sarkan boru vagon ile peron arasındaki boşlukta yere (y = 0) değer
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
+const _down = new THREE.Vector3(0, -1, 0);
 
 /** Yerinde güncellenen tüp: points (Vector3 dizisi, dünya) boyunca SEG örnek, RAD köşe */
 class Tube {
@@ -416,8 +417,8 @@ export class HoseRig {
   }
 
   /**
-   * Vagonda sarkan boru: ağızdan dışarı çıkar, vagon ile peron arasında aşağı sarkar; ucundaki rakor ağzı aşağıda.
-   * Tren giderken uç geriye savrulur ve hızla artan genlikte sallanır; dururken hafifçe salınır.
+   * Vagonda sarkan boru: ağızdan dışarı çıkar, vagon ile peron arasında yere iner ve yerde arkaya doğru uzanır; ucunda yatık rakor.
+   * Tren giderken yerde sürünüp geriye uzar ve hızla artan genlikte yana savrulur; dururken hafifçe salınır.
    */
   _drawLoose(dt) {
     const h = this.state;
@@ -431,7 +432,7 @@ export class HoseRig {
     this.swingT += dt * (1.6 + Math.min(4, sp * 0.12));
     const t = this.swingT;
     const amp = 0.04 + Math.min(0.22, sp * 0.008);
-    const trail = Math.min(0.55, sp * 0.02); // vagon yereli +z: trenin arkası
+    const trail = Math.min(0.8, sp * 0.025); // vagon yereli +z: trenin arkası
     const s = h.inlet;
     const ic = this.inletCoupling;
     const m = this._inletWorld(i, _a);
@@ -442,28 +443,59 @@ export class HoseRig {
     car.updateWorldMatrix(true, false);
     const M = car.worldToLocal(_b.copy(m));
     const sz = Math.sin(t) * amp + Math.sin(t * 2.7) * amp * 0.3;
-    const sx = Math.sin(t * 1.3 + 1) * amp * 0.4;
-    const ex = s * (Math.abs(M.x) + 0.3 + sx);
-    const ez = M.z + trail + sz;
-    const E = new THREE.Vector3(ex, HANG_Y + Math.abs(sz) * 0.4 - trail * 0.25, ez); // savruldukça uç biraz yükselir
+    const sx = Math.sin(t * 1.3 + 1) * amp * 0.5;
+    // yanında peron varsa boru peronun üstüne sarkar (boşluğa düşüp kaybolmasın, alınabilsin), yoksa yere iner
+    const deck = this._deckAt(car.localToWorld(new THREE.Vector3(s * (STOP.platformX + 0.3), M.y + 1, M.z)), dt);
+    const gy = deck ? M.y - (m.y - GROUND) : HANG_Y;
+    const ox = deck ? STOP.platformX + 0.35 : Math.abs(M.x) + 0.3;
+    // yere değdiği nokta, sonra yerde arkaya uzanan parça ve uçtaki rakor (yatık); tren giderken yerde sürünür ve yana savrulur
+    const cz = M.z + 0.12 + trail * 0.6 + sz * 0.5;
+    const C = new THREE.Vector3(s * (ox + sx * 0.5), gy, cz);
+    const lx = s * (ox + sx * 2.2 + (deck ? 0.25 : 0));
+    const E = new THREE.Vector3(lx, gy + 0.012, cz + 0.6 + trail * 0.9 + sz); // rakor ağzı
+    const d = _c.set(E.x - C.x, 0, E.z - C.z).normalize(); // yerdeki parçanın yönü (borudan ağza)
     const P = this.pts;
     P.length = 0;
     P.push(new THREE.Vector3(M.x + s * TAIL, M.y, M.z));
     P.push(new THREE.Vector3(M.x + s * (TAIL + 0.12), M.y - 0.07, M.z));
-    P.push(new THREE.Vector3(s * (Math.abs(M.x) + 0.38), (M.y + E.y) * 0.5 + 0.05, M.z + (trail + sz) * 0.45));
-    P.push(new THREE.Vector3(ex, E.y + TAIL + 0.18, ez - (trail + sz) * 0.15));
-    P.push(new THREE.Vector3(ex, E.y + TAIL, ez));
+    P.push(new THREE.Vector3(s * ((deck ? Math.abs(M.x) + 0.45 : ox + 0.06) + sx * 0.3), deck ? gy + 0.22 : (M.y + C.y) * 0.5, M.z + (cz - M.z) * 0.45));
+    P.push(new THREE.Vector3(C.x, C.y + 0.12, C.z - 0.06));
+    P.push(C.clone());
+    P.push(new THREE.Vector3((C.x + E.x) * 0.5 + s * sx * 0.6, gy, (C.z + E.z) * 0.5));
+    P.push(new THREE.Vector3(E.x - d.x * TAIL, gy, E.z - d.z * TAIL));
     for (const p of P) car.localToWorld(p);
-    // uçtaki rakor: ağız aşağı; boru yönünde hafif eğik
+    // uçtaki rakor: yerde yatık, ağzı borunun ters yönünde
     const vc = this.valveCoupling;
     vc.visible = true;
     car.localToWorld(vc.position.copy(E));
     const tip = P[P.length - 1];
-    const dir = _c.subVectors(tip, vc.position).normalize(); // rakordan boruya (yukarı)
+    const dir = _c.subVectors(tip, vc.position).normalize(); // rakordan boruya
     vc.quaternion.setFromUnitVectors(_a.set(0, 0, -1), dir); // model: ağız +z, boru -z
-    this.looseHit.position.copy(vc.position).y += 0.15;
+    this.looseHit.position.copy(vc.position).y += 0.2;
     this.tube.update(P, STOP.platformX - 0.02);
     this.tube.mesh.visible = true;
+  }
+
+  /** probe (dünya; peron kenarının 0,3 m içi, ağzın 1 m üstü) altında peron var mı: yakın durak gruplarına aşağı ışın (0,2 sn'de bir) */
+  _deckAt(probe, dt) {
+    this._deckT = (this._deckT || 0) - dt;
+    if (this._deckT > 0) return this._deck;
+    this._deckT = 0.2;
+    const rc = (this._rc ??= new THREE.Raycaster());
+    rc.camera = this.game.camera; // örnekli/sprite nesneler ışın için kamera ister
+    rc.set(probe, _down);
+    rc.far = 2;
+    const near = (this.game.stops?.stops || []).filter((st) => st.group && Math.abs(st.group.position.z - probe.z) < STOP.length + 60);
+    let hit = false;
+    for (const st of near) {
+      const h = rc.intersectObject(st.group, true).find((x) => x.object.isMesh && !x.object.isSprite && x.object.visible && x.point.y > PLATFORM_H - 0.1);
+      if (h) {
+        hit = true;
+        break;
+      }
+    }
+    this._deck = hit;
+    return hit;
   }
 
   /** İki uç arasında borunun izlediği yol: uçtan aşağı/dışarı, peron zemini boyunca, öbür uca */
