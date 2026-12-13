@@ -1,7 +1,7 @@
 // Vagonlar: yol geçmişini izleyerek trenin arkasından fiziksel olarak takip eder (dönüşlerde doğal gecikme).
 // Hasar alındığında son vagon kopar, raylarda savrulup geride kaybolur.
 import * as THREE from 'three';
-import { part, merge, PRIM } from '../core/AssetManager.js';
+import { part, merge, PRIM, hasModel, modelGeometries } from '../core/AssetManager.js';
 import { GAME } from '../config/gameConfig.js';
 
 const W = 0xffffff;
@@ -52,8 +52,11 @@ export class WagonManager {
     this.group = new THREE.Group();
     this.group.name = 'wagons';
     scene.add(this.group);
-    const geo = buildWagonGeometry();
-    this.windowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xffe6a8 });
+    // Blender modeli (dis_vagon) yüklüyse ondan; yoksa prosedürel yedek. Materyal yuvaları aynı: body/dark/trim/glow.
+    const modelGeo = hasModel('dis_vagon') && !locoMats.body.vertexColors ? modelGeometries('dis_vagon') : null;
+    const geo = modelGeo && modelGeo.body && modelGeo.dark && modelGeo.trim && modelGeo.glow ? modelGeo : buildWagonGeometry();
+    const fromModel = geo === modelGeo;
+    this.windowMat = new THREE.MeshBasicMaterial({ vertexColors: !fromModel, color: 0xffe6a8 });
     this.silMat = new THREE.MeshBasicMaterial({ color: 0x14101c });
     const silGeo = silhouetteGeometry();
     this.vertsPerSil = silGeo.attributes.position.count / SILHOUETTES;

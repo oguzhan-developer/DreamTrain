@@ -215,6 +215,32 @@ export function hasModel(name) {
   return bakedSources.has(name);
 }
 
+/**
+ * Modelin bir LOD seviyesindeki geometrileri materyal adına göre birleştirir (örn. { body, brass, dark, trim, glow }).
+ * Çağıran kendi materyalini kullanır (kaplama sistemi için). Dönen geometriler çağırana aittir.
+ * @param {string} name
+ * @param {number} [lod=0]
+ * @returns {Record<string, THREE.BufferGeometry>|null} model yoksa null
+ */
+export function modelGeometries(name, lod = 0) {
+  const levels = bakedSources.get(name);
+  if (!levels) return null;
+  const list = levels[Math.min(lod, levels.length - 1)];
+  const byMat = new Map();
+  for (const { geo, mat } of list) {
+    const arr = byMat.get(mat.name) || [];
+    arr.push(geo.clone());
+    byMat.set(mat.name, arr);
+  }
+  const out = {};
+  for (const [k, geos] of byMat) {
+    out[k] = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    out[k].computeBoundingSphere();
+  }
+  return out;
+}
+
 function bakeLevel(list, matrices) {
   const byMat = new Map();
   for (const { geo, mat } of list) {

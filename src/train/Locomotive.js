@@ -2,7 +2,7 @@
 // Parçalar malzeme yuvalarına göre (gövde, pirinç, koyu metal, süs, ışık) birleştirilir; kaplama değişince yalnızca
 // malzeme renkleri güncellenir. Tekerlekler ve biyeller InstancedMesh ile her karede animasyonludur.
 import * as THREE from 'three';
-import { part, merge, PRIM } from '../core/AssetManager.js';
+import { part, merge, PRIM, hasModel, modelGeometries } from '../core/AssetManager.js';
 
 const W = 0xffffff;
 const G = 0xbdbdbd;
@@ -28,10 +28,17 @@ function wheelGeometry(r, spokes) {
 }
 
 export function buildLocomotive() {
+  // Blender modeli yüklendiyse gövde/tekerlekler ondan gelir; yoksa aşağıdaki prosedürel yol (yedek) çalışır.
+  const modelGeo = hasModel('loko_govde') ? modelGeometries('loko_govde') : null;
+  const bigWheel = hasModel('loko_tekerlek_buyuk') ? modelGeometries('loko_tekerlek_buyuk') : null;
+  const smallWheel = hasModel('loko_tekerlek_kucuk') ? modelGeometries('loko_tekerlek_kucuk') : null;
+  const vc = !modelGeo; // model materyalleri köşe rengi taşımaz
   const slots = { body: [], brass: [], dark: [], trim: [], glow: [] };
   const add = (slot, geo, color, t) => slots[slot].push(part(geo, color, t));
   const cylZ = (r, len, segs = 24) => new THREE.CylinderGeometry(r, r, len, segs).rotateX(Math.PI / 2);
 
+  if (!modelGeo) buildProcedural();
+  function buildProcedural() {
   // Şasi
   add('dark', PRIM.box, W, { p: [0, 0.95, 0.4], s: [2.3, 0.45, 9.4] });
   add('dark', PRIM.box, G, { p: [0, 0.62, 0.4], s: [1.6, 0.3, 9.0] });
@@ -98,32 +105,47 @@ export function buildLocomotive() {
   // Kazan yanında rüya ışığı şeritleri
   for (const sx of [-1, 1]) add('glow', PRIM.box, W, { p: [sx * 1.0, 1.55, -1.3], s: [0.05, 0.05, 5.2] });
 
+  }
+
   const mats = {
-    body: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.35 }),
-    brass: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.25 }),
-    dark: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.45 }),
-    trim: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.95, roughness: 0.2 }),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    body: new THREE.MeshStandardMaterial({ vertexColors: vc, metalness: 0.55, roughness: 0.35 }),
+    brass: new THREE.MeshStandardMaterial({ vertexColors: vc, metalness: 0.9, roughness: 0.25 }),
+    dark: new THREE.MeshStandardMaterial({ vertexColors: vc, metalness: 0.6, roughness: 0.45 }),
+    trim: new THREE.MeshStandardMaterial({ vertexColors: vc, metalness: 0.95, roughness: 0.2 }),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: vc }),
   };
   const group = new THREE.Group();
   group.name = 'locomotive';
   const meshes = {};
-  for (const [k, parts] of Object.entries(slots)) {
-    const m = new THREE.Mesh(merge(parts), mats[k]);
+  for (const k of Object.keys(slots)) {
+    const geo = modelGeo ? modelGeo[k] : merge(slots[k]);
+    if (!geo) continue;
+    const m = new THREE.Mesh(geo, mats[k]);
     m.castShadow = k !== 'glow';
     meshes[k] = m;
     group.add(m);
   }
 
-  // Tekerlekler (instanced) — 6 sürücü + 4 küçük
-  const driverGeo = wheelGeometry(DRIVER_R, 10);
-  const smallGeo = wheelGeometry(SMALL_R, 6);
-  const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.8, roughness: 0.35 });
-  const drivers = new THREE.InstancedMesh(driverGeo, wheelMat, 6);
-  const smalls = new THREE.InstancedMesh(smallGeo, wheelMat, 4);
-  drivers.castShadow = true;
-  drivers.frustumCulled = smalls.frustumCulled = false;
-  group.add(drivers, smalls);
+  // Tekerlekler (instanced) — 6 sürücü + 4 küçük. Modelde iki materyal: wheel (demir) ve trim (skin süs rengi).
+  const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: !(bigWheel && smallWheel), metalness: 0.8, roughness: 0.35 });
+  const wheelGroups = (modelSet, procGeo, count) => {
+    const list = [];
+    if (modelSet) {
+      if (modelSet.wheel) list.push(new THREE.InstancedMesh(modelSet.wheel, wheelMat, count));
+      if (modelSet.trim) list.push(new THREE.InstancedMesh(modelSet.trim, vc ? wheelMat : mats.trim, count));
+    } else {
+      list.push(new THREE.InstancedMesh(procGeo, wheelMat, count));
+    }
+    for (const im of list) {
+      im.castShadow = true;
+      im.frustumCulled = false;
+      group.add(im);
+    }
+    return list;
+  };
+  const useModelWheels = !!(bigWheel && smallWheel);
+  const drivers = wheelGroups(useModelWheels ? bigWheel : null, useModelWheels ? null : wheelGeometry(DRIVER_R, 10), 6);
+  const smalls = wheelGroups(useModelWheels ? smallWheel : null, useModelWheels ? null : wheelGeometry(SMALL_R, 6), 4);
   const driverPos = [];
   for (const z of [-2.2, -0.45, 1.3]) for (const sx of [-1, 1]) driverPos.push([sx * 1.12, DRIVER_R + 0.05, z, sx]);
   const smallPos = [];
@@ -164,7 +186,7 @@ export function buildLocomotive() {
         q.setFromEuler(e);
         v.set(x, y, z);
         m4.compose(v, q, s);
-        drivers.setMatrixAt(i, m4);
+        for (const im of drivers) im.setMatrixAt(i, m4);
       }
       const sa = angle * (DRIVER_R / SMALL_R);
       for (let i = 0; i < smallPos.length; i++) {
@@ -173,10 +195,10 @@ export function buildLocomotive() {
         q.setFromEuler(e);
         v.set(x, y, z);
         m4.compose(v, q, s);
-        smalls.setMatrixAt(i, m4);
+        for (const im of smalls) im.setMatrixAt(i, m4);
       }
-      drivers.instanceMatrix.needsUpdate = true;
-      smalls.instanceMatrix.needsUpdate = true;
+      for (const im of drivers) im.instanceMatrix.needsUpdate = true;
+      for (const im of smalls) im.instanceMatrix.needsUpdate = true;
       for (const r of rods) {
         const sx = r.userData.sx;
         const a = -angle + (sx > 0 ? Math.PI / 2 : 0);

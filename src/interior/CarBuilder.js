@@ -97,14 +97,18 @@ function outerSkin(parts, side, z0, z1, windows, winW, skin) {
   const top = F + CAR.winTop;
   parts.push(part(PRIM.box, skin.body, { p: [xo, (F - 0.2 + sill) / 2, (z0 + z1) / 2], s: [0.05, sill - F + 0.2, z1 - z0] }));
   parts.push(part(PRIM.box, skin.body, { p: [xo, (top + F + H) / 2, (z0 + z1) / 2], s: [0.05, F + H - top, z1 - z0] }));
-  parts.push(part(PRIM.box, skin.trim, { p: [xo + side * 0.03, sill, (z0 + z1) / 2], s: [0.03, 0.08, z1 - z0] }));
+  const framed = hasModel('pencere_cercevesi'); // Blender pencere çerçevesi varsa denizlik şeridi pencere aralıklarında kesilir
+  if (!framed) parts.push(part(PRIM.box, skin.trim, { p: [xo + side * 0.03, sill, (z0 + z1) / 2], s: [0.03, 0.08, z1 - z0] }));
   const edges = [z0];
   for (const wz of windows) edges.push(wz - winW / 2, wz + winW / 2);
   edges.push(z1);
   for (let i = 0; i < edges.length; i += 2) {
     const a = edges[i];
     const b = edges[i + 1];
-    if (b - a > 0.01) parts.push(part(PRIM.box, skin.body, { p: [xo, (sill + top) / 2, (a + b) / 2], s: [0.05, top - sill, b - a] }));
+    if (b - a > 0.01) {
+      parts.push(part(PRIM.box, skin.body, { p: [xo, (sill + top) / 2, (a + b) / 2], s: [0.05, top - sill, b - a] }));
+      if (framed) parts.push(part(PRIM.box, skin.trim, { p: [xo + side * 0.03, sill, (a + b) / 2], s: [0.03, 0.08, b - a] }));
+    }
   }
 }
 
@@ -129,6 +133,26 @@ function endWall(parts, z, door, skin, windowed = false) {
   void skin;
 }
 
+/** Kavisli çatı: yay merkezi F+H−1.25, yarıçap OH'ye göre; kesit yay + kiriş, uçları kapalı (uç duvarların 1 cm dışında) */
+function roofR() {
+  return (1.7 * OH) / 1.45;
+}
+function roofGeometry(len) {
+  const r = roofR();
+  const a = 0.95;
+  const shape = new THREE.Shape();
+  shape.moveTo(-r * Math.sin(a), r * Math.cos(a));
+  for (let i = 1; i <= 24; i++) {
+    const t = -a + (2 * a * i) / 24;
+    shape.lineTo(r * Math.sin(t), r * Math.cos(t));
+  }
+  shape.closePath();
+  const depth = len + 0.14;
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+
 /** Ortak kabuk: zemin, tavan, çatı, alt şasi, yan duvarlar */
 function shell(parts, len, skin, { windows, winW = CAR.winW, glassRoof = false }) {
   if (shellSink) parts = shellSink;
@@ -137,14 +161,20 @@ function shell(parts, len, skin, { windows, winW = CAR.winW, glassRoof = false }
   parts.push(part(PRIM.box, WOOD, { p: [0, F - 0.08, 0], s: [OH * 2, 0.16, len] }));
   for (let z = z0 + 0.15; z < z1; z += 0.3) parts.push(part(PRIM.box, WOOD_D, { p: [0, F + 0.002, z], s: [HW * 2, 0.004, 0.02] }));
   parts.push(part(PRIM.box, 0x3a1e2a, { p: [0, F + 0.005, 0], s: [0.9, 0.01, len - 0.4] })); // halı
-  parts.push(part(PRIM.box, DARK, { p: [0, F - 0.4, 0], s: [OH * 2 - 0.3, 0.5, len - 0.4] }));
-  for (const bz of [z0 + 1.4, z1 - 1.4]) {
-    parts.push(part(PRIM.box, DARK, { p: [0, 0.55, bz], s: [2, 0.4, 2] }));
-    for (const s of [-1, 1]) for (const dz of [-0.6, 0.6]) parts.push(part(PRIM.cyl, 0x1a1a20, { p: [s * 0.95, 0.45, bz + dz], r: [0, 0, Math.PI / 2], s: [0.9, 0.15, 0.9] }));
+  if (hasModel('boji')) {
+    // Blender bojisi varken şasi dar tutulur (tekerlekler ve dış çerçeve görünsün): orta şasi + kenar eteklikleri
+    parts.push(part(PRIM.box, DARK, { p: [0, F - 0.27, 0], s: [1.2, 0.38, len - 0.4] }));
+    for (const s of [-1, 1]) parts.push(part(PRIM.box, DARK, { p: [s * (OH - 0.03), F - 0.21, 0], s: [0.06, 0.1, len - 0.2] }));
+  } else {
+    parts.push(part(PRIM.box, DARK, { p: [0, F - 0.4, 0], s: [OH * 2 - 0.3, 0.5, len - 0.4] }));
+    for (const bz of [z0 + 1.4, z1 - 1.4]) {
+      parts.push(part(PRIM.box, DARK, { p: [0, 0.55, bz], s: [2, 0.4, 2] }));
+      for (const s of [-1, 1]) for (const dz of [-0.6, 0.6]) parts.push(part(PRIM.cyl, 0x1a1a20, { p: [s * 0.95, 0.45, bz + dz], r: [0, 0, Math.PI / 2], s: [0.9, 0.15, 0.9] }));
+    }
   }
   if (!glassRoof) {
     parts.push(part(PRIM.box, CREAM, { p: [0, F + H, 0], s: [HW * 2 + 0.2, 0.08, len] }));
-    parts.push(part(new THREE.CylinderGeometry(1.7 * OH / 1.45, 1.7 * OH / 1.45, len, 20, 1, true, -0.95, 1.9).rotateX(Math.PI / 2), skin.body, { p: [0, F + H - 1.25, 0] }));
+    parts.push(part(roofGeometry(len), skin.body, { p: [0, F + H - 1.25, 0] }));
   } else {
     for (const s of [-1, 1]) parts.push(part(PRIM.box, BRASS, { p: [s * HW, F + H, 0], s: [0.1, 0.1, len] }));
     for (let z = z0 + 1; z < z1; z += 1.6) parts.push(part(PRIM.box, BRASS, { p: [0, F + H + 0.35, z], r: [0, 0, 0], s: [HW * 2, 0.08, 0.08] }));
@@ -744,8 +774,16 @@ function buildCab(car, skin, tex) {
   endWall(parts, -len / 2, false, skin, true); // ön cam
   endWall(parts, len / 2, true, skin);
   // burun (dış): cab-forward lokomotif ön çıkıntısı
-  parts.push(part(new THREE.CylinderGeometry(1.2, 1.45, 1.6, 20).rotateX(Math.PI / 2), skin.body, { p: [0, F - 0.1, -len / 2 - 0.7] }));
-  parts.push(part(PRIM.box, skin.trim, { p: [0, F - 0.65, -len / 2 - 1.3], r: [0.6, 0, 0], s: [2.6, 0.3, 0.6] }));
+  // Blender modeli: orijin kabin ön duvarı dış yüzü, zemin seviyesi (dış model: shell bayrağı, uzaktayken de çizilir); yoksa prosedürel yedek
+  const noseModel = bakeModel('lokomotif_burnu', [new THREE.Matrix4()]);
+  if (noseModel) {
+    noseModel.position.set(0, F, -len / 2);
+    noseModel.userData.shell = true;
+    group.add(noseModel);
+  } else {
+    parts.push(part(new THREE.CylinderGeometry(1.2, 1.45, 1.6, 20).rotateX(Math.PI / 2), skin.body, { p: [0, F - 0.1, -len / 2 - 0.7] }));
+    parts.push(part(PRIM.box, skin.trim, { p: [0, F - 0.65, -len / 2 - 1.3], r: [0.6, 0, 0], s: [2.6, 0.3, 0.6] }));
+  }
   // Blender modelleri (yoksa prosedürel yedek). Modellerin orijini: kabin ön duvarının zemin ortası / koltuk tabanı.
   const z0 = -len / 2;
   const addModel = (name, x, y, z) => {
@@ -1119,6 +1157,14 @@ function buildBoiler(car, skin, tex) {
     group.add(m);
     return true;
   };
+  { // çatı üstü baca/dom/valf (dış model; shell bayrağı: uzaktayken de çizilir). Orijin: baca borusunun tavandan çıktığı nokta
+    const roofModel = bakeModel('kazan_catisi', [new THREE.Matrix4()]);
+    if (roofModel) {
+      roofModel.position.set(BX, F, bz0 + 0.6);
+      roofModel.userData.shell = true;
+      group.add(roofModel);
+    }
+  }
   addModel('kazan_dairesi_ici', 0, 0); // tavan kirişleri, buhar borusu, zemin plakası, raf
   if (!addModel('kazan', 0, 0)) {
   parts.push(part(new THREE.CylinderGeometry(BR, BR, bz1 - bz0, 22).rotateX(Math.PI / 2), 0xb5702e, { p: [BX, F + 0.95, (bz0 + bz1) / 2] }));
@@ -1442,14 +1488,25 @@ function buildDining(car, skin, tex) {
   const inner = SXc - SW / 2;
   const tables = [];
   const diningSeats = [];
+  // Blender modelleri (orijin: zemin); yüklenemezse prosedürel yedek
+  const addDM = (name, x, z) => {
+    const m = bakeModel(name, [new THREE.Matrix4()]);
+    if (!m) return false;
+    m.position.set(x, F, z);
+    group.add(m);
+    return true;
+  };
+  const tableM = hasModel('yemek_takimi') ? [] : null; // masa + iki karşılıklı koltuk (modelde koltuk sırtları dışa)
   DINING_TABLE_Z.forEach((tz, i) => {
     const pair = [];
     for (const dz of [-0.6, 0.6]) {
       const zc = tz + dz;
       const back = dz < 0 ? -1 : 1;
-      parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
-      parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
-      parts.push(part(PRIM.box, WOOD_D, { p: [SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+      if (!tableM) {
+        parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.45, zc], s: [SW, 0.14, 0.5] }));
+        parts.push(part(PRIM.box, SEAT, { p: [SXc, F + 0.85, zc + back * 0.25], s: [SW, 0.7, 0.1] }));
+        parts.push(part(PRIM.box, WOOD_D, { p: [SXc, F + 0.2, zc], s: [SW - 0.1, 0.4, 0.4] }));
+      }
       const seat = { x: SXc, z: zc, facing: back > 0 ? Math.PI : 0, side: 1, npc: null, car, table: i, dining: true };
       pair.push(seat);
       diningSeats.push(seat);
@@ -1460,58 +1517,73 @@ function buildDining(car, skin, tex) {
       interactable(seatHit, { kind: 'passengerSeat', seat });
     }
     // masa: ayaklı, örtülü
-    parts.push(part(PRIM.box, CREAM, { p: [SXc, F + 0.735, tz], s: [SW, 0.02, 0.62] }));
-    parts.push(part(PRIM.box, WOOD, { p: [SXc, F + 0.7, tz], s: [SW, 0.05, 0.7] }));
-    parts.push(part(PRIM.cyl, DARK, { p: [SXc, F + 0.35, tz], s: [0.08, 0.7, 0.08] }));
-    parts.push(part(PRIM.cyl, BRASS, { p: [SXc, F + 0.775, tz - 0.12], s: [0.04, 0.05, 0.04] })); // tuzluk
+    if (tableM) {
+      tableM.push(placeAt(SXc, F, tz));
+    } else {
+      parts.push(part(PRIM.box, CREAM, { p: [SXc, F + 0.735, tz], s: [SW, 0.02, 0.62] }));
+      parts.push(part(PRIM.box, WOOD, { p: [SXc, F + 0.7, tz], s: [SW, 0.05, 0.7] }));
+      parts.push(part(PRIM.cyl, DARK, { p: [SXc, F + 0.35, tz], s: [0.08, 0.7, 0.08] }));
+      parts.push(part(PRIM.cyl, BRASS, { p: [SXc, F + 0.775, tz - 0.12], s: [0.04, 0.05, 0.04] })); // tuzluk
+    }
     car.blockers.push({ u0: tz + len / 2 - 0.95, u1: tz + len / 2 + 0.95, v0: inner - 0.02, v1: HW + 0.1 });
     tables.push({ index: i, z: tz, x: SXc, seats: pair, car });
   });
 
+  const bakedTables = tableM && bakeModel('yemek_takimi', tableM);
+  if (bakedTables) group.add(bakedTables);
+  addDM('yemekli_ici', 0, 0); // duvar apliği, perdeler, tavan kirişleri
+
   // MUTFAK (sol duvar, ön uç): altında kanatlı dolap olan ocak tezgâhı, duvarda tarif notu, yanında malzeme dolabı
+  // Gövdeler Blender modelleridir (ön yüzler kanatlar için açık; kanatlar, tava, ocak gözü, not aşağıda kodda); yüklenemezse prosedürel yedek.
   const KX = -HW + 0.35;
   const stoveZ = -len / 2 + 0.95;
   const STEEL = 0xb8bcc4;
-  // ocak tezgâhı: önü açık gövde (içi tava dolabı)
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.03, stoveZ], s: [0.7, 0.06, 1.3] })); // taban
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.45, stoveZ], s: [0.04, 0.9, 1.3] })); // arka
-  for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.45, stoveZ + sz * 0.63], s: [0.7, 0.9, 0.04] })); // yanlar
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.88, stoveZ], s: [0.7, 0.04, 1.3] })); // iç tavan
-  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
-  // ocakla malzeme dolabı arası: tarif notunun asılı olduğu duvar önünde kısa tezgâh
   const noteZ = stoveZ + 0.69;
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, stoveZ + 0.825], s: [0.7, 0.9, 0.36] }));
-  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ + 0.825], s: [0.74, 0.04, 0.38] }));
-  parts.push(part(PRIM.cyl, DARK, { p: [KX - 0.1, F + 2.2, stoveZ], s: [0.2, 2.0, 0.2] })); // baca
-
-  // MALZEME DOLABI: boy dolabı, 4 raf, iki kanatlı ahşap kapak
   const cupZ = stoveZ + 1.5;
   const SHELF_Y = [0.07, 0.52, 0.97, 1.42];
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.95, cupZ], s: [0.04, 1.9, 1.0] })); // arka
-  for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.95, cupZ + sz * 0.48], s: [0.7, 1.9, 0.04] })); // yanlar
-  parts.push(part(PRIM.box, WOOD, { p: [KX, F + 1.88, cupZ], s: [0.74, 0.05, 1.04] })); // tepe
-  for (const y of SHELF_Y) parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.02, F + y - 0.02, cupZ], s: [0.66, 0.04, 0.92] })); // raflar
+  const buffetZ = len / 2 - 1.8;
+  if (!addDM('ocak_tezgahi', KX, stoveZ)) {
+    // ocak tezgâhı: önü açık gövde (içi tava dolabı)
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.03, stoveZ], s: [0.7, 0.06, 1.3] })); // taban
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.45, stoveZ], s: [0.04, 0.9, 1.3] })); // arka
+    for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.45, stoveZ + sz * 0.63], s: [0.7, 0.9, 0.04] })); // yanlar
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.88, stoveZ], s: [0.7, 0.04, 1.3] })); // iç tavan
+    parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
+    // ocakla malzeme dolabı arası: tarif notunun asılı olduğu duvar önünde kısa tezgâh
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, stoveZ + 0.825], s: [0.7, 0.9, 0.36] }));
+    parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, stoveZ + 0.825], s: [0.74, 0.04, 0.38] }));
+    parts.push(part(PRIM.cyl, DARK, { p: [KX - 0.1, F + 2.2, stoveZ], s: [0.2, 2.0, 0.2] })); // baca
+  }
+
+  // MALZEME DOLABI: boy dolabı, 4 raf, iki kanatlı ahşap kapak
+  if (!addDM('kiler_dolabi', KX, cupZ)) {
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX - 0.33, F + 0.95, cupZ], s: [0.04, 1.9, 1.0] })); // arka
+    for (const sz of [-1, 1]) parts.push(part(PRIM.box, WOOD, { p: [KX, F + 0.95, cupZ + sz * 0.48], s: [0.7, 1.9, 0.04] })); // yanlar
+    parts.push(part(PRIM.box, WOOD, { p: [KX, F + 1.88, cupZ], s: [0.74, 0.05, 1.04] })); // tepe
+    for (const y of SHELF_Y) parts.push(part(PRIM.box, WOOD_D, { p: [KX + 0.02, F + y - 0.02, cupZ], s: [0.66, 0.04, 0.92] })); // raflar
+  }
   car.blockers.push({ u0: 0.3, u1: cupZ + 0.5 + len / 2 + 0.05, v0: -HW - 0.1, v1: KX + 0.4 });
   // BÜFE TEZGÂHI (sol duvar, arka uç): çay (semaver) ve sandviç tabağı; stok Nuri'den alınır
-  const buffetZ = len / 2 - 1.8;
-  parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, buffetZ], s: [0.7, 0.9, 1.3] }));
-  parts.push(part(PRIM.box, WOOD, { p: [KX + 0.352, F + 0.45, buffetZ], s: [0.01, 0.78, 1.2] })); // ön panel
-  parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, buffetZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
-  car.blockers.push({ u0: buffetZ - 0.67 + len / 2, u1: buffetZ + 0.67 + len / 2, v0: -HW - 0.1, v1: KX + 0.4 });
   const teaZ = buffetZ - 0.32;
   const sandZ = buffetZ + 0.32;
-  // semaver: bakır gövde, kapak, musluk
-  parts.push(part(PRIM.cyl, 0xb87333, { p: [KX - 0.04, F + 1.1, teaZ], s: [0.24, 0.32, 0.24] }));
-  parts.push(part(PRIM.cyl, BRASS, { p: [KX - 0.04, F + 1.29, teaZ], s: [0.16, 0.05, 0.16] }));
-  parts.push(part(PRIM.sphere, BRASS, { p: [KX - 0.04, F + 1.34, teaZ], s: 0.05 }));
-  parts.push(part(PRIM.box, BRASS, { p: [KX + 0.1, F + 1.02, teaZ], s: [0.08, 0.03, 0.03] }));
-  // sandviç tabağı: tabak, iki dilim ekmek arasında marul
-  parts.push(part(PRIM.cyl, 0xf4ecd8, { p: [KX, F + 0.955, sandZ], s: [0.4, 0.015, 0.4] }));
-  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
-  parts.push(part(PRIM.box, 0x58b848, { p: [KX, F + 1.015, sandZ - 0.07], s: [0.2, 0.015, 0.13] }));
-  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.04, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
-  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
-  parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.03, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
+  if (!addDM('bufe_tezgahi', KX, buffetZ)) {
+    parts.push(part(PRIM.box, WOOD_D, { p: [KX, F + 0.45, buffetZ], s: [0.7, 0.9, 1.3] }));
+    parts.push(part(PRIM.box, WOOD, { p: [KX + 0.352, F + 0.45, buffetZ], s: [0.01, 0.78, 1.2] })); // ön panel
+    parts.push(part(PRIM.box, STEEL, { p: [KX, F + 0.92, buffetZ], s: [0.74, 0.04, 1.34] })); // tezgâh üstü
+    // semaver: bakır gövde, kapak, musluk
+    parts.push(part(PRIM.cyl, 0xb87333, { p: [KX - 0.04, F + 1.1, teaZ], s: [0.24, 0.32, 0.24] }));
+    parts.push(part(PRIM.cyl, BRASS, { p: [KX - 0.04, F + 1.29, teaZ], s: [0.16, 0.05, 0.16] }));
+    parts.push(part(PRIM.sphere, BRASS, { p: [KX - 0.04, F + 1.34, teaZ], s: 0.05 }));
+    parts.push(part(PRIM.box, BRASS, { p: [KX + 0.1, F + 1.02, teaZ], s: [0.08, 0.03, 0.03] }));
+    // sandviç tabağı: tabak, iki dilim ekmek arasında marul
+    parts.push(part(PRIM.cyl, 0xf4ecd8, { p: [KX, F + 0.955, sandZ], s: [0.4, 0.015, 0.4] }));
+    parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
+    parts.push(part(PRIM.box, 0x58b848, { p: [KX, F + 1.015, sandZ - 0.07], s: [0.2, 0.015, 0.13] }));
+    parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.04, sandZ - 0.07], s: [0.2, 0.04, 0.13] }));
+    parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 0.99, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
+    parts.push(part(PRIM.box, 0xe0b070, { p: [KX, F + 1.03, sandZ + 0.09], s: [0.2, 0.04, 0.13] }));
+  }
+  car.blockers.push({ u0: buffetZ - 0.67 + len / 2, u1: buffetZ + 0.67 + len / 2, v0: -HW - 0.1, v1: KX + 0.4 });
   group.add(kit.mesh(parts));
   for (const [bz, kind] of [[teaZ, 'buffetTea'], [sandZ, 'buffetSandwich']]) {
     const hit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.58), new THREE.MeshBasicMaterial({ visible: false }));
@@ -1663,23 +1735,41 @@ function buildObservation(car, skin, tex) {
   shell(parts, len, skin, { windows, winW: 1.58, glassRoof: true });
   endWall(parts, -len / 2, true, skin);
   endWall(parts, len / 2, true, skin);
-  // yan kanepeler
-  for (const side of [-1, 1]) {
-    parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.0, F + 0.4, -0.8], s: [0.55, 0.2, 4.2] }));
-    parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.22, F + 0.75, -0.8], s: [0.12, 0.6, 4.2] }));
-  }
-  // teleskop sehpası: sol pencerenin önünde (kanepenin arkasında, cama dönük)
+  // Blender modelleri varsa kanepe, sehpa, masa ve harita sehpası onlardır; yoksa prosedürel yedek çizilir
+  const sofaM = hasModel('gozlem_kanepe') ? [] : null;
   const SX = -0.78;
   const SZ = windows.find((w) => w > 1.3 && w < 2.6) ?? 1.7;
-  parts.push(part(PRIM.cyl, DARK, { p: [SX, F + 0.55, SZ], s: [0.06, 1.1, 0.06] }));
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    parts.push(part(PRIM.cyl, DARK, { p: [SX + Math.cos(a) * 0.2, F + 0.3, SZ + Math.sin(a) * 0.2], r: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], s: [0.04, 0.7, 0.04] }));
+  const tripodM = hasModel('gozlem_teleskop_sehpasi') ? [placeAt(SX, F, SZ, 0)] : null;
+  const tableM = hasModel('gozlem_masa') ? [placeAt(0.75, F, 1.4, 0)] : null;
+  const mapM = hasModel('gozlem_harita_sehpasi') ? [placeAt(0.9, F, -3.7, 0)] : null;
+  // yan kanepeler (2 x 2.1 m, sırtı duvarda)
+  for (const side of [-1, 1]) {
+    if (sofaM) {
+      for (const zc of [-1.85, 0.25]) sofaM.push(placeAt(side * 1.0, F, zc, side > 0 ? 0 : Math.PI));
+    } else {
+      parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.0, F + 0.4, -0.8], s: [0.55, 0.2, 4.2] }));
+      parts.push(part(PRIM.box, 0x2a4a7a, { p: [side * 1.22, F + 0.75, -0.8], s: [0.12, 0.6, 4.2] }));
+    }
+  }
+  // teleskop sehpası: sol pencerenin önünde (kanepenin arkasında, cama dönük)
+  if (!tripodM) {
+    parts.push(part(PRIM.cyl, DARK, { p: [SX, F + 0.55, SZ], s: [0.06, 1.1, 0.06] }));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      parts.push(part(PRIM.cyl, DARK, { p: [SX + Math.cos(a) * 0.2, F + 0.3, SZ + Math.sin(a) * 0.2], r: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], s: [0.04, 0.7, 0.04] }));
+    }
   }
   // fotoğraf masası
-  parts.push(part(PRIM.cyl, WOOD, { p: [0.75, F + 0.7, 1.4], s: [0.5, 0.05, 0.5] }));
-  parts.push(part(PRIM.cyl, WOOD_D, { p: [0.75, F + 0.35, 1.4], s: [0.08, 0.7, 0.08] }));
+  if (!tableM) {
+    parts.push(part(PRIM.cyl, WOOD, { p: [0.75, F + 0.7, 1.4], s: [0.5, 0.05, 0.5] }));
+    parts.push(part(PRIM.cyl, WOOD_D, { p: [0.75, F + 0.35, 1.4], s: [0.08, 0.7, 0.08] }));
+  }
   group.add(kit.mesh(parts));
+  for (const [name, mats] of [['gozlem_kanepe', sofaM], ['gozlem_teleskop_sehpasi', tripodM], ['gozlem_masa', tableM], ['gozlem_harita_sehpasi', mapM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
+  if (mapM) car.blockers.push({ u0: 0.3, u1: 1.3, v0: 0.56, v1: 1.3 });
   car.blockers.push({ u0: len / 2 - 0.8 - 2.1 + len / 2 - len / 2, u1: len / 2 - 0.8 + 2.1, v0: 0.72, v1: 1.4 });
   car.blockers.push({ u0: len / 2 - 0.8 - 2.1, u1: len / 2 - 0.8 + 2.1, v0: -1.4, v1: -0.72 });
   car.blockers.push({ u0: SZ + len / 2 - 0.3, u1: SZ + len / 2 + 0.3, v0: -1.4, v1: SX + 0.28 }); // teleskop
@@ -1689,8 +1779,16 @@ function buildObservation(car, skin, tex) {
   roof.rotation.x = Math.PI / 2;
   roof.position.y = F + H + 0.4;
   group.add(roof);
-  // teleskop
-  const scope = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, 0, 0], r: [Math.PI / 2, 0, 0], s: [0.09, 0.9, 0.09] }), part(PRIM.cyl, DARK, { p: [0, 0, -0.45], r: [Math.PI / 2, 0, 0], s: [0.13, 0.12, 0.13] })], { metal: true });
+  // teleskop (etkileşimli tüp): model varsa gövdesi Blender modeli; tıklama için görünmez kutu
+  const scopeBaked = bakeModel('gozlem_teleskop', [new THREE.Matrix4()]);
+  let scope;
+  if (scopeBaked) {
+    scope = new THREE.Group();
+    const scopeHit = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 1.05), new THREE.MeshBasicMaterial({ visible: false }));
+    scope.add(scopeBaked, scopeHit);
+  } else {
+    scope = kit.mesh([part(PRIM.cyl, BRASS, { p: [0, 0, 0], r: [Math.PI / 2, 0, 0], s: [0.09, 0.9, 0.09] }), part(PRIM.cyl, DARK, { p: [0, 0, -0.45], r: [Math.PI / 2, 0, 0], s: [0.13, 0.12, 0.13] })], { metal: true });
+  }
   // objektif (-z ucu) pencereye (-x) dönük, hafif aşağı eğik
   scope.position.set(SX, F + 1.2, SZ);
   scope.rotation.set(-0.15, Math.PI / 2, 0, 'YXZ');
@@ -1729,12 +1827,26 @@ function buildCollection(car, skin, tex, ctx) {
   endWall(parts, len / 2, rearDoor, skin, !rearDoor);
   const tx = rearDoor ? 0.62 : 0; // kapı varsa gramofon masası yana çekilir, koridor açık kalır
   const tw = rearDoor ? 0.55 : 0.9;
-  // raflar
+  // Blender modelleri varsa vitrinler, aplikler, çerçeveler, etiketler ve gramofon masası onlardır; yoksa prosedürel yedek
+  const vitrinN = Math.max(1, Math.round((len - 1.2) / 3.4));
+  const vitrinM = hasModel('koleksiyon_vitrin') ? [] : null;
+  const labelM = hasModel('koleksiyon_etiket') ? [] : null;
+  const sconceM = hasModel('koleksiyon_aplik') ? [] : null;
+  const frameM = hasModel('koleksiyon_cerceve') ? [] : null;
+  const gramTableM = hasModel('koleksiyon_gramofon_masasi') ? [placeAt(tx, F, len / 2 - 1.4, 0).multiply(new THREE.Matrix4().makeScale(tw / 0.9, 1, 1))] : null;
   for (const side of [-1, 1]) {
-    for (const y of [0.55, 1.15]) parts.push(part(PRIM.box, WOOD, { p: [side * 1.12, F + y, 0], s: [0.32, 0.05, len - 1.2] }));
+    const rot = side > 0 ? 0 : Math.PI; // modellerde duvar +x tarafındadır
+    if (vitrinM) {
+      for (let k = 0; k < vitrinN; k++) vitrinM.push(placeAt(side * 1.12, F, (k - (vitrinN - 1) / 2) * 3.4, rot));
+    } else {
+      for (const y of [0.55, 1.15]) parts.push(part(PRIM.box, WOOD, { p: [side * 1.12, F + y, 0], s: [0.32, 0.05, len - 1.2] }));
+    }
+    // aplikler pencere aralarındaki duvar sütunlarında; çerçeveler pencerelerin üstünde
+    if (sconceM) for (const z of [windows[0] - 1.2, ...windows.map((w) => w + 1.2)]) sconceM.push(placeAt(side * HW, F + 1.9, z, rot));
+    if (frameM) for (const w of windows) frameM.push(placeAt(side * HW, F + 2.78, w, rot));
   }
   // gramofon masası
-  parts.push(part(PRIM.box, WOOD_D, { p: [tx, F + 0.4, len / 2 - 1.4], s: [tw, 0.8, 0.7] }));
+  if (!gramTableM) parts.push(part(PRIM.box, WOOD_D, { p: [tx, F + 0.4, len / 2 - 1.4], s: [tw, 0.8, 0.7] }));
   group.add(kit.mesh(parts));
   car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: 0.95, v1: 1.4 });
   car.blockers.push({ u0: 0.6, u1: len - 0.6, v0: -1.4, v1: -0.95 });
@@ -1745,13 +1857,22 @@ function buildCollection(car, skin, tex, ctx) {
     rear.position.set(0, F + 1.75, len / 2 + 0.02);
     group.add(rear);
   }
-  // gramofon
-  const gram = kit.mesh([
-    part(PRIM.box, WOOD, { p: [0, 0.08, 0], s: [0.4, 0.16, 0.4] }),
-    part(PRIM.cyl, 0x1a1a1a, { p: [0, 0.17, 0], s: [0.34, 0.02, 0.34] }),
-    part(PRIM.cyl, BRASS, { p: [0.12, 0.35, 0.1], s: [0.03, 0.4, 0.03] }),
-    part(PRIM.cone, BRASS, { p: [0.12, 0.68, 0.0], r: [-1.1, 0, 0], s: [0.38, 0.45, 0.38] }),
-  ], { metal: true });
+  // gramofon (etkileşimli): model varsa gövdesi Blender modeli (boru ağzı odaya, -z'ye bakar); tıklama için görünmez kutu
+  const gramBaked = bakeModel('koleksiyon_gramofon', [placeAt(0, 0, 0, Math.PI)]);
+  let gram;
+  if (gramBaked) {
+    gram = new THREE.Group();
+    const gramHit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+    gramHit.position.y = 0.3;
+    gram.add(gramBaked, gramHit);
+  } else {
+    gram = kit.mesh([
+      part(PRIM.box, WOOD, { p: [0, 0.08, 0], s: [0.4, 0.16, 0.4] }),
+      part(PRIM.cyl, 0x1a1a1a, { p: [0, 0.17, 0], s: [0.34, 0.02, 0.34] }),
+      part(PRIM.cyl, BRASS, { p: [0.12, 0.35, 0.1], s: [0.03, 0.4, 0.03] }),
+      part(PRIM.cone, BRASS, { p: [0.12, 0.68, 0.0], r: [-1.1, 0, 0], s: [0.38, 0.45, 0.38] }),
+    ], { metal: true });
+  }
   gram.position.set(tx, F + 0.8, len / 2 - 1.4);
   group.add(gram);
   interactable(gram, { kind: 'gramophone' });
@@ -1773,6 +1894,24 @@ function buildCollection(car, skin, tex, ctx) {
       : kit.mesh([part(PRIM.cyl, 0x555560, { p: [0, 0.06, 0], s: [0.08, 0.12, 0.08] })]);
     m.position.set(1.12, F + (i < 8 ? 0.6 : 1.2), -len / 2 + 1.0 + (i % 8) * 0.75);
     group.add(m);
+  }
+  // etiket plakaları: maketlerin ve kupaların önünde raf üzerinde
+  if (labelM) {
+    skins.forEach((_, i) => labelM.push(placeAt(-1.02, F + 0.6, -len / 2 + 1.2 + i * 0.95, Math.PI)));
+    for (let i = 0; i < 16; i++) labelM.push(placeAt(1.02, F + (i < 8 ? 0.6 : 1.2), -len / 2 + 1.0 + (i % 8) * 0.75, 0));
+  }
+  for (const [name, mats] of [['koleksiyon_vitrin', vitrinM], ['koleksiyon_etiket', labelM], ['koleksiyon_aplik', sconceM], ['koleksiyon_cerceve', frameM], ['koleksiyon_gramofon_masasi', gramTableM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
+  // vitrin camı (ince, yarı saydam): raf önünde, alt dolap üstünden korkuluğa kadar
+  if (vitrinM) {
+    for (const side of [-1, 1]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(vitrinN * 3.4 - 0.1, 0.88), glass());
+      pane.rotation.y = Math.PI / 2;
+      pane.position.set(side * 0.968, F + 1.04, 0);
+      group.add(pane);
+    }
   }
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, -len / 2 + 0.5, car);
@@ -1800,7 +1939,14 @@ export function buildBellows(len) {
     frameParts.push(part(PRIM.box, BRASS, { p: [sx * sideX, F + 2.18, z], s: [0.08, 0.04, g - 0.04] }));
     frameParts.push(part(PRIM.box, BRASS, { p: [sx * sideX, F + 0.02, z], s: [0.08, 0.04, g - 0.04] }));
   }
-  group.add(kit.mesh(frameParts));
+  const bellowsModel = bakeModel('koruk_govde', [new THREE.Matrix4()], { distances: [12, 26] });
+  if (bellowsModel) {
+    // Blender körük gövdesi (akordeon kubbe, önlük, kıvrımlı dikmeler); model boşluğun ortasında durur.
+    bellowsModel.position.set(0, 0, z);
+    group.add(bellowsModel);
+  } else {
+    group.add(kit.mesh(frameParts));
+  }
 
   // Sağ ve sol yanlara dışa açılan çift kanatlı camlı kapılar (duvarlara çarpmaz, titreme yapmaz)
   const leafW = g / 2 - 0.11; // tek kanat genişliği (~0.54 m)
@@ -1887,12 +2033,52 @@ export function buildSlidingDoor(len) {
   };
 }
 
+/**
+ * Dış Blender modelleri: boji, tampon/koşum/basamak, pencere çerçeveleri, çatı donanımı.
+ * Hepsi userData.shell = true ile view.group'ta kalır (uzak vagonlarda da çizilir; contents'e taşınmaz).
+ * Model yüklenemediyse ilgili parça atlanır (boji için shell() prosedürel yedeği çizer).
+ */
+const ROOF_GEAR_SKIP = new Set(['cab', 'boiler', 'observation']);
+function addExteriorModels(view, car) {
+  const len = car.len;
+  const z0 = -len / 2;
+  const z1 = len / 2;
+  const put = (obj) => {
+    if (!obj) return;
+    obj.userData.shell = true;
+    view.group.add(obj);
+  };
+  const d = { distances: [10, 22] };
+  put(bakeModel('boji', [placeAt(0, 0, z0 + 1.4), placeAt(0, 0, z1 - 1.4)], d));
+  put(bakeModel('tampon_kosum', [placeAt(0, 0, z1, 0), placeAt(0, 0, z0, Math.PI)], d));
+  if (hasModel('pencere_cercevesi') && view.panes?.length) {
+    const q = new THREE.Quaternion();
+    const mats = view.panes.map((pane) => {
+      const w = pane.mesh.geometry?.parameters?.width || CAR.winW;
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, pane.side > 0 ? 0 : Math.PI);
+      return new THREE.Matrix4().compose(
+        new THREE.Vector3(pane.side * (OH + 0.025), F + (CAR.winSill + CAR.winTop) / 2, pane.z),
+        q,
+        new THREE.Vector3(1, 1, w / 1.6),
+      );
+    });
+    put(bakeModel('pencere_cercevesi', mats, d));
+  }
+  if (!ROOF_GEAR_SKIP.has(car.type)) {
+    const n = len >= 9 ? 3 : 2;
+    const zs = n === 3 ? [-len * 0.3, 0, len * 0.3] : [-len * 0.28, len * 0.28];
+    const roofTop = F + H - 1.25 + roofR(); // kavisli çatının sırt çizgisi
+    put(bakeModel('cati_donanimi', zs.map((z) => placeAt(0, roofTop - 0.02, z)), d));
+  }
+}
+
 export function buildCar(car, skin, tex, ctx = {}) {
   HW = car.hw || CAR.halfWidth;
   OH = HW + (CAR.outerHalf - CAR.halfWidth);
   shellSink = [];
   try {
     const view = buildCarInner(car, skin, tex, ctx);
+    addExteriorModels(view, car);
     // Kabuk (zemin, duvar, tavan, çatı, camlar) grupta kalır; geri kalan her şey view.contents'e taşınır.
     // İçerideyken uzak vagonlarda yalnızca contents gizlenir: tren dışarıdan hep tam görünür.
     const contents = new THREE.Group();
@@ -1956,35 +2142,56 @@ function buildVip(car, skin, tex) {
   const seats = [];
   const SXc = HW - 0.42;
   const inner = SXc - 0.4;
-  parts.push(part(PRIM.box, 0x7a1426, { p: [0, F + 0.012, 0], s: [1.0, 0.012, len - 0.6] })); // bordo halı
-  for (const s of [-1, 1]) parts.push(part(PRIM.box, GOLD, { p: [s * 0.5, F + 0.02, 0], s: [0.04, 0.012, len - 0.6] })); // altın kenar
+  // Blender modelleri (vip_*): yüklenemezse eski prosedürel parçalar çizilir
+  const carpetM = hasModel('vip_hali') ? [placeAt(0, F, 0)] : null;
+  const seatM = hasModel('vip_koltuk') ? [] : null;
+  const tableM = hasModel('pencere_masasi') ? [] : null;
+  const rackM = hasModel('bagaj_rafi') ? [] : null;
+  if (!carpetM) {
+    parts.push(part(PRIM.box, 0x7a1426, { p: [0, F + 0.012, 0], s: [1.0, 0.012, len - 0.6] })); // bordo halı
+    for (const s of [-1, 1]) parts.push(part(PRIM.box, GOLD, { p: [s * 0.5, F + 0.02, 0], s: [0.04, 0.012, len - 0.6] })); // altın kenar
+  }
   for (const wz of windows) {
     for (const side of [-1, 1]) {
       // koltuk: yan duvara sırtını verir, koridora bakar
-      parts.push(part(PRIM.box, VIP_SEAT, { p: [side * SXc, F + 0.45, wz], s: [0.62, 0.16, 0.74] }));
-      parts.push(part(PRIM.box, VIP_SEAT, { p: [side * (SXc + 0.3), F + 0.88, wz], s: [0.1, 0.78, 0.74] }));
-      for (const dz of [-0.4, 0.4]) parts.push(part(PRIM.box, GOLD, { p: [side * SXc, F + 0.62, wz + dz], s: [0.62, 0.05, 0.05] })); // kolçak süsü
-      parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, wz], s: [0.52, 0.4, 0.6] }));
-      parts.push(part(PRIM.box, GOLD, { p: [side * (SXc + 0.3), F + 1.3, wz], s: [0.12, 0.04, 0.5] })); // sırt başlığı
+      if (seatM) {
+        seatM.push(placeAt(side * SXc, F, wz, side > 0 ? Math.PI / 2 : -Math.PI / 2)); // modelin arkalığı -Y (üç +z); duvara döner
+      } else {
+        parts.push(part(PRIM.box, VIP_SEAT, { p: [side * SXc, F + 0.45, wz], s: [0.62, 0.16, 0.74] }));
+        parts.push(part(PRIM.box, VIP_SEAT, { p: [side * (SXc + 0.3), F + 0.88, wz], s: [0.1, 0.78, 0.74] }));
+        for (const dz of [-0.4, 0.4]) parts.push(part(PRIM.box, GOLD, { p: [side * SXc, F + 0.62, wz + dz], s: [0.62, 0.05, 0.05] })); // kolçak süsü
+        parts.push(part(PRIM.box, WOOD_D, { p: [side * SXc, F + 0.2, wz], s: [0.52, 0.4, 0.6] }));
+        parts.push(part(PRIM.box, GOLD, { p: [side * (SXc + 0.3), F + 1.3, wz], s: [0.12, 0.04, 0.5] })); // sırt başlığı
+      }
       const seat = { x: side * SXc, z: wz, facing: side > 0 ? -Math.PI / 2 : Math.PI / 2, side, npc: null, car, vip: true };
       seats.push(seat);
       const seatHit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
       seatHit.position.set(side * SXc, F + 0.7, wz);
       group.add(seatHit);
       interactable(seatHit, { kind: 'passengerSeat', seat });
-      parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz + 0.0], s: [0.1, 0.04, 0.1] }));
-      parts.push(part(PRIM.box, GOLD, { p: [side * (HW - 0.25), F + 2.55, wz], s: [0.45, 0.03, 1.7] })); // altın bagaj rafı
+      const wrot = side > 0 ? 0 : Math.PI; // pencere masası/bagaj rafı modellerinde duvar +x
+      if (tableM) tableM.push(placeAt(side * (HW - 0.16), F + 0.77, wz, wrot));
+      else parts.push(part(PRIM.box, WOOD, { p: [side * (HW - 0.18), F + 0.75, wz + 0.0], s: [0.1, 0.04, 0.1] }));
+      if (rackM) rackM.push(placeAt(side * (HW - 0.225), F + 2.565, wz, wrot));
+      else parts.push(part(PRIM.box, GOLD, { p: [side * (HW - 0.25), F + 2.55, wz], s: [0.45, 0.03, 1.7] })); // altın bagaj rafı
       car.blockers.push({ u0: wz + len / 2 - 0.5, u1: wz + len / 2 + 0.5, v0: side > 0 ? inner - 0.02 : -HW - 0.1, v1: side > 0 ? HW + 0.1 : -inner + 0.02 });
     }
   }
   // arma: ön duvarda altın taç (kaide + üç sivri uç)
   const cz = -len / 2 + 0.12;
-  parts.push(part(PRIM.box, GOLD, { p: [0, F + 2.62, cz], s: [0.5, 0.1, 0.03] }));
-  for (const dx of [-0.2, 0, 0.2]) {
-    parts.push(part(PRIM.box, GOLD, { p: [dx, F + 2.78, cz], s: [0.08, 0.24, 0.03] }));
-    parts.push(part(PRIM.sphere, 0xd82a4a, { p: [dx, F + 2.92, cz], s: 0.05 }));
+  const armaM = hasModel('vip_arma') ? [placeAt(0, F + 2.75, -len / 2 + 0.09)] : null; // panonun yüzü +z'ye bakar
+  if (!armaM) {
+    parts.push(part(PRIM.box, GOLD, { p: [0, F + 2.62, cz], s: [0.5, 0.1, 0.03] }));
+    for (const dx of [-0.2, 0, 0.2]) {
+      parts.push(part(PRIM.box, GOLD, { p: [dx, F + 2.78, cz], s: [0.08, 0.24, 0.03] }));
+      parts.push(part(PRIM.sphere, 0xd82a4a, { p: [dx, F + 2.92, cz], s: 0.05 }));
+    }
   }
   group.add(kit.mesh(parts));
+  for (const [name, mats] of [['vip_hali', carpetM], ['vip_koltuk', seatM], ['pencere_masasi', tableM], ['bagaj_rafi', rackM], ['vip_arma', armaM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, HW - 0.12, -len / 2 + 0.45, car);
   pullCord(group, 0, car);
@@ -2002,37 +2209,60 @@ function buildPost(car, skin, tex) {
   endWall(parts, -len / 2, true, skin);
   endWall(parts, len / 2, true, skin);
   const SACK = 0xc9b48a;
+  // Blender modelleri (posta_*): yüklenemezse eski prosedürel parçalar çizilir
+  const dolapM = hasModel('posta_dolap') ? [] : null;
+  const tezgahM = hasModel('posta_tezgah') ? [] : null;
+  const cuvalM = hasModel('posta_cuval') ? [] : null;
+  const panoM = hasModel('posta_pano') ? [placeAt(0, F + 2.7, -len / 2 + 0.1)] : null; // panonun yüzü +z'ye bakar
   // sol: mektup gözleri (3 sıra pigeonhole), pencerelerin altında kalan alçak dolap
   const LX = -HW + 0.3;
-  parts.push(part(PRIM.box, WOOD_D, { p: [LX, F + 0.45, 0], s: [0.5, 0.9, len - 3.0] }));
-  parts.push(part(PRIM.box, WOOD, { p: [LX + 0.01, F + 0.92, 0], s: [0.54, 0.04, len - 2.96] }));
-  for (let z = -len / 2 + 1.8; z < len / 2 - 1.7; z += 0.45) {
-    for (const y of [0.3, 0.6]) parts.push(part(PRIM.box, 0xf0e2c4, { p: [LX + 0.255, F + y, z], s: [0.01, 0.2, 0.34] })); // mektup gözü
-    parts.push(part(PRIM.box, 0xd82a2a, { p: [LX + 0.255, F + 0.12, z], s: [0.01, 0.05, 0.2] })); // kırmızı mühür
+  if (dolapM) {
+    dolapM.push(placeAt(LX, F, 0)); // modelin önü +x, uzunluğu 5 m (len - 3)
+  } else {
+    parts.push(part(PRIM.box, WOOD_D, { p: [LX, F + 0.45, 0], s: [0.5, 0.9, len - 3.0] }));
+    parts.push(part(PRIM.box, WOOD, { p: [LX + 0.01, F + 0.92, 0], s: [0.54, 0.04, len - 2.96] }));
+    for (let z = -len / 2 + 1.8; z < len / 2 - 1.7; z += 0.45) {
+      for (const y of [0.3, 0.6]) parts.push(part(PRIM.box, 0xf0e2c4, { p: [LX + 0.255, F + y, z], s: [0.01, 0.2, 0.34] })); // mektup gözü
+      parts.push(part(PRIM.box, 0xd82a2a, { p: [LX + 0.255, F + 0.12, z], s: [0.01, 0.05, 0.2] })); // kırmızı mühür
+    }
   }
   car.blockers.push({ u0: 1.5, u1: len - 1.5, v0: -HW - 0.1, v1: LX + 0.3 });
   // sağ: tartı tezgâhı + pirinç terazi, yanında zarf yığını
   const RX = HW - 0.35;
   const dz = 0.2;
-  parts.push(part(PRIM.box, WOOD_D, { p: [RX, F + 0.4, dz], s: [0.6, 0.8, 1.5] }));
-  parts.push(part(PRIM.box, WOOD, { p: [RX, F + 0.82, dz], s: [0.66, 0.05, 1.56] }));
-  parts.push(part(PRIM.box, BRASS, { p: [RX, F + 0.9, dz - 0.3], s: [0.3, 0.05, 0.3] })); // terazi kefesi
-  parts.push(part(PRIM.cyl, BRASS, { p: [RX, F + 1.05, dz - 0.3], s: [0.03, 0.3, 0.03] }));
-  for (let i = 0; i < 4; i++) parts.push(part(PRIM.box, 0xf4ecd8, { p: [RX, F + 0.87 + i * 0.012, dz + 0.4], r: [0, i * 0.3, 0], s: [0.28, 0.01, 0.2] })); // zarflar
+  if (tezgahM) {
+    tezgahM.push(placeAt(RX, F, dz)); // modelin duvarı +x; terazi z-0.3, zarflar z+0.4 (eski yerleşimle aynı)
+  } else {
+    parts.push(part(PRIM.box, WOOD_D, { p: [RX, F + 0.4, dz], s: [0.6, 0.8, 1.5] }));
+    parts.push(part(PRIM.box, WOOD, { p: [RX, F + 0.82, dz], s: [0.66, 0.05, 1.56] }));
+    parts.push(part(PRIM.box, BRASS, { p: [RX, F + 0.9, dz - 0.3], s: [0.3, 0.05, 0.3] })); // terazi kefesi
+    parts.push(part(PRIM.cyl, BRASS, { p: [RX, F + 1.05, dz - 0.3], s: [0.03, 0.3, 0.03] }));
+    for (let i = 0; i < 4; i++) parts.push(part(PRIM.box, 0xf4ecd8, { p: [RX, F + 0.87 + i * 0.012, dz + 0.4], r: [0, i * 0.3, 0], s: [0.28, 0.01, 0.2] })); // zarflar
+  }
   car.blockers.push({ u0: len / 2 + dz - 0.8, u1: len / 2 + dz + 0.8, v0: RX - 0.35, v1: HW + 0.1 });
   // uçlarda çuvallar
   for (const [sz, sx] of [[-len / 2 + 0.7, HW - 0.4], [len / 2 - 0.7, HW - 0.4], [len / 2 - 0.7, -HW + 0.4]]) {
     for (let i = 0; i < 3; i++) {
       const ox = (i % 2) * 0.35 - 0.17;
       const oy = Math.floor(i / 2) * 0.42;
-      parts.push(part(PRIM.sphere, SACK, { p: [sx + ox * Math.sign(-sx || 1) * 0, F + 0.25 + oy, sz + ox], s: [0.34, 0.26, 0.34] }));
-      parts.push(part(PRIM.cyl, 0x6a4428, { p: [sx, F + 0.48 + oy, sz + ox], s: [0.1, 0.05, 0.1] })); // bağ
+      if (cuvalM) {
+        cuvalM.push(placeAt(sx + (i === 1 ? 0.03 : 0), F + oy * 0.92, sz + ox, i * 1.9 + sz)); // yığın: iki tabanda, biri üstte
+      } else {
+        parts.push(part(PRIM.sphere, SACK, { p: [sx + ox * Math.sign(-sx || 1) * 0, F + 0.25 + oy, sz + ox], s: [0.34, 0.26, 0.34] }));
+        parts.push(part(PRIM.cyl, 0x6a4428, { p: [sx, F + 0.48 + oy, sz + ox], s: [0.1, 0.05, 0.1] })); // bağ
+      }
     }
     car.blockers.push({ u0: sz + len / 2 - 0.5, u1: sz + len / 2 + 0.5, v0: sx - 0.5, v1: sx + 0.5 });
   }
-  parts.push(part(PRIM.box, 0xd82a2a, { p: [0, F + 2.7, -len / 2 + 0.12], s: [0.9, 0.3, 0.03] })); // kırmızı posta panosu
-  parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, F + 2.7, -len / 2 + 0.14], s: [0.5, 0.18, 0.02] }));
+  if (!panoM) {
+    parts.push(part(PRIM.box, 0xd82a2a, { p: [0, F + 2.7, -len / 2 + 0.12], s: [0.9, 0.3, 0.03] })); // kırmızı posta panosu
+    parts.push(part(PRIM.box, 0xf4ecd8, { p: [0, F + 2.7, -len / 2 + 0.14], s: [0.5, 0.18, 0.02] }));
+  }
   group.add(kit.mesh(parts));
+  for (const [name, mats] of [['posta_dolap', dolapM], ['posta_tezgah', tezgahM], ['posta_cuval', cuvalM], ['posta_pano', panoM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, len / 2 - 0.45, car);
   return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), seats: [], racks: [] };
@@ -2047,25 +2277,58 @@ function buildFreight(car, skin, tex) {
   endWall(parts, -len / 2, true, skin);
   endWall(parts, len / 2, true, skin);
   const CRATE = 0x9a6a3a;
+  // Blender modelleri (yuk_*): yüklenemezse eski prosedürel parçalar çizilir
+  const crateM = hasModel('yuk_sandik') ? [] : null;
+  const paletM = hasModel('yuk_palet') ? [] : null;
+  const barrelM = hasModel('yuk_varil') ? [] : null;
+  const coilM = hasModel('yuk_halat') ? [] : null;
+  const shelfM = hasModel('yuk_raf') ? [] : null;
   const bands = [-len / 2 + 1.4, -len / 2 + 2.9, len / 2 - 2.9, len / 2 - 1.4];
   bands.forEach((z, i) => {
     const side = i % 2 ? 1 : -1;
     const x = side * (HW - 0.5);
-    parts.push(part(PRIM.box, CRATE, { p: [x, F + 0.35, z], s: [0.85, 0.7, 0.9] }));
-    parts.push(part(PRIM.box, WOOD_D, { p: [x, F + 0.35, z], s: [0.87, 0.06, 0.92] }));
-    if (i < 2) parts.push(part(PRIM.box, 0xb88a52, { p: [x, F + 0.95, z], r: [0, 0.2, 0], s: [0.7, 0.5, 0.7] })); // üstte küçük sandık
+    if (crateM) {
+      const py = paletM ? 0.14 : 0; // sandık paletin üstünde durur
+      if (paletM) paletM.push(placeAt(x, F, z));
+      crateM.push(placeAt(x, F + py, z));
+      if (i < 2) crateM.push(placeAt(x, F + py + 0.7, z, 0.2).multiply(new THREE.Matrix4().makeScale(0.82, 0.71, 0.78))); // üstte küçük sandık
+    } else {
+      parts.push(part(PRIM.box, CRATE, { p: [x, F + 0.35, z], s: [0.85, 0.7, 0.9] }));
+      parts.push(part(PRIM.box, WOOD_D, { p: [x, F + 0.35, z], s: [0.87, 0.06, 0.92] }));
+      if (i < 2) parts.push(part(PRIM.box, 0xb88a52, { p: [x, F + 0.95, z], r: [0, 0.2, 0], s: [0.7, 0.5, 0.7] })); // üstte küçük sandık
+    }
     car.blockers.push({ u0: z + len / 2 - 0.5, u1: z + len / 2 + 0.5, v0: side > 0 ? x - 0.45 : -HW - 0.1, v1: side > 0 ? HW + 0.1 : x + 0.45 });
   });
   // fıçılar: orta bölümde sağ duvar boyunca
   for (const z of [-0.5, 0.5]) {
-    parts.push(part(PRIM.cyl, 0x6a4428, { p: [HW - 0.45, F + 0.45, z], s: [0.6, 0.9, 0.6] }));
-    for (const y of [0.2, 0.7]) parts.push(part(PRIM.cyl, DARK, { p: [HW - 0.45, F + y, z], s: [0.64, 0.05, 0.64] })); // demir kuşak
+    if (barrelM) {
+      barrelM.push(placeAt(HW - 0.45, F, z, Math.PI)); // musluk koridora (-x) bakar
+    } else {
+      parts.push(part(PRIM.cyl, 0x6a4428, { p: [HW - 0.45, F + 0.45, z], s: [0.6, 0.9, 0.6] }));
+      for (const y of [0.2, 0.7]) parts.push(part(PRIM.cyl, DARK, { p: [HW - 0.45, F + y, z], s: [0.64, 0.05, 0.64] })); // demir kuşak
+    }
   }
   car.blockers.push({ u0: len / 2 - 1.0, u1: len / 2 + 1.0, v0: HW - 0.8, v1: HW + 0.1 });
+  // halat bobini (+x duvar, ön uçta) ve duvar boyunca demir raflar: yalnızca model varsa (eski yedekte boş kalır)
+  if (coilM) {
+    const cz = -len / 2 + 0.55;
+    coilM.push(placeAt(HW - 0.5, F, cz));
+    car.blockers.push({ u0: cz + len / 2 - 0.5, u1: cz + len / 2 + 0.5, v0: HW - 0.95, v1: HW + 0.1 });
+  }
+  if (shelfM) {
+    for (const [side, rz] of [[-1, -0.6], [1, 1.5]]) {
+      shelfM.push(placeAt(side * (HW - 0.2), F, rz, side > 0 ? 0 : Math.PI)); // modelin duvarı +x
+      car.blockers.push({ u0: rz + len / 2 - 0.6, u1: rz + len / 2 + 0.6, v0: side > 0 ? HW - 0.45 : -HW - 0.1, v1: side > 0 ? HW + 0.1 : -HW + 0.45 });
+    }
+  }
   parts.push(part(PRIM.box, BRASS, { p: [0, F + 2.7, -len / 2 + 0.12], s: [0.9, 0.3, 0.03] })); // pirinç "yük" panosu
   parts.push(part(PRIM.box, DARK, { p: [0, F + 2.7, -len / 2 + 0.14], s: [0.6, 0.12, 0.02] }));
   parts.push(part(PRIM.box, 0x20202a, { p: [0, F + 2.65, 0], s: [HW * 2 - 0.1, 0.02, 0.1] })); // tavan havalandırma şeridi
   group.add(kit.mesh(parts));
+  for (const [name, mats] of [['yuk_sandik', crateM], ['yuk_palet', paletM], ['yuk_varil', barrelM], ['yuk_halat', coilM], ['yuk_raf', shelfM]]) {
+    const baked = mats && bakeModel(name, mats);
+    if (baked) group.add(baked);
+  }
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   extinguisher(group, -HW + 0.12, len / 2 - 0.45, car);
   return { group, panes: [], lamps: lamps(group, len), seats: [], racks: [] };
