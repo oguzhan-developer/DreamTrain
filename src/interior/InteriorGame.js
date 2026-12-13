@@ -166,7 +166,7 @@ function handCoil() {
 function handHoseEnd() {
   const w = new THREE.Group();
   const m = modelProp('boru_ucu');
-  m.scale.setScalar(1.3);
+  m.scale.setScalar(1.7);
   m.position.set(-0.06, -0.02, -0.06);
   m.rotation.set(0.25, Math.PI - 0.2, 0);
   w.add(m);

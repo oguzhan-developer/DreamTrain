@@ -13,9 +13,11 @@ import { HOSE, newHose, takeHose, attachValve, attachInlet, detachValve, detachI
 
 const SEG = 72; // boru boyunca örnek
 const RAD = 8; // kesit köşesi
-const R = 0.021; // boru yarıçapı (kangal modeliyle aynı)
-const TAIL = 0.135; // rakor ağzından boru çıkışına (boru_ucu modeli)
-const GROUND = PLATFORM_H + R + 0.004;
+const R = 0.033; // boru yarıçapı (kangal modeliyle aynı)
+const CPL = 1.6; // boru_ucu rakoru bu ölçekle: sapı kalın boruya oturur
+const TAIL = 0.135 * CPL; // rakor ağzından boru çıkışına
+const SURFACE = PLATFORM_H + 0.016; // peron taşlarının en yüksek yüzeyi (döşeme kabartmaları ≈ 0,913)
+const GROUND = SURFACE + R;
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -50,10 +52,14 @@ class Tube {
     this.bn = new THREE.Vector3();
   }
 
-  update(points) {
+  /** edge: peronun iç kenarı (|x|); peron üstündeki örnekler zeminin altına sarkmaz (eğri ara noktalarda aşağı taşabilir) */
+  update(points, edge = Infinity) {
     this.curve.points = points;
     const S = this.samples;
-    for (let i = 0; i <= SEG; i++) this.curve.getPoint(i / SEG, S[i]);
+    for (let i = 0; i <= SEG; i++) {
+      const p = this.curve.getPoint(i / SEG, S[i]);
+      if (Math.abs(p.x) >= edge && p.y < GROUND) p.y = GROUND;
+    }
     for (let i = 0; i <= SEG; i++) {
       const p0 = S[Math.max(0, i - 1)];
       const p1 = S[Math.min(SEG, i + 1)];
@@ -109,6 +115,7 @@ export class HoseRig {
     this.valveCoupling = modelProp('boru_ucu');
     this.inletCoupling = modelProp('boru_ucu');
     for (const o of [this.valveCoupling, this.inletCoupling]) {
+      o.scale.setScalar(CPL);
       o.visible = false;
       this.game.scene.add(o);
     }
@@ -372,7 +379,7 @@ export class HoseRig {
       return;
     }
     const pts = this._route(ends[0], ends[1]);
-    this.tube.update(pts);
+    this.tube.update(pts, STOP.platformX - 0.02);
     this.tube.mesh.visible = true;
   }
 

@@ -347,7 +347,7 @@ def _rakor(M, z0, rubber):
 
 def boru_ucu():
     # Su borusunun ucu: pirinç rakor. Orijin: rakor ağzının merkezi, ağız +z'ye bakar; boru -z'den gelir (z -0.135'te biter).
-    # Beklenen bbox: x/y ±0.045, z -0.135..0.
+    # Beklenen bbox: x/y ±0.045, z -0.135..0. Oyunda 1.6 kat ölçekle kullanılır (sap kalın boruya otursun).
     M = begin()
     rubber = mat('hortum', HORTUM, rough=0.7)
     _rakor(M, 0.0, rubber)
@@ -356,10 +356,10 @@ def boru_ucu():
 
 def boru_kangal():
     # Sarılı su borusu (standdaki ve eldeki kangal). Orijin: kangal ekseninin ortası; eksen three z (duvara dik).
-    # ~5 tur, yarıçap 0.19, kalınlık 0.13; iki uç rakorla aşağı sarkar. Beklenen bbox: x ±0.24, y -0.36..0.23, z ±0.09.
+    # ~4 tur, yarıçap 0.19, boru kalınlığı 0.064; iki uç rakorla aşağı sarkar. Beklenen bbox: x ±0.25, y -0.37..0.24, z ±0.12.
     M = begin()
     rubber = mat('hortum', HORTUM, rough=0.7)
-    R, r, turns, width = 0.19, 0.021, 4.75, 0.12  # 4.75 tur: iki uç kangalın farklı yerlerinden sarkar
+    R, r, turns, width = 0.19, 0.032, 4.25, 0.16  # 4.25 tur: iki uç kangalın farklı yerlerinden sarkar; r oyundaki boruyla aynı
     pts = []
     n = int(turns * 28)
     for i in range(n + 1):
@@ -376,9 +376,9 @@ def boru_kangal():
         ex, ey, ez = tail[-1]
         # rakor: ağzı aşağı (-y)
         yb = ey - 0.07  # lathe_v profilindeki y mutlaktır
-        lathe_v('kangal_rakor', [(0.0, yb), (0.03, yb), (0.032, yb + 0.02), (0.03, yb + 0.03), (0.02, yb + 0.035), (0.02, yb + 0.07), (0.0, yb + 0.07)],
+        lathe_v('kangal_rakor', [(0.0, yb), (0.045, yb), (0.048, yb + 0.02), (0.045, yb + 0.03), (0.034, yb + 0.035), (0.034, yb + 0.07), (0.0, yb + 0.07)],
                 (ex, 0, ez), M.pirinc, sides=24)
-        torusv('kangal_bilezik', 0.031, 0.0045, (ex, ey - 0.06, ez), M.pirinc, major=24, minor=6)
+        torusv('kangal_bilezik', 0.046, 0.006, (ex, ey - 0.06, ez), M.pirinc, major=24, minor=6)
     # sarımları bir arada tutan iki deri kayış
     for a in (90, 270):
         x, y = (R + 0.005) * math.cos(math.radians(a)), (R + 0.005) * math.sin(math.radians(a))

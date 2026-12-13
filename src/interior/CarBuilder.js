@@ -671,7 +671,7 @@ function buildBoiler(car, skin, tex) {
   const hoseStand = new THREE.Group();
   hoseStand.add(modelObj('boru_standi')); // Blender: duvar plakası, dökme demir askı, damlalık, damla levhası
   const coilOnStand = modelObj('boru_kangal'); // Blender: kangal (orijin eksen ortası, eksen duvara dik)
-  coilOnStand.position.set(0, 1.12, -0.1);
+  coilOnStand.position.set(0, 1.12, -0.085);
   hoseStand.add(coilOnStand);
   const hoseHit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.75, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
   hoseHit.position.set(0, 1.05, -0.05);
