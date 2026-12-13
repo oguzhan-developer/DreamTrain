@@ -78,9 +78,13 @@ export const SCORE = {
 export const COMBO_TIERS = [0, 3, 6, 10, 15]; // ×1..×5 eşikleri
 
 export const QUALITY = {
-  low: { pixelRatio: 0.75, bloom: false, particles: 0.35, shadows: false, post: false, maxPixelRatio: 1, lodScale: 0.6 },
-  medium: { pixelRatio: 1, bloom: true, particles: 0.7, shadows: false, post: true, maxPixelRatio: 1.25, lodScale: 1 },
-  high: { pixelRatio: 1.5, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 2, lodScale: 1.5 },
+  // pixelRatio/maxPixelRatio: ekran yoğunluğunun (devicePixelRatio) üst sınırı; supersample: yoğunluğun çarpanı (ultra: ekrandan
+  // büyük çizip küçültür). msaa: son işlem hedeflerinde kenar yumuşatma örneği (efekt zincirinde tarayıcının MSAA'sı çalışmaz).
+  // sharpen: son karede hafif keskinleştirme. Seçilen kalitede çözünürlük düşürülmez (uyarlanabilir ölçek yalnız 'auto').
+  low: { pixelRatio: 0.75, bloom: false, particles: 0.35, shadows: false, post: false, maxPixelRatio: 1, lodScale: 0.6, msaa: 0, sharpen: 0 },
+  medium: { pixelRatio: 1.25, bloom: true, particles: 0.7, shadows: false, post: true, maxPixelRatio: 1.25, lodScale: 1, msaa: 2, sharpen: 0.3 },
+  high: { pixelRatio: 2, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 2, lodScale: 1.5, msaa: 4, sharpen: 0.35 },
+  ultra: { pixelRatio: 3, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 3, supersample: 1.5, lodScale: 2.5, msaa: 4, sharpen: 0.25 },
 };
 
 export const DEFAULT_KEYS = {

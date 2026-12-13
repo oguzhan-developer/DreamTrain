@@ -24,11 +24,11 @@ export class SettingsMenu {
       <div></div>
       <div class="group">Görüntü</div>
       <label>Grafik kalitesi<select data-opt="quality">
-        ${['auto', 'low', 'medium', 'high'].map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${{ auto: 'Otomatik', low: 'Düşük', medium: 'Orta', high: 'Yüksek' }[q]}</option>`).join('')}
+        ${['auto', 'low', 'medium', 'high', 'ultra'].map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${{ auto: 'Otomatik', low: 'Düşük', medium: 'Orta', high: 'Yüksek', ultra: 'Ultra' }[q]}</option>`).join('')}
       </select></label>
       <label>Kamera sarsıntısı<input type="checkbox" data-opt="shake" ${s.shake !== false ? 'checked' : ''}></label>
       <label>FPS göstergesi<input type="checkbox" data-opt="showFps" ${s.showFps ? 'checked' : ''}></label>
-      <label>Uyarlanabilir çözünürlük<input type="checkbox" data-opt="adaptive" ${s.adaptive !== false ? 'checked' : ''}></label>
+      <label>Uyarlanabilir çözünürlük<input type="checkbox" data-opt="adaptive" ${s.adaptive === true ? 'checked' : ''}></label>
       <label>Görüş açısı (FOV) <b data-fovval>${s.fov ?? 74}°</b><input type="range" min="60" max="100" value="${s.fov ?? 74}" data-fov="1"></label>
       <div></div>
       <div class="group">Erişilebilirlik</div>

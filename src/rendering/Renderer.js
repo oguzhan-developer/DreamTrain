@@ -44,13 +44,14 @@ export class Renderer {
   }
 
   get pixelRatio() {
-    const base = Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio, this.quality.pixelRatio);
+    const q = this.quality;
+    const base = Math.min((window.devicePixelRatio || 1) * (q.supersample || 1), q.maxPixelRatio, q.pixelRatio);
     return Math.max(0.5, base * this.scale);
   }
 
   /** Uyarlanabilir çözünürlük: FPS düşükse ölçeği azalt. */
   setScale(s) {
-    const clamped = Math.max(0.55, Math.min(1, s));
+    const clamped = Math.max(0.75, Math.min(1, s)); // %75'in altı belirgin bulanıklaştırır
     if (Math.abs(clamped - this.scale) < 0.01) return;
     this.scale = clamped;
     this.resize();

@@ -370,7 +370,8 @@ export class Game {
     let q = s.quality;
     if (q === 'auto') q = PerformanceMonitor.guessQuality(this.renderer.renderer);
     this.setQuality(q);
-    this.perf.adaptive = s.quality === 'auto' || s.adaptive !== false;
+    // Uyarlanabilir çözünürlük yalnız 'Otomatik' kalitede (ya da açıkça istenirse): seçilen kalitede görüntü bulanıklaşmaz
+    this.perf.adaptive = s.quality === 'auto' || s.adaptive === true;
     const sel = this.save.data.selected;
     this.train.setSkin(sel.train);
     this.sfx.whistleType = sel.whistle;
@@ -378,6 +379,7 @@ export class Game {
 
   setQuality(name) {
     this.qualityName = name;
+    this.perf.scale = 1;
     this.renderer.setQuality(name);
     const q = this.renderer.quality;
     this.post.setQuality(q);

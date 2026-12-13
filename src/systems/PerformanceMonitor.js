@@ -49,9 +49,9 @@ export class PerformanceMonitor {
     if (this.fps < 50) {
       this.lowTimer += dt;
       this.highTimer = 0;
-      if (this.lowTimer > 2.5 && this.scale > 0.6) {
+      if (this.lowTimer > 2.5 && this.scale > 0.75) {
         this.lowTimer = 0;
-        this.scale = Math.max(0.6, this.scale - 0.1);
+        this.scale = Math.max(0.75, this.scale - 0.05);
         return this.scale;
       }
     } else if (this.fps > 58.5) {
@@ -59,7 +59,7 @@ export class PerformanceMonitor {
       this.lowTimer = 0;
       if (this.highTimer > 6 && this.scale < 1) {
         this.highTimer = 0;
-        this.scale = Math.min(1, this.scale + 0.1);
+        this.scale = Math.min(1, this.scale + 0.05);
         return this.scale;
       }
     } else {

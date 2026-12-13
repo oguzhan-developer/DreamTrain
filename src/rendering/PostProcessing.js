@@ -28,9 +28,10 @@ const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.35 },
-    uGrain: { value: 0.035 },
-    uAberration: { value: 0.0012 },
+    uVignette: { value: 0.3 },
+    uGrain: { value: 0.01 },
+    uAberration: { value: 0.0004 },
+    uSharpen: { value: 0.35 },
     uSpeedBlur: { value: 0 },
     uDamage: { value: 0 },
     uFlash: { value: 0 },
@@ -44,7 +45,7 @@ const FinalShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
     uniform float uAberration; uniform float uSpeedBlur; uniform float uDamage;
-    uniform float uFlash; uniform vec3 uFlashColor; uniform float uDark; uniform vec2 uResolution;
+    uniform float uFlash; uniform vec3 uFlashColor; uniform float uDark; uniform vec2 uResolution; uniform float uSharpen;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -57,6 +58,18 @@ const FinalShader = {
       col.r = texture2D(tDiffuse, uv + c * ab).r;
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv - c * ab).b;
+      // Keskinleştirme (komşu ortalamasından fark; komşuların min/max'ı ile sınırlanır: hale bırakmaz)
+      if (uSharpen > 0.001) {
+        vec2 px = 1.0 / uResolution;
+        vec3 n = texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb;
+        vec3 s = texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb;
+        vec3 e = texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb;
+        vec3 w = texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb;
+        vec3 mn = min(min(n, s), min(e, w));
+        vec3 mx = max(max(n, s), max(e, w));
+        vec3 avg = (n + s + e + w) * 0.25;
+        col = clamp(col + (col - avg) * uSharpen * 2.0, min(mn, col), max(mx, col));
+      }
       // Radyal hız bulanıklığı — merkez net kalır, okunabilirlik korunur
       if (uSpeedBlur > 0.001) {
         vec3 acc = col;
@@ -89,11 +102,14 @@ export class PostProcessing {
     this.camera = camera;
     this.enabled = true;
     this.bloomEnabled = true;
-    this.composer = new EffectComposer(renderer);
-    this.composer.renderTarget1.texture.type = THREE.HalfFloatType;
-    this.composer.renderTarget2.texture.type = THREE.HalfFloatType;
+    // Kenar yumuşatmalı (MSAA) HDR hedef: tarayıcının antialias'ı yalnız ekrana doğrudan çizimde çalışır,
+    // efekt zinciri hedefe çizdiği için örnek sayısı burada verilir (setQuality ile değişir)
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(renderer, rt);
     this.renderPass = new RenderPass(scene, camera);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.45, 0.85);
+    // eşik 0.95: yalnız gerçekten parlak yüzeyler (lamba, ateş, işaret) parlar; açık gökyüzü ve pastel yüzeyler pus yapmaz
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.35, 0.95);
     this.sanitize = new ShaderPass(SanitizeShader);
     this.final = new ShaderPass(FinalShader);
     this.output = new OutputPass();
@@ -121,7 +137,15 @@ export class PostProcessing {
     this.enabled = q.post;
     this.bloomEnabled = q.bloom;
     this.bloom.enabled = q.bloom;
-    this.bloomHalf = q.pixelRatio <= 1;
+    this.bloomHalf = (q.msaa ?? 0) < 4;
+    this.u.uSharpen.value = q.sharpen ?? 0;
+    const n = q.msaa ?? 0;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples !== n) {
+        t.samples = n;
+        t.dispose(); // örnek sayısı değişince hedef yeniden kurulur
+      }
+    }
   }
 
   setBloomStrength(s) {
