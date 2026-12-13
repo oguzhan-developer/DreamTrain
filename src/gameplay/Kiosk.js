@@ -2,12 +2,9 @@
 // Geometri paylaşımlıdır (StopSystem._sharedGeo içinde tek gövdeye birleşir); durak başına yalnızca satıcı figürü,
 // fiyat tabelası düzlemi (kendi canvas dokusu) ve "AÇIK" düzlemi eklenir.
 import * as THREE from 'three';
-import { kit } from '../biomes/kit.js';
+import { modelParts } from '../core/AssetManager.js';
 import { buildNpcFigure, FIG_SCALE } from './PassengerManager.js';
 import { VENDOR_ITEMS, vendorPrice } from '../interior/vendorItems.js';
-
-const { part, PRIM } = kit;
-const HANDLE = new THREE.TorusGeometry(0.5, 0.12, 4, 8); // fener kulpu (düşük çözünürlük)
 
 /** Büfenin yerleşimi (durak yerel uzayı; x kenardan dışa, z peron boyunca) */
 export const KIOSK = {
@@ -44,121 +41,20 @@ export function recordBuy(bought, id) {
 
 // ---------------------------------------------------------------------------------------------- geometri
 /**
- * Büfenin paylaşılan parçaları. body: opak gövde; glass: yarı saydam camlar (içerisi görünsün); glow: içeri ışığı.
+ * Büfenin paylaşılan parçaları (Blender modelleri: kiosk_govde, kiosk_cam, kiosk_isik; orijin = servis camı ekseni:
+ * x peron ön yüzü, y peron üstü, z büfe merkezi). body: opak gövde; glass: yarı saydam camlar (içerisi görünsün);
+ * glow: içeri ışığı (fener camları, tavan ampulleri). Model yoksa parçalar boş kalır. Gövdenin temeli peron yüksekliğine
+ * (PLATFORM_H = 0,9) göre modellenmiştir.
  * @param {{px:number, W:number, H:number, C:object}} o
  */
 export function kioskParts({ px, W, H, C }) {
-  const body = [];
-  const glass = [];
-  const glow = [];
-  const face = px + W;
-  const kx = face + 1.3;
-  const zc = KIOSK.z;
-  const b = (col, p, s, r) => body.push(part(PRIM.box, col, r ? { p, s, r } : { p, s }));
-  const gl = (col, p, s) => glass.push(part(PRIM.box, col, { p, s }));
-  const cyl = (col, p, s, r) => body.push(part(PRIM.cylLow, col, r ? { p, s, r } : { p, s }));
-  const fx = face + 0.05; // ön duvar ekseni
-  const B = (v) => H + v;
-
-  // ---- temel, çatı, arka ve yan duvarlar (içi boş kabuk)
-  b(C.brick, [kx, (H - 0.12) / 2, zc], [2.8, H - 0.12, 9.4]);
-  b(C.stone, [kx, H - 0.06, zc], [2.8, 0.12, 9.4]);
-  b(C.cream, [kx, B(2.8), zc], [2.8, 0.2, 9.2]);
-  b(C.wood, [face + 2.55, B(1.35), zc], [0.1, 2.7, 9]);
-  for (const z of [zc - KIOSK.half + 0.05, zc + KIOSK.half - 0.05]) b(C.wood, [kx, B(1.35), z], [2.6, 2.7, 0.1]);
-  // ---- ön duvar: alt şerit, alın, uç sütunlar (arası camlı)
-  b(C.wood, [fx, B(0.5), zc], [0.1, 1.0, 9]);
-  b(C.wood, [fx, B(2.45), zc], [0.1, 0.5, 9]);
-  for (const z of [13.7, 22.3]) b(C.woodD, [fx, B(1.6), z], [0.14, 1.2, 0.3]);
-  // sol ve sağ cam bölmeler (alın ile alt şerit arası), ara çıtalar
-  for (const [z0, z1] of [[13.85, 17.1], [18.9, 22.15]]) {
-    const len = z1 - z0;
-    const mid = (z0 + z1) / 2;
-    gl(0xbfd8e8, [fx, B(1.6), mid], [0.02, 1.2, len]);
-    b(C.cream, [fx + 0.015, B(1.6), mid], [0.03, 0.04, len]); // yatay orta çıta
-    const n = Math.round(len / 1.1);
-    for (let i = 1; i < n; i++) b(C.cream, [fx + 0.015, B(1.6), z0 + (len * i) / n], [0.03, 1.2, 0.04]);
-  }
-  // ---- servis camı: AÇIK pencere (cam yok), kenar rayları, yukarı kaldırılmış kayar kanat
-  const oc = (KIOSK.openZ0 + KIOSK.openZ1) / 2;
-  const ow = KIOSK.openZ1 - KIOSK.openZ0;
-  for (const z of [KIOSK.openZ0 - 0.03, KIOSK.openZ1 + 0.03]) b(C.cream, [face - 0.02, B(1.62), z], [0.08, 1.64, 0.1]);
-  gl(0xbfd8e8, [face - 0.03, B(2.36), oc], [0.02, 0.34, ow - 0.02]); // kaldırılmış cam kanat
-  b(C.woodD, [face - 0.03, B(2.55), oc], [0.05, 0.05, ow + 0.04]);
-  b(C.woodD, [face - 0.03, B(2.18), oc], [0.05, 0.05, ow + 0.04]);
-  // ---- dışa taşan ahşap servis tezgâhı, pirinç kenar, konsollar
-  b(C.wood, [face - 0.17, B(1.03), oc], [0.55, 0.07, ow + 0.3]);
-  b(C.gold, [face - 0.455, B(1.03), oc], [0.03, 0.08, ow + 0.34]);
-  for (const z of [oc - ow / 2 - 0.15, oc + ow / 2 + 0.15]) b(C.gold, [face - 0.17, B(1.03), z], [0.57, 0.08, 0.03]);
-  for (const z of [oc - 0.6, oc + 0.6]) b(C.woodD, [face - 0.22, B(0.93), z], [0.4, 0.1, 0.08]);
-  // ---- küçük raf (açıklığın sağı): gazete yığınları, şeker kavanozları, semaver (PlatformDecor büfe bölümü üstüne dizer)
-  b(C.woodD, [face - 0.2, B(0.95), 20.8], [0.4, 0.08, 3.0]);
-  // ---- fiyat tabelası çerçevesi (açıklığın sol yanında): ahşap çerçeve, kara tahta arkalığı, iki vida
-  {
-    const z = KIOSK.boardZ;
-    const w = KIOSK.boardW;
-    const h = KIOSK.boardH;
-    const y = B(KIOSK.boardY);
-    const x = face - 0.06;
-    b(0x1d2622, [face - 0.07, y, z], [0.05, h, w]);
-    b(C.woodD, [x, y + h / 2 + 0.04, z], [0.07, 0.08, w + 0.16]);
-    b(C.woodD, [x, y - h / 2 - 0.04, z], [0.07, 0.08, w + 0.16]);
-    for (const dz of [-w / 2 - 0.04, w / 2 + 0.04]) b(C.woodD, [x, y, z + dz], [0.07, h + 0.16, 0.08]);
-    for (const dz of [-0.4, 0.4]) body.push(part(PRIM.sphereLow, 0xb0a890, { p: [face - 0.1, y + h / 2 - 0.1, z + dz], s: 0.045 }));
-    b(C.woodD, [face - 0.12, y - h / 2 - 0.02, z], [0.1, 0.03, w - 0.1]); // tebeşir oluğu
-  }
-  // ---- AÇIK tabelasının çerçevesi
-  b(C.woodD, [face - 0.07, B(1.75), 19.8], [0.05, 0.32, 0.68]);
-
-  // ---- iç mekân: halı, raflar, ürünleri çağrıştıran küçük nesneler, yan masa ve çaydanlık
-  b(0x8a3a3a, [face + 0.9, H + 0.006, zc], [1.4, 0.01, 2.8]);
-  const sx = face + 2.3; // raf ekseni (arka duvara yaslı)
-  const tops = [H + 0.8, H + 1.4, H + 2.0];
-  for (const y of tops) b(C.woodD, [sx, y, zc], [0.4, 0.05, 7.8]);
-  for (const z of [14.1, 16.1, 20.0, 21.9]) b(C.woodD, [sx, B(1.4), z], [0.4, 2.4, 0.06]);
-  const s1 = tops[0] + 0.025;
-  const s2 = tops[1] + 0.025;
-  const s3 = tops[2] + 0.025;
-  // alt raf: kömür çuvalları, tahtalar, ilk yardım kutusu, söndürücü, maske kolisi
-  for (const [z, hh] of [[14.7, 0.42], [15.4, 0.34]]) {
-    b(0x2b2b30, [sx, s1 + hh / 2, z], [0.34, hh, 0.5]);
-    b(0x5a4a3a, [sx, s1 + hh + 0.03, z], [0.2, 0.06, 0.3]);
-  }
-  for (let i = 0; i < 3; i++) b(C.wood, [sx, s1 + 0.33, 16.3 + i * 0.26], [0.05, 0.66, 0.22], [0, 0, 0.1 - i * 0.1]);
-  b(0xf4f0e8, [sx, s1 + 0.1, 18.4], [0.3, 0.2, 0.36]);
-  b(0xd82a2a, [sx - 0.152, s1 + 0.1, 18.4], [0.01, 0.14, 0.04]);
-  b(0xd82a2a, [sx - 0.152, s1 + 0.1, 18.4], [0.01, 0.04, 0.14]);
-  cyl(0xc83030, [sx, s1 + 0.22, 19.4], [0.17, 0.44, 0.17]);
-  b(0x222222, [sx - 0.05, s1 + 0.46, 19.4], [0.1, 0.05, 0.05]);
-  b(0x7fb6c8, [sx, s1 + 0.15, 20.7], [0.4, 0.3, 0.5]);
-  b(0xffffff, [sx - 0.201, s1 + 0.15, 20.7], [0.01, 0.1, 0.34]);
-  // orta raf: çay bardakları (tepsi üstünde), katlı battaniyeler, bilet rulosu
-  b(0xb8b8c0, [sx, s2 + 0.01, 15.45], [0.3, 0.02, 1.0]);
-  for (let i = 0; i < 4; i++) cyl(0xf4ecd8, [sx, s2 + 0.06, 15.0 + i * 0.3], [0.09, 0.08, 0.09]);
-  for (const z of [17.2, 17.9]) {
-    b(0xc8503a, [sx, s2 + 0.045, z], [0.34, 0.09, 0.5]);
-    b(0x3a6ac8, [sx, s2 + 0.135, z], [0.34, 0.09, 0.5]);
-    b(0xe8c060, [sx, s2 + 0.225, z], [0.34, 0.09, 0.5]);
-  }
-  for (let i = 0; i < 3; i++) cyl(0xf4ecd8, [sx, s2 + 0.08, 20.0 + i * 0.3], [0.15, 0.3, 0.15], [Math.PI / 2, 0, 0]);
-  // üst raf: fenerler (içeri ışığına katkı)
-  for (const z of [16.0, 20.0]) {
-    b(0x2a2a2a, [sx, s3 + 0.02, z], [0.16, 0.04, 0.16]);
-    glow.push(part(PRIM.cylLow, 0xffd36b, { p: [sx, s3 + 0.14, z], s: [0.11, 0.2, 0.11] }));
-    b(0x2a2a2a, [sx, s3 + 0.26, z], [0.16, 0.04, 0.16]);
-    body.push(part(HANDLE, 0x2a2a2a, { p: [sx, s3 + 0.33, z], r: [0, Math.PI / 2, 0], s: [0.16, 0.16, 0.2] }));
-  }
-  // yan masa + çaydanlık (sol köşe)
-  b(C.woodD, [face + 1.2, B(0.35), 14.5], [0.6, 0.7, 0.8]);
-  cyl(0xb8733a, [face + 1.2, B(0.86), 14.5], [0.3, 0.32, 0.3]);
-  b(0xb8733a, [face + 1.2, B(1.05), 14.5], [0.1, 0.05, 0.1]);
-  b(0xb8733a, [face + 1.02, B(0.9), 14.5], [0.14, 0.04, 0.05], [0, 0, 0.5]);
-  // tavan lambaları (emissive)
-  for (const z of [15.8, 20.2]) {
-    b(C.woodD, [face + 1.3, B(2.69), z], [0.3, 0.03, 0.3]);
-    glow.push(part(PRIM.sphereLow, 0xfff2c0, { p: [face + 1.3, B(2.56), z], s: 0.22 }));
-  }
-  return { body, glass, glow };
+  const t = { p: [px + W, H, KIOSK.z] };
+  const pal = { brick: C.brick, stone: C.stone, cream: C.cream, wood: C.wood, woodD: C.woodD, gold: C.gold };
+  return {
+    body: modelParts('kiosk_govde', pal, t) || [],
+    glass: modelParts('kiosk_cam', {}, t) || [],
+    glow: modelParts('kiosk_isik', {}, t) || [],
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- tabela dokuları

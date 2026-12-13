@@ -44,3 +44,11 @@ npm run model -- fener --no-preview
 `donanim_parcalar.py` (kürek, bidon, levye, bilet koçanı, söndürücü + stand, imdat ipi, maske kolisi, ilk yardım, stand modelleri).
 Hareketli parçaların (kol sapı, ibre, ateş kapağı, durak kolu) orijini dönme eksenindedir; renk değiştiren yuvalar
 (`topuz_renk`, `dugme_renk`, `lamba_renk`) kodda `tintSlot` / `slotMesh` ile kendi materyaline bağlanır.
+
+## Peron dekoru modelleri (dekor_*)
+
+`peron_dekor.py` (three koordinatlı; `models/dekor_<ad>.py` sarmalayıcıları): bank, vazo, çöp kovası, bagaj arabası, sefer tablosu, posta kutusu, pınar, tartı,
+zemin plakası, kenar taşı, kuşak/kaide silmeleri, havalandırma, kolon süsü, asma sepet, lambri, oluk, iniş borusu, asma fener, ampul, cam bölme, sinyal direği/lens/hale,
+bina (pencere ışığı, perde, vitray, gişe, saat, yuva) ve büfe (tente, gazete, kavanoz, semaver, tabela). Hepsi sağ peron (x>0) çerçevesindedir (raya bakan yüz -x);
+sol peronda kodda Y'de π döndürülür. Uzun profil parçaları (kuşak, kaide, oluk, lambri, kenar taşı) z'de 1 m'dir ve kodda boyuna ölçeklenir.
+Oyunda `PlatformDecor.js` → `modelParts('dekor_<ad>', renkler, {p, r, s})`; model yoksa parça atlanır.

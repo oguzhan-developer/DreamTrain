@@ -3,6 +3,7 @@
 // Şalter çekilmezse frenleme noktası geçilince durak kaçar. Durunca yolcular iner/biner, satıcı gelir.
 import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
+import { modelParts } from '../core/AssetManager.js';
 import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
 import { PlatformLocals, LOCAL, benchSeats } from './PlatformLocals.js';
 import { newIdle, tickIdle, hipHeight, sitY, applySitLegs } from './PlatformIdle.js';
@@ -23,17 +24,6 @@ const SIT_STEP = 0.38; // oturup kalkarken koltuğun önündeki adım (m)
 
 const { part, PRIM } = kit;
 
-/** Kırma çatı: taban ±a (x) × ±b (z), yükseklik h; mahya z ekseninde ±(b−a). Taban y=0. */
-function hipRoofGeo(a, b, h) {
-  const r = Math.max(0, b - a);
-  const A = [-a, 0, -b], B = [a, 0, -b], C2 = [a, 0, b], D = [-a, 0, b], R0 = [0, h, -r], R1 = [0, h, r];
-  const tri = [A, R0, B, B, R0, R1, B, R1, C2, C2, R1, D, D, R1, R0, D, R0, A];
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tri.length * 2), 2)); // birleştirme için diğer parçalarla aynı öznitelikler
-  g.computeVertexNormals();
-  return g;
-}
 const PLAYER_W = { walk: { doorIdle: false }, player: true }; // peronda oyuncunun yolcu sırası hesabındaki temsili (yolcu oyuncu çekilene kadar bekler)
 
 /** Trenin alabileceği en uzun hâli (kabin + kazan + tüm yolcu vagonları + gözlem + koleksiyon + VIP + posta + yük + körükler) */
@@ -316,157 +306,58 @@ export class StopSystem {
     const parts = [];
     const obs = []; // yürüme engelleri (yerel x/z kutuları): mobilya PlatformDecor'da aynı döngüden üretilir
     const gaps = [];
-    const P = (geo, col, t) => parts.push(part(geo, col, t));
     const C = { stone: 0xd8cfc0, coping: 0xeee6d8, brick: 0x9a5444, mortar: 0xc9b7a2, iron: 0x2e3440, iron2: 0x46506a, wood: 0x8a5a3a, woodD: 0x5e3a22, roof: 0x6a4a7a, roofD: 0x4e3660, cream: 0xf0e2c4, gold: 0xd9a441, glass: 0x2a3a5a, green: 0x3f7a4a };
+    // Blender modelleri (tools/blender/peron_parcalar.py): malzeme yuvası adı -> renk. Model yoksa parça atlanır.
+    const M = (name, colors, t) => modelParts(name, colors, t) || [];
+    const PC = { tugla: C.brick, harc: C.mortar, tas: C.stone, tas_kenar: C.coping, tas_bas: C.coping, sari: 0xf2c94c, demir: C.iron, demir2: C.iron2, altin: C.gold, cati: C.roof, cati_koyu: C.roofD, krem: C.cream, kadran: 0xfaf4e4, ibre: 0x1a1a1a };
+    const BC = { tugla: C.brick, harc: C.mortar, tas: C.stone, krem: C.cream, yesil: C.green, cam: C.glass, ahsap: C.wood, ahsap_koyu: C.woodD, altin: C.gold, cati_koyu: C.roofD, demir: C.iron };
+    const TC = { kirmizi: 0xc83a4a, krem: C.cream, demir: C.iron };
     const bays = [];
     for (let z = -L / 2 + 4; z <= L / 2 - 8; z += 8) bays.push(z);
     for (const s of [-1, 1]) {
       const X = (x) => s * x; // perona göre (kenardan dışa) x
       const OB = (cx, cz, hx, hz) => obs.push({ x0: Math.min(X(cx - hx), X(cx + hx)), x1: Math.max(X(cx - hx), X(cx + hx)), z0: cz - hz, z1: cz + hz });
-      const cx = X(px + W / 2);
-      // ---- peron: tuğla gövde, taş üst, taş kenar, sarı emniyet çizgisi, döşeme derzleri
-      P(PRIM.box, C.brick, { p: [cx, (H - 0.12) / 2, 0], s: [W - 0.06, H - 0.12, L] });
-      for (let y = 0.1; y < H - 0.14; y += 0.15) P(PRIM.box, C.mortar, { p: [X(px + 0.025), y, 0], s: [0.012, 0.016, L] });
-      P(PRIM.box, C.stone, { p: [cx, H - 0.06, 0], s: [W, 0.12, L] });
-      P(PRIM.box, 0xf2c94c, { p: [X(px + 0.62), H + 0.003, 0], s: [0.14, 0.012, L] });
-      // uçlarda rampa ve korkuluk
-      for (const e of [-1, 1]) {
-        P(PRIM.box, C.stone, { p: [cx, H / 2 - 0.25, e * (L / 2 + 1.6)], r: [e * 0.27, 0, 0], s: [W, 0.12, 3.4] });
-        P(PRIM.box, C.brick, { p: [cx, (H - 0.5) / 2, e * (L / 2 + 1.0)], s: [W - 0.06, H - 0.5, 2] });
-        for (let x = px + 0.9; x < px + W; x += 0.5) P(PRIM.cylLow, C.iron, { p: [X(x), H + 0.5, e * (L / 2 - 0.1)], s: [0.04, 1, 0.04] });
-        P(PRIM.box, C.iron, { p: [X(px + 0.9 + (W - 0.9) / 2), H + 1.0, e * (L / 2 - 0.1)], s: [W - 0.9, 0.05, 0.05] });
-        P(PRIM.box, C.iron, { p: [X(px + 0.9 + (W - 0.9) / 2), H + 0.55, e * (L / 2 - 0.1)], s: [W - 0.9, 0.04, 0.04] });
-      }
-      // ---- arka sınır: alçak tuğla duvar, taş başlık, dökme demir parmaklık (bina önünde açık)
+      // ---- model yerleşimi: sağ peron çerçevesinde üretilen modeller sol peronda Y ekseninde pi döndürülür
+      const at = (z, y = 0, x = px) => ({ p: [s * x, y, z], r: [0, s < 0 ? Math.PI : 0, 0] });
+      // peron gövdesi: 4 m'lik tuğla/taş dilimler (derzler, kenar taşı, sarı emniyet çizgisi)
+      for (let z = -L / 2 + 2; z < L / 2; z += 4) parts.push(...M('peron_kenar', PC, at(z)));
+      // uçlarda rampa, dayanak bloğu ve korkuluk (z'de simetrik olmadığı için iki yönde ayrı model)
+      for (const e of [-1, 1]) parts.push(...M(e * s > 0 ? 'peron_uc_a' : 'peron_uc_b', PC, at(e * L / 2)));
+      // ---- arka sınır: alçak tuğla duvar, taş başlık, dökme demir mızrak parmaklık (bina/büfe önünde açık); 2 m'lik dilimler
       const gap = s < 0 ? [-10.2, 10.2] : [13.4, 22.6];
       gaps.push({ side: s, z0: gap[0], z1: gap[1] });
-      const backX = px + W - 0.1;
-      const runs = [[-L / 2, gap[0]], [gap[1], L / 2]];
-      for (const [z0, z1] of runs) {
-        const len = z1 - z0;
-        const zc = (z0 + z1) / 2;
-        P(PRIM.box, C.brick, { p: [X(backX), H + 0.3, zc], s: [0.22, 0.6, len] });
-        P(PRIM.box, C.coping, { p: [X(backX), H + 0.63, zc], s: [0.3, 0.06, len] });
-        P(PRIM.box, C.iron, { p: [X(backX), H + 1.5, zc], s: [0.05, 0.05, len] });
-        P(PRIM.box, C.iron, { p: [X(backX), H + 0.95, zc], s: [0.04, 0.04, len] });
-        for (let z = z0 + 0.25; z < z1; z += 0.25) {
-          P(PRIM.cylLow, C.iron, { p: [X(backX), H + 1.08, z], s: [0.025, 0.86, 0.025] });
-          P(PRIM.coneLow, C.iron, { p: [X(backX), H + 1.58, z], s: [0.05, 0.12, 0.05] }); // mızrak uç
-        }
+      for (const [z0, z1] of [[-L / 2, gap[0]], [gap[1], L / 2]]) {
+        const n = Math.max(1, Math.round((z1 - z0) / 2));
+        const seg = (z1 - z0) / n;
+        for (let i = 0; i < n; i++) parts.push(...M('peron_duvar', PC, { ...at(z0 + (i + 0.5) * seg), s: [1, 1, seg / 2] }));
       }
-      // ---- kanopi: dökme demir sütunlar, konsollar, oluklu çatı, alt tavan, saçak dantelası
+      // ---- kanopi: sütunlar (kaide, gövde, halkalar, başlık, konsollar), 8 m'lik oluklu çatı dilimleri, saçak ve dantel
       const colX = px + W - 0.7;
       for (const z of bays) {
         OB(colX, z, 0.22, 0.22);
-        P(PRIM.box, C.iron2, { p: [X(colX), H + 0.15, z], s: [0.42, 0.3, 0.42] }); // kaide
-        P(PRIM.box, C.iron, { p: [X(colX), H + 0.32, z], s: [0.32, 0.06, 0.32] });
-        P(PRIM.cyl, C.iron, { p: [X(colX), 2.85, z], s: [0.2, 3.5, 0.2] }); // gövde
-        for (const y of [1.45, 4.35]) P(PRIM.torus, C.gold, { p: [X(colX), y, z], r: [Math.PI / 2, 0, 0], s: [0.24, 0.24, 0.4] });
-        P(PRIM.box, C.iron2, { p: [X(colX), 4.58, z], s: [0.36, 0.14, 0.36] }); // başlık
-        // trene doğru uzanan kavisli konsol ve geriye kısa konsol
-        P(PRIM.box, C.iron, { p: [X(colX - 1.0), 4.45, z], r: [0, 0, s * -0.42], s: [2.0, 0.07, 0.07] });
-        P(PRIM.box, C.iron, { p: [X(colX - 1.6), 4.68, z], s: [2.6, 0.08, 0.08] });
-        P(PRIM.torus, C.iron, { p: [X(colX - 0.55), 4.42, z], r: [0, 0, 0], s: [0.45, 0.45, 0.35] }); // süs halkası
-        P(PRIM.box, C.iron, { p: [X(colX + 0.35), 4.6, z], r: [0, 0, s * 0.5], s: [0.7, 0.07, 0.07] });
+        parts.push(...M('peron_sutun', PC, at(z)));
       }
-      const roofCx = px + W / 2 - 0.2;
-      const roofW = W + 0.9;
-      P(PRIM.box, C.roof, { p: [X(roofCx), 4.95, 0], r: [0, 0, s * 0.12], s: [roofW, 0.12, L] });
-      P(PRIM.box, C.cream, { p: [X(roofCx), 4.86, 0], r: [0, 0, s * 0.12], s: [roofW - 0.2, 0.04, L - 0.2] }); // alt tavan
-      for (let i = 0; i < 9; i++) {
-        const ox = -roofW / 2 + 0.3 + i * ((roofW - 0.6) / 8);
-        P(PRIM.box, C.roofD, { p: [X(roofCx + ox), 5.02 + s * s * ox * 0.12 * 1, 0], r: [0, 0, s * 0.12], s: [0.05, 0.05, L] }); // oluk çizgileri
-      }
-      P(PRIM.box, C.cream, { p: [X(px - 0.25), 4.75, 0], s: [0.12, 0.35, L] }); // saçak tahtası
-      P(PRIM.box, C.gold, { p: [X(px - 0.32), 4.9, 0], s: [0.03, 0.04, L] });
-      for (let z = -L / 2 + 0.15; z < L / 2; z += 0.3) P(PRIM.box, C.cream, { p: [X(px - 0.25), 4.58, z], r: [Math.PI / 4, 0, 0], s: [0.05, 0.17, 0.17] }); // dantel uçlar
+      for (let z = -L / 2 + 4; z < L / 2; z += 8) parts.push(...M('peron_cati', PC, at(z)));
       // tabelaların askıları
-      for (const z of [-L / 2 + 14, 0, L / 2 - 14]) for (const dz of [-1.7, 1.7]) P(PRIM.cylLow, C.iron, { p: [X(px + 1.4), 4.42, z + dz], s: [0.025, 0.7, 0.025] });
-      // ---- fener direkleri: kaide, flütlü gövde, fener kafesi (ampul ayrı malzemeyle eklenir)
+      for (const z of [-L / 2 + 14, 0, L / 2 - 14]) for (const dz of [-1.7, 1.7]) parts.push(...M('peron_asi', PC, { p: [X(px + 1.4), 4.27, z + dz] }));
+      // ---- fener direkleri (ampul/ışık PlatformDecor'da)
       for (const z of bays) {
         const lz = z + 4;
-        const lx = X(px + 0.9);
         OB(px + 0.9, lz, 0.12, 0.12);
-        P(PRIM.cyl, C.iron2, { p: [lx, H + 0.12, lz], s: [0.22, 0.24, 0.22] });
-        P(PRIM.cyl, C.iron, { p: [lx, H + 0.3, lz], s: [0.15, 0.14, 0.15] });
-        P(PRIM.cyl, C.iron, { p: [lx, 2.2, lz], s: [0.08, 2.6, 0.08] });
-        P(PRIM.torus, C.gold, { p: [lx, 2.0, lz], r: [Math.PI / 2, 0, 0], s: [0.12, 0.12, 0.3] });
-        P(PRIM.box, C.iron, { p: [lx, 3.3, lz], s: [0.3, 0.05, 0.3] }); // fener tabanı
-        for (const ax of [-0.13, 0.13]) for (const az of [-0.13, 0.13]) P(PRIM.box, C.iron, { p: [lx + ax, 3.56, lz + az], s: [0.025, 0.5, 0.025] });
-        P(PRIM.coneLow, C.iron, { p: [lx, 3.92, lz], r: [0, Math.PI / 4, 0], s: [0.42, 0.22, 0.42] }); // şapka
-        P(PRIM.sphere, C.gold, { p: [lx, 4.06, lz], s: 0.06 });
+        parts.push(...M('peron_fener_direk', PC, { p: [X(px + 0.9), 0, lz] }));
       }
       // bölmelerin mobilyası (bank, saksı, bagaj arabası, sefer tablosu, posta kutusu, pınar, tartı) PlatformDecor.js'te üretilir:
       // görsel ve çarpışma kutuları aynı döngüden çıkar
       // ---- çift yüzlü asma saat
-      for (const z of [-28, 28]) {
-        const sx = X(px + 1.4);
-        P(PRIM.cylLow, C.iron, { p: [sx, 4.4, z], s: [0.03, 0.8, 0.03] });
-        P(PRIM.cyl, C.iron, { p: [sx, 3.75, z], r: [Math.PI / 2, 0, 0], s: [0.7, 0.18, 0.7] });
-        P(PRIM.torus, C.gold, { p: [sx, 3.75, z], s: [0.7, 0.7, 0.9] });
-        for (const f of [-1, 1]) {
-          P(PRIM.cyl, 0xfaf4e4, { p: [sx, 3.75, z + f * 0.092], r: [Math.PI / 2, 0, 0], s: [0.6, 0.01, 0.6] });
-          for (let i = 0; i < 12; i++) {
-            const a = (i / 12) * Math.PI * 2;
-            P(PRIM.box, 0x1a1a1a, { p: [sx + Math.sin(a) * 0.25, 3.75 + Math.cos(a) * 0.25, z + f * 0.1], r: [0, 0, -a], s: [0.015, i % 3 ? 0.04 : 0.07, 0.005] });
-          }
-          P(PRIM.box, 0x1a1a1a, { p: [sx + 0.05, 3.8, z + f * 0.104], r: [0, 0, -0.8], s: [0.025, 0.16, 0.005] });
-          P(PRIM.box, 0x1a1a1a, { p: [sx - 0.03, 3.85, z + f * 0.106], r: [0, 0, 0.3], s: [0.018, 0.22, 0.005] });
-        }
-      }
+      for (const z of [-28, 28]) parts.push(...M('peron_saat', PC, { p: [X(px + 1.4), 3.75, z] }));
     }
-    // ---- istasyon binası (sol peronun arkasında): tuğla, pencere çerçeveleri, kemerli kapı, kırma çatı, baca
-    {
-      const bx = -(px + W + 2.6);
-      const face = -(px + W); // perona bakan cephe
-      P(PRIM.box, C.brick, { p: [bx, (H - 0.12) / 2, 0], s: [5.6, H - 0.12, 20.6] }); // temel (peronla aynı)
-      P(PRIM.box, C.stone, { p: [bx, H - 0.06, 0], s: [5.6, 0.12, 20.6] });
-      // gövde: ön duvar (0,6 m) gişe açıklığı çevresinde parçalı; memur açıklığın içinde, binada durur (bkz. TicketBooth.js)
-      const G = { z0: -6.1, z1: -5.2, y0: H + 1.1, y1: H + 2.1, d: 0.6 };
-      P(PRIM.box, C.brick, { p: [bx - G.d / 2, H + 1.6, 0], s: [5.2 - G.d, 3.2, 20] });
-      const slab = (z0, z1, y0, y1) => P(PRIM.box, C.brick, { p: [face - G.d / 2, (y0 + y1) / 2, (z0 + z1) / 2], s: [G.d, y1 - y0, z1 - z0] });
-      slab(-10, G.z0, H, H + 3.2);
-      slab(G.z1, 10, H, H + 3.2);
-      slab(G.z0, G.z1, H, G.y0);
-      slab(G.z0, G.z1, G.y1, H + 3.2);
-      P(PRIM.box, C.stone, { p: [bx, H + 0.2, 0], s: [5.3, 0.4, 20.1] }); // kaide
-      P(PRIM.box, C.cream, { p: [bx, H + 3.25, 0], s: [5.4, 0.22, 20.2] }); // korniş
-      for (let y = H + 0.5; y < H + 3.1; y += 0.18) {
-        if (y < G.y0 || y > G.y1) P(PRIM.box, C.mortar, { p: [face - 0.01, y, 0], s: [0.012, 0.014, 20] });
-        else for (const [z0, z1] of [[-10, G.z0], [G.z1, 10]]) P(PRIM.box, C.mortar, { p: [face - 0.01, y, (z0 + z1) / 2], s: [0.012, 0.014, z1 - z0] }); // gişe açıklığını kesmez
-      }
-      for (const z of [-7.5, -3.8, 3.8, 7.5]) {
-        P(PRIM.box, C.cream, { p: [face + 0.02, H + 1.75, z], s: [0.08, 1.7, 1.3] });
-        P(PRIM.box, C.glass, { p: [face + 0.04, H + 1.75, z], s: [0.06, 1.5, 1.1] });
-        P(PRIM.box, C.cream, { p: [face + 0.06, H + 1.75, z], s: [0.03, 1.5, 0.05] });
-        P(PRIM.box, C.cream, { p: [face + 0.06, H + 1.95, z], s: [0.03, 0.05, 1.1] });
-        P(PRIM.box, C.cream, { p: [face + 0.1, H + 0.85, z], s: [0.18, 0.08, 1.45] }); // denizlik
-        P(PRIM.box, C.green, { p: [face + 0.02, H + 1.75, z - 0.8], s: [0.05, 1.6, 0.28] }); // panjur
-        P(PRIM.box, C.green, { p: [face + 0.02, H + 1.75, z + 0.8], s: [0.05, 1.6, 0.28] });
-      }
-      // kemerli çift kanat kapı ve üstünde 'BİLET' levhası
-      P(PRIM.box, C.cream, { p: [face + 0.03, H + 1.25, 0], s: [0.1, 2.5, 2.0] });
-      P(PRIM.box, C.woodD, { p: [face + 0.06, H + 1.15, 0], s: [0.06, 2.3, 1.7] });
-      P(new THREE.CylinderGeometry(0.85, 0.85, 0.07, 20, 1, false, 0, Math.PI), C.glass, { p: [face + 0.06, H + 2.3, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 1] });
-      P(PRIM.box, C.wood, { p: [face + 0.1, H + 1.15, 0], s: [0.02, 2.2, 0.04] });
-      for (const dz of [-0.2, 0.2]) P(PRIM.sphere, C.gold, { p: [face + 0.12, H + 1.15, dz], s: 0.06 });
-      P(PRIM.box, C.woodD, { p: [face + 0.12, H + 3.0, 0], s: [0.06, 0.32, 1.6] });
-      P(PRIM.box, C.gold, { p: [face + 0.155, H + 3.0, 0], s: [0.01, 0.24, 1.5] });
-      // çatı (dört yana eğimli), mahya, baca
-      // kırma çatı: binanın tabanına hizalı (eski döndürülmüş piramit ölçekten sonra dönüp perona/dışarı taşıyordu)
-      P(hipRoofGeo(3.0, 10.6, 1.9), C.roofD, { p: [bx, H + 3.35, 0] });
-      P(PRIM.box, C.gold, { p: [bx, H + 3.35 + 1.9, 0], s: [0.08, 0.08, 2 * (10.6 - 3.0)] });
-      P(PRIM.box, C.brick, { p: [bx - 1.0, H + 5.0, 5], s: [0.6, 1.6, 0.6] });
-      P(PRIM.box, C.stone, { p: [bx - 1.0, H + 5.85, 5], s: [0.75, 0.12, 0.75] });
-    }
+    // ---- istasyon binası (sol peronun arkasında; Blender modeli): cephe perona bakar, gişe açıklığı G (TicketBooth.js) ile aynı ölçüde
+    parts.push(...M('istasyon_bina', BC, { p: [-(px + W + 2.6), 0, 0] }));
     // ---- gazete büfesi (sağ peronun arkasında): içi boş kabuk, açık servis camı, iç raflar, fiyat tabelası çerçevesi (bkz. Kiosk.js)
     const K = kioskParts({ px, W, H, C });
     parts.push(...K.body);
-    // tente: servis tezgâhının üstünde çizgili gölgelik
-    {
-      const face = px + W;
-      for (let i = 0; i < 12; i++) P(PRIM.box, i % 2 ? 0xc83a4a : C.cream, { p: [face - 0.55, H + 2.75, 14.25 + i * 0.68], r: [0, 0, 0.45], s: [1.2, 0.04, 0.68] });
-    }
+    // tente: servis tezgâhının üstünde çizgili gölgelik (12 şerit, dilimli volan; orijin tentenin ortası)
+    parts.push(...M('istasyon_tente', TC, { p: [px + W - 0.55, H + 2.75, 14.25 + 5.5 * 0.68] }));
     const D = buildDecor({ part, PRIM, H, px, W, L, bays, C, obs }); // süsleme + mobilya (çarpışma kutuları obs'a eklenir)
     D.glass.push(...K.glass); // büfe camları yarı saydam: içerisi görünür
     D.glow.push(...K.glow); // büfe iç lambaları ve fenerler
@@ -492,7 +383,7 @@ export class StopSystem {
     decor.add(new THREE.Mesh(sh.furn, std));
     // biyom paletli çiçekler (instanced, örnek rengi)
     const pal = flowerPalette(biomeId);
-    this._flowerG ??= kit.merge([part(PRIM.ico, 0xffffff, {})]);
+    this._flowerG ??= kit.merge(modelParts('peron_cicek') || []); // beyaz/gölge çarpanlı model: örnek rengi (biyom paleti) ile çarpılır
     this._flowerG.userData.shared = true;
     const fm = new THREE.InstancedMesh(this._flowerG, std, Math.max(1, sh.flowers.length));
     const m4 = new THREE.Matrix4();
@@ -505,7 +396,7 @@ export class StopSystem {
     fm.count = sh.flowers.length;
     decor.add(fm);
     // kabartmalı sarı hissedilebilir yüzey (instanced noktalar)
-    this._domeG ??= kit.merge([part(new THREE.ConeGeometry(0.5, 1, 4, 1, true), 0xe8b830, {})]);
+    this._domeG ??= kit.merge(modelParts('peron_kabartma', { nokta: 0xe8b830 }) || []);
     this._domeG.userData.shared = true;
     const dm = new THREE.InstancedMesh(this._domeG, std, sh.domeCount);
     sh.domeData.forEach((d, i) => {
@@ -553,14 +444,8 @@ export class StopSystem {
     let cat = null;
     if (catBench) {
       const col = Math.random() < 0.5 ? 0xd8913a : 0x8a8f9a;
-      const body = kit.mesh([
-        part(PRIM.sphere, col, { p: [0, 0.12, 0], s: [0.5, 0.26, 0.34] }),
-        part(PRIM.sphere, 0xf2e2c8, { p: [0.02, 0.06, 0.12], s: [0.3, 0.12, 0.2] }),
-        part(PRIM.sphere, col, { p: [0.22, 0.17, 0.1], s: 0.2 }),
-        part(PRIM.coneLow, col, { p: [0.27, 0.29, 0.03], s: [0.07, 0.1, 0.07] }),
-        part(PRIM.coneLow, col, { p: [0.27, 0.29, 0.17], s: [0.07, 0.1, 0.07] }),
-      ]);
-      const tail = kit.mesh([part(PRIM.capsule, col, { p: [-0.12, 0, 0], r: [0, 0, Math.PI / 2], s: [0.07, 0.18, 0.07] })]);
+      const body = kit.mesh(modelParts('peron_kedi_govde', { govde: col }) || []);
+      const tail = kit.mesh(modelParts('peron_kedi_kuyruk', { govde: col }) || []); // orijin kuyruğun dönme ekseni
       tail.position.set(-0.2, 0.1, 0.1);
       const grp = new THREE.Group();
       grp.add(body, tail);
@@ -614,7 +499,7 @@ export class StopSystem {
   }
 
   _signFrameGeo() {
-    this._frameGeo ??= kit.merge([part(PRIM.box, 0xd9a441, { p: [0, 0.36, 0], s: [0.08, 0.07, 4.36] }), part(PRIM.box, 0xd9a441, { p: [0, -0.36, 0], s: [0.08, 0.07, 4.36] }), part(PRIM.box, 0xd9a441, { p: [0, 0, 2.14], s: [0.08, 0.79, 0.08] }), part(PRIM.box, 0xd9a441, { p: [0, 0, -2.14], s: [0.08, 0.79, 0.08] }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.44, 2.14], s: 0.1 }), part(PRIM.sphere, 0xd9a441, { p: [0, 0.44, -2.14], s: 0.1 })]);
+    this._frameGeo ??= kit.merge(modelParts('peron_tabela_cercevesi', { altin: 0xd9a441 }) || []);
     this._frameGeo.userData.shared = true;
     return this._frameGeo;
   }
@@ -673,29 +558,32 @@ export class StopSystem {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const parts = [];
     const rock = [0x7a6a5a, 0x6a5a4c, 0x8a7a66, 0x5e5044];
+    const kayalar = ['peron_kaya_a', 'peron_kaya_b', 'peron_kaya_c'];
+    const R = (name, colors, t) => parts.push(...(modelParts(name, colors, t) || []));
     for (const sd of [-1, 1]) {
       const cx = sd * (px + W / 2);
-      // üst katman: peron gövdesinin hemen altında geniş, düzensiz kaya kuşağı
+      // üst katman: peron gövdesinin hemen altında geniş, düzensiz kaya kuşağı (üstü peron gövdesine gömülür)
       for (let z = -L / 2 - 1.5; z <= L / 2 + 1.5; z += 2.2) {
         const w = W * (0.85 + rnd() * 0.3);
         // yalnızca dikey eksende döner: kaya tepesi peron zemininin (0) altında kalır, yürüme yüzeyine taşmaz
-        parts.push(part(PRIM.dodeca, rock[Math.floor(rnd() * 4)], { p: [cx + (rnd() - 0.5) * 0.3, -0.95, z], r: [0, rnd() * 3, 0], s: [Math.min(w, W - 0.2), 1.1, 2.6] }));
+        const k = Math.floor(rnd() * 4);
+        R(kayalar[k % 3], { kaya: rock[k] }, { p: [cx + (rnd() - 0.5) * 0.3, -0.6, z], r: [0, rnd() * 3, 0], s: [Math.min(w, W - 0.2), 1.1, 2.6] });
       }
       // alt katman: aşağı sivrilen kaya sarkıtları (ters koniler)
       for (let z = -L / 2 + 1; z <= L / 2 - 1; z += 3.1 + rnd() * 1.6) {
         const h = 2.2 + rnd() * 3.2;
         const r = 1.2 + rnd() * 1.1;
         const x = cx + (rnd() - 0.5) * 1.6;
-        parts.push(part(PRIM.coneLow, rock[Math.floor(rnd() * 4)], { p: [x, -0.9 - h / 2, z], r: [Math.PI, rnd() * 3, 0], s: [r * 2, h, r * 2] }));
-        if (rnd() < 0.5) parts.push(part(PRIM.coneLow, rock[Math.floor(rnd() * 4)], { p: [x + (rnd() - 0.5), -0.9 - h * 0.9, z + (rnd() - 0.5)], r: [Math.PI, 0, 0], s: [r * 0.8, h * 0.6, r * 0.8] }));
+        R('peron_sarkit', { kaya: rock[Math.floor(rnd() * 4)] }, { p: [x, -0.9 - h / 2, z], r: [Math.PI, rnd() * 3, 0], s: [r * 2, h, r * 2] });
+        if (rnd() < 0.5) R('peron_sarkit', { kaya: rock[Math.floor(rnd() * 4)] }, { p: [x + (rnd() - 0.5), -0.9 - h * 0.9, z + (rnd() - 0.5)], r: [Math.PI, 0, 0], s: [r * 0.8, h * 0.6, r * 0.8] });
       }
       // kenarlarda yosun ve sarkan kökler
       for (let z = -L / 2; z <= L / 2; z += 1.4 + rnd()) {
         const ex = sd * (px + W - 0.05 + rnd() * 0.1);
-        parts.push(part(PRIM.sphereLow, 0x5f8a4a, { p: [ex, 0.02, z], s: [0.35, 0.22, 0.9 + rnd() * 0.6] }));
+        R('peron_yosun', { yosun: 0x5f8a4a }, { p: [ex, 0.02, z], s: [0.35, 0.22, 0.9 + rnd() * 0.6] });
         if (rnd() < 0.55) {
           const len = 0.8 + rnd() * 2.2;
-          parts.push(part(PRIM.cylLow, rnd() < 0.5 ? 0x4e6a3a : 0x6a4e34, { p: [ex, -len / 2 - 0.1, z + (rnd() - 0.5) * 0.4], r: [(rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2], s: [0.05, len, 0.05] }));
+          R('peron_kok', { kok: rnd() < 0.5 ? 0x4e6a3a : 0x6a4e34 }, { p: [ex, -len / 2 - 0.1, z + (rnd() - 0.5) * 0.4], r: [(rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2], s: [0.05, len, 0.05] });
         }
       }
     }
@@ -705,11 +593,7 @@ export class StopSystem {
 
   /** Peronun çevresinde yavaşça süzülen küçük kaya parçaları ve altında yumuşak ışıltı */
   _addFloaters(g) {
-    this._floaterGeo ??= kit.merge([
-      part(PRIM.dodeca, 0x7a6a5a, { s: [1, 0.8, 1] }),
-      part(PRIM.sphereLow, 0x5f8a4a, { p: [0, 0.36, 0], s: [0.8, 0.25, 0.8] }),
-      part(PRIM.coneLow, 0x6a5a4c, { p: [0, -0.6, 0], r: [Math.PI, 0, 0], s: [0.7, 0.7, 0.7] }),
-    ]);
+    this._floaterGeo ??= kit.merge(modelParts('peron_kaya_parca', { kaya: 0x7a6a5a, kaya2: 0x6a5a4c, yosun: 0x5f8a4a, kok: 0x4e6a3a }) || []);
     const out = [];
     const L = STOP.length;
     for (const sd of [-1, 1]) {
@@ -960,37 +844,11 @@ export class StopSystem {
 
   /** Bekleme salonu yatırımı: peronda küçük kulübe; her seviyede büyür (2: ikinci bank ve fener, 3: arka cam duvar ve saksılar, 4: alınlık, iki fener, minder). Seviyeyi kulübenin kendisi gösterir. */
   _addLounge(g, lvl) {
-    const side = 1;
-    const x = side * (STOP.platformX + 3.3);
+    const x = STOP.platformX + 3.3;
     const z = STOP.length / 2 - 8;
+    const LC = { ahsap: 0x4a2e1a, bank: 0x6a4428, cati: 0x2a4a7a, altin: 0xd9a441, demir: 0x2e3440, cam: 0x9fc4e8, saksi: 0x8a4a2a, yesil: 0x4f9a5a, cicek: 0xf2a7c3, minder: 0xb0384a };
     const parts = [];
-    const { part, PRIM } = kit;
-    for (const dz of [-1.6, 1.6]) for (const dx of [-0.6, 0.6]) parts.push(part(PRIM.box, 0x4a2e1a, { p: [x + dx, 1.1, z + dz], s: [0.12, 2.2, 0.12] }));
-    parts.push(part(PRIM.box, 0x2a4a7a, { p: [x, 2.3, z], s: [1.7, 0.14, 3.8] })); // çatı
-    parts.push(part(PRIM.box, 0xd9a441, { p: [x, 2.4, z], s: [1.8, 0.04, 3.9] })); // pirinç kenar
-    parts.push(part(PRIM.box, 0x6a4428, { p: [x + 0.5, 0.45, z], s: [0.4, 0.08, 2.6] })); // bank
-    parts.push(part(PRIM.box, 0x6a4428, { p: [x + 0.7, 0.8, z], s: [0.08, 0.6, 2.6] }));
-    if (lvl >= 2) {
-      parts.push(part(PRIM.box, 0x6a4428, { p: [x - 0.5, 0.45, z], s: [0.4, 0.08, 2.6] }));
-      parts.push(part(PRIM.cyl, 0xd9a441, { p: [x, 2.0, z + 1.7], s: [0.08, 0.3, 0.08] })); // fener
-    }
-    if (lvl >= 3) {
-      parts.push(part(PRIM.box, 0x9fc4e8, { p: [x + 0.62, 1.45, z], s: [0.05, 1.1, 3.1] })); // arka cam duvar (rüzgârlık)
-      parts.push(part(PRIM.box, 0xd9a441, { p: [x + 0.62, 2.02, z], s: [0.07, 0.05, 3.2] })); // cam üst pervazı
-      parts.push(part(PRIM.box, 0xd9a441, { p: [x + 0.62, 0.88, z], s: [0.07, 0.05, 3.2] })); // cam alt pervazı
-      for (const dz of [-1.75, 1.75]) {
-        parts.push(part(PRIM.cyl, 0x8a4a2a, { p: [x - 0.6, 0.18, z + dz], s: [0.28, 0.36, 0.28] })); // saksı
-        parts.push(part(PRIM.sphere, 0x4f9a5a, { p: [x - 0.6, 0.5, z + dz], s: 0.22 })); // çalı
-        parts.push(part(PRIM.sphere, 0xf2a7c3, { p: [x - 0.55, 0.62, z + dz + 0.06], s: 0.07 })); // çiçek
-      }
-    }
-    if (lvl >= 4) {
-      parts.push(part(PRIM.box, 0x2a4a7a, { p: [x - 0.85, 2.55, z], s: [0.06, 0.4, 2.2] })); // alınlık (perona bakan)
-      parts.push(part(PRIM.box, 0xd9a441, { p: [x - 0.88, 2.55, z], s: [0.02, 0.3, 2.0] })); // alınlık pirinç levha
-      parts.push(part(PRIM.sphere, 0xd9a441, { p: [x, 2.78, z], s: 0.12 })); // çatı topuzu
-      parts.push(part(PRIM.cyl, 0xd9a441, { p: [x, 2.0, z - 1.7], s: [0.08, 0.3, 0.08] })); // ikinci fener
-      for (const bx of [x + 0.5, x - 0.5]) parts.push(part(PRIM.box, 0xb0384a, { p: [bx, 0.51, z], s: [0.36, 0.05, 2.5] })); // bordo minderler
-    }
+    for (let i = 1; i <= Math.min(4, lvl); i++) parts.push(...(modelParts(`peron_salon_${i}`, LC, { p: [x, 0, z] }) || [])); // her seviye bir öncekine ek parça
     const m = kit.mesh(parts);
     m.userData.own = true;
     g.add(m);

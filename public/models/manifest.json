@@ -141,6 +141,228 @@
       1424
     ]
   },
+  "dekor_ampul": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "dekor_asma_fener": {
+    "lods": 0,
+    "tris": [
+      130
+    ]
+  },
+  "dekor_bagaj": {
+    "lods": 0,
+    "tris": [
+      2050
+    ]
+  },
+  "dekor_bank": {
+    "lods": 0,
+    "tris": [
+      1404
+    ]
+  },
+  "dekor_cam": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "dekor_cam_bolme": {
+    "lods": 0,
+    "tris": [
+      212
+    ]
+  },
+  "dekor_cop": {
+    "lods": 0,
+    "tris": [
+      394
+    ]
+  },
+  "dekor_gazete": {
+    "lods": 0,
+    "tris": [
+      84
+    ]
+  },
+  "dekor_gise": {
+    "lods": 0,
+    "tris": [
+      400
+    ]
+  },
+  "dekor_gise_isik": {
+    "lods": 0,
+    "tris": [
+      12
+    ]
+  },
+  "dekor_hale": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "dekor_havalandirma": {
+    "lods": 0,
+    "tris": [
+      172
+    ]
+  },
+  "dekor_inis": {
+    "lods": 0,
+    "tris": [
+      180
+    ]
+  },
+  "dekor_kaide": {
+    "lods": 0,
+    "tris": [
+      24
+    ]
+  },
+  "dekor_kavanoz": {
+    "lods": 0,
+    "tris": [
+      236
+    ]
+  },
+  "dekor_kenartasi": {
+    "lods": 0,
+    "tris": [
+      32
+    ]
+  },
+  "dekor_kolon_sus": {
+    "lods": 0,
+    "tris": [
+      386
+    ]
+  },
+  "dekor_kusak": {
+    "lods": 0,
+    "tris": [
+      32
+    ]
+  },
+  "dekor_lambri": {
+    "lods": 0,
+    "tris": [
+      36
+    ]
+  },
+  "dekor_oluk": {
+    "lods": 0,
+    "tris": [
+      92
+    ]
+  },
+  "dekor_pencere_isik": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "dekor_perde": {
+    "lods": 0,
+    "tris": [
+      272
+    ]
+  },
+  "dekor_pinar": {
+    "lods": 0,
+    "tris": [
+      740
+    ]
+  },
+  "dekor_plaka": {
+    "lods": 0,
+    "tris": [
+      10
+    ]
+  },
+  "dekor_posta": {
+    "lods": 0,
+    "tris": [
+      580
+    ]
+  },
+  "dekor_saat": {
+    "lods": 0,
+    "tris": [
+      520
+    ]
+  },
+  "dekor_sefer": {
+    "lods": 0,
+    "tris": [
+      752
+    ]
+  },
+  "dekor_semaver": {
+    "lods": 0,
+    "tris": [
+      496
+    ]
+  },
+  "dekor_sepet": {
+    "lods": 0,
+    "tris": [
+      300
+    ]
+  },
+  "dekor_sinyal": {
+    "lods": 0,
+    "tris": [
+      620
+    ]
+  },
+  "dekor_sinyal_lens": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "dekor_tabela": {
+    "lods": 0,
+    "tris": [
+      132
+    ]
+  },
+  "dekor_tarti": {
+    "lods": 0,
+    "tris": [
+      788
+    ]
+  },
+  "dekor_tente": {
+    "lods": 0,
+    "tris": [
+      96
+    ]
+  },
+  "dekor_vazo": {
+    "lods": 0,
+    "tris": [
+      660
+    ]
+  },
+  "dekor_vitray": {
+    "lods": 0,
+    "tris": [
+      592
+    ]
+  },
+  "dekor_yuva": {
+    "lods": 0,
+    "tris": [
+      132
+    ]
+  },
   "dis_vagon": {
     "lods": 2,
     "tris": [
@@ -235,6 +457,12 @@
       3254,
       1464,
       488
+    ]
+  },
+  "gise_para": {
+    "lods": 0,
+    "tris": [
+      200
     ]
   },
   "gosterge_ayagi": {
@@ -349,6 +577,18 @@
       2666,
       1196,
       398
+    ]
+  },
+  "istasyon_bina": {
+    "lods": 0,
+    "tris": [
+      6612
+    ]
+  },
+  "istasyon_tente": {
+    "lods": 0,
+    "tris": [
+      728
     ]
   },
   "kabin_hali": {
@@ -519,6 +759,24 @@
     "lods": 0,
     "tris": [
       1496
+    ]
+  },
+  "kiosk_cam": {
+    "lods": 0,
+    "tris": [
+      36
+    ]
+  },
+  "kiosk_govde": {
+    "lods": 0,
+    "tris": [
+      2868
+    ]
+  },
+  "kiosk_isik": {
+    "lods": 0,
+    "tris": [
+      360
     ]
   },
   "koleksiyon_aplik": {
@@ -817,6 +1075,156 @@
     "lods": 0,
     "tris": [
       720
+    ]
+  },
+  "peron_asi": {
+    "lods": 0,
+    "tris": [
+      146
+    ]
+  },
+  "peron_cati": {
+    "lods": 0,
+    "tris": [
+      464
+    ]
+  },
+  "peron_cicek": {
+    "lods": 0,
+    "tris": [
+      216
+    ]
+  },
+  "peron_duvar": {
+    "lods": 0,
+    "tris": [
+      310
+    ]
+  },
+  "peron_fener_direk": {
+    "lods": 0,
+    "tris": [
+      472
+    ]
+  },
+  "peron_kabartma": {
+    "lods": 0,
+    "tris": [
+      15
+    ]
+  },
+  "peron_kaya_a": {
+    "lods": 0,
+    "tris": [
+      80
+    ]
+  },
+  "peron_kaya_b": {
+    "lods": 0,
+    "tris": [
+      80
+    ]
+  },
+  "peron_kaya_c": {
+    "lods": 0,
+    "tris": [
+      80
+    ]
+  },
+  "peron_kaya_parca": {
+    "lods": 0,
+    "tris": [
+      502
+    ]
+  },
+  "peron_kedi_govde": {
+    "lods": 0,
+    "tris": [
+      1120
+    ]
+  },
+  "peron_kedi_kuyruk": {
+    "lods": 0,
+    "tris": [
+      144
+    ]
+  },
+  "peron_kenar": {
+    "lods": 0,
+    "tris": [
+      298
+    ]
+  },
+  "peron_kok": {
+    "lods": 0,
+    "tris": [
+      36
+    ]
+  },
+  "peron_saat": {
+    "lods": 0,
+    "tris": [
+      1294
+    ]
+  },
+  "peron_salon_1": {
+    "lods": 0,
+    "tris": [
+      844
+    ]
+  },
+  "peron_salon_2": {
+    "lods": 0,
+    "tris": [
+      280
+    ]
+  },
+  "peron_salon_3": {
+    "lods": 0,
+    "tris": [
+      868
+    ]
+  },
+  "peron_salon_4": {
+    "lods": 0,
+    "tris": [
+      352
+    ]
+  },
+  "peron_sarkit": {
+    "lods": 0,
+    "tris": [
+      54
+    ]
+  },
+  "peron_sutun": {
+    "lods": 0,
+    "tris": [
+      632
+    ]
+  },
+  "peron_tabela_cercevesi": {
+    "lods": 0,
+    "tris": [
+      736
+    ]
+  },
+  "peron_uc_a": {
+    "lods": 0,
+    "tris": [
+      896
+    ]
+  },
+  "peron_uc_b": {
+    "lods": 0,
+    "tris": [
+      896
+    ]
+  },
+  "peron_yosun": {
+    "lods": 0,
+    "tris": [
+      100
     ]
   },
   "posta_cuval": {
@@ -1135,6 +1543,18 @@
     "lods": 0,
     "tris": [
       976
+    ]
+  },
+  "ziplatici_govde": {
+    "lods": 0,
+    "tris": [
+      1090
+    ]
+  },
+  "ziplatici_isik": {
+    "lods": 0,
+    "tris": [
+      276
     ]
   }
 }

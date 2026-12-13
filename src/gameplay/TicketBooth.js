@@ -1,6 +1,7 @@
 // Gişe: sol perondaki istasyon binasının gişe penceresinde duran memur. Koçanlar burada teslim edilir;
 // her durağın gişesi farklı orandan alır (bkz. business/BoothRate.js). Geometri (tezgâh, pervaz) PlatformDecor'da.
 import * as THREE from 'three';
+import { modelGeometries } from '../core/AssetManager.js';
 import { buildNpcFigure, FIG_SCALE } from './PassengerManager.js';
 import { BOOTH, boothRate } from '../business/BoothRate.js';
 
@@ -63,8 +64,11 @@ export function createBooth({ group, decor, px, W, H, no }) {
     _nod: 0,
     /** Teslim: camın altından tezgâh üstünde oyuncuya doğru kayan madeni paralar */
     payout() {
-      _coinGeo ??= new THREE.CylinderGeometry(0.075, 0.075, 0.018, 16);
-      _coinGeo.userData.shared = true;
+      if (!_coinGeo) {
+        _coinGeo = modelGeometries('gise_para')?.para || null; // Blender madeni parası (ø 0,15; ekseni y)
+        if (_coinGeo) _coinGeo.userData.shared = true;
+      }
+      if (!_coinGeo) return; // model yüklenemediyse para çizilmez
       _coinMat ??= new THREE.MeshStandardMaterial({ color: 0xf2c24a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2800 });
       for (const c of coins) decor.remove(c.m);
       coins.length = 0;

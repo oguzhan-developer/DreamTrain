@@ -6,6 +6,7 @@
 // Mantık saf ve test edilir (padSpots, canJump, hopPose, trainSpan, trainBlocks, landingSpot); görsel createJumpPads ile kurulur.
 import * as THREE from 'three';
 import { inside } from '../interior/PlatformWalk.js';
+import { modelGeometries } from '../core/AssetManager.js';
 
 export const JUMP = {
   z: 6, // durak yerel z: gişe (−5,65) ile büfe (13,4–22,6) arasında; lamba (z 0 / 8) ve kolon-konsol (z 4 / 12) hizasından 2 m uzak
@@ -129,35 +130,39 @@ export function nudgeOffPad(platformX, pos, extra = JUMP.keep) {
 }
 
 // ---------------------------------------------------------------- görsel
-let _geo = null;
+let _geo; // undefined: henüz kurulmadı, null: model yok
+const BEAM_H = 1.2; // göz hizasının (1,65) altında: üstünde dururken oyuncu sütunun içinden bakmaz
 let _mats = null;
 
+/**
+ * Zıplatıcı geometrisi (Blender: ziplatici_govde = base/rim/plate yuvaları, ziplatici_isik = ring/core/chev/beam yuvaları;
+ * orijin pedin merkezi, y = 0 peron yüzeyi, ok +x'e bakar, ışın tabandan 1,2 m yükselir). Model yoksa null.
+ */
 function geos() {
-  if (_geo) return _geo;
-  const r = JUMP.r;
+  if (_geo !== undefined) return _geo;
+  const body = modelGeometries('ziplatici_govde');
+  const light = modelGeometries('ziplatici_isik');
+  if (!body || !light) return (_geo = null);
   const sh = (g) => {
     g.userData.shared = true; // durak silinirken atılmaz (tüm duraklar paylaşır)
     return g;
   };
-  // ok: rayların yönünü (+x) gösteren yere yatık "›" işareti
-  const chev = new THREE.Shape();
-  chev.moveTo(-0.07, -0.15);
-  chev.lineTo(0.03, -0.15);
-  chev.lineTo(0.13, 0);
-  chev.lineTo(0.03, 0.15);
-  chev.lineTo(-0.07, 0.15);
-  chev.lineTo(0.03, 0);
-  chev.closePath();
-  const beamH = 1.2; // göz hizasının (1,65) altında: üstünde dururken oyuncu sütunun içinden bakmaz
+  // ışın dokusu dikey gradyan: v = yükseklik / 1,2 (tabanda 0, tepede 1)
+  const bp = light.beam.attributes.position;
+  const uv = new Float32Array(bp.count * 2);
+  for (let i = 0; i < bp.count; i++) {
+    uv[i * 2] = Math.atan2(bp.getZ(i), bp.getX(i)) / (Math.PI * 2) + 0.5;
+    uv[i * 2 + 1] = bp.getY(i) / BEAM_H;
+  }
+  light.beam.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   _geo = {
-    base: sh(new THREE.CylinderGeometry(r + 0.1, r + 0.14, 0.05, 40)),
-    rim: sh(new THREE.TorusGeometry(r + 0.07, 0.035, 8, 48).rotateX(Math.PI / 2)),
-    plate: sh(new THREE.CircleGeometry(r + 0.04, 40).rotateX(-Math.PI / 2)),
-    ring: sh(new THREE.RingGeometry(r * 0.78, r * 0.95, 48).rotateX(-Math.PI / 2)),
-    core: sh(new THREE.CircleGeometry(r * 0.66, 40).rotateX(-Math.PI / 2)),
-    chev: sh(new THREE.ShapeGeometry(chev).rotateX(-Math.PI / 2)),
-    beam: sh(new THREE.CylinderGeometry(r * 0.9, r * 0.95, beamH, 32, 1, true).translate(0, beamH / 2, 0)),
-    bolt: sh(new THREE.SphereGeometry(0.03, 8, 6)),
+    base: sh(body.base),
+    rim: sh(body.rim),
+    plate: sh(body.plate),
+    ring: sh(light.ring),
+    core: sh(light.core),
+    chev: sh(light.chev),
+    beam: sh(light.beam),
   };
   return _geo;
 }
@@ -192,6 +197,10 @@ function sharedMats() {
 // yol kapalı (tren aradaki rayı kapatıyor): zıplatıcının ışıkları bu renklere döner
 const RED = { ring: new THREE.Color(0xff5a4a), core: new THREE.Color(0xff3a30), chev: new THREE.Color(0xff6a50), beam: new THREE.Color(0xff6a5a) };
 
+const EMPTY_GEO = new THREE.BufferGeometry();
+EMPTY_GEO.userData.shared = true;
+const EMPTY_GEOS = { base: EMPTY_GEO, rim: EMPTY_GEO, plate: EMPTY_GEO, ring: EMPTY_GEO, core: EMPTY_GEO, chev: EMPTY_GEO, beam: EMPTY_GEO };
+
 const glow = (color, opacity, map = null) => {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, map });
   return m;
@@ -203,7 +212,7 @@ const glow = (color, opacity, map = null) => {
  * @returns {{ pads:Array, tick(dt:number, hot:number, blocked:boolean):void, flare(side:number):void, deny(side:number):void }}
  */
 export function createJumpPads({ parent, px, H }) {
-  const G = geos();
+  const G = geos() || EMPTY_GEOS; // model yoksa pedler görünmez ama mantık çalışır
   const M = sharedMats();
   const pads = padSpots(px).map((s) => {
     const grp = new THREE.Group();
@@ -216,15 +225,9 @@ export function createJumpPads({ parent, px, H }) {
       grp.add(m);
       return m;
     };
-    add(G.base, M.base, 0.025);
-    add(G.rim, M.rim, 0.055);
-    add(G.plate, M.plate, 0.052);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const b = add(G.bolt, M.rim, 0.058);
-      b.position.x = Math.cos(a) * (JUMP.r + 0.07);
-      b.position.z = Math.sin(a) * (JUMP.r + 0.07);
-    }
+    add(G.base, M.base);
+    add(G.rim, M.rim);
+    add(G.plate, M.plate);
     const core = add(G.core, glow(0x6fa8ff, 0.25), 0.056, true);
     const ring = add(G.ring, glow(0x9fe0ff, 0.5), 0.058, true);
     const chevs = [-0.17, 0, 0.17].map((x) => {
@@ -261,7 +264,7 @@ export function createJumpPads({ parent, px, H }) {
         p.core.material.color.copy(p.base.core).lerp(RED.core, b);
         p.beam.material.color.copy(p.base.beam).lerp(RED.beam, b);
         p.ring.material.opacity = Math.min(1, 0.35 + 0.25 * pulse + h * 0.35 + b * 0.15 + f * 0.6 + d * 0.5);
-        p.ring.scale.setScalar(1 + 0.04 * pulse + f * 0.35 + d * 0.12);
+        p.ring.scale.set(1 + 0.04 * pulse + f * 0.35 + d * 0.12, 1, 1 + 0.04 * pulse + f * 0.35 + d * 0.12);
         p.core.material.opacity = Math.min(1, 0.15 + 0.12 * pulse + h * 0.25 + b * 0.1 + f * 0.6 + d * 0.5);
         p.chevs.forEach((c, i) => {
           c.material.color.copy(p.base.chev).lerp(RED.chev, b);
