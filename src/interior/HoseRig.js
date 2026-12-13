@@ -9,7 +9,7 @@ import { PLATFORM_H } from './PlatformWalk.js';
 import { STOP } from '../gameplay/StopSystem.js';
 import { WATER } from '../business/OperatingCosts.js';
 import { fxMul, fxAdd } from '../business/SkillTree.js';
-import { HOSE, newHose, takeHose, attachValve, attachInlet, detachValve, detachInlet, returnHose, heldTypeOf, flowing, fillStep, hoseCost, leash, WATER_UNIT_PRICE } from './WaterHose.js';
+import { HOSE, newHose, takeHose, pickEnd, departHose, attachValve, attachInlet, detachValve, detachInlet, returnHose, heldTypeOf, flowing, fillStep, hoseCost, leash, WATER_UNIT_PRICE } from './WaterHose.js';
 
 const SEG = 72; // boru boyunca örnek
 const RAD = 8; // kesit köşesi
@@ -18,6 +18,7 @@ const CPL = 1.6; // boru_ucu rakoru bu ölçekle: sapı kalın boruya oturur
 const TAIL = 0.135 * CPL; // rakor ağzından boru çıkışına
 const SURFACE = PLATFORM_H + 0.016; // peron taşlarının en yüksek yüzeyi (döşeme kabartmaları ≈ 0,913)
 const GROUND = SURFACE + R;
+const HANG_Y = 0.5; // vagonda sarkan ucun ağzı: vagon ile peron arasındaki boşlukta, ray seviyesinin üstünde
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -119,6 +120,12 @@ export class HoseRig {
       o.visible = false;
       this.game.scene.add(o);
     }
+    // sarkan uç (vagon ucu takılı, öbür uç kimsenin elinde değil): peronda alınabilsin diye çarpışma kutusu
+    this.looseHit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+    this.looseHit.userData.interact = { kind: 'hoseLoose' };
+    this.looseHit.visible = false;
+    this.game.scene.add(this.looseHit);
+    this.swingT = 0;
     this.pts = Array.from({ length: 12 }, () => new THREE.Vector3());
     this.handTail = new THREE.Vector3();
     this.acc = 0; // henüz faturalanmamış su
@@ -162,7 +169,9 @@ export class HoseRig {
     if (!pl) return [];
     const s = Math.sign(pl.pos.x) || 1;
     const i = this.inletOf(s);
-    return i ? [i.group] : [];
+    const out = i ? [i.group] : [];
+    if (this.state?.loose && this.state.inlet === s) out.push(this.looseHit);
+    return out;
   }
 
   // ---------------------------------------------------------------- etkileşimler
@@ -213,6 +222,30 @@ export class HoseRig {
   detachInlet(side) {
     if (this.state.inlet !== side || (this.ig.held && this.ig.held.type !== 'hoseEnd')) return false;
     return this._apply(detachInlet(this.state), () => this.game.sfx.coupling({ on: false }));
+  }
+
+  /** Vagonda sarkan ucu eline al (eller boşken) */
+  pickLoose() {
+    if (this.ig.held) return this._apply(null);
+    return this._apply(pickEnd(this.state), () => this.game.sfx.hose({ hang: false }));
+  }
+
+  /**
+   * Tren kalkıyor: musluktaki uç çıkar (vana olduğu gibi kalır). Vagon ucu takılıysa boru vagonda kalır, öbür ucu sarkar ve
+   * sonraki durağa kadar sallanır; vagon ucu takılı değilse kangal standa döner.
+   */
+  _depart() {
+    const h = this.state;
+    if (!h.inlet) return this.retract();
+    const next = departHose(h);
+    if (!next) return;
+    if (h.valve) {
+      h.valve.hose = false;
+      this.game.sfx.coupling({ on: false });
+    }
+    this._bill(true);
+    this.state = next;
+    this.sync();
   }
 
   /** Pınarın vanası: açar / kapatır */
@@ -283,11 +316,8 @@ export class HoseRig {
     const g = this.game;
     const h = this.state;
     if (!h) return;
-    // kalkış: tren hareket ederken boru pınara ya da vagona takılıysa kendiliğinden toplanır (kangal standa döner)
-    if (h.at === 'out' && (h.valve || h.inlet) && (g.speed > 0.4 || !this.ig.stopStation)) {
-      this.retract();
-      return;
-    }
+    // kalkış: musluktaki uç çıkar; vagona takılı boru vagonda kalır ve sallanır (bkz. _depart)
+    if (h.at === 'out' && (h.valve || (h.inlet && !h.loose)) && (g.speed > 0.4 || !this.ig.stopStation)) this._depart();
     const fps = g.fps;
     const pl = fps.platform;
     const valveOpen = !!h.valve && h.valve.open && h.valve.spin > 0.9;
@@ -348,6 +378,8 @@ export class HoseRig {
     vc.visible = !!h.valve;
     ic.visible = !!h.inlet;
     const ht = this.heldType();
+    this.looseHit.visible = !!(h.loose && h.inlet);
+    if (h.loose && h.inlet) return this._drawLoose(dt);
     const ends = [];
     if (h.valve) {
       const m = this._spoutWorld(h.valve, _a);
@@ -380,6 +412,57 @@ export class HoseRig {
     }
     const pts = this._route(ends[0], ends[1]);
     this.tube.update(pts, STOP.platformX - 0.02);
+    this.tube.mesh.visible = true;
+  }
+
+  /**
+   * Vagonda sarkan boru: ağızdan dışarı çıkar, vagon ile peron arasında aşağı sarkar; ucundaki rakor ağzı aşağıda.
+   * Tren giderken uç geriye savrulur ve hızla artan genlikte sallanır; dururken hafifçe salınır.
+   */
+  _drawLoose(dt) {
+    const h = this.state;
+    const i = this.inletOf(h.inlet);
+    const car = i?.group.parent;
+    if (!car) {
+      this.tube.mesh.visible = this.valveCoupling.visible = this.inletCoupling.visible = false;
+      return;
+    }
+    const sp = Math.abs(this.game.speed || 0);
+    this.swingT += dt * (1.6 + Math.min(4, sp * 0.12));
+    const t = this.swingT;
+    const amp = 0.04 + Math.min(0.22, sp * 0.008);
+    const trail = Math.min(0.55, sp * 0.02); // vagon yereli +z: trenin arkası
+    const s = h.inlet;
+    const ic = this.inletCoupling;
+    const m = this._inletWorld(i, _a);
+    ic.visible = true;
+    ic.position.copy(m);
+    ic.rotation.set(0, -s * (Math.PI / 2), 0);
+    // vagon yerelinde yol
+    car.updateWorldMatrix(true, false);
+    const M = car.worldToLocal(_b.copy(m));
+    const sz = Math.sin(t) * amp + Math.sin(t * 2.7) * amp * 0.3;
+    const sx = Math.sin(t * 1.3 + 1) * amp * 0.4;
+    const ex = s * (Math.abs(M.x) + 0.3 + sx);
+    const ez = M.z + trail + sz;
+    const E = new THREE.Vector3(ex, HANG_Y + Math.abs(sz) * 0.4 - trail * 0.25, ez); // savruldukça uç biraz yükselir
+    const P = this.pts;
+    P.length = 0;
+    P.push(new THREE.Vector3(M.x + s * TAIL, M.y, M.z));
+    P.push(new THREE.Vector3(M.x + s * (TAIL + 0.12), M.y - 0.07, M.z));
+    P.push(new THREE.Vector3(s * (Math.abs(M.x) + 0.38), (M.y + E.y) * 0.5 + 0.05, M.z + (trail + sz) * 0.45));
+    P.push(new THREE.Vector3(ex, E.y + TAIL + 0.18, ez - (trail + sz) * 0.15));
+    P.push(new THREE.Vector3(ex, E.y + TAIL, ez));
+    for (const p of P) car.localToWorld(p);
+    // uçtaki rakor: ağız aşağı; boru yönünde hafif eğik
+    const vc = this.valveCoupling;
+    vc.visible = true;
+    car.localToWorld(vc.position.copy(E));
+    const tip = P[P.length - 1];
+    const dir = _c.subVectors(tip, vc.position).normalize(); // rakordan boruya (yukarı)
+    vc.quaternion.setFromUnitVectors(_a.set(0, 0, -1), dir); // model: ağız +z, boru -z
+    this.looseHit.position.copy(vc.position).y += 0.15;
+    this.tube.update(P, STOP.platformX - 0.02);
     this.tube.mesh.visible = true;
   }
 
@@ -446,7 +529,7 @@ export class HoseRig {
   }
 
   dispose() {
-    this.game.scene.remove(this.tube.mesh, this.valveCoupling, this.inletCoupling);
+    this.game.scene.remove(this.tube.mesh, this.valveCoupling, this.inletCoupling, this.looseHit);
     this.tube.geo.dispose();
   }
 }

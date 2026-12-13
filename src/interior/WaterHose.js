@@ -10,17 +10,40 @@ export const HOSE = {
   flow: 2.5, // su/sn: vana açık, iki uç takılı (boş depo ≈ 40 sn'de dolar)
 };
 
-/** Yeni oyunda boru standında, kangal hâlinde */
-export const newHose = () => ({ at: 'stand', valve: null, inlet: null });
+/**
+ * Yeni oyunda boru standında, kangal hâlinde. loose: vagon ucu takılıyken öbür uç kimsenin elinde değil, vagonun dışında sarkar
+ * (tren boru musluğa takılıyken kalkınca musluk ucu çıkar, boru vagonda kalır).
+ */
+export const newHose = () => ({ at: 'stand', valve: null, inlet: null, loose: false });
 
 /** Standdan al (yalnızca standdaysa). Durum değişmezse null. */
 export function takeHose(h) {
-  return h.at === 'stand' ? { at: 'out', valve: null, inlet: null } : null;
+  return h.at === 'stand' ? { at: 'out', valve: null, inlet: null, loose: false } : null;
 }
 
-/** Bir ucu çeşmenin musluğuna tak (f: çeşme kimliği). Musluk ucu boşta olmalı. */
+/** Bir ucu çeşmenin musluğuna tak (f: çeşme kimliği). Musluk ucu boşta olmalı; sarkan uç önce ele alınır. */
 export function attachValve(h, f) {
-  return h.at === 'out' && h.valve == null && f != null ? { ...h, valve: f } : null;
+  return h.at === 'out' && h.valve == null && !h.loose && f != null ? { ...h, valve: f } : null;
+}
+
+/** Elde tutulan uç bırakılır (vagon ucu takılı): uç vagonun dışında sarkar */
+export function dropEnd(h) {
+  return h.at === 'out' && h.inlet != null && h.valve == null && !h.loose ? { ...h, loose: true } : null;
+}
+
+/** Vagonda sarkan uç ele alınır */
+export function pickEnd(h) {
+  return h.at === 'out' && h.loose ? { ...h, loose: false } : null;
+}
+
+/**
+ * Tren kalkıyor: musluktaki uç çıkar. Vagon ucu takılıysa boru vagonda kalır, öbür uç sarkar (elde tutuluyorsa da bırakılır).
+ * Vagon ucu takılı değilse boru elde kalır (kangal). Değişiklik yoksa null.
+ */
+export function departHose(h) {
+  if (h.at !== 'out') return null;
+  if (h.inlet != null) return h.valve != null || !h.loose ? { ...h, valve: null, loose: true } : null;
+  return h.valve != null ? { ...h, valve: null } : null;
 }
 
 /** Bir ucu vagonun su alma ağzına tak (side: -1 sol / 1 sağ duvar). */
@@ -33,9 +56,9 @@ export function detachValve(h) {
   return h.at === 'out' && h.valve != null ? { ...h, valve: null } : null;
 }
 
-/** Vagondaki ucu çıkar: o uç oyuncunun eline geçer */
+/** Vagondaki ucu çıkar: o uç oyuncunun eline geçer (sarkan uç da toplanır: kangal ele) */
 export function detachInlet(h) {
-  return h.at === 'out' && h.inlet != null ? { ...h, inlet: null } : null;
+  return h.at === 'out' && h.inlet != null ? { ...h, inlet: null, loose: false } : null;
 }
 
 /** Standa as: yalnızca iki ucu da serbest kangal elde iken */
@@ -43,9 +66,9 @@ export function returnHose(h) {
   return h.at === 'out' && h.valve == null && h.inlet == null ? newHose() : null;
 }
 
-/** Elde taşınan eşya: 'hose' (iki ucu serbest kangal) | 'hoseEnd' (bir ucu takılı, öbür uç elde) | null (standda ya da iki uç takılı) */
+/** Elde taşınan eşya: 'hose' (iki ucu serbest kangal) | 'hoseEnd' (bir ucu takılı, öbür uç elde) | null (standda, iki uç takılı ya da uç sarkıyor) */
 export function heldTypeOf(h) {
-  if (h.at !== 'out') return null;
+  if (h.at !== 'out' || h.loose) return null;
   const n = (h.valve != null ? 1 : 0) + (h.inlet != null ? 1 : 0);
   return n === 0 ? 'hose' : n === 1 ? 'hoseEnd' : null;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HOSE, newHose, takeHose, attachValve, attachInlet, detachValve, detachInlet, returnHose, heldTypeOf, flowing, fillStep, hoseCost, leash, WATER_UNIT_PRICE } from '../../src/interior/WaterHose.js';
+import { HOSE, newHose, takeHose, dropEnd, pickEnd, departHose, attachValve, attachInlet, detachValve, detachInlet, returnHose, heldTypeOf, flowing, fillStep, hoseCost, leash, WATER_UNIT_PRICE } from '../../src/interior/WaterHose.js';
 import { WATER } from '../../src/business/OperatingCosts.js';
 import { BUSINESS } from '../../src/business/BusinessConfig.js';
 
@@ -7,7 +7,7 @@ const F = { id: 'pinar' };
 
 describe('su borusu durum makinesi', () => {
   it('başlangıç: kangal standda, elde bir şey yok', () => {
-    expect(newHose()).toEqual({ at: 'stand', valve: null, inlet: null });
+    expect(newHose()).toEqual({ at: 'stand', valve: null, inlet: null, loose: false });
     expect(heldTypeOf(newHose())).toBeNull();
   });
 
@@ -46,6 +46,34 @@ describe('su borusu durum makinesi', () => {
     expect(detachInlet(s)).toBeNull();
     expect(returnHose(s)).toBeNull();
     expect(takeHose(takeHose(s))).toBeNull();
+  });
+});
+
+describe('tren kalkarken boru', () => {
+  it('iki uç takılıyken: musluk ucu çıkar, boru vagonda kalır, öbür uç sarkar (elde değil)', () => {
+    let h = attachInlet(attachValve(takeHose(newHose()), F), 1);
+    h = departHose(h);
+    expect(h).toMatchObject({ at: 'out', valve: null, inlet: 1, loose: true });
+    expect(heldTypeOf(h)).toBeNull();
+    expect(departHose(h)).toBeNull(); // sonraki durakta da takılı kalır
+    expect(attachValve(h, F)).toBeNull(); // sarkan uç önce ele alınır
+    h = pickEnd(h);
+    expect(heldTypeOf(h)).toBe('hoseEnd');
+    h = attachValve(h, F);
+    expect(heldTypeOf(h)).toBeNull();
+  });
+
+  it('vagon ucu takılı, öbür uç elde: uç bırakılır, sarkar', () => {
+    const h = departHose(attachInlet(takeHose(newHose()), -1));
+    expect(h).toMatchObject({ inlet: -1, loose: true });
+    expect(dropEnd(attachInlet(takeHose(newHose()), -1))).toMatchObject({ loose: true });
+  });
+
+  it('yalnız musluk ucu takılı: musluktan çıkar, kangal elde kalır; sarkan boru vagondan çıkarılınca kangal ele geçer', () => {
+    expect(heldTypeOf(departHose(attachValve(takeHose(newHose()), F)))).toBe('hose');
+    const h = detachInlet(departHose(attachInlet(attachValve(takeHose(newHose()), F), 1)));
+    expect(heldTypeOf(h)).toBe('hose');
+    expect(departHose(takeHose(newHose()))).toBeNull();
   });
 });
 

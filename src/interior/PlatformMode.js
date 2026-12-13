@@ -343,6 +343,10 @@ export class PlatformMode {
       if (k === 'platformBoard') {
         return true;
       }
+      if (k === 'hoseLoose') {
+        this.ig.hoseRig.pickLoose(); // vagonda sarkan boru ucu
+        return true;
+      }
       if (k === 'platformWater' || k === 'fountainValve' || k === 'hoseInlet') {
         this._hose(k, hv.info);
         return true;

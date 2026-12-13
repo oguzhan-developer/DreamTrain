@@ -3576,6 +3576,8 @@ export class InteriorGame {
         return 'Vana';
       case 'hoseInlet':
         return 'Su Girişi';
+      case 'hoseLoose':
+        return h ? null : 'Su Borusu';
       case 'hoseStand':
         return h === 'hose' ? 'Boru Standı' : !h && this.hose.at === 'stand' ? 'Su Borusu' : null;
       case 'cord':
