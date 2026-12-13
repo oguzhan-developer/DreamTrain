@@ -777,7 +777,7 @@ function buildCab(car, skin, tex) {
   // Blender modeli: orijin kabin ön duvarı dış yüzü, zemin seviyesi (dış model: shell bayrağı, uzaktayken de çizilir); yoksa prosedürel yedek
   const noseModel = bakeModel('lokomotif_burnu', [new THREE.Matrix4()]);
   if (noseModel) {
-    noseModel.position.set(0, F, -len / 2);
+    noseModel.position.set(0, F, 0); // model kabin merkezine göre kurulu (ön duvar Blender Y=3 = −len/2)
     noseModel.userData.shell = true;
     group.add(noseModel);
   } else {
@@ -2059,7 +2059,8 @@ function addExteriorModels(view, car) {
       return new THREE.Matrix4().compose(
         new THREE.Vector3(pane.side * (OH + 0.025), F + (CAR.winSill + CAR.winTop) / 2, pane.z),
         q,
-        new THREE.Vector3(1, 1, w / 1.6),
+        // 6 mm içe: pirinç dudak, kaplamanın pencere kenarı yüzünü örter (aynı düzlemde titreşme olmaz)
+        new THREE.Vector3(1, (1.5 - 0.012) / 1.5, (w - 0.012) / 1.6),
       );
     });
     put(bakeModel('pencere_cercevesi', mats, d));
