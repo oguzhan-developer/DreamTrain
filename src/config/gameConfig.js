@@ -79,11 +79,12 @@ export const COMBO_TIERS = [0, 3, 6, 10, 15]; // ×1..×5 eşikleri
 
 export const QUALITY = {
   // pixelRatio/maxPixelRatio: ekran yoğunluğunun (devicePixelRatio) üst sınırı; supersample: yoğunluğun çarpanı (ultra: ekrandan
-  // büyük çizip küçültür). msaa: son işlem hedeflerinde kenar yumuşatma örneği (efekt zincirinde tarayıcının MSAA'sı çalışmaz).
+  // büyük çizip küçültür). msaa: sahne hedefinde kenar yumuşatma örneği (efekt zincirinde tarayıcının MSAA'sı çalışmaz; iGPU'da
+  // 1920x1200'de 4 örnek 2'ye göre kare başına ~5 ms pahalı: yüksekte 2, ultrada 4).
   // sharpen: son karede hafif keskinleştirme. Seçilen kalitede çözünürlük düşürülmez (uyarlanabilir ölçek yalnız 'auto').
   low: { pixelRatio: 0.75, bloom: false, particles: 0.35, shadows: false, post: false, maxPixelRatio: 1, lodScale: 0.6, msaa: 0, sharpen: 0 },
   medium: { pixelRatio: 1.25, bloom: true, particles: 0.7, shadows: false, post: true, maxPixelRatio: 1.25, lodScale: 1, msaa: 2, sharpen: 0.3 },
-  high: { pixelRatio: 2, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 2, lodScale: 1.5, msaa: 4, sharpen: 0.35 },
+  high: { pixelRatio: 2, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 2, lodScale: 1.5, msaa: 2, sharpen: 0.35 },
   ultra: { pixelRatio: 3, bloom: true, particles: 1, shadows: true, post: true, maxPixelRatio: 3, supersample: 1.5, lodScale: 2.5, msaa: 4, sharpen: 0.25 },
 };
 

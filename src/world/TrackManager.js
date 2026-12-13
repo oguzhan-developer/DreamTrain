@@ -16,6 +16,8 @@ const MAX_THROATS = 4; // aynı anda boğazı çizili durak sayısı
 const THROAT_SEGS = 24; // boğaz çaprazı parça sayısı (her parçada bir travers)
 const FAR_LEN = 1600; // uzak ray uzunluğu (kamera uzak düzlemi 1400 m: ufukta kesilir, sisle kaybolur)
 const FAR_SLEEPER = 1.5;
+const NEAR_HALF = 60; // ayrıntılı travers modeli kameranın önünde/arkasında bu mesafeye kadar (m)
+const NEAR_MAX = 1024; // yakın pencere örnek kapasitesi (3 şerit × 80 + makas/boğaz traversleri)
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _m = new THREE.Matrix4();
@@ -24,6 +26,7 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
+const _v = new THREE.Vector3();
 
 export const SWITCH_COLORS = {
   single: 0xffd36b,
@@ -71,13 +74,47 @@ function unitModel(name, sx = 1, sy = 1, sz = 1) {
   return g;
 }
 
-function makeInstanced(geo, mat, count, { colors = true } = {}) {
+/** Boş (sıfır ölçekli) örnek: setMatrixAt(i, ZERO) */
+function isEmpty(e, o) {
+  return e[o] === 0 && e[o + 5] === 0 && e[o + 10] === 0;
+}
+
+/**
+ * Çizilen örnek sayısını kullanılan son örneğe indirir: kapasite (ör. 56 makas × 12 parça) hep dolu değildir,
+ * sıfır ölçekli örnekler de köşe gölgelendiricisinden geçer. Matrisler değişmediyse (sürüm aynı) taramaz.
+ */
+function trimCount(m) {
+  const a = m.instanceMatrix;
+  if (a.version === m.userData.trimV) return;
+  m.userData.trimV = a.version;
+  const e = a.array;
+  let n = a.count;
+  while (n > 0 && isEmpty(e, (n - 1) * 16)) n--;
+  m.count = n;
+}
+
+function trimBeforeRender() {
+  trimCount(this);
+}
+
+function makeInstanced(geo, mat, count, { colors = true, trim = true } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < count; i++) m.setMatrixAt(i, ZERO);
   if (colors) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
   m.frustumCulled = false;
+  if (trim) m.onBeforeRender = trimBeforeRender; // çizimden hemen önce: o karede yazılan örnekler de sayılır
   return m;
+}
+
+/** Uzak travers: tabansız kutu (10 üçgen), birim ölçü; renk 1 (örnek rengi = biyom paleti) */
+function plainSleeper() {
+  const g = new THREE.BoxGeometry(1, 1, 1);
+  const idx = Array.from(g.index.array).filter((_, i) => i < 18 || i >= 24); // alt yüz (-y) çıkar
+  g.setIndex(idx);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+  g.deleteAttribute('uv');
+  return g;
 }
 
 function setInst(mesh, i, x, y, z, rotY, sx, sy, sz, color = null, colorScale = 1) {
@@ -102,10 +139,27 @@ export class TrackManager {
     // Blender modelleri (tools/blender/ray_parcalar.py): örnek ölçekleri birim kutu ölçüsüyle aynı kalır
     const railGeo = unitModel('ray_profil', 0.12, 0.2, 1);
     const sleeperGeo = unitModel('ray_travers', 2.3, 0.14, 0.38);
-    const farSleeperGeo = unitModel('ray_travers_uzak', 2.3, 0.14, 0.38);
+    const midSleeperGeo = unitModel('ray_travers_uzak', 2.3, 0.14, 0.38);
     const bedGeo = unitModel('ray_yatak', 2.9, 0.2, 1);
     const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.35, vertexColors: true }); // ortam haritası yok: yüksek metallik rayı karartır
     const sleeperMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.05, roughness: 0.9, vertexColors: true });
+    // Travers LOD: ayrıntılı model (çelik plaka, çivi, pah) yalnız kameranın ±NEAR_HALF m çevresinde ayrı bir
+    // örnek kümesinde çizilir; asıl kümeler sade modelle çizilir ve pencere içindeki örnekleri köşe
+    // gölgelendiricisinde tek noktaya çöker (aynı traversin iki modeli üst üste binmez, titreme olmaz).
+    this.lodWin = { lo: { value: 0 }, hi: { value: 0 } };
+    const sleeperLodMat = sleeperMat.clone();
+    sleeperLodMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uNearLo = this.lodWin.lo;
+      sh.uniforms.uNearHi = this.lodWin.hi;
+      sh.vertexShader = 'uniform float uNearLo;\nuniform float uNearHi;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          if (instanceMatrix[3].z > uNearLo && instanceMatrix[3].z < uNearHi) transformed = vec3(0.0);
+        #endif`,
+      );
+    };
+    sleeperLodMat.customProgramCacheKey = () => 'sleeperLod';
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true });
     const bedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 1, transparent: true, opacity: 0.92, vertexColors: true });
 
@@ -114,20 +168,25 @@ export class TrackManager {
     this.rails = makeInstanced(railGeo, railMat, CHUNK_SLOTS * LANE_COUNT * 2);
     this.glows = makeInstanced(box, glowMat, CHUNK_SLOTS * LANE_COUNT * 2);
     this.beds = makeInstanced(bedGeo, bedMat, CHUNK_SLOTS * LANE_COUNT);
-    this.sleepers = makeInstanced(sleeperGeo, sleeperMat, CHUNK_SLOTS * LANE_COUNT * this.sleepersPerLane);
+    this.sleepers = makeInstanced(midSleeperGeo, sleeperLodMat, CHUNK_SLOTS * LANE_COUNT * this.sleepersPerLane);
     this.sleepers.receiveShadow = true;
     this.beds.receiveShadow = true;
 
     // Çapraz raylar
     this.xRails = makeInstanced(railGeo, railMat, MAX_CROSS * 2 * SEGMENTS);
     this.xGlows = makeInstanced(box, glowMat, MAX_CROSS * 2 * SEGMENTS);
-    this.xSleepers = makeInstanced(sleeperGeo, sleeperMat, MAX_CROSS * SEGMENTS);
+    this.xSleepers = makeInstanced(midSleeperGeo, sleeperLodMat, MAX_CROSS * SEGMENTS);
     this.xSlots = new Array(MAX_CROSS).fill(null);
 
     // Durak boğazları: dış raylar orta raya birleşir, çıkışta yeniden ayrılır (durak başına 4 çapraz: 2 giriş + 2 çıkış)
     this.sRails = makeInstanced(railGeo, railMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
     this.sGlows = makeInstanced(box, glowMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
-    this.sSleepers = makeInstanced(sleeperGeo, sleeperMat, MAX_THROATS * 4 * THROAT_SEGS);
+    this.sSleepers = makeInstanced(midSleeperGeo, sleeperLodMat, MAX_THROATS * 4 * THROAT_SEGS);
+    this.sSleepers.receiveShadow = this.xSleepers.receiveShadow = true;
+    // yakın pencere: üç kümeden pencere içindekiler her kare buraya kopyalanır (count elle verilir)
+    this.nearSleepers = makeInstanced(sleeperGeo, sleeperMat, NEAR_MAX, { trim: false });
+    this.nearSleepers.count = 0;
+    this.nearSleepers.receiveShadow = true;
     this.throats = new Array(MAX_THROATS).fill(null);
     this.gaps = []; // dış şeritlerin çizilmediği aralıklar { d0, d1, stopD }
     this.slotRange = new Array(CHUNK_SLOTS).fill(null);
@@ -147,10 +206,10 @@ export class TrackManager {
     this.farRails = makeInstanced(railGeo, railMat, LANE_COUNT * 2);
     this.farGlows = makeInstanced(box, glowMat, LANE_COUNT * 2);
     this.farBeds = makeInstanced(bedGeo, bedMat, LANE_COUNT);
-    this.farSleepers = makeInstanced(farSleeperGeo, sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
+    this.farSleepers = makeInstanced(plainSleeper(), sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
     this.farFrom = null;
     this.group.add(this.farRails, this.farGlows, this.farBeds, this.farSleepers);
-    this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.sRails, this.sGlows, this.sSleepers, this.arrows, this.posts, this.lamps);
+    this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.nearSleepers, this.xRails, this.xGlows, this.xSleepers, this.sRails, this.sGlows, this.sSleepers, this.arrows, this.posts, this.lamps);
     this.slotStyles = new Array(CHUNK_SLOTS).fill(null);
     this.time = 0;
   }
@@ -469,7 +528,40 @@ export class TrackManager {
     }
   }
 
-  update(dt, trainD, now, path, switches) {
+  /**
+   * Yakın traversler: kameranın ±NEAR_HALF m çevresindeki örnekler ayrıntılı kümeye kopyalanır, sade kümelerde aynı
+   * pencere gölgelendiricide gizlenir. Pencere sınırları float32'ye yuvarlanır: CPU ve GPU aynı karşılaştırmayı yapar.
+   */
+  _updateNear(camera) {
+    if (!camera) return;
+    this.group.worldToLocal(camera.getWorldPosition(_v));
+    const lo = Math.fround(_v.z - NEAR_HALF);
+    const hi = Math.fround(_v.z + NEAR_HALF);
+    this.lodWin.lo.value = lo;
+    this.lodWin.hi.value = hi;
+    const dst = this.nearSleepers;
+    const dm = dst.instanceMatrix.array;
+    const dc = dst.instanceColor.array;
+    let k = 0;
+    for (const src of [this.sleepers, this.xSleepers, this.sSleepers]) {
+      trimCount(src);
+      const e = src.instanceMatrix.array;
+      const c = src.instanceColor.array;
+      for (let i = 0; i < src.count && k < NEAR_MAX; i++) {
+        const o = i * 16;
+        const z = e[o + 14];
+        if (z <= lo || z >= hi || isEmpty(e, o)) continue;
+        dm.set(e.subarray(o, o + 16), k * 16);
+        dc.set(c.subarray(i * 3, i * 3 + 3), k * 3);
+        k++;
+      }
+    }
+    dst.count = k;
+    dst.instanceMatrix.needsUpdate = true;
+    dst.instanceColor.needsUpdate = true;
+  }
+
+  update(dt, trainD, now, path, switches, camera) {
     this.time += dt;
     for (const e of this.throats) if (e && e.t.exitEnd < trainD - 400) this.removeStopThroat(e); // geride kalan boğaz
     const farFrom = (Math.floor(trainD / CHUNK_LENGTH) + CHUNKS_AHEAD + 1) * CHUNK_LENGTH;
@@ -533,6 +625,7 @@ export class TrackManager {
     }
     this.lamps.instanceMatrix.needsUpdate = true;
     this.lamps.instanceColor.needsUpdate = true;
+    this._updateNear(camera); // en sonda: bu karede yazılan makas/boğaz traversleri de pencereye girer
   }
 }
 

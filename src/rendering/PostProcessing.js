@@ -1,36 +1,19 @@
-// Son işlem zinciri: Render → Bloom → Final (vinyet, film grain, kromatik sapma, radyal hız bulanıklığı,
-// hasar renk tonu, flaş, karanlık geçit) → Output (ACES tone mapping + sRGB).
+// Son işlem zinciri, iki tam ekran geçiş: Sahne (kendi MSAA'lı HDR hedefi) → Final (parlama eklenir; vinyet, film grain,
+// kromatik sapma, keskinleştirme, radyal hız bulanıklığı, hasar, flaş, karanlık geçit + ACES ton eşleme ve sRGB).
+// Parlama dokusu sahne dokusundan küçük hedeflerde üretilir (UnrealBloom'un mip zinciri); sahneye ayrı karışım geçişi yok.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-
-// Bozuk pikselleri (NaN/sonsuz/aşırı parlak) temizler; yoksa bloom bunları siyah kareler hâlinde yayar
-const SanitizeShader = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      // NaN kendine eşit değildir; sonsuz/aşırı değerler de sınırlanır
-      bool bad = !(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b) || !(c.a == c.a);
-      c = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 64.0);
-      gl_FragColor = c;
-    }`,
-};
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
+    tBloom: { value: null },
+    uBloomOn: { value: 0 },
     uTime: { value: 0 },
     uVignette: { value: 0.3 },
     uGrain: { value: 0.01 },
-    uAberration: { value: 0.0004 },
+    uAberration: { value: 0 }, // taban renk kayması (hasar kendi payını ekler)
     uSharpen: { value: 0.35 },
     uSpeedBlur: { value: 0 },
     uDamage: { value: 0 },
@@ -43,7 +26,7 @@ const FinalShader = {
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
+    uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform float uBloomOn; uniform float uTime; uniform float uVignette; uniform float uGrain;
     uniform float uAberration; uniform float uSpeedBlur; uniform float uDamage;
     uniform float uFlash; uniform vec3 uFlashColor; uniform float uDark; uniform vec2 uResolution; uniform float uSharpen;
     varying vec2 vUv;
@@ -52,12 +35,13 @@ const FinalShader = {
       vec2 uv = vUv;
       vec2 c = uv - vec2(0.5, 0.46);
       float r = length(c);
-      // Kromatik sapma (kenarlara doğru artar)
-      float ab = uAberration * (1.0 + uDamage * 4.0) * r * 2.0;
-      vec3 col;
-      col.r = texture2D(tDiffuse, uv + c * ab).r;
-      col.g = texture2D(tDiffuse, uv).g;
-      col.b = texture2D(tDiffuse, uv - c * ab).b;
+      // Kromatik sapma (kenarlara doğru artar): normalde kapalı (tek okuma), hasar anında açılır
+      float ab = (uAberration + uDamage * 0.002) * r * 2.0;
+      vec3 col = texture2D(tDiffuse, uv).rgb;
+      if (ab > 0.00001) {
+        col.r = texture2D(tDiffuse, uv + c * ab).r;
+        col.b = texture2D(tDiffuse, uv - c * ab).b;
+      }
       // Keskinleştirme (komşu ortalamasından fark; komşuların min/max'ı ile sınırlanır: hale bırakmaz)
       if (uSharpen > 0.001) {
         vec2 px = 1.0 / uResolution;
@@ -80,6 +64,10 @@ const FinalShader = {
         }
         col = acc / 6.0;
       }
+      // Bozuk piksel (NaN/sonsuz) siyaha, aşırı parlak 64'e sınırlanır (NaN kendine eşit değildir)
+      col = (col == col) ? clamp(col, 0.0, 64.0) : vec3(0.0);
+      // Parlama (yarım çözünürlükte üretilmiş, yumuşak: keskinleştirme/sapma gerektirmez)
+      if (uBloomOn > 0.5) col += texture2D(tBloom, uv).rgb;
       // Hasar: kırmızı kenar
       col = mix(col, col * vec3(1.4, 0.55, 0.5), uDamage * smoothstep(0.15, 0.8, r));
       // Karanlık geçit: merkez dışını kararta
@@ -92,8 +80,71 @@ const FinalShader = {
       // Flaş (portal/warp)
       col = mix(col, uFlashColor * 1.5, clamp(uFlash, 0.0, 1.0));
       gl_FragColor = vec4(col, 1.0);
+      // ekrana çizerken ACES ton eşleme + sRGB (ayrı çıktı geçişi yok: bir tam ekran okuma/yazma eksik)
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 };
+
+/**
+ * UnrealBloom'un parlak alan → mip bulanıklıkları → birleşim adımları; sonuç dokusu Final'de sahneye eklenir
+ * (UnrealBloomPass.render'ın son tam ekran karışım geçişi atlanır). Parlak alan süzgeci bozuk pikselleri
+ * (NaN/sonsuz) siyaha çeker: yoksa bulanıklık onları kare kare yayar.
+ */
+class BloomTexture extends UnrealBloomPass {
+  constructor(...args) {
+    super(...args);
+    const m = this.materialHighPassFilter;
+    const line = 'vec4 texel = texture2D( tDiffuse, vUv );';
+    if (m.fragmentShader.includes(line)) {
+      m.fragmentShader = m.fragmentShader.replace(
+        line,
+        line + '\n\t\t\ttexel = ( texel.r == texel.r && texel.g == texel.g && texel.b == texel.b ) ? clamp( texel, 0.0, 64.0 ) : vec4( 0.0, 0.0, 0.0, 1.0 );',
+      );
+      m.needsUpdate = true;
+    }
+  }
+
+  /** @returns {THREE.Texture} birleşik parlama (renderTargetBright boyutunda) */
+  renderTexture(renderer, input) {
+    renderer.getClearColor(this._oldClearColor);
+    const oldAlpha = renderer.getClearAlpha();
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setClearColor(this.clearColor, 0);
+    const quad = this.fsQuad;
+    const pass = (mat, target) => {
+      quad.material = mat;
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      quad.render(renderer);
+    };
+    this.highPassUniforms.tDiffuse.value = input;
+    this.highPassUniforms.luminosityThreshold.value = this.threshold;
+    pass(this.materialHighPassFilter, this.renderTargetBright);
+    let src = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) {
+      const blur = this.separableBlurMaterials[i];
+      blur.uniforms.colorTexture.value = src.texture;
+      blur.uniforms.direction.value = UnrealBloomPass.BlurDirectionX;
+      pass(blur, this.renderTargetsHorizontal[i]);
+      blur.uniforms.colorTexture.value = this.renderTargetsHorizontal[i].texture;
+      blur.uniforms.direction.value = UnrealBloomPass.BlurDirectionY;
+      pass(blur, this.renderTargetsVertical[i]);
+      src = this.renderTargetsVertical[i];
+    }
+    const comp = this.compositeMaterial;
+    comp.uniforms.bloomStrength.value = this.strength;
+    comp.uniforms.bloomRadius.value = this.radius;
+    comp.uniforms.bloomTintColors.value = this.bloomTintColors;
+    pass(comp, this.renderTargetsHorizontal[0]);
+    renderer.setClearColor(this._oldClearColor, oldAlpha);
+    renderer.autoClear = oldAutoClear;
+    return this.renderTargetsHorizontal[0].texture;
+  }
+}
+
+const _size = new THREE.Vector2();
 
 export class PostProcessing {
   constructor(renderer, scene, camera) {
@@ -102,49 +153,44 @@ export class PostProcessing {
     this.camera = camera;
     this.enabled = true;
     this.bloomEnabled = true;
-    // Kenar yumuşatmalı (MSAA) HDR hedef: tarayıcının antialias'ı yalnız ekrana doğrudan çizimde çalışır,
-    // efekt zinciri hedefe çizdiği için örnek sayısı burada verilir (setQuality ile değişir)
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(renderer, rt);
-    this.renderPass = new RenderPass(scene, camera);
+    // Sahne hedefi: MSAA'lı HDR. Kenar yumuşatma yalnız geometriye uygulanır; çözülen doku hem parlamanın hem son
+    // geçişin girdisi (ara kopya, ping-pong tampon ve ayrı çıktı geçişi yok: iGPU'da her tam ekran geçiş bant genişliği yer)
+    renderer.getDrawingBufferSize(_size);
+    this.target = new THREE.WebGLRenderTarget(_size.x, _size.y, { type: THREE.HalfFloatType, samples: 4 });
     // eşik 0.95: yalnız gerçekten parlak yüzeyler (lamba, ateş, işaret) parlar; açık gökyüzü ve pastel yüzeyler pus yapmaz
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.35, 0.95);
-    this.sanitize = new ShaderPass(SanitizeShader);
-    this.final = new ShaderPass(FinalShader);
-    this.output = new OutputPass();
-    this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.sanitize);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(this.final);
-    this.composer.addPass(this.output);
-    this.u = this.final.uniforms;
+    this.bloom = new BloomTexture(_size, 0.6, 0.35, 0.95);
+    this.final = new FullScreenQuad(
+      new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.clone(FinalShader.uniforms),
+        vertexShader: FinalShader.vertexShader,
+        fragmentShader: FinalShader.fragmentShader,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    this.u = this.final.material.uniforms;
     this.bloomBase = 0.6;
     this.bloomBoost = 0;
     // Sade efektler (düşük kalite) için DOM katmanı
     this.overlay = document.getElementById('fx-overlay');
   }
 
-  setSize(w, h, pr) {
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
-    const bloomScale = this.bloomHalf ? 0.5 : 1;
-    this.bloom.resolution.set(w * pr * bloomScale, h * pr * bloomScale);
-    this.u.uResolution.value.set(w * pr, h * pr);
+  /** Renderer yeniden boyutlandıktan sonra çağrılır (w, h, pr yerine tuvalin kendi çizim boyutu kullanılır) */
+  setSize() {
+    this.renderer.getDrawingBufferSize(_size); // tuvalle birebir
+    this.target.setSize(_size.x, _size.y);
+    this.bloom.setSize(_size.x, _size.y); // parlak alan yarım, mipler çeyrek ve altı çözünürlükte
+    this.u.uResolution.value.copy(_size);
   }
 
   setQuality(q) {
     this.enabled = q.post;
     this.bloomEnabled = q.bloom;
-    this.bloom.enabled = q.bloom;
-    this.bloomHalf = (q.msaa ?? 0) < 4;
     this.u.uSharpen.value = q.sharpen ?? 0;
     const n = q.msaa ?? 0;
-    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-      if (t.samples !== n) {
-        t.samples = n;
-        t.dispose(); // örnek sayısı değişince hedef yeniden kurulur
-      }
+    if (this.target.samples !== n) {
+      this.target.samples = n;
+      this.target.dispose(); // örnek sayısı değişince hedef yeniden kurulur
     }
   }
 
@@ -158,7 +204,15 @@ export class PostProcessing {
     this.u.uTime.value += dt;
     this.bloom.strength = this.bloomBase + this.bloomBoost;
     if (this.enabled) {
-      this.composer.render(dt);
+      const r = this.renderer;
+      r.setRenderTarget(this.target);
+      r.render(this.scene, this.camera);
+      this.u.tDiffuse.value = this.target.texture;
+      const bloomOn = this.bloomEnabled && this.bloom.strength > 0.001;
+      this.u.uBloomOn.value = bloomOn ? 1 : 0;
+      if (bloomOn) this.u.tBloom.value = this.bloom.renderTexture(r, this.target.texture);
+      r.setRenderTarget(null);
+      this.final.render(r);
       if (this.overlay) this.overlay.style.opacity = 0;
     } else {
       this.renderer.render(this.scene, this.camera);

@@ -85,7 +85,7 @@ export class WorldManager {
     this.biomes.update(dt, t, view);
     this.env.apply(this.biomes.state, dt);
     this.env.update(dt, view.camera);
-    this.track.update(dt, trainD, view.now, view.path, view.switches);
+    this.track.update(dt, trainD, view.now, view.path, view.switches, view.camera);
   }
 
   _commitGround() {
