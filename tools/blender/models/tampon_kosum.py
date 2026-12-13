@@ -1,4 +1,4 @@
-# Vagon ucu: yaylı tamponlar, kanca + zincir koşum, hava/buhar hortumları, yan basamaklar ve korkuluk.
+# Vagon ucu: yaylı tamponlar, kanca + zincir koşum, hava/buhar hortumları, yan basamaklar ve tutamaklar.
 # Orijin: vagon uç yüzünün ortası, ray üstü. Dışarı yön Blender -Y (oyunda +z); öbür uç için Y ekseni etrafında 180° çevrilir.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import dtmodel
@@ -65,7 +65,7 @@ for sx, mat_, rr in ((-1, kaucuk, 0.022), (1, kaucuk, 0.018)):
     add(pirinc, cyl('hortum_basi', r=rr * 1.7, h=0.07, loc=(x + sx * 0.06, -0.33, 0.54), sides=8, material=pirinc))
     add(pirinc, cyl('hortum_vana', r=0.03, h=0.07, loc=(x, -0.18, 0.86), rot=(90, 0, 0), sides=10, material=pirinc))
 
-# ---------------------------------------------------------------- Yan basamaklar + korkuluk (peron kapısının dışı)
+# ---------------------------------------------------------------- Yan basamaklar (peron kapısının dışı; giriş önünde korkuluk yok)
 for sx in (-1, 1):
     # alt basamak (z=0.36) ve üst basamak (z=0.71): baklava dilimli levha + ön kenar bandı
     for (z, x0, x1) in ((0.36, 0.64, 1.16), (0.71, 0.64, 1.06)):
@@ -82,16 +82,6 @@ for sx in (-1, 1):
             poly = list(reversed(poly))
         add(demir, xz_extrude('destek', poly, -0.5, -0.46, demir))
         add(demir, xz_extrude('destek', poly, -0.05, -0.01, demir))
-    # korkuluk: dikmeler, alt/üst yatay çubuk, uç duvara bağlantı
-    xr = sx * 1.12
-    add(pirinc, cyl('korkuluk_dikme', r=0.016, h=1.42, loc=(xr, -0.05, 1.07), sides=10, material=pirinc))
-    add(pirinc, cyl('korkuluk_dikme', r=0.016, h=1.42, loc=(xr, -0.60, 1.07), sides=10, material=pirinc))
-    add(pirinc, cyl('korkuluk_ust', r=0.016, h=0.57, loc=(xr, -0.325, 1.77), rot=(90, 0, 0), sides=10, material=pirinc))
-    add(pirinc, cyl('korkuluk_orta', r=0.012, h=0.55, loc=(xr, -0.325, 1.32), rot=(90, 0, 0), sides=8, material=pirinc))
-    for yy in (-0.05, -0.60):
-        add(pirinc, sphere('korkuluk_top', r=0.026, loc=(xr, yy, 1.785), segs=8, rings=4, material=pirinc))
-    # dikme ayakları
-    add(demir, box('dikme_ayak', size=(0.06, 0.06, 0.04), loc=(xr, -0.05, 0.74), material=demir, bevel=0.005))
     # duvara tutamak (dikey)
     xh = sx * 0.72
     add(pirinc, cyl('tutamak', r=0.014, h=0.9, loc=(xh, -0.075, 1.55), sides=8, material=pirinc))

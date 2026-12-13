@@ -409,6 +409,89 @@ export class SoundEffects {
     }
   }
 
+  /** Pınar vanası: el çarkının metal gıcırtısı (açarken yükselen, kapatırken alçalan) */
+  valve({ open = true } = {}) {
+    if (!this._ok('valve', 0.2)) return;
+    const t = this.ctx.currentTime;
+    const a = open ? 520 : 760;
+    const b = open ? 760 : 480;
+    for (let i = 0; i < 3; i++) this._tone('sawtooth', a + i * 40, b + i * 40, t + i * 0.11, 0.1, 0.018);
+    this._noise(t, 0.35, 'bandpass', 2400, 6, 0.03, null, 0.02);
+    this._noise(t + 0.3, 0.08, 'bandpass', 700, 3, 0.08); // çark dayanağa oturur
+  }
+
+  /** Su borusu rakoru: takarken iki metal tık ve conta sıkışması; çıkarırken tek gevşeme tıkı ve kısa su şıpırtısı */
+  coupling({ on = true } = {}) {
+    if (!this._ok('coupling', 0.12)) return;
+    const t = this.ctx.currentTime;
+    if (on) {
+      this._noise(t, 0.05, 'bandpass', 1500, 5, 0.16);
+      this._noise(t + 0.09, 0.06, 'bandpass', 1150, 5, 0.18);
+      this._tone('sine', 180, 120, t + 0.09, 0.09, 0.06);
+    } else {
+      this._noise(t, 0.06, 'bandpass', 1250, 4, 0.14);
+      this._noise(t + 0.05, 0.25, 'bandpass', 3200, 1.2, 0.03, null, 0.02);
+    }
+  }
+
+  /** Su borusu kangalı: standdan alınırken / asılırken lastik sürtünmesi ve askının demir tıkı */
+  hose({ hang = false } = {}) {
+    if (!this._ok('hose', 0.15)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.28, 'bandpass', 380, 1.4, 0.12, null, 0.03);
+    this._noise(t + (hang ? 0.2 : 0.02), 0.05, 'bandpass', 900, 4, 0.12);
+  }
+
+  /**
+   * Akan su döngüsü (her kare çağrılır). fill: depoya dolan su (0..1 depo seviyesi: dolarken perde yükselir — boş depoda
+   * derin guruldama, dolarken incelir); pour: musluktan/boru ucundan yere akan su. vol 0..1 (uzaklıkla azaltılmış).
+   * Çağrı kesilirse (menü, duraklatma, akış durdu) ses kendiliğinden ~0,3 sn'de söner.
+   */
+  water({ fill = 0, level = 0, pour = 0 } = {}) {
+    if (!this.audio.ready) return;
+    const ctx = this.ctx;
+    if (!this._water) {
+      const mk = (buf, type, f, q) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const bf = ctx.createBiquadFilter();
+        bf.type = type;
+        bf.frequency.value = f;
+        bf.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(bf).connect(g).connect(this.audio.sfxBus);
+        src.start(0, Math.random());
+        return { src, bf, g };
+      };
+      const lfo = ctx.createOscillator(); // guruldama: dolum filtresini titretir
+      lfo.frequency.value = 5.5;
+      const lfoG = ctx.createGain();
+      lfoG.gain.value = 60;
+      lfo.connect(lfoG);
+      lfo.start();
+      const fillN = mk(this.audio.pink || this.audio.noise, 'bandpass', 300, 2.2);
+      lfoG.connect(fillN.bf.frequency);
+      this._water = { fill: fillN, pour: mk(this.audio.noise, 'bandpass', 2600, 0.7), lfo, lfoG };
+    }
+    const w = this._water;
+    const t = ctx.currentTime;
+    const set = (param, v, tc = 0.12) => {
+      param.cancelScheduledValues(t);
+      param.setTargetAtTime(v, t, tc);
+    };
+    const lv = Math.max(0, Math.min(1, level));
+    set(w.fill.g.gain, fill * 0.16);
+    set(w.fill.bf.frequency, 220 + lv * 520, 0.4);
+    set(w.lfoG.gain, 40 + lv * 90, 0.4);
+    set(w.lfo.frequency, 4.5 + lv * 4, 0.4);
+    set(w.pour.g.gain, pour * 0.07);
+    // bekçi: yeni çağrı gelmezse sön
+    w.fill.g.gain.setTargetAtTime(0, t + 0.3, 0.1);
+    w.pour.g.gain.setTargetAtTime(0, t + 0.3, 0.1);
+  }
+
   /** Söndürücü fısıltısı (basılı tutarken sık sık çağrılır) */
   spray() {
     if (!this._ok('spray', 0.05)) return;

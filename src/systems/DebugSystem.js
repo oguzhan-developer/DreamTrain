@@ -67,7 +67,7 @@ export class DebugSystem {
       /** Gaz kolu kademesi (0..3); argümansız çağrıda mevcut kademe */
       throttle: (n) => (n === undefined ? game.inside.throttle : game.inside.setThrottle(n)),
       /** Su bidonu durumu: kazan suyu, depo bidon kabul eder mi (dolu değil), eldeki eşya, bidon { at: 'stand'|'hand', full } */
-      water: () => ({ level: +game.inside.water.toFixed(1), canFull: game.inside.water < WATER.fullAt, held: game.inside.held?.type ?? null, bucket: { ...game.inside.bucket } }),
+      water: () => ({ level: +game.inside.water.toFixed(1), canFull: game.inside.water < WATER.fullAt, held: game.inside.held?.type ?? null, hose: { ...game.inside.hose, valve: !!game.inside.hose?.valve } }),
       /** İşletme özeti: bakiye, sefer defteri, yakıt/su/kömür (otomatik test için) */
       biz: () => ({
         balance: game.biz.balance,

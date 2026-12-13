@@ -11,8 +11,8 @@ export const FX_INFO = {
   idleDrain: { icon: '💤', label: 'Durakta beklerken kömür tüketimi', unit: '%' },
   shovel: { icon: '🪨', label: 'Kürek başına basınç', unit: '%' },
   water: { icon: '💧', label: 'Su tüketimi', unit: '%' },
-  bucket: { icon: '🪣', label: 'Bidonun taşıdığı su', unit: '%' },
-  stopWater: { icon: '🚰', label: 'Durakta kazana kendiliğinden dolan su', unit: 'su/sn' },
+  hoseFlow: { icon: '🚿', label: 'Su borusunun akışı', unit: '%' },
+  hoseLen: { icon: '➰', label: 'Su borusunun uzunluğu', unit: 'm' },
   topSpeed: { icon: '🚄', label: 'Tam gaz hızı', unit: 'm/s' },
   fare: { icon: '🎫', label: 'Bilet ücreti', unit: '%' },
   lateRate: { icon: '⏱️', label: 'Geç inen yolcudan alınan ücret', unit: '%' },
@@ -76,8 +76,9 @@ export const TREE_NODES = [
   N('loco_water1', 'loco', 'water', '💧', 'Yoğuşturucu', 4, 2, 40, { water: -0.08 }, [], 'Çıkan buharın bir kısmı yeniden suya döner, depo daha geç boşalır.'),
   N('loco_water2', 'loco', 'water', '♻️', 'Buhar geri kazanımı', 5, 1, 240, { water: -0.12 }, ['loco_water1'], 'Kapalı devre boru hattı: kazan suyu çok daha uzun yeter.'),
   // loco_bunker kimliği eski kayıtlar için korunur: eskiden "Geniş kömürlük"tü (+10 kürek), ama bir durak arası ≈ 4 kürek yandığı ve Nuri her durakta olduğu için 40 kürek hiç dolmuyordu
-  N('loco_bunker', 'loco', 'water', '🚰', 'Pınar borusu', 5, 2, 160, { stopWater: 0.3 }, ['loco_water1'], 'Durakta beklerken peron pınarından kazana boru bağlanır: depo kendiliğinden yavaşça dolar, bidonla daha az koşarsın.'),
-  N('loco_bucket', 'loco', 'water', '🪣', 'Geniş bidon', 5, 3, 90, { bucket: 0.4 }, ['loco_water1'], 'Peron çeşmesinden doldurduğun bidon kazana daha çok su taşır.'),
+  // loco_bunker / loco_bucket kimlikleri eski kayıtlar için korunur (eskiden pınar borusu kendiliğinden dolumu ve geniş bidon)
+  N('loco_bunker', 'loco', 'water', '➰', 'Uzun boru', 5, 2, 160, { hoseLen: 6 }, ['loco_water1'], 'Su borusuna ek parça: musluktan daha uzağa uzanır, pınar kazan dairesinden uzakta kalsa da yetişir.'),
+  N('loco_bucket', 'loco', 'water', '🚿', 'Geniş boru', 5, 3, 90, { hoseFlow: 0.4 }, ['loco_water1'], 'Daha geniş su borusu: vana açıkken depo daha hızlı dolar.'),
   N('loco_speed1', 'loco', 'speed', '🛢️', 'Yağlı yataklar', 7, 1, 60, { topSpeed: 0.4 }, [], 'Tekerlek yatakları kayar gibi döner; tam gazda tren biraz daha hızlı gider.'),
   N('loco_speed2', 'loco', 'speed', '⚙️', 'Hafif biyel', 7, 3, 300, { topSpeed: 0.6 }, ['loco_speed1'], 'Daha hafif biyel kolları: pistonlar daha hızlı döner, seferler kısalır.'),
   N('loco_master', 'loco', 'peak', '🚂', 'Buhar ustası', 3.5, 0, 1400, { coalDrain: -0.06, water: -0.06 }, ['loco_fire3', 'loco_water2'], 'Ateşleme ile su hattının ustalığı birleşir: kazan hem kömürü hem suyu daha az harcar.', true),

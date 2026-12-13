@@ -289,29 +289,6 @@ export function buildCrowbarModel() {
   return g;
 }
 
-/**
- * Su bidonu: kırmızı gövde, çelik bilezik ve kulplu tel kulp, ağzı açık. Orijin tabanın ortasında, yükseklik 0,3 m.
- * userData.setFill(0..1): içindeki su yüzeyi (0 = boş, su görünmez).
- */
-export function buildBucketModel() {
-  const H = 0.3;
-  const RT = 0.14;
-  const RB = 0.115;
-  const g = new THREE.Group();
-  const body = modelObj('bidon'); // Blender: ağzı açık kırmızı bidon, içi boş (iç duvarlı)
-  const water = modelObj('bidon_su'); // Blender: su diski (orijin merkez), setFill konum/ölçek verir
-  g.add(body, water);
-  g.userData.setFill = (f) => {
-    const k = Math.max(0, Math.min(1, f));
-    water.visible = k > 0.01;
-    water.position.y = 0.03 + (H - 0.05) * k;
-    const r = RB + (RT - RB) * (water.position.y / H) - 0.012;
-    water.scale.set(r / (RT - 0.012), 1, r / (RT - 0.012));
-  };
-  g.userData.setFill(0);
-  return g;
-}
-
 /** Adisyon (bilet) koçanı: krem kağıt deste, kırmızı başlık, tel spiral ve kalem */
 export function buildTicketPadModel() {
   const g = new THREE.Group();
@@ -689,35 +666,51 @@ function buildBoiler(car, skin, tex) {
   group.add(stand);
   interactable(stand, { kind: 'shovelStand' });
   car.blockers.push({ u0: len - 0.8, u1: len - 0.3, v0: HW - 0.76, v1: 1.4 }); // yalnızca kürek ve tepsinin kapladığı yer
-  // BİDON STANDI: sağ duvarda, maske kolisi ile su deposu arasında; ahşap raf, bidon rafın üstünde durur
+  // BORU STANDI: sağ duvarda, maske kolisi ile su deposu arasında; duvar askısında sarılı su borusu (kangal) asılı durur
   const bz = 0.4; // vagon yereli z (pencerenin solunda)
-  const bucketStand = new THREE.Group();
-  bucketStand.add(modelObj('bidon_standi')); // Blender: duvar plakası, ahşap raf, ön kenar, ayaklar, etiket
-  const bucketOnStand = buildBucketModel();
-  bucketOnStand.position.set(0, 0.8375, -0.03);
-  bucketStand.add(bucketOnStand);
-  const bucketHit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
-  bucketHit.position.set(0, 0.85, 0);
-  bucketStand.add(bucketHit);
-  bucketStand.position.set(HW - 0.22, F, bz);
-  bucketStand.rotation.y = -Math.PI / 2;
-  bucketStand.userData.bucket = bucketOnStand;
-  group.add(bucketStand);
-  interactable(bucketStand, { kind: 'bucketStand' });
-  car.blockers.push({ u0: len / 2 + bz - 0.25, u1: len / 2 + bz + 0.25, v0: HW - 0.45, v1: 1.4 });
-  // SU DEPOSU: bidon standının hemen yanında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
+  const hoseStand = new THREE.Group();
+  hoseStand.add(modelObj('boru_standi')); // Blender: duvar plakası, dökme demir askı, damlalık, damla levhası
+  const coilOnStand = modelObj('boru_kangal'); // Blender: kangal (orijin eksen ortası, eksen duvara dik)
+  coilOnStand.position.set(0, 1.12, -0.1);
+  hoseStand.add(coilOnStand);
+  const hoseHit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.75, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+  hoseHit.position.set(0, 1.05, -0.05);
+  hoseStand.add(hoseHit);
+  hoseStand.position.set(HW - 0.22, F, bz);
+  hoseStand.rotation.y = -Math.PI / 2;
+  hoseStand.userData.coil = coilOnStand;
+  group.add(hoseStand);
+  interactable(hoseStand, { kind: 'hoseStand' });
+  car.blockers.push({ u0: len / 2 + bz - 0.25, u1: len / 2 + bz + 0.25, v0: HW - 0.36, v1: 1.4 });
+  // SU ALMA AĞZI: iki yan duvarın dışında, arka uca yakın (peron çeşmesinin hizası). Borunun vagon ucu buraya takılır;
+  // depoya giden boru duvarın içinden geçer. Dış donanım: shell (dışarıdan hep görünür, contents'e taşınmaz).
+  const hoseInlets = [];
+  const iz = len / 2 - 1.0;
+  for (const side of [-1, 1]) {
+    const inlet = new THREE.Group();
+    inlet.add(modelObj('su_girisi')); // Blender: perçinli flanş, pirinç ağız (orijin duvar yüzeyi, ağız +x'te 0,14 m)
+    const cap = modelObj('su_girisi_kapak'); // zincirli toz kapağı: boru takılınca gizlenir
+    inlet.add(cap);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.45, 0.45), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(0.16, 0, 0);
+    inlet.add(hit);
+    inlet.position.set(side * (OH + 0.026), F + 0.42, iz);
+    inlet.rotation.y = side > 0 ? 0 : Math.PI;
+    inlet.userData.shell = true;
+    inlet.userData.cap = cap;
+    group.add(inlet);
+    interactable(inlet, { kind: 'hoseInlet', side });
+    hoseInlets.push({ group: inlet, side, cap, mouth: new THREE.Vector3(0.14, 0, 0) }); // mouth: ağzın inlet yerelindeki noktası
+  }
+  // SU DEPOSU: boru standının yakınında; üstte kapaklı huni, yanda su seviye camı (bkz. TrainInterior.setFuel)
   const tz = -len / 2 + 0.5; // ön duvara yakın, arada az boşluk
   const tank = new THREE.Group();
   tank.add(modelObj('su_deposu'));
   const tankLevel = modelObj('su_seviye'); // Blender: seviye çubuğu (orijin alt orta; scale.y ile dolar), cam yuvasına oturur
   tankLevel.position.set(-0.29, 0.13, 0);
   tank.add(tankLevel);
-  const tankHit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.62), new THREE.MeshBasicMaterial({ visible: false }));
-  tankHit.position.y = 0.5;
-  tank.add(tankHit);
   tank.position.set(HW - 0.3, F, tz);
   group.add(tank);
-  interactable(tank, { kind: 'waterTank' });
   car.blockers.push({ u0: len / 2 + tz - 0.3, u1: len / 2 + tz + 0.3, v0: HW - 0.62, v1: 1.4 });
   const gauge = createGauge();
   gauge.group.position.set(BX + BR + 0.02, F + 1.45, bz1 - 0.4);
@@ -732,7 +725,7 @@ function buildBoiler(car, skin, tex) {
   group.add(waterGauge.group);
   signalBoard(group, tex, -len / 2 + 0.08, 1);
   pullCord(group, 0.6, car);
-  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, waterTank: { level: tankLevel }, coalPile, seats: [] };
+  return { group, panes: glassPanes(group, len, windows, CAR.winW, car), lamps: lamps(group, len), gauges: [gauge], firebox: glowFire, fireDoor: doorPivot, fireMouth: door, waterGauge, waterTank: { level: tankLevel }, hoseStand, hoseInlets, coalPile, seats: [] };
 }
 
 function buildPassenger(car, skin, tex) {

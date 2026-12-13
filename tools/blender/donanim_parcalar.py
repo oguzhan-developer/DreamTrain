@@ -1,4 +1,4 @@
-"""Ortak donanım: kürek, bidon, levye, bilet koçanı, yangın söndürücü + standı, imdat ipi, maske kolisi, ilk yardım, stand modelleri.
+"""Ortak donanım: kürek, su borusu (kangal, rakor, stand, vagon su girişi), levye, bilet koçanı, yangın söndürücü + standı, imdat ipi, maske kolisi, ilk yardım, stand modelleri.
 three.js koordinatlarıyla yazılmıştır. Elde taşınan sürümler de aynı modellerdir."""
 from kabin_yardim import *
 
@@ -53,38 +53,6 @@ def kurek_komur():
     for i in range(4):
         blob('kor', (rng.uniform(-0.05, 0.05), 0.045 + rng.uniform(0, 0.012), rng.uniform(-0.82, -0.7)), rng.uniform(0.011, 0.016), kor, seed=70 + i, jitter=0.15)
     done(2500, 'kk_')
-
-
-def bidon():
-    # Orijin: tabanın ortası, yükseklik 0.3 (tel kulp tepe 0.44). Ağzı açık, içi boş (su ayrı model). Etiket +z'de.
-    # Beklenen bbox: x ±0.153, y 0..0.446, z ±0.14.
-    M = begin()
-    kirmizi = mat('bidon_kirmizi', '#b8372c', metal=0.3, rough=0.45)
-    celik = mat('kurek_celik', '#a4a8b2', metal=0.7, rough=0.4)
-    mavi = mat('etiket_mavi', '#4aa8e0', rough=0.4)
-    H, RT, RB = 0.3, 0.14, 0.115
-    lathe_v('govde', [(0.0, 0.0), (RB - 0.006, 0.0), (RB, 0.006), (RT, H), (RT - 0.005, H), (RB - 0.005, 0.012), (0.0, 0.012)], (0, 0, 0), kirmizi, sides=40, cap=False)
-    torusv('agiz_halka', RT - 0.002, 0.0085, (0, H, 0), celik, major=40, minor=10)
-    torusv('taban_halka', RB + 0.001, 0.006, (0, 0.007, 0), celik, major=40, minor=8)
-    rm = RB + (RT - RB) * 0.5 + 0.002
-    torusv('orta_bilezik', rm, 0.006, (0, H * 0.5, 0), celik, major=40, minor=8)
-    tube3('tel_kulp', [(RT * math.cos(math.radians(a)), H + RT * math.sin(math.radians(a)), 0) for a in range(0, 181, 10)], 0.006, celik, sides=8)
-    for sx in (-1, 1):
-        sphere3('kulak', 0.013, (sx * RT, H, 0), celik, segs=14, rings=8)
-    box_(M.pirinc, 'etiket_cerceve', (0.1, 0.09, 0.012), (0, H * 0.5, rm - 0.001), bevel=0.003)
-    box_(mavi, 'etiket', (0.082, 0.07, 0.004), (0, H * 0.5, rm + 0.0055), bevel=0.001, seg=1)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            sphere3('percin', 0.0045, (sx * 0.044, H * 0.5 + sy * 0.037, rm + 0.0075), M.pirinc, segs=8, rings=4)
-    done(4000, 'bd_')
-
-
-def bidon_su():
-    # Orijin: su diskinin merkezi (kod setFill ile y konumu ve xz ölçeğini ayarlar). r=0.128, kalınlık 0.004.
-    M = begin()
-    su = mat('su_saydam', '#4aa8e0', rough=0.15, emit='#1a4a70', emit_strength=1.0, alpha=0.92)
-    cylv('su', 0.128, 0.004, (0, 0, 0), su, sides=40, bevel=0.0008)
-    done(300, 'bs_')
 
 
 def levye():
@@ -356,20 +324,128 @@ def levye_standi():
     done(2500, 'ls_')
 
 
-def bidon_standi():
-    # Orijin: standın yereli (-z duvar, duvar yüzeyi z=-0.22, zemin y=0). Raf y 0.8, bidon rafın üstünde (y 0.8375).
-    # Beklenen bbox: x ±0.23, y 0..1.25, z -0.22..0.16.
+HORTUM = '#2f5444'  # su borusu kanvası (koyu yeşil); oyundaki esnek boru (WaterHoseView) aynı rengi kullanır
+
+
+def _rakor(M, z0, rubber):
+    """Pirinç boru rakoru: +z'ye bakan ağız (z0'da), arkada tırtıllı boru sapı ve kelepçe. three koordinatı."""
+    # lathe_z yüksekliği three -z yönünde artar: ağız z0'da (h=0), sap z0-0.075'e uzanır
+    lathe_z('rakor_govde', [(0.0, 0.075), (0.019, 0.075), (0.02, 0.07), (0.02, 0.035), (0.03, 0.03), (0.032, 0.022),
+                            (0.032, 0.0), (0.0, 0.0)], (0, 0, z0), M.pirinc, sides=28)
+    for k in range(4):  # boru sapındaki tırtıllar
+        lathe_z('rakor_tirtil', [(0.019, 0.0), (0.0215, 0.003), (0.019, 0.007)], (0, 0, z0 - 0.038 - k * 0.009), M.pirinc, sides=20, cap=False)
+    torusz('rakor_bilezik', 0.031, 0.0045, (0, 0, z0 - 0.012), M.pirinc, major=28, minor=8)
+    for a in (0, 180):  # takma kulakları
+        x, y = 0.036 * math.cos(math.radians(a)), 0.036 * math.sin(math.radians(a))
+        box_(M.pirinc, 'rakor_kulak', (0.018, 0.012, 0.016), (x, y, z0 - 0.01), bevel=0.003)
+    # kelepçe: boru sapını saran çelik bant ve vida
+    torusz('kelepce', 0.0215, 0.0035, (0, 0, z0 - 0.088), M.gri, major=24, minor=6)
+    box_(M.gri, 'kelepce_vida', (0.012, 0.01, 0.01), (0, 0.025, z0 - 0.088), bevel=0.002)
+    # rakora giren kısa boru ucu
+    cylz('boru_ucu', 0.019, 0.05, (0, 0, z0 - 0.11), rubber, sides=20)
+
+
+def boru_ucu():
+    # Su borusunun ucu: pirinç rakor. Orijin: rakor ağzının merkezi, ağız +z'ye bakar; boru -z'den gelir (z -0.135'te biter).
+    # Beklenen bbox: x/y ±0.045, z -0.135..0.
+    M = begin()
+    rubber = mat('hortum', HORTUM, rough=0.7)
+    _rakor(M, 0.0, rubber)
+    done(2200, 'bu_')
+
+
+def boru_kangal():
+    # Sarılı su borusu (standdaki ve eldeki kangal). Orijin: kangal ekseninin ortası; eksen three z (duvara dik).
+    # ~5 tur, yarıçap 0.19, kalınlık 0.13; iki uç rakorla aşağı sarkar. Beklenen bbox: x ±0.24, y -0.36..0.23, z ±0.09.
+    M = begin()
+    rubber = mat('hortum', HORTUM, rough=0.7)
+    R, r, turns, width = 0.19, 0.021, 4.75, 0.12  # 4.75 tur: iki uç kangalın farklı yerlerinden sarkar
+    pts = []
+    n = int(turns * 28)
+    for i in range(n + 1):
+        t = i / n
+        a = math.radians(-60) + t * turns * 2 * math.pi
+        rr = R - 0.006 * math.sin(t * math.pi * 7)  # sarımlar tam düzgün değil
+        pts.append((rr * math.cos(a), rr * math.sin(a), -width / 2 + width * t))
+    tube3('kangal', pts, r, rubber, sides=12)
+    # iki uç: kangaldan çıkıp aşağı sarkar, ucunda rakor (ağız aşağı)
+    for end, sx in ((pts[0], -1), (pts[-1], 1)):
+        x0, y0, z0 = end
+        tail = catmull([(x0, y0, z0), (x0 + sx * 0.04, y0 - 0.08, z0 + sx * 0.01), (x0 + sx * 0.05, y0 - 0.2, z0 + sx * 0.02)], per=6)
+        tube3('kangal_uc', tail, r, rubber, sides=12)
+        ex, ey, ez = tail[-1]
+        # rakor: ağzı aşağı (-y)
+        yb = ey - 0.07  # lathe_v profilindeki y mutlaktır
+        lathe_v('kangal_rakor', [(0.0, yb), (0.03, yb), (0.032, yb + 0.02), (0.03, yb + 0.03), (0.02, yb + 0.035), (0.02, yb + 0.07), (0.0, yb + 0.07)],
+                (ex, 0, ez), M.pirinc, sides=24)
+        torusv('kangal_bilezik', 0.031, 0.0045, (ex, ey - 0.06, ez), M.pirinc, major=24, minor=6)
+    # sarımları bir arada tutan iki deri kayış
+    for a in (90, 270):
+        x, y = (R + 0.005) * math.cos(math.radians(a)), (R + 0.005) * math.sin(math.radians(a))
+        box_(M.ahsap, 'kayis', (0.05, 0.012, width + 0.06), (x, y + (0.022 if a == 90 else -0.022), 0), bevel=0.003)
+    done(6000, 'bk_')
+
+
+def boru_standi():
+    # Kazan dairesi duvarındaki su borusu askısı. Orijin: standın yereli (-z duvar, duvar yüzeyi z=-0.22, zemin y=0).
+    # Kangal askının kolunda asılı durur: kangal merkezi (0, 1.12, -0.1) (oyunda boru_kangal buraya konur).
+    # Beklenen bbox: x ±0.24, y 0.62..1.42, z -0.22..0.05.
     M = begin()
     mavi = mat('etiket_mavi', '#4aa8e0', rough=0.4)
-    acik = mat('ahsap_acik', '#6a4428', rough=0.6)
-    box_(M.ahsap, 'plaka', (0.46, 0.46, 0.02), (0, 1.02, -0.21), bevel=0.004)
-    box_(acik, 'raf', (0.44, 0.035, 0.36), (0, 0.82, -0.03), bevel=0.004)
-    box_(M.demir, 'on_kenar', (0.44, 0.03, 0.02), (0, 0.855, 0.15), bevel=0.003)
+    box_(M.ahsap, 'plaka', (0.42, 0.72, 0.02), (0, 1.03, -0.21), bevel=0.004)
     for sx in (-1, 1):
-        box_(M.demir, 'on_ayak', (0.035, 0.82, 0.035), (sx * 0.2, 0.41, 0.13), bevel=0.005)
-        box_(M.demir, 'destek', (0.03, 0.34, 0.025), (sx * 0.2, 0.9, -0.09), bevel=0.004, rot=(-37, 0, 0))
         for sy in (-1, 1):
-            cylz('plaka_vida', 0.011, 0.006, (sx * 0.19, 1.02 + sy * 0.19, -0.197), M.pirinc, sides=12)
-    box_(M.pirinc, 'etiket', (0.14, 0.09, 0.004), (0, 1.12, -0.198), bevel=0.001, seg=1)
-    box_(mavi, 'etiket_ic', (0.09, 0.06, 0.004), (0, 1.12, -0.194), seg=1)
-    done(3000, 'bds_')
+            cylz('plaka_vida', 0.011, 0.006, (sx * 0.18, 1.03 + sy * 0.32, -0.197), M.pirinc, sides=12)
+    # askı kolu: duvardan çıkan dökme demir eyer; kangalın iç üst kenarı (y ≈ 1.12 + 0.19 - 0.021) üstüne oturur
+    yk = 1.12 + 0.19 - 0.045
+    box_(M.demir, 'aski_taban', (0.16, 0.12, 0.03), (0, yk + 0.01, -0.19), bevel=0.006)
+    box_(M.demir, 'aski_kol', (0.1, 0.03, 0.2), (0, yk, -0.09), bevel=0.006)
+    box_(M.demir, 'aski_dudak', (0.1, 0.06, 0.025), (0, yk + 0.025, 0.01), bevel=0.006)
+    for sx in (-1, 1):
+        box_(M.demir, 'aski_destek', (0.02, 0.14, 0.025), (sx * 0.04, yk - 0.06, -0.15), bevel=0.003, rot=(40, 0, 0))
+    # altta damlalık: kangaldan süzülen su için pirinç tava
+    box_(M.pirinc, 'damlalik', (0.36, 0.02, 0.14), (0, 0.66, -0.14), bevel=0.004)
+    box_(M.pirinc, 'damlalik_kenar', (0.36, 0.035, 0.012), (0, 0.675, -0.072), bevel=0.003)
+    for sx in (-1, 1):
+        box_(M.demir, 'damlalik_kol', (0.02, 0.02, 0.08), (sx * 0.15, 0.645, -0.18), bevel=0.003)
+    # mavi su damlası levhası (yazısız)
+    box_(M.pirinc, 'etiket', (0.11, 0.11, 0.004), (0, 1.32, -0.198), bevel=0.001, seg=1)
+    xy_extrude3('damla', [(0.0, 1.355), (0.02, 1.32), (0.022, 1.305), (0.012, 1.29), (0.0, 1.286), (-0.012, 1.29), (-0.022, 1.305), (-0.02, 1.32)],
+                -0.196, -0.192, mavi)
+    done(3000, 'bst_')
+
+
+def su_girisi():
+    # Kazan dairesi dış duvarındaki su alma ağzı (sağ duvar çerçevesi: duvar dış yüzü x=0, dışarı +x).
+    # Orijin: dış duvar yüzeyi, ağzın ekseni üzerinde. Ağız (borunun rakoru buraya takılır) +x'e bakar, x=0.14'te.
+    # Duvarın içine giden boru görünmez. Beklenen bbox: x 0..0.15, y -0.16..0.16, z -0.15..0.15.
+    M = begin()
+    mavi = mat('etiket_mavi', '#4aa8e0', rough=0.4)
+    # perçinli flanş levhası
+    box_(M.demir, 'flans', (0.02, 0.26, 0.26), (0.01, 0, 0), bevel=0.006)
+    rivets3('flans_percin', [((0.022, sy * 0.105, sz * 0.105), (1, 0, 0)) for sy in (-1, 1) for sz in (-1, 1)], M.pirinc, r=0.011, h=0.008)
+    # dirsekli boru: flanştan çıkar, ağız +x
+    cylx('giris_boru', 0.03, 0.08, (0.06, 0, 0), M.pirinc, sides=24)
+    cylx('giris_halka', 0.045, 0.024, (0.09, 0, 0), M.pirinc, sides=28, bevel=0.004)
+    cylx('giris_agiz', 0.036, 0.04, (0.12, 0, 0), M.pirinc, sides=28)
+    torusx('giris_bilezik', 0.037, 0.005, (0.138, 0, 0), M.pirinc, major=28, minor=8)
+    cylx('giris_ic', 0.024, 0.006, (0.139, 0, 0), M.demir, sides=20)
+    for sy in (-1, 1):  # rakor kulaklarının oturduğu yuvalar
+        box_(M.pirinc, 'giris_kulak', (0.022, 0.014, 0.018), (0.122, sy * 0.042, 0), bevel=0.003)
+    # mavi damla levhası (yazısız): ağzın üstünde
+    box_(M.pirinc, 'levha', (0.006, 0.07, 0.07), (0.021, 0.0, 0.0), bevel=0.001)
+    done(2500, 'sg_')
+
+
+def su_girisi_kapak():
+    # Su alma ağzının zincirli toz kapağı (boru takılı değilken ağızda). Orijin: su_girisi ile aynı.
+    # Beklenen bbox: x 0.13..0.17, y -0.16..0.05, z ±0.05.
+    M = begin()
+    cylx('kapak', 0.042, 0.026, (0.153, 0, 0), M.pirinc, sides=28, bevel=0.005)
+    cylx('kapak_ust', 0.03, 0.008, (0.17, 0, 0), M.pirinc, sides=24, bevel=0.002)
+    box_(M.pirinc, 'kapak_tutamak', (0.012, 0.05, 0.012), (0.175, 0, 0), bevel=0.003)
+    # zincir: kapaktan flanşa sarkan halkalar
+    for i in range(5):
+        t = i / 4
+        torusx('zincir', 0.008, 0.002, (0.14 - 0.1 * t, -0.04 - 0.09 * math.sin(t * math.pi * 0.8), 0.03), M.demir, major=8, minor=4)
+    done(1500, 'sgk_')

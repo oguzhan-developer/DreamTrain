@@ -1,2 +1,2 @@
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from donanim_parcalar import bidon_standi; bidon_standi()
+from donanim_parcalar import boru_ucu; boru_ucu()

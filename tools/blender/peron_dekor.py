@@ -278,7 +278,7 @@ def posta():
 
 
 def pinar():
-    """Taş su pınarı: arkada oymalı duvar, çanak havuz, pirinç musluk ve ince su akıntısı.
+    """Taş su pınarı: arkada oymalı duvar, çanak havuz, pirinç musluk (rakorlu ağız; el çarkı ve akıntı ayrı model).
     Orijin: havuz ekseninin x'i = 0 (kodda fx-0.1), duvar +x'te. Yükseklik 1.7."""
     begin()
     tas = mat('tas', '#cfc4b0', rough=0.85)
@@ -302,9 +302,37 @@ def pinar():
     # musluk: duvardan çıkıp aşağı bükülür
     tube3('musluk', [(wx - 0.08, 1.12, 0), (wx - 0.2, 1.12, 0), (wx - 0.26, 1.1, 0), (wx - 0.28, 1.05, 0)], 0.022, altin, sides=6)
     cylx('muslukbasi', 0.04, 0.05, (wx - 0.09, 1.12, 0), altin, sides=8)
-    sphere3('vana', 0.035, (wx - 0.1, 1.2, 0), altin, segs=8, rings=5)
-    cylv('akinti', 0.007, 0.5, (wx - 0.28, 0.8, 0), su, sides=5)
+    # vana mili yuvası (el çarkı ayrı model: pinar_vana, kod döndürür) ve musluk ağzındaki rakor dişi (su borusu buraya takılır)
+    cylv('vana_yuva', 0.02, 0.05, (wx - 0.15, 1.15, 0), altin, sides=10)
+    cylv('musluk_rakor', 0.03, 0.035, (wx - 0.28, 1.04, 0), altin, sides=12)
+    torusv('rakor_bilezik', 0.031, 0.005, (wx - 0.28, 1.025, 0), altin, major=14, minor=5)
     end('pinar_', 1400)
+
+
+def pinar_vana():
+    """Pınar musluğunun el çarkı (açınca/kapayınca kod y ekseninde döndürür). Orijin: çarkın mili üzerinde, mil yuvasının tepesi
+    (pınar yerelinde (0.07, 1.175, 0)). Beklenen bbox: x/z ±0.06, y 0..0.05."""
+    begin()
+    altin = mat('altin', GOLD, metal=0.8, rough=0.35)
+    kirmizi = mat('kirmizi', '#b8372c', rough=0.45, metal=0.2)
+    cylv('mil', 0.008, 0.035, (0, 0.0175, 0), altin, sides=10)
+    torusv('cark', 0.05, 0.007, (0, 0.035, 0), kirmizi, major=28, minor=8)
+    for k in range(4):
+        a = k * PI / 4
+        box3('kol', (0.1, 0.008, 0.01), (0, 0.035, 0), kirmizi, rot=(0, math.degrees(a), 0))
+    sphere3('gobek', 0.014, (0, 0.04, 0), altin, segs=10, rings=6)
+    end('pv_', 800)
+
+
+def pinar_akinti():
+    """Musluktan havuza akan su (vana açık ve boru takılı değilken görünür). Orijin: musluk ağzı (pınar yerelinde (-0.06, 1.02, 0)),
+    su aşağı (-y) 0.47 m akar; altta havuz yüzeyinde halka dalga. Beklenen bbox: x/z ±0.05, y -0.48..0."""
+    begin()
+    su = mat('su', '#9fd2ee', rough=0.08, metal=0.1)
+    lathe_v('akinti', [(0.0, 0.0), (0.016, 0.0), (0.012, -0.12), (0.01, -0.3), (0.011, -0.47), (0.0, -0.47)], (0, 0, 0), su, sides=10)
+    torusv('dalga', 0.035, 0.006, (0, -0.465, 0), su, major=16, minor=4)
+    torusv('dalga2', 0.065, 0.004, (0, -0.468, 0), su, major=20, minor=4)
+    end('pa_', 500)
 
 
 def tarti():

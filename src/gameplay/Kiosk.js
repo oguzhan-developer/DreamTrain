@@ -153,7 +153,7 @@ function openSign() {
 /**
  * Durağa büfe satıcısını, fiyat tabelasını ve "AÇIK" düzlemini ekler.
  * @param {{group:THREE.Group, decor:THREE.Group, px:number, W:number, H:number}} o
- * @returns kiosk: { vendor, board, bought, redraw(), react(name, secs), tick(dt), entry }
+ * @returns kiosk: { vendor, board, bought, redraw(), react(name, secs), tick(dt) }
  */
 export function createKiosk({ group, decor, px, W, H }) {
   const face = px + W;
@@ -204,14 +204,11 @@ export function createKiosk({ group, decor, px, W, H }) {
   group.add(hit);
   const vendor = { name: 'Satıcı Nuri', vendor: true, voicePitch: 0.85, holder, figure: obj, buys: bought, window: { x: face, z }, kiosk: null };
   hit.userData.interact = { kind: 'vendor', v: vendor };
-  // ad balonu (PlatformMode._tags) için kayıt biçimi: { fig, vendor }
-  const entry = { fig: holder, vendor: true, name: vendor.name };
   let t = Math.random() * 20;
   let faceLeft = 0;
   const arm = (obj.userData.limbs || []).find((l) => l.kind === 'arm' && l.side === 1);
   const kiosk = {
     vendor,
-    entry,
     board: { mesh, tex, canvas },
     bought,
     redraw,

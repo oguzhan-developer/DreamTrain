@@ -79,30 +79,6 @@
       1300
     ]
   },
-  "bidon": {
-    "lods": 2,
-    "tris": [
-      3596,
-      1614,
-      536
-    ]
-  },
-  "bidon_standi": {
-    "lods": 2,
-    "tris": [
-      1548,
-      700,
-      238
-    ]
-  },
-  "bidon_su": {
-    "lods": 2,
-    "tris": [
-      636,
-      286,
-      94
-    ]
-  },
   "bilet_kocani": {
     "lods": 2,
     "tris": [
@@ -117,6 +93,30 @@
       4804,
       2124,
       679
+    ]
+  },
+  "boru_kangal": {
+    "lods": 2,
+    "tris": [
+      5260,
+      2363,
+      788
+    ]
+  },
+  "boru_standi": {
+    "lods": 2,
+    "tris": [
+      2128,
+      972,
+      338
+    ]
+  },
+  "boru_ucu": {
+    "lods": 2,
+    "tris": [
+      2032,
+      914,
+      302
     ]
   },
   "bufe_tezgahi": {
@@ -276,7 +276,7 @@
   "dekor_pinar": {
     "lods": 0,
     "tris": [
-      740
+      880
     ]
   },
   "dekor_plaka": {
@@ -1227,6 +1227,18 @@
       100
     ]
   },
+  "pinar_akinti": {
+    "lods": 0,
+    "tris": [
+      368
+    ]
+  },
+  "pinar_vana": {
+    "lods": 0,
+    "tris": [
+      632
+    ]
+  },
   "posta_cuval": {
     "lods": 2,
     "tris": [
@@ -1333,6 +1345,22 @@
       714
     ]
   },
+  "su_girisi": {
+    "lods": 2,
+    "tris": [
+      1972,
+      886,
+      294
+    ]
+  },
+  "su_girisi_kapak": {
+    "lods": 2,
+    "tris": [
+      1332,
+      598,
+      242
+    ]
+  },
   "su_seviye": {
     "lods": 2,
     "tris": [
@@ -1358,9 +1386,9 @@
   "tampon_kosum": {
     "lods": 2,
     "tris": [
-      3088,
-      1355,
-      424
+      2536,
+      1105,
+      355
     ]
   },
   "tava": {

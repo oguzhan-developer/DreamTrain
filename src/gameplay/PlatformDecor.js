@@ -179,7 +179,7 @@ export function buildDecor(k) {
     bays.forEach((z, bi) => {
       const bz = z + 4;
       if (s > 0 && Math.abs(bz - 18) < 4.5) return; // büfenin önü: servis camı ve fiyat tabelası mobilyayla kapanmasın
-      const kind = ORDER[(bi + (s > 0 ? 3 : 0)) % 6];
+      const kind = ORDER[(bi + (s > 0 ? 3 : 4)) % 6]; // iki peronda da bir pınar kazan dairesinin hizasına düşer (su borusu erişimi)
       if (kind === 0 || kind === 3) {
         // dökme demir kıvrımlı ayaklı ahşap bank (5 çıta, arkalık, kolçak): oturulabilir
         const cx = px + W - 1.2;

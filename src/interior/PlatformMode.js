@@ -58,11 +58,11 @@ export class PlatformMode {
     return this.game.interior.layout.cars.slice(1).map((c) => c.uStart - CAR.gap / 2);
   }
 
-  /** Perondaki etkileşim hedefleri (bank, sefer tablosu, bekleyen yolcular, satıcı) */
+  /** Perondaki etkileşim hedefleri (bank, sefer tablosu, bekleyen yolcular, satıcı, pınar ve vanası) + kazan dairesinin dıştaki su alma ağzı */
   targets() {
     const s = this.game.fps.platform?.stop;
     if (!s) return [];
-    return s.group.children.filter((o) => o.userData.interact);
+    return [...s.group.children.filter((o) => o.userData.interact), ...(this.ig.hoseRig?.platformTargets() || [])];
   }
 
   // ---------------------------------------------------------------- kare güncellemesi
@@ -109,7 +109,6 @@ export class PlatformMode {
     const jump = fps.trans || fps.seated ? null : this._jumpPlan();
     stop.padHot = jump ? jump.from.side : 0; // üstünde durulan ve karşıya bakılan zıplatıcı parlar
     this.hint = fps.trans || fps.seated ? null : jump ? { act: 'jump', text: `${keyLabel(g.input.bindings.jump?.[0] || 'Space')} — Karşı perona zıpla`, dim: false } : this._platformHint(area, pl);
-    this._tags(stop, pl);
     // kalkış uyarısı
     const left = g.stops.departLeft(stop);
     this.left = stop.first ? null : left;
@@ -118,38 +117,6 @@ export class PlatformMode {
       g.sfx.whistle?.();
       this.ig.popup('Kalkışa 20 sn — trene dön!', 'warn');
     }
-  }
-
-  /** Bekleyen yolcuların (ve satıcının) başında ad/ikon balonu: yalnızca yakındayken (≤ 9 m) görünür */
-  _tags(stop, pl) {
-    for (const w of stop.waiting) this._tag(w, pl);
-    if (stop.kiosk) this._tag(stop.kiosk.entry, pl); // büfedeki satıcı Nuri
-  }
-
-  _tag(w, pl) {
-    if (!w.tag && w.fig.visible) {
-      const label = w.vendor ? '🛒 Satıcı Nuri' : w.clerk ? '🎫 Gişe Memuru' : `${w.variant === 'vip' ? '★' : w.variant === 'biome' ? '✦' : '•'} ${w.name || 'Yolcu'}`;
-      const c = document.createElement('canvas');
-      c.width = 320;
-      c.height = 64;
-      const x = c.getContext('2d');
-      x.fillStyle = 'rgba(30,20,44,0.78)';
-      x.beginPath();
-      x.roundRect(4, 4, 312, 56, 18);
-      x.fill();
-      x.font = 'bold 30px sans-serif';
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillStyle = '#fff3d6';
-      x.fillText(label, 160, 34, 296);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      w.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-      w.tag.scale.set(1.25, 0.25, 1);
-      w.tag.position.y = 2.05;
-      w.fig.add(w.tag);
-    }
-    if (w.tag) w.tag.visible = w.fig.visible && Math.hypot(w.fig.position.x - pl.pos.x, w.fig.position.z - pl.pos.z) < 9;
   }
 
   /** Oyuncunun büfe satıcısının servis camına uzaklığı (durak yerel koordinatında); bu durakta değilse 99 */
@@ -326,6 +293,7 @@ export class PlatformMode {
       if (!best || d < best.d) best = { u, d };
     }
     best ??= { u: g.interior.layout.cars[0].uCenter };
+    this.ig.retractHose?.(); // boru takılı kaldıysa standa döner
     this.board({ u: best.u }, { fade: true });
     this.ig.popup('Tren hareket etti — kapıya ışınlandın', 'warn');
   }
@@ -375,11 +343,11 @@ export class PlatformMode {
       if (k === 'platformBoard') {
         return true;
       }
-      if (k === 'platformWater') {
-        this.ig.useFountain(); // çeşme: eldeki boş bidonu doldurur (bidon yoksa bir şey olmaz)
+      if (k === 'platformWater' || k === 'fountainValve' || k === 'hoseInlet') {
+        this._hose(k, hv.info);
         return true;
       }
-      if (k === 'platformNpc') return true; // ilk sürümde diyalog yok; yalnızca ad etiketi
+      if (k === 'platformNpc') return true; // ilk sürümde diyalog yok
       if (k === 'booth') {
         if (this.vendorReach(hv.info.c)) this.ig._talkToClerk(hv.info.c); // gişe: koçan teslimi
         return true;
@@ -389,6 +357,7 @@ export class PlatformMode {
         return true;
       }
       if (!hv && this.act?.act === 'board') {
+        if (this.ig.hoseRig?.blocksBoard()) return true; // elde bir ucu takılı boru: önce bir yere takılmalı ya da çıkarılmalı
         this.board(this.act);
         return true;
       }
@@ -399,6 +368,27 @@ export class PlatformMode {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Su borusu (E / sol tık). Pınar ve su alma ağzı: takılı uç (eller boşken ya da öbür uç eldeyken) çıkarılır; değilse eldeki boru
+   * ucu takılır. Boş elle pınara: vana açılır/kapanır. Vana (el çarkı): her zaman açar/kapatır.
+   */
+  _hose(k, info) {
+    const rig = this.ig.hoseRig;
+    const h = this.ig.held?.type;
+    const holding = h === 'hose' || h === 'hoseEnd';
+    if (k === 'fountainValve') return rig.toggleValve(info.f);
+    const free = !h || h === 'hoseEnd'; // takılı uç eller boşken ya da öbür uç eldeyken çıkarılır
+    if (k === 'platformWater') {
+      if (rig.state.valve === info.f && free) return rig.detachFountain(info.f);
+      if (holding) return rig.attachFountain(info.f);
+      if (h) return this.game.sfx.invalid();
+      return rig.toggleValve(info.f);
+    }
+    if (rig.state.inlet === info.side && free) return rig.detachInlet(info.side);
+    if (holding) return rig.attachInlet(info.side);
+    this.game.sfx.invalid();
   }
 
   /** Bu banktaki tüm koltuklar dolu mu (oturan sakinler, yürüyüp ayırtanlar, oyuncu) */

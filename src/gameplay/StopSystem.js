@@ -3,7 +3,7 @@
 // Şalter çekilmezse frenleme noktası geçilince durak kaçar. Durunca yolcular iner/biner, satıcı gelir.
 import * as THREE from 'three';
 import { kit } from '../biomes/kit.js';
-import { modelParts } from '../core/AssetManager.js';
+import { modelParts, bakeModel } from '../core/AssetManager.js';
 import { buildPassengerFigure, buildNpcFigure } from './PassengerManager.js';
 import { PlatformLocals, LOCAL, benchSeats } from './PlatformLocals.js';
 import { newIdle, tickIdle, hipHeight, sitY, applySitLegs } from './PlatformIdle.js';
@@ -205,6 +205,7 @@ export class StopSystem {
       if (s.state === 'stopped') s.dwell += dt;
       this._animate(s, dt);
       this._tickDecor(s, dt, trainD);
+      this._tickFountains(s, dt);
       this._tickLocals(s, dt, trainD);
       if (rem < -STOP.length - 40) {
         this._dispose(s);
@@ -635,6 +636,7 @@ export class StopSystem {
     const biomeId = this.biomeAt(d);
     const catBench = Math.random() < 0.4 ? sh.benches[Math.floor(Math.random() * sh.benches.length)] : null; // istasyon kedisi: her durakta değil (%40)
     this._addHitboxes(g, sh, catBench);
+    const fountains = this._addFountains(g, sh);
     const decor = this._attachDecor(g, sh, biomeId, catBench);
     for (const s of [-1, 1]) {
       // istasyon tabelaları (iki yüzlü)
@@ -652,7 +654,7 @@ export class StopSystem {
     const lounge = this.stationLevel(name);
     const loungeMesh = lounge > 0 ? this._addLounge(g, lounge) : null;
     this.scene.add(g);
-    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(this.giftMul()), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, ...decor };
+    const stop = { no, d, name, group: g, state: 'ahead', announced: false, dwell: 0, waiting: [], walkers: [], gift: pickGift(this.giftMul()), area: sh.area, player: null, floaters, floatT: 0, catBench, benchList: sh.benches, fountains, ...decor };
     stop.kiosk = createKiosk({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H }); // büfedeki satıcı Nuri + fiyat tabelası (alış sayacı durağa özel)
     stop.booth = createBooth({ group: g, decor: decor.decor, px: STOP.platformX, W: PLATFORM_W, H: PLATFORM_H, no }); // sol peron gişesi: koçanlar burada, durağa özel alış oranıyla teslim edilir
     stop.pads = createJumpPads({ parent: decor.decor, px: STOP.platformX, H: PLATFORM_H }); // gişe ile büfe arasında karşılıklı zıplatıcılar (bkz. JumpPad.js)
@@ -899,7 +901,60 @@ export class StopSystem {
     };
     for (const b of sh.benches) if (b !== skipBench) mk('platformBench', { seat: b }, b.x, PLATFORM_H + 0.5, b.z, 0.7, 1.0, 1.9);
     for (const b of sh.boards) mk('platformBoard', { board: b }, b.x, PLATFORM_H + 1.45, b.z, 0.2, 0.9, 1.3);
-    for (const f of sh.fountains || []) mk('platformWater', {}, f.x, PLATFORM_H + 0.7, f.z, 0.9, 1.5, 0.9); // su vinci (pınar): kazan suyu
+    for (const f of sh.fountains || []) mk('platformWater', {}, f.x, PLATFORM_H + 0.7, f.z, 0.9, 1.5, 0.9); // su pınarı: vanası açılıp kapanır, su borusu musluğuna takılır
+  }
+
+  /**
+   * Durağa özel pınar durumu: her pınarın el çarkı (vana) ve musluktan akan su ayrı modellerdir (açılıp kapanınca oynar).
+   * Tıklama kutusu (platformWater) kendi pınar kaydını taşır. Pınar modeli sağ peron çerçevesinde; sol peronda Y'de π döner
+   * (yerel x aynalanır). Kayıt: { x, z, side, open, spout: {x,y,z} (musluk ağzı: su borusu rakoru buraya takılır), wheel, stream, spin }
+   */
+  _addFountains(g, sh) {
+    const out = [];
+    for (const f of sh.fountains || []) {
+      const s = f.side;
+      const ox = f.x - s * 0.1; // pınar modelinin orijini (PlatformDecor: X(fx - 0.1))
+      const rot = s < 0 ? Math.PI : 0;
+      const wheel = bakeModel('pinar_vana', [new THREE.Matrix4()], { distances: [12, 26] }) || new THREE.Group();
+      wheel.position.set(ox + s * 0.07, PLATFORM_H + 1.175, f.z);
+      wheel.rotation.y = rot;
+      const stream = bakeModel('pinar_akinti', [new THREE.Matrix4()], { distances: [1e6, 1e6] }) || new THREE.Group();
+      stream.position.set(ox - s * 0.06, PLATFORM_H + 1.02, f.z);
+      stream.visible = false;
+      g.add(wheel, stream);
+      const entry = { x: f.x, z: f.z, side: s, open: false, spout: { x: ox - s * 0.06, y: PLATFORM_H + 1.02, z: f.z }, wheel, stream, spin: 0, hose: false };
+      out.push(entry);
+      const hit = new THREE.Mesh(this._hitGeo, this._hitMat); // el çarkının tıklama kutusu (gövde kutusunun içinde; _findHover önceliği)
+      hit.position.set(wheel.position.x, wheel.position.y + 0.03, f.z);
+      hit.scale.set(0.2, 0.14, 0.2);
+      hit.userData.interact = { kind: 'fountainValve', f: entry };
+      g.add(hit);
+    }
+    for (const o of g.children) {
+      const it = o.userData.interact;
+      if (it?.kind !== 'platformWater') continue;
+      it.f = out.find((e) => Math.abs(e.x - o.position.x) < 0.01 && Math.abs(e.z - o.position.z) < 0.01) || null;
+    }
+    return out;
+  }
+
+  /** Pınarların kare güncellemesi: vana çarkı açılırken/kapanırken döner; boru takılı değilken açık musluktan su akar */
+  _tickFountains(s, dt) {
+    for (const f of s.fountains || []) {
+      const want = f.open ? 1 : 0;
+      if (f.spin !== want) {
+        f.spin = want > f.spin ? Math.min(1, f.spin + dt * 2.2) : Math.max(0, f.spin - dt * 2.2);
+        f.wheel.rotation.y = (f.side < 0 ? Math.PI : 0) - f.spin * Math.PI * 2.5; // iki buçuk tur: açık
+      }
+      const pour = f.open && !f.hose && f.spin > 0.4;
+      f.stream.visible = pour;
+      if (pour) {
+        const k = Math.min(1, (f.spin - 0.4) / 0.6);
+        f.streamT = (f.streamT || 0) + dt;
+        const w = 1 + Math.sin(f.streamT * 23) * 0.06;
+        f.stream.scale.set(k * w, 1, k * w);
+      }
+    }
   }
 
   _figure(variant, biome = null) {
