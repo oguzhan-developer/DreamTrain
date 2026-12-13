@@ -857,10 +857,40 @@
       284
     ]
   },
+  "ray_profil": {
+    "lods": 0,
+    "tris": [
+      104
+    ]
+  },
+  "ray_travers": {
+    "lods": 0,
+    "tris": [
+      156
+    ]
+  },
+  "ray_travers_uzak": {
+    "lods": 0,
+    "tris": [
+      52
+    ]
+  },
+  "ray_yatak": {
+    "lods": 0,
+    "tris": [
+      40
+    ]
+  },
   "sandvic_tabagi": {
     "lods": 0,
     "tris": [
       1252
+    ]
+  },
+  "sinyal_diregi": {
+    "lods": 0,
+    "tris": [
+      2088
     ]
   },
   "sinyal_panosu": {

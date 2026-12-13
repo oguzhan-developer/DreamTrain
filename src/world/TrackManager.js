@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CHUNK_SLOTS, CHUNK_LENGTH, CHUNKS_AHEAD, LANE_COUNT, laneX, GAME } from '../config/gameConfig.js';
 import { crossoverX, targetLane } from '../gameplay/TrackPath.js';
+import { merge, modelParts } from '../core/AssetManager.js';
 
 const GAUGE = 0.75; // ray yarı açıklığı
 const SLEEPER_STEP = 1.5;
@@ -56,6 +57,20 @@ function arrowTexture() {
   return t;
 }
 
+/**
+ * Blender modelini tek vertex-renkli geometriye çevirir ve gerçek ölçüsüne böler (sx, sy, sz): örnek matrisleri
+ * eskiden birim kutuya verdikleri ölçekle modeli gerçek boyutuna getirir. Model renkleri gölge çarpanıdır,
+ * örnek rengiyle (biyom paleti) çarpılır. Model yoksa görünmez boş geometri.
+ */
+function unitModel(name, sx = 1, sy = 1, sz = 1) {
+  const parts = modelParts(name);
+  if (!parts) return new THREE.BufferGeometry();
+  const g = merge(parts);
+  g.scale(1 / sx, 1 / sy, 1 / sz);
+  g.computeBoundingSphere();
+  return g;
+}
+
 function makeInstanced(geo, mat, count, { colors = true } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -83,31 +98,36 @@ export class TrackManager {
     this.group = new THREE.Group();
     this.group.name = 'track';
     scene.add(this.group);
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.3 });
-    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.05, roughness: 0.9 });
+    const box = new THREE.BoxGeometry(1, 1, 1); // yalnız parlayan şerit (efekt)
+    // Blender modelleri (tools/blender/ray_parcalar.py): örnek ölçekleri birim kutu ölçüsüyle aynı kalır
+    const railGeo = unitModel('ray_profil', 0.12, 0.2, 1);
+    const sleeperGeo = unitModel('ray_travers', 2.3, 0.14, 0.38);
+    const farSleeperGeo = unitModel('ray_travers_uzak', 2.3, 0.14, 0.38);
+    const bedGeo = unitModel('ray_yatak', 2.9, 0.2, 1);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.35, vertexColors: true }); // ortam haritası yok: yüksek metallik rayı karartır
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.05, roughness: 0.9, vertexColors: true });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true });
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 1, transparent: true, opacity: 0.92 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 1, transparent: true, opacity: 0.92, vertexColors: true });
 
     // Düz raylar: slot başına şerit × (2 ray + 2 ışık + 1 yatak + traversler)
     this.sleepersPerLane = Math.ceil(90 / SLEEPER_STEP);
-    this.rails = makeInstanced(box, railMat, CHUNK_SLOTS * LANE_COUNT * 2);
+    this.rails = makeInstanced(railGeo, railMat, CHUNK_SLOTS * LANE_COUNT * 2);
     this.glows = makeInstanced(box, glowMat, CHUNK_SLOTS * LANE_COUNT * 2);
-    this.beds = makeInstanced(box, bedMat, CHUNK_SLOTS * LANE_COUNT);
-    this.sleepers = makeInstanced(box, sleeperMat, CHUNK_SLOTS * LANE_COUNT * this.sleepersPerLane);
+    this.beds = makeInstanced(bedGeo, bedMat, CHUNK_SLOTS * LANE_COUNT);
+    this.sleepers = makeInstanced(sleeperGeo, sleeperMat, CHUNK_SLOTS * LANE_COUNT * this.sleepersPerLane);
     this.sleepers.receiveShadow = true;
     this.beds.receiveShadow = true;
 
     // Çapraz raylar
-    this.xRails = makeInstanced(box, railMat, MAX_CROSS * 2 * SEGMENTS);
+    this.xRails = makeInstanced(railGeo, railMat, MAX_CROSS * 2 * SEGMENTS);
     this.xGlows = makeInstanced(box, glowMat, MAX_CROSS * 2 * SEGMENTS);
-    this.xSleepers = makeInstanced(box, sleeperMat, MAX_CROSS * SEGMENTS);
+    this.xSleepers = makeInstanced(sleeperGeo, sleeperMat, MAX_CROSS * SEGMENTS);
     this.xSlots = new Array(MAX_CROSS).fill(null);
 
     // Durak boğazları: dış raylar orta raya birleşir, çıkışta yeniden ayrılır (durak başına 4 çapraz: 2 giriş + 2 çıkış)
-    this.sRails = makeInstanced(box, railMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
+    this.sRails = makeInstanced(railGeo, railMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
     this.sGlows = makeInstanced(box, glowMat, MAX_THROATS * 4 * 2 * THROAT_SEGS);
-    this.sSleepers = makeInstanced(box, sleeperMat, MAX_THROATS * 4 * THROAT_SEGS);
+    this.sSleepers = makeInstanced(sleeperGeo, sleeperMat, MAX_THROATS * 4 * THROAT_SEGS);
     this.throats = new Array(MAX_THROATS).fill(null);
     this.gaps = []; // dış şeritlerin çizilmediği aralıklar { d0, d1, stopD }
     this.slotRange = new Array(CHUNK_SLOTS).fill(null);
@@ -118,15 +138,16 @@ export class TrackManager {
     this.arrowMat = new THREE.MeshBasicMaterial({ map: arrowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
     this.arrows = makeInstanced(arrowGeo, this.arrowMat, MAX_ARROWS);
     this.arrows.renderOrder = 4;
-    this.posts = makeInstanced(new THREE.CylinderGeometry(0.12, 0.16, 1, 8), new THREE.MeshStandardMaterial({ color: 0x3a3a44, metalness: 0.6, roughness: 0.4 }), MAX_ZONES, { colors: false });
+    // Sinyal direği (Blender, orijin zeminde; lamba küresi 3.4 m'de direğin plakasının önünde parlar)
+    this.posts = makeInstanced(unitModel('sinyal_diregi'), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.5, vertexColors: true }), MAX_ZONES, { colors: false });
     this.lamps = makeInstanced(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_ZONES);
     this.zoneSlots = new Array(MAX_ZONES).fill(null);
 
     // Uzak raylar: yüklenen son chunk'tan ufka kadar (sis içinde kaybolur), yalnızca ufuk 90 m kayınca yeniden dizilir
-    this.farRails = makeInstanced(box, railMat, LANE_COUNT * 2);
+    this.farRails = makeInstanced(railGeo, railMat, LANE_COUNT * 2);
     this.farGlows = makeInstanced(box, glowMat, LANE_COUNT * 2);
-    this.farBeds = makeInstanced(box, bedMat, LANE_COUNT);
-    this.farSleepers = makeInstanced(box, sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
+    this.farBeds = makeInstanced(bedGeo, bedMat, LANE_COUNT);
+    this.farSleepers = makeInstanced(farSleeperGeo, sleeperMat, LANE_COUNT * Math.ceil(FAR_LEN / FAR_SLEEPER));
     this.farFrom = null;
     this.group.add(this.farRails, this.farGlows, this.farBeds, this.farSleepers);
     this.group.add(this.rails, this.glows, this.beds, this.sleepers, this.xRails, this.xGlows, this.xSleepers, this.sRails, this.sGlows, this.sSleepers, this.arrows, this.posts, this.lamps);
@@ -385,7 +406,7 @@ export class TrackManager {
       m.instanceColor.needsUpdate = true;
     }
     // sinyal direği (sağ taraf)
-    setInst(this.posts, entry.zi, laneX(2) + 3.2, 1.6 + yOff, -(z.d - 18), 0, 1, 3.2, 1);
+    setInst(this.posts, entry.zi, laneX(2) + 3.2, yOff, -(z.d - 18), 0, 1, 1, 1);
     this.posts.instanceMatrix.needsUpdate = true;
   }
 
