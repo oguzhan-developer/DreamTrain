@@ -1,0 +1,530 @@
+{
+ "_doc": "Üretici: node tools/blender/dump_car_params.mjs. Elle düzenlemeyin. Eksen: x yanal, z vagon boyu (ön -len/2), dikey zeminden.",
+ "car": {
+  "height": 3.2,
+  "winSill": 0.85,
+  "winTop": 2.35,
+  "wall": 0.12,
+  "doorHalf": 0.55,
+  "outerExtra": 0.15,
+  "gap": 1.3,
+  "floorY": 1.05
+ },
+ "shells": {
+  "cab": {
+   "type": "cab",
+   "len": 6,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    0.4
+   ],
+   "winW": 1.8,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "glass"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": 0.4,
+     "w": 1.8
+    },
+    {
+     "side": 1,
+     "z": 0.4,
+     "w": 1.8
+    }
+   ]
+  },
+  "boiler": {
+   "type": "boiler",
+   "len": 7,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    1.6
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": 1.6,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 1.6,
+     "w": 1.6
+    }
+   ]
+  },
+  "passenger": {
+   "type": "passenger",
+   "len": 10,
+   "hw": 1.6,
+   "oh": 1.75,
+   "windows": [
+    -3.15,
+    -1.05,
+    1.05,
+    3.15
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -3.15,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": -1.05,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 1.05,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 3.15,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -3.15,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -1.05,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 1.05,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 3.15,
+     "w": 1.6
+    }
+   ]
+  },
+  "dining": {
+   "type": "dining",
+   "len": 10,
+   "hw": 1.6,
+   "oh": 1.75,
+   "windows": [
+    -2.4,
+    0,
+    2.4
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 2.4,
+     "w": 1.6
+    }
+   ]
+  },
+  "observation": {
+   "type": "observation",
+   "len": 9,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    -3.4,
+    -1.7,
+    0,
+    1.7,
+    3.4
+   ],
+   "winW": 1.58,
+   "glassRoof": true,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -3.4,
+     "w": 1.58
+    },
+    {
+     "side": -1,
+     "z": -1.7,
+     "w": 1.58
+    },
+    {
+     "side": -1,
+     "z": 0,
+     "w": 1.58
+    },
+    {
+     "side": -1,
+     "z": 1.7,
+     "w": 1.58
+    },
+    {
+     "side": -1,
+     "z": 3.4,
+     "w": 1.58
+    },
+    {
+     "side": 1,
+     "z": -3.4,
+     "w": 1.58
+    },
+    {
+     "side": 1,
+     "z": -1.7,
+     "w": 1.58
+    },
+    {
+     "side": 1,
+     "z": 0,
+     "w": 1.58
+    },
+    {
+     "side": 1,
+     "z": 1.7,
+     "w": 1.58
+    },
+    {
+     "side": 1,
+     "z": 3.4,
+     "w": 1.58
+    }
+   ]
+  },
+  "collection": {
+   "type": "collection",
+   "len": 8,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    -2.4,
+    0,
+    2.4
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 2.4,
+     "w": 1.6
+    }
+   ]
+  },
+  "collection_son": {
+   "type": "collection",
+   "len": 8,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    -2.4,
+    0,
+    2.4
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "glass"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -2.4,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 2.4,
+     "w": 1.6
+    }
+   ]
+  },
+  "vip": {
+   "type": "vip",
+   "len": 10,
+   "hw": 1.6,
+   "oh": 1.75,
+   "windows": [
+    -3.15,
+    -1.05,
+    1.05,
+    3.15
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -3.15,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": -1.05,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 1.05,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 3.15,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -3.15,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -1.05,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 1.05,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 3.15,
+     "w": 1.6
+    }
+   ]
+  },
+  "post": {
+   "type": "post",
+   "len": 8,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [
+    -2.1,
+    0,
+    2.1
+   ],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": [
+    {
+     "side": -1,
+     "z": -2.1,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": -1,
+     "z": 2.1,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": -2.1,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 0,
+     "w": 1.6
+    },
+    {
+     "side": 1,
+     "z": 2.1,
+     "w": 1.6
+    }
+   ]
+  },
+  "freight": {
+   "type": "freight",
+   "len": 8,
+   "hw": 1.3,
+   "oh": 1.45,
+   "windows": [],
+   "winW": 1.6,
+   "glassRoof": false,
+   "ends": [
+    {
+     "z": -1,
+     "kind": "door"
+    },
+    {
+     "z": 1,
+     "kind": "door"
+    }
+   ],
+   "panes": []
+  }
+ }
+}

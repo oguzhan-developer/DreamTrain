@@ -1,10 +1,114 @@
 {
+  "adisyon_standi": {
+    "lods": 2,
+    "tris": [
+      1228,
+      550,
+      180
+    ]
+  },
+  "ariza_lambasi": {
+    "lods": 0,
+    "tris": [
+      2268
+    ]
+  },
+  "ates_isigi": {
+    "lods": 2,
+    "tris": [
+      432,
+      190,
+      48
+    ]
+  },
+  "ates_kapagi": {
+    "lods": 2,
+    "tris": [
+      2926,
+      1316,
+      440
+    ]
+  },
   "bagaj_rafi": {
     "lods": 2,
     "tris": [
       4012,
       1804,
       558
+    ]
+  },
+  "battaniye": {
+    "lods": 0,
+    "tris": [
+      736
+    ]
+  },
+  "bavul_aluminyum": {
+    "lods": 0,
+    "tris": [
+      940
+    ]
+  },
+  "bavul_deri": {
+    "lods": 0,
+    "tris": [
+      1044
+    ]
+  },
+  "bavul_el": {
+    "lods": 0,
+    "tris": [
+      1244
+    ]
+  },
+  "bavul_kumas": {
+    "lods": 0,
+    "tris": [
+      556
+    ]
+  },
+  "bavul_sert": {
+    "lods": 0,
+    "tris": [
+      776
+    ]
+  },
+  "bavul_tekerlekli": {
+    "lods": 0,
+    "tris": [
+      1300
+    ]
+  },
+  "bidon": {
+    "lods": 2,
+    "tris": [
+      3596,
+      1614,
+      536
+    ]
+  },
+  "bidon_standi": {
+    "lods": 2,
+    "tris": [
+      1548,
+      700,
+      238
+    ]
+  },
+  "bidon_su": {
+    "lods": 2,
+    "tris": [
+      636,
+      286,
+      94
+    ]
+  },
+  "bilet_kocani": {
+    "lods": 2,
+    "tris": [
+      1028,
+      442,
+      143
     ]
   },
   "boji": {
@@ -31,12 +135,42 @@
       307
     ]
   },
+  "cay_takimi": {
+    "lods": 0,
+    "tris": [
+      1424
+    ]
+  },
   "dis_vagon": {
     "lods": 2,
     "tris": [
       7852,
       3522,
       961
+    ]
+  },
+  "dis_vagon_siluet": {
+    "lods": 0,
+    "tris": [
+      756
+    ]
+  },
+  "dis_vagon_tekerlek": {
+    "lods": 0,
+    "tris": [
+      1864
+    ]
+  },
+  "dolap_kanadi_a": {
+    "lods": 0,
+    "tris": [
+      1404
+    ]
+  },
+  "dolap_kanadi_b": {
+    "lods": 0,
+    "tris": [
+      1404
     ]
   },
   "durak_salteri_govde": {
@@ -47,6 +181,30 @@
       376
     ]
   },
+  "durak_salteri_kol": {
+    "lods": 2,
+    "tris": [
+      2260,
+      1016,
+      338
+    ]
+  },
+  "durak_salteri_lamba": {
+    "lods": 2,
+    "tris": [
+      360,
+      162,
+      54
+    ]
+  },
+  "durak_salteri_simge": {
+    "lods": 2,
+    "tris": [
+      1052,
+      472,
+      148
+    ]
+  },
   "fener": {
     "lods": 2,
     "tris": [
@@ -55,12 +213,74 @@
       1462
     ]
   },
+  "gaz_kolu_dugme": {
+    "lods": 2,
+    "tris": [
+      376,
+      168,
+      56
+    ]
+  },
+  "gaz_kolu_govde": {
+    "lods": 2,
+    "tris": [
+      2452,
+      1102,
+      358
+    ]
+  },
+  "gaz_kolu_sap": {
+    "lods": 2,
+    "tris": [
+      3254,
+      1464,
+      488
+    ]
+  },
+  "gosterge_ayagi": {
+    "lods": 2,
+    "tris": [
+      1116,
+      500,
+      166
+    ]
+  },
+  "gosterge_basinc": {
+    "lods": 2,
+    "tris": [
+      2664,
+      1168,
+      379
+    ]
+  },
+  "gosterge_ibre": {
+    "lods": 2,
+    "tris": [
+      96,
+      54,
+      30
+    ]
+  },
+  "gosterge_su": {
+    "lods": 2,
+    "tris": [
+      2556,
+      1120,
+      363
+    ]
+  },
   "gozlem_harita_sehpasi": {
     "lods": 2,
     "tris": [
       4232,
       2134,
       1014
+    ]
+  },
+  "gozlem_kamera": {
+    "lods": 0,
+    "tris": [
+      2048
     ]
   },
   "gozlem_kanepe": {
@@ -95,6 +315,50 @@
       396
     ]
   },
+  "hediye_sandigi": {
+    "lods": 0,
+    "tris": [
+      1036
+    ]
+  },
+  "ilk_yardim_cantasi": {
+    "lods": 0,
+    "tris": [
+      984
+    ]
+  },
+  "ilkyardim_cantasi": {
+    "lods": 2,
+    "tris": [
+      1604,
+      718,
+      236
+    ]
+  },
+  "ilkyardim_panosu": {
+    "lods": 2,
+    "tris": [
+      2072,
+      928,
+      294
+    ]
+  },
+  "imdat_ipi": {
+    "lods": 2,
+    "tris": [
+      2666,
+      1196,
+      398
+    ]
+  },
+  "kabin_hali": {
+    "lods": 2,
+    "tris": [
+      1808,
+      789,
+      167
+    ]
+  },
   "kabin_ici": {
     "lods": 2,
     "tris": [
@@ -109,6 +373,108 @@
       8224,
       3689,
       1244
+    ]
+  },
+  "kabuk_boiler": {
+    "lods": 0,
+    "tris": [
+      5024
+    ]
+  },
+  "kabuk_cab": {
+    "lods": 0,
+    "tris": [
+      4292
+    ]
+  },
+  "kabuk_collection": {
+    "lods": 0,
+    "tris": [
+      5840
+    ]
+  },
+  "kabuk_collection_son": {
+    "lods": 0,
+    "tris": [
+      5576
+    ]
+  },
+  "kabuk_dining": {
+    "lods": 0,
+    "tris": [
+      6592
+    ]
+  },
+  "kabuk_freight": {
+    "lods": 0,
+    "tris": [
+      5384
+    ]
+  },
+  "kabuk_observation": {
+    "lods": 0,
+    "tris": [
+      5704
+    ]
+  },
+  "kabuk_passenger": {
+    "lods": 0,
+    "tris": [
+      6808
+    ]
+  },
+  "kabuk_post": {
+    "lods": 0,
+    "tris": [
+      5840
+    ]
+  },
+  "kabuk_vip": {
+    "lods": 0,
+    "tris": [
+      6808
+    ]
+  },
+  "kayar_kapi_kanadi": {
+    "lods": 0,
+    "tris": [
+      3080
+    ]
+  },
+  "kayip_ayi": {
+    "lods": 0,
+    "tris": [
+      1028
+    ]
+  },
+  "kayip_defter": {
+    "lods": 0,
+    "tris": [
+      300
+    ]
+  },
+  "kayip_gozluk": {
+    "lods": 0,
+    "tris": [
+      1164
+    ]
+  },
+  "kayip_saat": {
+    "lods": 0,
+    "tris": [
+      1548
+    ]
+  },
+  "kayip_sapka": {
+    "lods": 0,
+    "tris": [
+      934
+    ]
+  },
+  "kayip_semsiye": {
+    "lods": 0,
+    "tris": [
+      1612
     ]
   },
   "kazan": {
@@ -141,6 +507,18 @@
       700,
       279,
       119
+    ]
+  },
+  "kiler_kanadi_a": {
+    "lods": 0,
+    "tris": [
+      1496
+    ]
+  },
+  "kiler_kanadi_b": {
+    "lods": 0,
+    "tris": [
+      1496
     ]
   },
   "koleksiyon_aplik": {
@@ -179,6 +557,24 @@
       838
     ]
   },
+  "koleksiyon_kupa": {
+    "lods": 0,
+    "tris": [
+      1296
+    ]
+  },
+  "koleksiyon_kupa_kilitli": {
+    "lods": 0,
+    "tris": [
+      436
+    ]
+  },
+  "koleksiyon_maket": {
+    "lods": 0,
+    "tris": [
+      1478
+    ]
+  },
   "koleksiyon_vitrin": {
     "lods": 2,
     "tris": [
@@ -193,6 +589,14 @@
       4636,
       3248,
       1872
+    ]
+  },
+  "komur_yigini": {
+    "lods": 2,
+    "tris": [
+      620,
+      278,
+      73
     ]
   },
   "komurluk": {
@@ -211,12 +615,70 @@
       365
     ]
   },
+  "koruk_kapi_kanadi": {
+    "lods": 0,
+    "tris": [
+      2672
+    ]
+  },
+  "kurek": {
+    "lods": 2,
+    "tris": [
+      2128,
+      956,
+      317
+    ]
+  },
+  "kurek_komur": {
+    "lods": 2,
+    "tris": [
+      480,
+      214,
+      57
+    ]
+  },
+  "kurek_standi": {
+    "lods": 2,
+    "tris": [
+      2244,
+      1008,
+      334
+    ]
+  },
+  "levye": {
+    "lods": 2,
+    "tris": [
+      1456,
+      654,
+      216
+    ]
+  },
+  "levye_standi": {
+    "lods": 2,
+    "tris": [
+      1184,
+      530,
+      176
+    ]
+  },
+  "loko_biyel": {
+    "lods": 0,
+    "tris": [
+      904
+    ]
+  },
   "loko_govde": {
     "lods": 2,
     "tris": [
       23750,
       10579,
       3349
+    ]
+  },
+  "loko_piston": {
+    "lods": 0,
+    "tris": [
+      472
     ]
   },
   "loko_tekerlek_buyuk": {
@@ -243,12 +705,88 @@
       1993
     ]
   },
+  "makas_kolu_govde": {
+    "lods": 2,
+    "tris": [
+      2616,
+      1174,
+      384
+    ]
+  },
+  "makas_kolu_sap": {
+    "lods": 2,
+    "tris": [
+      3640,
+      1638,
+      546
+    ]
+  },
+  "makas_kolu_topuz": {
+    "lods": 2,
+    "tris": [
+      1192,
+      536,
+      178
+    ]
+  },
   "makinist_koltugu": {
     "lods": 2,
     "tris": [
       4402,
       2611,
       783
+    ]
+  },
+  "malzeme_cuval": {
+    "lods": 0,
+    "tris": [
+      588
+    ]
+  },
+  "malzeme_kavanoz": {
+    "lods": 0,
+    "tris": [
+      844
+    ]
+  },
+  "malzeme_kutu": {
+    "lods": 0,
+    "tris": [
+      120
+    ]
+  },
+  "malzeme_sepet": {
+    "lods": 0,
+    "tris": [
+      916
+    ]
+  },
+  "malzeme_sise": {
+    "lods": 0,
+    "tris": [
+      728
+    ]
+  },
+  "maske_destesi": {
+    "lods": 2,
+    "tris": [
+      1072,
+      466,
+      148
+    ]
+  },
+  "maske_kolisi": {
+    "lods": 2,
+    "tris": [
+      4484,
+      2026,
+      690
+    ]
+  },
+  "ocak_gozu": {
+    "lods": 0,
+    "tris": [
+      2096
     ]
   },
   "ocak_tezgahi": {
@@ -273,6 +811,12 @@
       3072,
       1386,
       461
+    ]
+  },
+  "pencere_tahtasi": {
+    "lods": 0,
+    "tris": [
+      720
     ]
   },
   "posta_cuval": {
@@ -307,12 +851,62 @@
       1310
     ]
   },
+  "raptiye": {
+    "lods": 0,
+    "tris": [
+      284
+    ]
+  },
+  "sandvic_tabagi": {
+    "lods": 0,
+    "tris": [
+      1252
+    ]
+  },
+  "sinyal_panosu": {
+    "lods": 2,
+    "tris": [
+      1776,
+      798,
+      262
+    ]
+  },
+  "sondurucu": {
+    "lods": 2,
+    "tris": [
+      3834,
+      1726,
+      564
+    ]
+  },
+  "sondurucu_standi": {
+    "lods": 2,
+    "tris": [
+      1964,
+      900,
+      316
+    ]
+  },
   "su_deposu": {
     "lods": 2,
     "tris": [
       4996,
       2829,
       714
+    ]
+  },
+  "su_seviye": {
+    "lods": 2,
+    "tris": [
+      44,
+      18,
+      6
+    ]
+  },
+  "tahta": {
+    "lods": 0,
+    "tris": [
+      568
     ]
   },
   "tahta_yigini": {
@@ -329,6 +923,18 @@
       3088,
       1355,
       424
+    ]
+  },
+  "tava": {
+    "lods": 0,
+    "tris": [
+      1036
+    ]
+  },
+  "tava_parca": {
+    "lods": 0,
+    "tris": [
+      680
     ]
   },
   "tavan_lambasi": {
@@ -369,6 +975,12 @@
       1200
     ]
   },
+  "yemek_tepsisi": {
+    "lods": 0,
+    "tris": [
+      1452
+    ]
+  },
   "yemekli_ici": {
     "lods": 2,
     "tris": [
@@ -385,12 +997,24 @@
       505
     ]
   },
+  "yuk_havalandirma": {
+    "lods": 0,
+    "tris": [
+      1060
+    ]
+  },
   "yuk_palet": {
     "lods": 2,
     "tris": [
       644,
       306,
       150
+    ]
+  },
+  "yuk_pano": {
+    "lods": 0,
+    "tris": [
+      620
     ]
   },
   "yuk_raf": {
@@ -415,6 +1039,72 @@
       3976,
       2031,
       576
+    ]
+  },
+  "yukselt_baslik": {
+    "lods": 0,
+    "tris": [
+      428
+    ]
+  },
+  "yukselt_hali": {
+    "lods": 0,
+    "tris": [
+      1136
+    ]
+  },
+  "yukselt_kilif": {
+    "lods": 0,
+    "tris": [
+      532
+    ]
+  },
+  "yukselt_lamba": {
+    "lods": 0,
+    "tris": [
+      1320
+    ]
+  },
+  "yukselt_ortu": {
+    "lods": 0,
+    "tris": [
+      2064
+    ]
+  },
+  "yukselt_ortu_ince": {
+    "lods": 0,
+    "tris": [
+      2064
+    ]
+  },
+  "yukselt_perde": {
+    "lods": 0,
+    "tris": [
+      2528
+    ]
+  },
+  "yukselt_samdan": {
+    "lods": 0,
+    "tris": [
+      612
+    ]
+  },
+  "yukselt_sarkit": {
+    "lods": 0,
+    "tris": [
+      1404
+    ]
+  },
+  "yukselt_tabak": {
+    "lods": 0,
+    "tris": [
+      1800
+    ]
+  },
+  "yukselt_vazo": {
+    "lods": 0,
+    "tris": [
+      976
     ]
   }
 }

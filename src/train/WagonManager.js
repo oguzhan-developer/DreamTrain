@@ -1,50 +1,25 @@
 // Vagonlar: yol geçmişini izleyerek trenin arkasından fiziksel olarak takip eder (dönüşlerde doğal gecikme).
 // Hasar alındığında son vagon kopar, raylarda savrulup geride kaybolur.
+// Vagon gövdesi (dis_vagon), tekerlekler (dis_vagon_tekerlek) ve pencere silüetleri (dis_vagon_siluet) Blender modelleridir;
+// model yüklenemezse görsel çizilmez (vagon grupları ve hareket mantığı yer tutucu olarak çalışır).
 import * as THREE from 'three';
-import { part, merge, PRIM, hasModel, modelGeometries } from '../core/AssetManager.js';
+import { hasModel, modelGeometries } from '../core/AssetManager.js';
 import { GAME } from '../config/gameConfig.js';
 
-const W = 0xffffff;
-const G = 0xc0c0c0;
 const WAGON_LEN = 8.2;
 const SILHOUETTES = 6;
 
-function buildWagonGeometry() {
-  const body = [];
-  const dark = [];
-  const trim = [];
-  const glow = [];
-  body.push(part(PRIM.box, W, { p: [0, 2.25, 0], s: [2.5, 2.1, WAGON_LEN] }));
-  body.push(part(new THREE.CylinderGeometry(1.55, 1.55, WAGON_LEN, 24, 1, false, -0.85, 1.7).rotateX(Math.PI / 2), G, { p: [0, 2.0, 0] }));
-  dark.push(part(PRIM.box, W, { p: [0, 1.1, 0], s: [2.2, 0.35, WAGON_LEN + 0.2] }));
-  dark.push(part(PRIM.box, G, { p: [0, 3.62, 0], s: [1.2, 0.18, WAGON_LEN - 1] }));
-  for (const sx of [-1, 1]) {
-    trim.push(part(PRIM.box, W, { p: [sx * 1.27, 1.45, 0], s: [0.04, 0.1, WAGON_LEN] }));
-    trim.push(part(PRIM.box, W, { p: [sx * 1.27, 3.25, 0], s: [0.04, 0.08, WAGON_LEN] }));
-    for (let i = 0; i < 5; i++) {
-      const z = -3.1 + i * 1.55;
-      glow.push(part(PRIM.box, W, { p: [sx * 1.255, 2.45, z], s: [0.04, 0.9, 1.05] }));
-      trim.push(part(PRIM.box, W, { p: [sx * 1.262, 2.45, z], s: [0.02, 1.02, 1.17] }));
-    }
-  }
-  // Kapılar uçlarda, bağlantı
-  dark.push(part(PRIM.box, G, { p: [0, 2.1, -WAGON_LEN / 2 - 0.1], s: [1.1, 1.9, 0.12] }));
-  dark.push(part(PRIM.box, G, { p: [0, 2.1, WAGON_LEN / 2 + 0.1], s: [1.1, 1.9, 0.12] }));
-  dark.push(part(PRIM.box, W, { p: [0, 1.0, WAGON_LEN / 2 + 0.5], s: [0.3, 0.25, 1.2] }));
-  // Bojiler
-  for (const z of [-2.8, 2.8]) dark.push(part(PRIM.box, W, { p: [0, 0.7, z], s: [2.0, 0.45, 2.2] }));
-  return { body: merge(body), dark: merge(dark), trim: merge(trim), glow: merge(glow) };
-}
-
-function silhouetteGeometry() {
-  const parts = [];
+/** Pencere başına bir silüet: sol/sağ dönüşümlü, z boyunca sıralı (dis_vagon_siluet modelinin orijini gövde merkezi) */
+function silhouetteMatrices() {
+  const list = [];
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < SILHOUETTES; i++) {
     const sx = i % 2 ? 1 : -1;
     const z = -3.1 + Math.floor(i / 2) * 2.4 + (i % 2) * 0.6;
-    parts.push(part(PRIM.sphere, W, { p: [sx * 1.29, 2.62, z], s: [0.05, 0.42, 0.38] }));
-    parts.push(part(PRIM.box, W, { p: [sx * 1.29, 2.15, z], s: [0.05, 0.5, 0.62] }));
+    list.push(new THREE.Matrix4().compose(new THREE.Vector3(sx * 1.29, 2.15, z), q, one));
   }
-  return merge(parts);
+  return list;
 }
 
 export class WagonManager {
@@ -52,25 +27,39 @@ export class WagonManager {
     this.group = new THREE.Group();
     this.group.name = 'wagons';
     scene.add(this.group);
-    // Blender modeli (dis_vagon) yüklüyse ondan; yoksa prosedürel yedek. Materyal yuvaları aynı: body/dark/trim/glow.
-    const modelGeo = hasModel('dis_vagon') && !locoMats.body.vertexColors ? modelGeometries('dis_vagon') : null;
-    const geo = modelGeo && modelGeo.body && modelGeo.dark && modelGeo.trim && modelGeo.glow ? modelGeo : buildWagonGeometry();
-    const fromModel = geo === modelGeo;
-    this.windowMat = new THREE.MeshBasicMaterial({ vertexColors: !fromModel, color: 0xffe6a8 });
+    const geo = hasModel('dis_vagon') ? modelGeometries('dis_vagon') : null;
+    this.windowMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8 });
     this.silMat = new THREE.MeshBasicMaterial({ color: 0x14101c });
-    const silGeo = silhouetteGeometry();
-    this.vertsPerSil = silGeo.attributes.position.count / SILHOUETTES;
-    this.wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.18, 16).rotateZ(Math.PI / 2);
-    this.wheels = new THREE.InstancedMesh(this.wheelGeo, new THREE.MeshStandardMaterial({ color: 0x2a2630, metalness: 0.8, roughness: 0.4 }), GAME.maxWagons * 8 + 8);
+    const silGeo = hasModel('dis_vagon_siluet') ? modelGeometries('dis_vagon_siluet') : null;
+    const silGeoAll = silGeo ? Object.values(silGeo)[0] : null;
+    const wheelGeoSet = hasModel('dis_vagon_tekerlek') ? modelGeometries('dis_vagon_tekerlek') : null;
+    this.wheelGeo = wheelGeoSet ? Object.values(wheelGeoSet)[0] : null;
+    this.wheels = new THREE.InstancedMesh(this.wheelGeo || new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x2a2630, metalness: 0.8, roughness: 0.4 }), GAME.maxWagons * 8 + 8);
     this.wheels.frustumCulled = false;
+    this.wheels.visible = !!this.wheelGeo;
     this.group.add(this.wheels);
+    const silMats = silGeoAll ? silhouetteMatrices() : [];
     this.wagons = [];
     for (let i = 0; i < GAME.maxWagons + 1; i++) {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(geo.body, locoMats.body), new THREE.Mesh(geo.dark, locoMats.dark), new THREE.Mesh(geo.trim, locoMats.trim), new THREE.Mesh(geo.glow, this.windowMat));
-      const sil = new THREE.Mesh(silGeo.clone(), this.silMat);
-      g.add(sil);
-      g.children[0].castShadow = true;
+      if (geo) {
+        const slotMat = { body: locoMats.body, dark: locoMats.dark, trim: locoMats.trim, glow: this.windowMat };
+        for (const [k, mat] of Object.entries(slotMat)) {
+          if (!geo[k]) continue;
+          const m = new THREE.Mesh(geo[k], mat);
+          m.castShadow = k === 'body';
+          g.add(m);
+        }
+      }
+      // yolcu silüetleri: tek geometri, 6 örnek; doluluğa göre görünen sayı (count) değişir
+      let sil = null;
+      if (silGeoAll) {
+        sil = new THREE.InstancedMesh(silGeoAll, this.silMat, SILHOUETTES);
+        silMats.forEach((mx, k) => sil.setMatrixAt(k, mx));
+        sil.instanceMatrix.needsUpdate = true;
+        sil.frustumCulled = false;
+        g.add(sil);
+      }
       g.visible = false;
       this.group.add(g);
       this.wagons.push({ group: g, sil, fill: 0, detached: false, detachT: 0, vel: new THREE.Vector3(), spin: new THREE.Vector3(), worldD: 0 });
@@ -133,7 +122,7 @@ export class WagonManager {
     for (let i = 0; i < this.count; i++) {
       const w = this.wagons[i];
       const n = i < this.count - 1 ? SILHOUETTES : Math.min(SILHOUETTES, 2 + passengersSinceWagon);
-      w.sil.geometry.setDrawRange(0, Math.round(n * this.vertsPerSil));
+      if (w.sil) w.sil.count = n;
     }
   }
 

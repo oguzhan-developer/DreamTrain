@@ -218,7 +218,7 @@ export class DebugSystem {
         const allowed = new Map();
         for (const root of roots) {
           root.traverse((o) => {
-            if (!o.isMesh || !o.visible) return;
+            if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position?.count) return;
             const mats = Array.isArray(o.material) ? o.material : [o.material];
             if (mats.every((m) => !m || m.visible === false || (m.opacity === 0 && m.transparent))) return;
             if (o.userData.fromModel || o.geometry?.userData?.fromModel) return;

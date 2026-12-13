@@ -34,6 +34,7 @@ export class Train {
       new THREE.SphereGeometry(1, 32, 20),
       new THREE.ShaderMaterial({ uniforms: this.shieldUniforms, vertexShader: shieldVert, fragmentShader: shieldFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
+    this.shield.userData.procedural = 'efekt (kalkan balonu)'; // ışıldayan shader küresi: model değil, görsel efekt
     this.shield.scale.set(3.2, 3.2, 7.2);
     this.shield.renderOrder = 7;
     scene.add(this.shield);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TrainLayout, CAR } from './TrainLayout.js';
 import { buildCar, buildBellows, buildSlidingDoor, createSignalTexture, brokenGlass, glass, applyCarUpgrades } from './CarBuilder.js';
 import { TRAIN_SKINS } from '../train/TrainSkins.js';
+import { bakeModel } from '../core/AssetManager.js';
 import { SWITCH_COLORS } from '../world/TrackManager.js';
 import { SWITCH_TYPES } from '../config/difficultyConfig.js';
 
@@ -254,7 +255,9 @@ export class TrainInterior {
     if (!d.jamLights) {
       d.jamLights = [];
       for (const side of [-1, 1]) {
-        const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3030).multiplyScalar(2.5) }));
+        // Blender uyarı lambası (ariza_lambasi): cam kısmı parlak kırmızı; model yoksa görünmez yer tutucu grup
+        const l = bakeModel('ariza_lambasi', [new THREE.Matrix4()], { distances: [1e6, 1e6] }) || new THREE.Group();
+        l.traverse((o) => o.isMesh && o.name === 'lamba_cam' && (o.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3030).multiplyScalar(2.5) })));
         l.position.set(side * 0.7, CAR.floorY + 2.3, 0);
         d.group.add(l);
         d.jamLights.push(l);

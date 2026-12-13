@@ -5,7 +5,7 @@ import { GAME, BOILER, PLAYER, SCORE, laneX } from '../config/gameConfig.js';
 import { CAR } from './TrainLayout.js';
 import { kit } from '../biomes/kit.js';
 import { buildPassengerFigure, buildNpcFigure, buildMaskProp, FIG_SCALE } from '../gameplay/PassengerManager.js';
-import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildBucketModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel } from './CarBuilder.js';
+import { makeCameraModel, buildPanModel, buildIngredientModel, glass, buildExtinguisherModel, buildShovelModel, buildBucketModel, buildTicketPadModel, buildLuggageModel, buildLostItemModel, lostItemHitbox, LUGGAGE_KINDS, LUGGAGE_COLORS, buildCrowbarModel, modelProp } from './CarBuilder.js';
 import { targetLane } from '../gameplay/TrackPath.js';
 import { OBSTACLE_KINDS } from '../gameplay/ObstacleCatalog.js';
 import { PACING } from '../config/difficultyConfig.js';
@@ -123,6 +123,14 @@ const ITEM_NAMES = { snackTea: 'Çay', snackSandwich: 'Sandviç', shovel: 'Küre
 
 /** Eldeki kürek: sap sağ altta, kepçe ileride ve hafif aşağıda; kepçe yüzü (ve kömür) görünür */
 /** Küçük taşınan eşyalar için ortak duruş: sağ altta, hafif içe dönük, ölçeği görüşü kapatmayacak kadar */
+/** Elde taşınan Blender modeli: konum/dönüşle ayarlanmış kopya */
+function itemModel(name, pos = [0, 0, 0], rot = [0, 0, 0]) {
+  const g = modelProp(name);
+  g.position.set(...pos);
+  g.rotation.set(...rot);
+  return g;
+}
+
 function carry(mesh, scale = 1) {
   const w = new THREE.Group();
   mesh.scale.multiplyScalar(scale);
@@ -271,7 +279,7 @@ export class InteriorGame {
       shovel: handShovel(false),
       shovelCoal: handShovel(true),
       bucket: handBucket(), // boş ve dolu bidon aynı model (setFill ile su seviyesi)
-      plank: carry(kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0, -0.1], r: [0, 0.3, 0.2], s: [0.7, 0.06, 0.2] })]), 0.8),
+      plank: carry(itemModel('tahta', [0, 0, -0.1], [0, 0.3, 0.2]), 0.8),
       extinguisher: (() => {
         const w = new THREE.Group();
         const ext = buildExtinguisherModel();
@@ -281,9 +289,9 @@ export class InteriorGame {
         w.userData.tip = ext.userData.tip;
         return w;
       })(),
-      suitcase: carry(kit.mesh([part(PRIM.box, 0x7a4a2a, { p: [0, -0.05, 0], s: [0.4, 0.3, 0.12] }), part(PRIM.box, 0xd9a441, { p: [0, 0.13, 0], s: [0.14, 0.04, 0.04] })]), 0.6),
+      suitcase: carry(modelProp('bavul_el'), 0.6),
       camera: carry(makeCameraModel(), 1),
-      medkit: carry(kit.mesh([part(PRIM.box, 0xf4f0e8, { p: [0, -0.05, 0], s: [0.32, 0.22, 0.12] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.16, 0.05, 0.01] }), part(PRIM.box, 0xd82a2a, { p: [0, -0.05, 0.065], s: [0.05, 0.16, 0.01] })]), 0.6),
+      medkit: carry(modelProp('ilk_yardim_cantasi'), 0.6),
       ticketPad: carry(buildTicketPadModel(), 1.1),
       crowbar: (() => {
         const w = new THREE.Group();
@@ -293,33 +301,16 @@ export class InteriorGame {
         w.add(m);
         return w;
       })(),
-      tea: carry(kit.mesh([
-        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.16, 0.012, 0.16] }), // tabak
-        part(new THREE.CylinderGeometry(0.03, 0.022, 0.08, 14, 1, true), 0xf8f4ec, { p: [0, -0.025, 0] }), // ince belli bardak
-        part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
-        part(PRIM.box, 0xc8ccd4, { p: [0.05, -0.06, 0.02], r: [0, 0.4, 0], s: [0.07, 0.004, 0.01] }), // kaşık
-      ]), 1.3),
-      snackTea: carry(kit.mesh([
-        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.16, 0.012, 0.16] }), // tabak
-        part(new THREE.CylinderGeometry(0.03, 0.022, 0.08, 14, 1, true), 0xf8f4ec, { p: [0, -0.025, 0] }), // ince belli bardak
-        part(PRIM.cyl, 0x9a3a14, { p: [0, -0.005, 0], s: [0.056, 0.005, 0.056] }), // çay
-      ]), 1.3),
-      snackSandwich: carry(kit.mesh([
-        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.07, 0], s: [0.2, 0.012, 0.2] }), // tabak
-        part(PRIM.box, 0xe0b070, { p: [0, -0.05, 0], s: [0.15, 0.025, 0.09] }), // alt ekmek
-        part(PRIM.box, 0x58b848, { p: [0, -0.032, 0], s: [0.15, 0.012, 0.09] }), // marul
-        part(PRIM.box, 0xe0b070, { p: [0, -0.016, 0], s: [0.15, 0.025, 0.09] }), // üst ekmek
-      ]), 1.3),
+      tea: carry(modelProp('cay_takimi'), 1.3),
+      snackTea: carry(modelProp('cay_takimi'), 1.3),
+      snackSandwich: carry(modelProp('sandvic_tabagi'), 1.3),
       mask: (() => {
         const m = buildMaskProp(0.085);
         m.rotation.set(-0.3, Math.PI, 0); // yüzü oyuncuya dönük
         m.position.set(0, 0.1, 0);
         return carry(m, 1.2);
       })(),
-      blanket: carry(kit.mesh([
-        part(PRIM.box, 0xc0392b, { p: [0, -0.06, 0], s: [0.34, 0.1, 0.24] }),
-        part(PRIM.box, 0xf2d27a, { p: [0, -0.06, 0], s: [0.345, 0.025, 0.245] }),
-      ]), 1.0),
+      blanket: carry(modelProp('battaniye'), 1.0),
       ingredient: new THREE.Group(), // elde taşınan malzemenin modeli setHeld'de kurulur
       pan: (() => {
         const w = new THREE.Group();
@@ -330,12 +321,7 @@ export class InteriorGame {
         w.add(m);
         return w;
       })(),
-      dish: carry(kit.mesh([
-        part(PRIM.box, 0x8a8a94, { p: [0, -0.09, 0], s: [0.36, 0.015, 0.26] }), // tepsi
-        part(PRIM.cyl, 0xf4ecd8, { p: [0, -0.075, 0], s: [0.22, 0.012, 0.22] }), // tabak
-        part(PRIM.sphere, 0xd9a05a, { p: [0, -0.05, 0], s: [0.14, 0.07, 0.14] }), // yemek
-        part(PRIM.box, 0xc8ccd4, { p: [0.12, -0.08, 0.05], r: [0, 0.4, 0], s: [0.07, 0.004, 0.012] }), // kaşık
-      ]), 1.3),
+      dish: carry(modelProp('yemek_tepsisi'), 1.3),
       lostItem: new THREE.Group(), // alınan eşyanın modeli setHeld'de kurulur
     };
     m.bucketFull = m.bucket; // aynı model: setFill ile dolu/boş görünür
@@ -1290,6 +1276,7 @@ export class InteriorGame {
       obj.position.y = -0.38;
       g.add(obj);
       const eyes = kit.glowMesh([part(PRIM.sphere, 0xffe48a, { p: [-0.07, 1.42, -0.2], s: 0.05 }), part(PRIM.sphere, 0xffe48a, { p: [0.07, 1.42, -0.2], s: 0.05 })], 2);
+      eyes.userData.procedural = 'efekt (parlayan göz)';
       g.add(eyes);
       const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bubble('👤'), transparent: true }));
       bubble.scale.set(0.45, 0.45, 1);
@@ -1348,6 +1335,7 @@ export class InteriorGame {
       ...[[-0.27, 0], [0.27, 0]].map(([x]) => part(PRIM.box, 0xffd36b, { p: [x, 0.15, 0], s: [0.03, 0.34, 0.36] })),
       ...[[0, -0.01], [0, 0.31]].map(([, y]) => part(PRIM.box, 0xffd36b, { p: [0, y, 0], s: [0.56, 0.03, 0.36] })),
     ], 2.6);
+    frame.userData.procedural = 'efekt (bavul vurgu çerçevesi)';
     beacon.add(halo, pin, frame);
     beacon.visible = false;
     obj.add(beacon);
@@ -1861,7 +1849,7 @@ export class InteriorGame {
       if (r.fire) this._stoveFire(view);
     }
     const glow = s.panOnStove && s.busy && s.ready ? heat : heatFrom(p01) * 0.25; // ocak parıltısı ısıyla artar
-    k.hob.material.color.setRGB(0.16 + glow * 2.6, 0.08 + glow * 0.9, 0.06 + glow * 0.2);
+    k.hob.userData.glow.emissive.setRGB(glow * 2.6, glow * 0.9, glow * 0.2);
     this._syncKitchen();
     this._updateNote(k);
     for (const [id, t] of k.pantry.taken) {
@@ -1871,7 +1859,7 @@ export class InteriorGame {
     k.pan.userData.blobs.forEach((b, i) => {
       const ing = ingredientById(s.added[i]);
       b.visible = !!ing;
-      if (ing) b.material.color.setHex(ing.color).multiplyScalar(s.ready && s.grade === 'burnt' ? 0.25 : 0.9);
+      if (ing) b.userData.mat.setHex(ing.color).multiplyScalar(s.ready && s.grade === 'burnt' ? 0.25 : 0.9);
     });
     k.bar.visible = s.busy && s.ready;
     if (k.bar.visible) {
@@ -1976,6 +1964,7 @@ export class InteriorGame {
     const x = at ? at.x : (Math.random() < 0.5 ? -1 : 1) * 0.3;
     const z = at ? at.z : (Math.random() - 0.5) * (v.car.len - 2.5);
     const flames = kit.glowMesh(Array.from({ length: 5 }, (_, i) => part(PRIM.cone, i % 2 ? 0xff7a2a : 0xffc04a, { p: [(i - 2) * 0.12, 0.3, (i % 2) * 0.1], s: [0.22, 0.6 + (i % 3) * 0.2, 0.22] })), 2.6);
+    flames.userData.procedural = 'efekt (alev)';
     flames.position.set(x, F, z);
     v.group.add(flames);
     const fire = { obj: flames, view: v, hp: 1, burn: 0, task: null };
@@ -2008,7 +1997,7 @@ export class InteriorGame {
     pane.broken = false;
     pane.boarded = true;
     pane.mesh.material = glass();
-    const board = kit.mesh([part(PRIM.box, 0xb08050, { p: [0, 0.42, 0], r: [0.08, 0, 0], s: [0.04, 0.24, 1.75] }), part(PRIM.box, 0x9a7044, { p: [0, 0, 0], r: [-0.06, 0, 0], s: [0.04, 0.24, 1.75] }), part(PRIM.box, 0xb08050, { p: [0, -0.42, 0], r: [0.05, 0, 0], s: [0.04, 0.24, 1.75] })]);
+    const board = modelProp('pencere_tahtasi'); // üç çivili tahta (Blender)
     board.position.set(pane.side * ((pane.car.hw || CAR.halfWidth) - 0.01), F + (CAR.winSill + CAR.winTop) / 2, pane.z);
     pane.car && this.interior.viewOf(pane.car)?.group.add(board);
     pane.board = board;
@@ -2082,6 +2071,7 @@ export class InteriorGame {
       const variant = ['score', 'prism', 'score'][i % 3];
       const col = { score: 0xffd36b, prism: 0xffffff }[variant];
       const obj = kit.glowMesh([part(PRIM.octa, col, { s: [0.35, 0.55, 0.35] })], 2.4);
+      obj.userData.procedural = 'efekt (parlayan kristal)';
       obj.position.set(pane.side * (CAR.outerHalf + 0.45), F + (CAR.winSill + CAR.winTop) / 2, pane.z);
       const view = this.interior.viewOf(pane.car);
       view.group.add(obj);
@@ -2988,13 +2978,7 @@ export class InteriorGame {
     if (!view) return;
     const len = car.len;
     const box = new THREE.Group();
-    box.add(kit.mesh([
-      part(PRIM.box, 0x8a5a3a, { p: [0, 0.16, 0], s: [0.5, 0.32, 0.36] }),
-      part(PRIM.box, 0x6a4028, { p: [0, 0.34, 0], s: [0.54, 0.06, 0.4] }), // kapak
-      part(PRIM.box, 0xe2b45c, { p: [0, 0.2, 0], s: [0.07, 0.34, 0.37] }), // pirinç kuşak
-      part(PRIM.box, 0xe2b45c, { p: [0, 0.2, 0], s: [0.51, 0.34, 0.07] }),
-      part(PRIM.box, 0xe2b45c, { p: [0, 0.38, 0.19], s: [0.08, 0.06, 0.02] }), // kilit
-    ]));
+    box.add(modelProp('hediye_sandigi')); // ahşap sandık, pirinç kuşak (Blender)
     const glow = kit.halo(0xffd36b, 1.1, 0.55);
     glow.position.y = 0.3;
     box.add(glow);

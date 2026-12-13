@@ -210,8 +210,8 @@ def set_preview(views, lights, res=900, samples=40, bg=(0.12, 0.13, 0.17), bg_st
     dtmodel.render_preview = render
 
 
-def done(prefix, budget):
+def done(prefix, budget, lods=True):
     for m, objs in G.items():
         if objs:
             join(prefix + '_' + m.name, objs)
-    finish(budget=budget)
+    finish(budget=budget, lods=lods)

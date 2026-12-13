@@ -35,3 +35,12 @@ npm run model -- fener --no-preview
   assertion'ı verir; dosya tam yazıldıysa kabul edilir.) Oyunda `MeshoptDecoder` gerekir.
 - **Manifest:** her çalışmadan sonra `public/models/manifest.json` yeniden üretilir:
   `{ "<ad>": { "lods": 0-2, "tris": [lod0, lod1, lod2] } }`. Tek model derlenince diğerlerinin tris değeri korunur.
+
+## Kabin / kazan / ortak donanım modelleri
+
+`models/<ad>.py` dosyaları ince sarmalayıcıdır; asıl kod paylaşılan modüllerdedir (models/ dışında):
+`kabin_yardim.py` (three koordinatlı yardımcılar: `begin`, `box_`, `surface`, `blob`, `xz_extrude3`, `flame_pts` …),
+`kabin_kontrol.py` (makas/gaz/durak kolları, göstergeler, sinyal panosu), `kazan_parcalar.py` (halı, kömür yığını, ateş kapağı/ışığı, su seviyesi),
+`donanim_parcalar.py` (kürek, bidon, levye, bilet koçanı, söndürücü + stand, imdat ipi, maske kolisi, ilk yardım, stand modelleri).
+Hareketli parçaların (kol sapı, ibre, ateş kapağı, durak kolu) orijini dönme eksenindedir; renk değiştiren yuvalar
+(`topuz_renk`, `dugme_renk`, `lamba_renk`) kodda `tintSlot` / `slotMesh` ile kendi materyaline bağlanır.
