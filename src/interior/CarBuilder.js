@@ -1264,7 +1264,7 @@ export function buildSlidingDoor(len) {
     g.add(leaf);
     leaves.push({ mesh: leaf, s });
   }
-  g.position.z = len / 2 + CAR.wall / 2 + 0.04;
+  g.position.z = len / 2 + CAR.wall / 2 + 0.05; // kanat arka yüzü pirinç kasanın (duvar +2 cm) 5 mm önünde: kasa ile çakışmaz
   return {
     group: g,
     open: 0,

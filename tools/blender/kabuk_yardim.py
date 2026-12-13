@@ -297,13 +297,14 @@ class Shell:
             za, zb = zc - h, zc + h
             if e['kind'] == 'door':
                 for s in (-1, 1):
-                    self.box('panel', s * dh, s * XO, za, zb, 0.0, H)
+                    # 1 cm geri: kasa iç yüzü (x = dh) tek başına görünür, panel yüzüyle çakışıp titremez
+                    self.box('panel', s * (dh + 0.01), s * XO, za, zb, 0.0, H)
                     # lambri çerçevesi iki yüzde
                     xa, xb = dh + 0.1, XO - 0.1
                     for fz, d in ((za, -1), (zb, 1)):
                         self.frame_ring(s, xa, xb, 0.25, 1.95, fz, d)
                         self.frame_ring(s, xa, xb, 2.1, H - 0.2, fz, d)
-                self.box('krem', -dh, dh, za, zb, 2.15, H)
+                self.box('krem', -(dh + 0.01), dh + 0.01, za, zb, 2.16, H)  # alt yüzü pirinç başlığın içinde kalır
                 # pirinç kasa (açıklık TAM ±doorHalf x 2.15)
                 for s in (-1, 1):
                     self.box('pirinc', s * dh, s * (dh + 0.06), za - 0.02, zb + 0.02, 0.0, 2.21)
@@ -327,7 +328,11 @@ class Shell:
                         self.frame_ring(1, cx - 0.4, cx + 0.4, 0.25, 1.4, fz, d)
                         self.frame_ring(1, cx - 0.4, cx + 0.4, 1.6, H - 0.2, fz, d)
             # tavan silmesi uç duvarda
-            self.box('krem', -HW, HW, zc - h - 0.03 if e['z'] < 0 else zc + h, zc + h if e['z'] < 0 else zc + h + 0.03, H - 0.085, H)
+            # (vagonun İÇİNE doğru 3 cm; yalnız iç yüzün önünde durur, duvar yüzüyle aynı düzlemde yüz bırakmaz)
+            if e['z'] < 0:
+                self.box('krem', -HW, HW, zb, zb + 0.03, H - 0.085, H)
+            else:
+                self.box('krem', -HW, HW, za - 0.03, za, H - 0.085, H)
         # köşe dikmeleri (trim) — dış yüzde 1.5 cm taşar
         for sx in (-1, 1):
             for ez in (-1, 1):
