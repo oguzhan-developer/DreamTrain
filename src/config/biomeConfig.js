@@ -80,7 +80,7 @@ export const BIOMES = {
       hemiSky: 0xbfffd0, hemiGround: 0x2a4a22, hemiIntensity: 1.0, dirColor: 0xfff4c8, dirIntensity: 1.6, exposure: 1.0, bloom: 0.7,
       rail: 0x7a6a4a, railEmissive: 0x9dff8a, railGlow: 0.55, sleeper: 0x4a3420, steam: 0xe8ffe0, window: 0xd8ff9a, accent: '#9dff8a',
     },
-    ground: { pattern: G.FOREST, colorA: 0x25451f, colorB: 0x4f7a2c, colorC: 0x9bd16a, scale: 0.06, height: 0.8, speed: 0, emissive: 0x7dffb0, emissiveStrength: 0.08, y: -0.4 },
+    ground: { pattern: G.FOREST, colorA: 0x4a3c28, colorB: 0x3a5424, colorC: 0x5c7a2e, scale: 0.06, height: 0.8, speed: 0, emissive: 0x7dffb0, emissiveStrength: 0.03, y: -0.4 },
     particles: { shape: P.DOT, color: 0xd8ff6a, color2: 0x8affc4, size: 0.28, count: 450, vel: [0.2, 0.3, 0.2], sway: 1.4, additive: true },
     music: ['forest_a', 'forest_b'], ambient: 'forest', gate: 'roots',
   },

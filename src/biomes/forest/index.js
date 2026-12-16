@@ -1,30 +1,83 @@
-// 9.6 ZÜMRÜT ORMAN — büyülü, dev ve yaşayan bir orman.
-// Gökyüzüne uzanan ağaçlar, parlayan mantarlar, kıpırdayan kökler, ateş böcekleri ve kanopi kemerleri.
+// 9.6 ZÜMRÜT ORMAN — yaşlı, nemli bir yağmur ormanı.
+// Sahne Blender modelleriyle kurulur (tools/blender/orman_parcalar.py → public/models/orman_*.glb):
+// kızıl kabuklu dev sekoyalar, koyu ladinler, rayın üstünde dalları birleşen yaşlı ağaç kemeri, kılıç eğreltileri,
+// devrik yosunlu kütükler, yosunlu kayalar, biyolüminesan mantarlar; uzakta şelaleli uçurumlar ve ağaç silüetleri.
+// Model yüklenemezse (ör. testte) o tür boş geometriyle kurulur ve hiçbir şey çizmez.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel, modelGeometries } from '../../core/AssetManager.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
 const GROUND_Y = -0.4;
 
+// Blender paletiyle aynı adlar (orman_parcalar.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  kabuk: 0x6a4130,
+  kabuk_koyu: 0x3f2a20,
+  yosun: 0x41592b,
+  yosun_koyu: 0x5d6e3e,
+  yaprak: 0x2f5a2c,
+  yaprak_acik: 0x46793a,
+  ladin: 0x24432c,
+  ladin_acik: 0x2f5636,
+  egrelti: 0x3c7a30,
+  egrelti_acik: 0x6aa645,
+  kaya: 0x6b7065,
+  odun: 0xa8805a,
+  raf_mantar: 0xc9a77a,
+  mantar_sap: 0xe9e3cf,
+  mantar_sapka: 0x8ff0d2,
+  mantar_alt: 0xd8fff0,
+  ucurum: 0x5f6b60,
+};
+
 // ----------------------------------------------------------------------------- yardımcılar
 
-/** Parça renklerini çarpar (1'in üstü → HDR, bloom ile parlar). */
+/** Köşe renklerini çarpar (1'in üstü → HDR, bloom ile parlar). */
 function boost(geo, k) {
   const a = geo.attributes.color.array;
   for (let i = 0; i < a.length; i++) a[i] *= k;
   return geo;
 }
 
-/** Yeni (paylaşımsız) geometriden parça üretir ve kaynağı serbest bırakır. */
-function fresh(geo, color, t) {
-  const g = part(geo, color, t);
-  geo.dispose();
-  return g;
+/**
+ * Blender modelini materyal yuvası başına renklenmiş tek geometriye çevirir (InstancedMesh için).
+ * @param {string} name model adı
+ * @param {{lod?:number, colors?:object, mul?:object, t?:object}} o colors: yuva → renk, mul: yuva → parlaklık çarpanı
+ * @returns {THREE.BufferGeometry} model yoksa boş geometri
+ */
+function modelGeo(name, { lod = 0, colors = {}, mul = {}, t = {} } = {}) {
+  const geos = modelGeometries(name, lod);
+  if (!geos) return new THREE.BufferGeometry();
+  const parts = [];
+  for (const [slot, g] of Object.entries(geos)) {
+    const p = part(g, colors[slot] ?? COL[slot] ?? 0xffffff, t);
+    g.dispose();
+    if (mul[slot]) boost(p, mul[slot]);
+    parts.push(p);
+  }
+  return merge(parts);
 }
 
-// Uçlara doğru incelen silindir (üst = b ucu ince)
+/** Uzak katman için: sahte güneş gölgelemesi + sis rengine karışma (MeshBasic, sis kapalı). */
+function shadeFar(geo, fog, mix) {
+  const c = geo.attributes.color;
+  const n = geo.attributes.normal;
+  if (!c) return geo;
+  const L = new THREE.Vector3(0.35, 0.75, 0.55).normalize();
+  const f = new THREE.Color(fog);
+  for (let i = 0; i < c.count; i++) {
+    const d = Math.max(0, n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z);
+    const k = 0.6 + 0.4 * d;
+    c.setXYZ(i, c.getX(i) * k * (1 - mix) + f.r * mix, c.getY(i) * k * (1 - mix) + f.g * mix, c.getZ(i) * k * (1 - mix) + f.b * mix);
+  }
+  c.needsUpdate = true;
+  return geo;
+}
+
+// Uçlara doğru incelen silindir (üst = b ucu ince) — yolcu/engel modellerinde kullanılır
 const TAPER = new THREE.CylinderGeometry(0.32, 0.5, 1, 7);
 const HALF_DOME = new THREE.SphereGeometry(0.5, 10, 5, 0, TAU, 0, Math.PI / 2);
 const _Y = new THREE.Vector3(0, 1, 0);
@@ -58,38 +111,6 @@ function leaf(len, width, tilt, yaw, base, color, thin = 0.06) {
   return part(PRIM.ico, color, { p: [base[0] + dx * len * 0.5, base[1] + dy * len * 0.5, base[2] + dz * len * 0.5], r: [0, yaw, tilt], s: [thin, len, width] });
 }
 
-/** Düşey eksende sarmal tüp (sarmaşık sütunları). */
-function helixY(radius, height, turns, tube, phase = 0, seg = 120) {
-  const pts = [];
-  for (let i = 0; i <= seg; i++) {
-    const t = i / seg;
-    const a = phase + t * turns * TAU;
-    const rr = radius * (1 - t * 0.35);
-    pts.push(new THREE.Vector3(Math.cos(a) * rr, t * height, Math.sin(a) * rr));
-  }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, tube, 5, false);
-}
-
-/** Yay boyunca silindir parçaları (kemerler). Eksen XY düzleminde. */
-function arcParts(cx, cy, r, a0, a1, n, thick, color, z = 0) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const aa = a0 + (a1 - a0) * (i / n);
-    const ab = a0 + (a1 - a0) * ((i + 1) / n);
-    const am = (aa + ab) / 2;
-    const len = 2 * r * Math.sin(Math.abs(ab - aa) / 2) * 1.12;
-    const th = thick(am);
-    out.push(part(PRIM.cylLow, color, { p: [cx + Math.cos(am) * r, cy + Math.sin(am) * r, z], r: [0, 0, am], s: [th, len, th] }));
-  }
-  return out;
-}
-
-function glowBasic(k, opts = {}) {
-  const m = kit.vcBasic(opts);
-  m.color.setScalar(k);
-  return m;
-}
-
 // Akan su gölgelendiricisi (uzak şelaleler)
 const WATER_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -113,254 +134,156 @@ export default class ForestBiome extends BiomeVisual {
   static id = 'forest';
 
   buildProps() {
-    const r = Math.random;
+    const lit = (opts = {}) => kit.vcStandard({ roughness: 0.92, metalness: 0, ...opts });
+    const barkTints = [0xffffff, 0xf2ece4, 0xe6e8dc, 0xfff6ec];
 
-    // 1) Gökyüzüne uzanan dev ağaçlar
-    const tree = [];
-    tree.push(fresh(new THREE.CylinderGeometry(0.8, 1.5, 34, 9), 0x5a4232, { p: [0, 17, 0] }));
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.3;
-      tree.push(seg([Math.cos(a) * 0.7, 3.4, Math.sin(a) * 0.7], [Math.cos(a) * 3.3, GROUND_Y - 0.3, Math.sin(a) * 3.3], 0.75, 0x4a3426, TAPER));
+    // 1) Dev sekoyalar — rayın yakınında tam ayrıntı, geride sade sürümler (LOD1, LOD2)
+    const trees = [
+      ['sekoyaYakin', 0, 3, 15, 28],
+      ['sekoyaOrta', 1, 5, 28, 56],
+      ['sekoyaUzak', 2, 8, 56, 120],
+    ];
+    for (const [name, lod, n, x0, x1] of trees) {
+      this.addKind({
+        name,
+        geometry: modelGeo('orman_agac', { lod }),
+        material: lit(),
+        perChunk: n,
+        sway: 0.04,
+        colors: true,
+        place: (c) => {
+          for (let i = 0; i < n; i++) c.add(c.sideX(x0, x1), GROUND_Y - 0.1 * lod, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.85, 1.3), color: c.rng.pick(barkTints) });
+        },
+      });
     }
-    // Yosun kuşakları ve parlak raf mantarları
-    tree.push(fresh(new THREE.CylinderGeometry(1.42, 1.48, 1.4, 9), 0x3f7a3a, { p: [0, 4.2, 0] }));
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.7;
-      const y = 6 + i * 3.2;
-      const rr = 1.45 - (y / 34) * 0.7;
-      tree.push(part(PRIM.cylLow, i % 2 ? 0xf0ffb8 : 0xbfffe0, { p: [Math.cos(a) * rr, y, Math.sin(a) * rr], s: [1.1, 0.14, 1.1] }));
-    }
-    // Dallar
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.3 + 0.5;
-      const y = 19 + i * 2.6;
-      tree.push(seg([0, y, 0], [Math.cos(a) * 5.5, y + 4, Math.sin(a) * 5.5], 0.4, 0x5a4232, TAPER));
-    }
-    // Yaprak kümeleri
-    const greens = [0x2f6a3a, 0x3f8a4a, 0x2a5a34, 0x4f9a52, 0x37744a];
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU + r() * 0.4;
-      const rr = i === 0 ? 0 : 3 + r() * 3;
-      const s = 6 + r() * 4;
-      tree.push(part(PRIM.sphereLow, greens[i % 5], { p: [Math.cos(a) * rr, 30 + r() * 7, Math.sin(a) * rr], s: [s, s * 0.7, s] }));
-    }
-    for (let i = 0; i < 5; i++) tree.push(part(PRIM.sphere, 0xe8ff9a, { p: [Math.cos(i * 1.3) * 5, 27 + (i % 2), Math.sin(i * 1.3) * 5], s: 0.6 }));
+
+    // 2) Ladinler — orta kat
     this.addKind({
-      name: 'giantTrees',
-      geometry: merge(tree),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 10,
+      name: 'ladin',
+      geometry: modelGeo('orman_ladin'),
+      material: lit({ side: THREE.DoubleSide }),
+      perChunk: 6,
       sway: 0.12,
       colors: true,
-      castShadow: false,
       place: (c) => {
-        const tints = [0xffffff, 0xe8f0d8, 0xd8e8e0, 0xf0f8e0];
-        for (let i = 0; i < 10; i++) {
-          const x = c.sideX(15, 95);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.75, 1.5) * (Math.abs(x) < 20 ? 0.9 : 1), color: c.rng.pick(tints) });
-        }
+        const tints = [0xffffff, 0xe8f2ea, 0xf4fff0];
+        for (let i = 0; i < 6; i++) c.add(c.sideX(13, 75), GROUND_Y - 0.1, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.7, 1.2), color: c.rng.pick(tints) });
       },
     });
 
-    // 2) Rayın üzerinden geçen kanopi kemerleri (y > 8'in üstünde birleşir)
-    const arch = [];
-    arch.push(...arcParts(0, 1, 14.5, -0.12, Math.PI + 0.12, 18, (a) => 0.95 + 0.95 * Math.abs(Math.cos(a)), 0x5a4232, 0));
-    arch.push(...arcParts(0, 0, 15.6, -0.06, Math.PI + 0.06, 18, (a) => 0.6 + 0.6 * Math.abs(Math.cos(a)), 0x6a5038, 1.3));
-    for (const sx of [-1, 1]) {
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU;
-        arch.push(seg([sx * 14.3, 3, 0], [sx * 14.3 + Math.cos(a) * 3, GROUND_Y - 0.3, Math.sin(a) * 3], 0.6, 0x4a3426, TAPER));
-      }
-    }
-    for (let i = 0; i < 11; i++) {
-      const x = -13 + i * 2.6;
-      const y = 1 + Math.sqrt(Math.max(0, 14.5 * 14.5 - x * x)) + 1.6 + r() * 1.5;
-      const s = Math.abs(x) > 11 ? 3 + r() : 4 + r() * 3;
-      arch.push(part(PRIM.sphereLow, greens[i % 5], { p: [x, y, (r() - 0.5) * 3], s: [s, s * 0.6, s * 1.2] }));
-    }
-    // Asılı yosun saçakları ve fener meyveleri (koridor içinde y ≥ 10'da biter)
-    for (let i = 0; i < 9; i++) {
-      const x = -8 + i * 2;
-      const top = 1 + Math.sqrt(14.5 * 14.5 - x * x) - 0.5;
-      const len = Math.min(2 + r() * 2.2, top - 9.4); // koridorda alt uç y ≥ 9
-      arch.push(part(PRIM.coneLow, 0x5a9a4a, { p: [x, top - len / 2, (r() - 0.5) * 1.5], r: [Math.PI, 0, 0], s: [0.5, len, 0.5] }));
-      if (i % 2 === 0) arch.push(part(PRIM.sphere, 0xf8ff9a, { p: [x + 0.4, top - len * 0.8, 0.6], s: 0.55 }));
-    }
+    // 3) Rayın üstünde dalları birleşen iki yaşlı ağaç (koridorda y ≥ 9)
     this.addKind({
-      name: 'canopyArch',
-      geometry: merge(arch),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true, emissive: 0x0a2010, emissiveIntensity: 0.5 }),
-      perChunk: 2,
-      sway: 0.03,
+      name: 'agacKemer',
+      geometry: modelGeo('orman_kemer'),
+      material: lit({ side: THREE.DoubleSide }),
+      perChunk: 1,
+      sway: 0.02,
       place: (c) => {
-        if (!c.rng.chance(0.55)) return;
-        const d0 = c.start + c.rng.range(10, c.len - 30);
-        c.add(0, GROUND_Y, d0, { rotY: c.rng.range(-0.12, 0.12) });
-        if (c.rng.chance(0.4)) c.add(0, GROUND_Y, d0 + c.rng.range(11, 16), { rotY: c.rng.range(-0.12, 0.12), scale: c.rng.range(1.0, 1.08) });
+        if (c.rng.chance(0.5)) c.add(0, GROUND_Y - 0.1, c.start + c.rng.range(10, c.len - 10), { rotY: (c.rng.chance(0.5) ? 0 : Math.PI) + c.rng.range(-0.1, 0.1) });
       },
     });
 
-    // 3) Parlayan mantar kümeleri (HDR köşe renkleri → bloom)
-    const shrooms = [];
-    for (const [x, z, h, cr] of [[0, 0, 1.2, 0.75], [0.8, 0.4, 0.75, 0.45], [-0.7, 0.5, 0.6, 0.38], [0.3, -0.75, 0.5, 0.3], [-0.4, -0.5, 0.95, 0.5]]) {
-      shrooms.push(boost(part(PRIM.cylLow, 0xe0f0dc, { p: [x, h / 2, z], r: [x * 0.15, 0, -x * 0.15], s: [cr * 0.42, h, cr * 0.42] }), 0.7));
-      shrooms.push(boost(part(PRIM.cylLow, 0x2a8a7a, { p: [x, h, z], s: [cr * 1.85, 0.05, cr * 1.85] }), 1.2));
-      shrooms.push(boost(part(HALF_DOME, 0xd8fff4, { p: [x, h, z], s: [cr * 2, cr * 1.25, cr * 2] }), 2.1));
-      for (let k = 0; k < 3; k++) {
-        const a = k * 2.1 + x;
-        shrooms.push(boost(part(PRIM.ico, 0xffffff, { p: [x + Math.cos(a) * cr * 0.55, h + cr * 0.45, z + Math.sin(a) * cr * 0.55], s: cr * 0.22 }), 3.2));
-      }
-    }
+    // 4) Kılıç eğreltileri — rayın kıyısından ormanın içine
     this.addKind({
-      name: 'glowMushrooms',
-      geometry: merge(shrooms),
-      material: glowBasic(1),
-      perChunk: 14,
+      name: 'egrelti',
+      geometry: modelGeo('orman_egrelti'),
+      material: lit({ roughness: 0.8, side: THREE.DoubleSide }),
+      perChunk: 28,
+      sway: 0.7,
       colors: true,
       place: (c) => {
-        const tints = [0x7affd0, 0xff8ae8, 0x8ab0ff, 0xd8ff7a, 0x7ae8ff];
-        for (let i = 0; i < 14; i++) {
-          const x = c.sideX(9.6, 45);
-          const s = Math.min(c.rng.range(0.6, 2.8), (Math.abs(x) - 8.5) / 1.4);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.max(0.4, s), color: c.rng.pick(tints) });
+        const tints = [0xffffff, 0xe4f4d8, 0xd6e8c8, 0xf0ffe4];
+        for (let i = 0; i < 28; i++) {
+          // rayın kıyısında yoğun, içeride seyrek
+          const x = (c.rng.next() < 0.5 ? -1 : 1) * (9.4 + Math.pow(c.rng.next(), 1.6) * 34);
+          c.add(x, GROUND_Y - 0.12, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(1.0, 1.9), color: c.rng.pick(tints) });
         }
       },
     });
 
-    // 4) Eğrelti otları ve çalılar
-    const fern = [];
-    for (let i = 0; i < 9; i++) {
-      const yaw = (i / 9) * TAU + r() * 0.3;
-      fern.push(leaf(1.6 + r() * 0.8, 0.36, 0.9 + r() * 0.45, yaw, [0, 0.1, 0], i % 2 ? 0x3f8a3a : 0x5aa84a));
-    }
-    for (let i = 0; i < 5; i++) {
-      const yaw = (i / 5) * TAU + 0.4;
-      fern.push(leaf(1.1, 0.28, 0.35, yaw, [0, 0.1, 0], 0x6ac85a));
-    }
-    fern.push(part(PRIM.sphere, 0xff9ad8, { p: [0.5, 1.1, 0.2], s: 0.22 }));
-    fern.push(part(PRIM.sphere, 0xfff07a, { p: [-0.4, 0.9, -0.3], s: 0.18 }));
+    // 5) Devrik yosunlu kütükler (≈8 m; ucu koridora girmesin diye |x| ≥ 14)
     this.addKind({
-      name: 'ferns',
-      geometry: merge(fern),
-      material: kit.vcStandard({ roughness: 0.8, flatShading: true, side: THREE.DoubleSide }),
-      perChunk: 16,
-      sway: 0.9,
+      name: 'kutuk',
+      geometry: modelGeo('orman_kutuk'),
+      material: lit(),
+      perChunk: 3,
+      place: (c) => {
+        const n = c.rng.int(1, 3);
+        for (let i = 0; i < n; i++) c.add(c.sideX(14, 55), GROUND_Y - 0.2, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.85, 1.15) });
+      },
+    });
+
+    // 6) Yosunlu kaya öbekleri
+    this.addKind({
+      name: 'kaya',
+      geometry: modelGeo('orman_kaya'),
+      material: lit({ roughness: 0.95 }),
+      perChunk: 3,
       colors: true,
       place: (c) => {
-        const tints = [0xffffff, 0xd8ffc8, 0xc8e8b0, 0xe8ffd8];
-        for (let i = 0; i < 16; i++) {
-          const x = c.sideX(9.6, 40);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.max(0.4, Math.min(c.rng.range(0.7, 1.9), (Math.abs(x) - 8.5) / 2.6)), color: c.rng.pick(tints) });
-        }
+        const tints = [0xffffff, 0xeef0e6, 0xe2e6dc];
+        const n = c.rng.int(1, 3);
+        for (let i = 0; i < n; i++) c.add(c.sideX(12.5, 60), GROUND_Y - 0.3, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.6, 1.3), color: c.rng.pick(tints) });
       },
     });
 
-    // 5) Dev sarmaşık sütunları (iç içe sarmal gövdeler)
-    const vine = [];
-    vine.push(fresh(helixY(1.0, 26, 3.2, 0.42, 0), 0x4a7a32));
-    vine.push(fresh(helixY(1.0, 24, 3.2, 0.34, Math.PI), 0x5a8a3a));
-    vine.push(fresh(new THREE.CylinderGeometry(0.4, 0.9, 22, 7), 0x3a5a2a, { p: [0, 11, 0] }));
-    for (let i = 0; i < 22; i++) {
-      const t = i / 22;
-      const a = t * 3.2 * TAU;
-      const rr = 1.0 * (1 - t * 0.35) + 0.4;
-      vine.push(leaf(1.3, 0.55, 1.2, -a, [Math.cos(a) * rr, t * 25, Math.sin(a) * rr], i % 2 ? 0x4f9a42 : 0x6ab84a));
-    }
-    for (let i = 0; i < 4; i++) vine.push(part(PRIM.sphere, 0xff7ad0, { p: [Math.cos(i * 2) * 1.5, 6 + i * 5, Math.sin(i * 2) * 1.5], s: 0.55 }));
-    vine.push(fresh(new THREE.TorusGeometry(1.4, 0.22, 5, 16, Math.PI * 1.5), 0x5a8a3a, { p: [0.9, 26, 0], r: [0, 0, -0.6] }));
+    // 7) Biyolüminesan mantar öbekleri — ışıksız malzeme, şapkalar HDR (bloom ile parlar)
     this.addKind({
-      name: 'giantVines',
-      geometry: merge(vine),
-      material: kit.vcStandard({ roughness: 0.8, flatShading: true, side: THREE.DoubleSide }),
-      perChunk: 4,
-      sway: 0.1,
-      place: (c) => {
-        const n = c.rng.int(1, 4);
-        for (let i = 0; i < n; i++) c.add(c.sideX(13.5, 60), GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.7, 1.3) });
-      },
-    });
-
-    // 6) Topraktan kavis yapan kıpırdayan kökler
-    const roots = [];
-    roots.push(fresh(new THREE.TorusGeometry(2.2, 0.38, 6, 18, Math.PI), 0x5a4232, { p: [0, -0.5, 0] }));
-    roots.push(fresh(new THREE.TorusGeometry(1.4, 0.28, 6, 14, Math.PI), 0x4a3628, { p: [1.6, -0.3, 0.9], r: [0, 0.8, 0] }));
-    roots.push(fresh(new THREE.TorusGeometry(1.1, 0.22, 6, 12, Math.PI), 0x6a5038, { p: [-1.8, -0.35, -0.6], r: [0, -0.6, 0] }));
-    for (let i = 0; i < 6; i++) roots.push(part(PRIM.sphereLow, i % 2 ? 0x3f7a3a : 0x5a9a4a, { p: [Math.cos(i * 0.55) * 2.2, Math.sin(i * 0.55) * 2.2 - 0.3, 0], s: [0.5, 0.3, 0.6] }));
-    roots.push(boost(part(PRIM.sphere, 0xbfffe0, { p: [0, 1.9, 0.3], s: 0.25 }), 1.3));
-    this.addKind({
-      name: 'roots',
-      geometry: merge(roots),
-      material: kit.vcStandard({ roughness: 0.95, flatShading: true }),
+      name: 'mantar',
+      geometry: modelGeo('orman_mantar', { mul: { mantar_sap: 0.55, mantar_sapka: 1.7, mantar_alt: 2.3 } }),
+      material: kit.vcBasic(),
       perChunk: 8,
-      sway: 1.8,
+      colors: true,
       place: (c) => {
+        const tints = [0xffffff, 0xffffff, 0xc8f0ff, 0xe4ffc8];
         for (let i = 0; i < 8; i++) {
-          const x = c.sideX(10.5, 55);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.max(0.5, Math.min(c.rng.range(0.8, 2.2), (Math.abs(x) - 8.5) / 3.6)) });
+          const x = c.sideX(9.6, 32);
+          c.add(x, GROUND_Y - 0.08, c.d(), { rotY: c.rng.range(0, TAU), scale: Math.max(0.6, Math.min(c.rng.range(0.8, 1.9), (Math.abs(x) - 8.5) / 1.2)), color: c.rng.pick(tints) });
         }
       },
     });
   }
 
   buildFar() {
-    const rnd = Math.random;
+    const FOG = 0x5e9a6e;
     const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
     const waterMat = new THREE.ShaderMaterial({ uniforms: { uTime: this.uTime }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false, fog: false });
+    const rnd = Math.random;
 
-    // Şelaleli yosunlu uçurumlar
+    // Şelaleli yosunlu uçurumlar (yarığı modelin x = 0'ında; yüzü +z'ye, rayın geldiği yöne bakar)
+    const cliffGeo = shadeFar(modelGeo('orman_ucurum'), FOG, 0.38);
+    const cliffMat = basic();
     for (let i = 0; i < 2; i++) {
       const g = new THREE.Group();
-      const cliff = [];
-      for (let k = 0; k < 9; k++) {
-        const x = (k - 4) * 22 + rnd() * 10;
-        const h = 90 + rnd() * 70 - Math.abs(k - 4) * 8;
-        cliff.push(part(PRIM.box, k % 2 ? 0x3c6a55 : 0x447560, { p: [x, h / 2 - 10, rnd() * 10], r: [0, rnd() * 0.4, 0], s: [26, h, 30] }));
-        cliff.push(part(PRIM.sphereLow, 0x4f8a5c, { p: [x, h - 8, rnd() * 10], s: [32, 16, 34] }));
-      }
-      g.add(new THREE.Mesh(merge(cliff), basic()));
-      const fall = new THREE.Mesh(new THREE.PlaneGeometry(22, 130), waterMat);
-      fall.position.set(rnd() * 20 - 10, 55, 18);
+      g.add(new THREE.Mesh(cliffGeo, cliffMat));
+      const fall = new THREE.Mesh(new THREE.PlaneGeometry(16, 112), waterMat);
+      fall.position.set(0, 44, -9);
       g.add(fall);
-      const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xd8fff0, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
-      mist.scale.set(90, 40, 1);
-      mist.position.set(fall.position.x, -4, 24);
+      const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xd8fff0, transparent: true, opacity: 0.5, depthWrite: false, fog: false }));
+      mist.scale.set(70, 30, 1);
+      mist.position.set(0, -4, 0);
       g.add(mist);
-      g.position.set((i ? 1 : -1) * (260 + rnd() * 60), -2, -620 - i * 180);
-      g.rotation.y = (i ? -1 : 1) * 0.4;
+      g.position.set((i ? 1 : -1) * (250 + rnd() * 60), -4, -620 - i * 180);
+      g.rotation.y = (i ? -1 : 1) * 0.45;
+      g.scale.setScalar(0.9 + rnd() * 0.2);
       this.addFar(g, { parallax: 0.03, zMin: -950, zMax: -480 });
     }
 
-    // Yüzen adalar (ağaçlı, kenarından su dökülen)
-    const isl = merge([
-      part(PRIM.coneLow, 0x5a5a48, { p: [0, -10, 0], r: [Math.PI, 0, 0], s: [30, 22, 30] }),
-      part(PRIM.cylLow, 0x6a6a52, { p: [0, 0, 0], s: [30, 2, 30] }),
-      part(PRIM.cylLow, 0x5aa85a, { p: [0, 1.4, 0], s: [31, 1.2, 31] }),
-      ...[0, 1, 2, 3, 4].map((k) => part(PRIM.coneLow, 0x2f6a3a, { p: [Math.cos(k * 1.3) * 8, 10, Math.sin(k * 1.3) * 8], s: [8, 18 + k * 2, 8] })),
-      part(PRIM.sphereLow, 0x4f9a52, { p: [-4, 6, 3], s: [12, 9, 12] }),
-    ]);
-    const islMat = basic();
-    for (let i = 0; i < 3; i++) {
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(isl, islMat));
-      const fall = new THREE.Mesh(new THREE.PlaneGeometry(4, 60), waterMat);
-      fall.position.set(10, -28, 12);
-      g.add(fall);
-      g.position.set((i % 2 ? -1 : 1) * (200 + rnd() * 140), 60 + rnd() * 50, -500 - i * 160);
-      g.scale.setScalar(0.9 + rnd() * 0.6);
-      this.addFar(g, { parallax: 0.05, zMin: -950, zMax: -380 });
-    }
-
-    // Dev ağaç silüetleri (sisle kaynaşan katman)
+    // Uzak orman silüetleri: sekoya ve ladin modellerinin sade sürümleri, sisle kaynaşan katmanlar
+    const treeFar = hasModel('orman_agac') && hasModel('orman_ladin');
     for (let i = 0; i < 4; i++) {
       const parts = [];
-      for (let k = 0; k < 7; k++) {
-        const x = (k - 3) * 28 + rnd() * 14;
-        const h = 90 + rnd() * 70;
-        parts.push(part(PRIM.cylLow, 0x2e5040, { p: [x, h / 2 - 10, rnd() * 20], s: [5, h, 5] }));
-        parts.push(part(PRIM.sphereLow, k % 2 ? 0x335a44 : 0x2c5240, { p: [x, h - 6, rnd() * 20], s: [34, 22, 34] }));
+      if (treeFar) {
+        for (let k = 0; k < 9; k++) {
+          const x = (k - 4) * 24 + (rnd() - 0.5) * 14;
+          const s = 2.0 + rnd() * 1.0;
+          parts.push(modelGeo('orman_agac', { lod: 2, t: { p: [x, -2, rnd() * 24], r: [0, rnd() * TAU, 0], s } }));
+          if (k % 2 === 0) parts.push(modelGeo('orman_ladin', { t: { p: [x + 11, -2, 10 + rnd() * 14], r: [0, rnd() * TAU, 0], s: 2.6 + rnd() } }));
+        }
       }
-      const m = new THREE.Mesh(merge(parts), basic());
-      m.position.set((i % 2 ? 1 : -1) * (150 + rnd() * 140), -2, -380 - i * 150);
+      const geo = shadeFar(merge(parts), FOG, 0.62 + i * 0.06);
+      const m = new THREE.Mesh(geo, basic());
+      m.position.set((i % 2 ? 1 : -1) * (150 + rnd() * 140), 0, -380 - i * 150);
       this.addFar(m, { parallax: 0.07, zMin: -1000, zMax: -300 });
     }
   }

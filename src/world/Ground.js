@@ -131,12 +131,14 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     vec2 gg = abs(fract(w * 0.02) - 0.5);
     float grid = smoothstep(0.48, 0.5, max(gg.x, gg.y));
     emissive = c3 * stars * 2.0 + em * emStr * (grid * 0.5 + smoothstep(0.6, 0.95, n) * 0.4);
-  } else if (k == 5) { // orman tabanı
-    float n = fbm(p * 1.2);
-    col = mix(c1, c2, smoothstep(0.3, 0.8, n));
-    float flowers = step(0.985, hash2(floor(w * 1.6)));
-    col = mix(col, c3, flowers);
-    emissive = em * emStr * flowers * 3.0;
+  } else if (k == 5) { // orman tabanı: ibre/yaprak döküntüsü (c1) ile yosun (c2) yamaları, açık yosun lekeleri (c3)
+    float big = fbm(w * 0.06 + 3.0);
+    float mid = fbm(w * 0.28);
+    float m = smoothstep(0.38, 0.62, big * 0.55 + mid * 0.6 - 0.05);
+    col = mix(c1, c2, m);
+    col = mix(col, c3, smoothstep(0.62, 0.85, mid) * m * 0.5);
+    col *= 0.85 + 0.3 * vnoise(w * 3.1);
+    emissive = em * emStr * smoothstep(0.7, 0.9, big);
   } else if (k == 6) { // buz
     vec2 v = voronoi(p * 1.4);
     float crack = smoothstep(0.06, 0.0, v.y);

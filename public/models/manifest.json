@@ -1055,6 +1055,56 @@
       703
     ]
   },
+  "orman_agac": {
+    "lods": 2,
+    "tris": [
+      7042,
+      3168,
+      1055
+    ]
+  },
+  "orman_egrelti": {
+    "lods": 0,
+    "tris": [
+      624
+    ]
+  },
+  "orman_kaya": {
+    "lods": 0,
+    "tris": [
+      1920
+    ]
+  },
+  "orman_kemer": {
+    "lods": 0,
+    "tris": [
+      6194
+    ]
+  },
+  "orman_kutuk": {
+    "lods": 0,
+    "tris": [
+      1440
+    ]
+  },
+  "orman_ladin": {
+    "lods": 0,
+    "tris": [
+      1347
+    ]
+  },
+  "orman_mantar": {
+    "lods": 0,
+    "tris": [
+      1476
+    ]
+  },
+  "orman_ucurum": {
+    "lods": 0,
+    "tris": [
+      3144
+    ]
+  },
   "pencere_cercevesi": {
     "lods": 2,
     "tris": [

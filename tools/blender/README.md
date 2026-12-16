@@ -52,3 +52,11 @@ zemin plakası, kenar taşı, kuşak/kaide silmeleri, havalandırma, kolon süs�
 bina (pencere ışığı, perde, vitray, gişe, saat, yuva) ve büfe (tente, gazete, kavanoz, semaver, tabela). Hepsi sağ peron (x>0) çerçevesindedir (raya bakan yüz -x);
 sol peronda kodda Y'de π döndürülür. Uzun profil parçaları (kuşak, kaide, oluk, lambri, kenar taşı) z'de 1 m'dir ve kodda boyuna ölçeklenir.
 Oyunda `PlatformDecor.js` → `modelParts('dekor_<ad>', renkler, {p, r, s})`; model yoksa parça atlanır.
+
+## Zümrüt Orman biyomu (orman_*)
+
+`orman_parcalar.py` (`models/orman_<ad>.py` sarmalayıcıları): dev sekoya (`agac`, LOD'lu), ladin, ray üstü ağaç kemeri,
+kılıç eğreltisi, biyolüminesan mantar öbeği, devrik kütük, yosunlu kaya ve uzak uçurum. Hepsi tek palet (`PAL`);
+yosun, yüzey normaline ve gürültüye göre ayrı materyal yuvasına boyanır. Orijin zeminde, dipler 0'ın altına iner.
+Oyunda `src/biomes/forest/index.js` → `modelGeo(ad, {lod, mul})`: yuvalar `COL` renkleriyle tek geometriye birleşir ve
+InstancedMesh ile çoğaltılır (sekoya: yakın LOD0, orta LOD1, uzak LOD2). Kemer koridorda (|x| < 8,5) y ≥ 9'da kalır.
