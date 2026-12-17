@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
-import { hasModel, modelGeometries } from '../../core/AssetManager.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { modelGeo as sharedModelGeo, shadeFar } from '../modelGeo.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
@@ -35,47 +36,7 @@ const COL = {
 
 // ----------------------------------------------------------------------------- yardımcılar
 
-/** Köşe renklerini çarpar (1'in üstü → HDR, bloom ile parlar). */
-function boost(geo, k) {
-  const a = geo.attributes.color.array;
-  for (let i = 0; i < a.length; i++) a[i] *= k;
-  return geo;
-}
-
-/**
- * Blender modelini materyal yuvası başına renklenmiş tek geometriye çevirir (InstancedMesh için).
- * @param {string} name model adı
- * @param {{lod?:number, colors?:object, mul?:object, t?:object}} o colors: yuva → renk, mul: yuva → parlaklık çarpanı
- * @returns {THREE.BufferGeometry} model yoksa boş geometri
- */
-function modelGeo(name, { lod = 0, colors = {}, mul = {}, t = {} } = {}) {
-  const geos = modelGeometries(name, lod);
-  if (!geos) return new THREE.BufferGeometry();
-  const parts = [];
-  for (const [slot, g] of Object.entries(geos)) {
-    const p = part(g, colors[slot] ?? COL[slot] ?? 0xffffff, t);
-    g.dispose();
-    if (mul[slot]) boost(p, mul[slot]);
-    parts.push(p);
-  }
-  return merge(parts);
-}
-
-/** Uzak katman için: sahte güneş gölgelemesi + sis rengine karışma (MeshBasic, sis kapalı). */
-function shadeFar(geo, fog, mix) {
-  const c = geo.attributes.color;
-  const n = geo.attributes.normal;
-  if (!c) return geo;
-  const L = new THREE.Vector3(0.35, 0.75, 0.55).normalize();
-  const f = new THREE.Color(fog);
-  for (let i = 0; i < c.count; i++) {
-    const d = Math.max(0, n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z);
-    const k = 0.6 + 0.4 * d;
-    c.setXYZ(i, c.getX(i) * k * (1 - mix) + f.r * mix, c.getY(i) * k * (1 - mix) + f.g * mix, c.getZ(i) * k * (1 - mix) + f.b * mix);
-  }
-  c.needsUpdate = true;
-  return geo;
-}
+const modelGeo = (name, o) => sharedModelGeo(name, COL, o);
 
 // Uçlara doğru incelen silindir (üst = b ucu ince) — yolcu/engel modellerinde kullanılır
 const TAPER = new THREE.CylinderGeometry(0.32, 0.5, 1, 7);

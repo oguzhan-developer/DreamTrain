@@ -141,6 +141,72 @@
       1424
     ]
   },
+  "col_dikilitas": {
+    "lods": 0,
+    "tris": [
+      1430
+    ]
+  },
+  "col_kapi": {
+    "lods": 0,
+    "tris": [
+      8548
+    ]
+  },
+  "col_kaya": {
+    "lods": 0,
+    "tris": [
+      1778
+    ]
+  },
+  "col_kolos": {
+    "lods": 0,
+    "tris": [
+      5178
+    ]
+  },
+  "col_kumul": {
+    "lods": 0,
+    "tris": [
+      832
+    ]
+  },
+  "col_piramit": {
+    "lods": 0,
+    "tris": [
+      1008
+    ]
+  },
+  "col_sehir": {
+    "lods": 0,
+    "tris": [
+      3694
+    ]
+  },
+  "col_sirt": {
+    "lods": 0,
+    "tris": [
+      2376
+    ]
+  },
+  "col_sutun": {
+    "lods": 0,
+    "tris": [
+      1716
+    ]
+  },
+  "col_tapinak": {
+    "lods": 0,
+    "tris": [
+      8852
+    ]
+  },
+  "col_vaha": {
+    "lods": 0,
+    "tris": [
+      9612
+    ]
+  },
   "dekor_ampul": {
     "lods": 0,
     "tris": [

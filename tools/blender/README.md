@@ -60,3 +60,12 @@ kılıç eğreltisi, biyolüminesan mantar öbeği, devrik kütük, yosunlu kaya
 yosun, yüzey normaline ve gürültüye göre ayrı materyal yuvasına boyanır. Orijin zeminde, dipler 0'ın altına iner.
 Oyunda `src/biomes/forest/index.js` → `modelGeo(ad, {lod, mul})`: yuvalar `COL` renkleriyle tek geometriye birleşir ve
 InstancedMesh ile çoğaltılır (sekoya: yakın LOD0, orta LOD1, uzak LOD2). Kemer koridorda (|x| < 8,5) y ≥ 9'da kalır.
+
+## Çöl Mirajı biyomu (col_*)
+
+`col_ortak.py` (ortak palet `PAL`, `M`), `col_yapi.py` (kırık papirüs sütunu, dikilitaş, yarı gömülü tapınak, ray üstü anıtsal kapı,
+gömülü firavun başı) ve `col_doga.py` (birim hilal kumul, kızıl kumtaşı kaya, hurmalı vaha; uzak: piramitler, antik şehir, kum sırtları);
+`models/col_<ad>.py` sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kapı: koridorda (|x| < 8,5) z < 10 boş, lento alt yüzü ≥ 10,9.
+`col_kumul` birim modeldir (x, y ∈ [-0,5; 0,5], z 0→1); oyunda örnek başına ölçeklenir.
+Oyunda `src/biomes/desert/index.js` → `modelGeo` (ortak `src/biomes/modelGeo.js`): yuvalar `COL` renkleriyle tek geometriye birleşir;
+`isik` / `alev` yuvaları 1'in üstüne çarpılıp kendiliğinden ışır. Nesneler `groundHeight` (Ground.js) ile dalgalı kum zeminine oturur.

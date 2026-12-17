@@ -14,7 +14,8 @@ uniform float uBoundary;
 uniform float uPatA; uniform vec3 uA1; uniform vec3 uA2; uniform vec3 uA3; uniform float uScaleA; uniform float uHeightA; uniform float uSpeedA; uniform vec3 uEmA; uniform float uEmStrA; uniform float uYA;
 uniform float uPatB; uniform vec3 uB1; uniform vec3 uB2; uniform vec3 uB3; uniform float uScaleB; uniform float uHeightB; uniform float uSpeedB; uniform vec3 uEmB; uniform float uEmStrB; uniform float uYB;
 
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sinüssüz hash: GPU ve JS (groundHeight) aynı sonucu verir
+float hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
@@ -224,6 +225,70 @@ void main() {
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
+
+// ----------------------------------------------------------- CPU yükseklik (shader ile aynı formül)
+const fract = (v) => v - Math.floor(v);
+function hash2(x, y) {
+  let a = fract(x * 0.1031);
+  let b = fract(y * 0.1031);
+  let c = fract(x * 0.1031);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d;
+  b += d;
+  c += d;
+  return fract((a + b) * c);
+}
+function vnoise(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let fx = x - ix;
+  let fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const e = hash2(ix + 1, iy + 1);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+}
+function fbm(x, y) {
+  let v = 0;
+  let a = 0.5;
+  for (let i = 0; i < 4; i++) {
+    v += a * vnoise(x, y);
+    x = x * 2.07 + 13.1;
+    y = y * 2.07 + 13.1;
+    a *= 0.5;
+  }
+  return v;
+}
+
+/**
+ * Biyom zemininin dünya (x, z) noktasındaki yüksekliği; shader'daki fullHeight ile aynı (zamanla değişen
+ * desenlerde t = 0 alınır, Rüya Kapısı'ndaki iki biyom karışımı hesaba katılmaz).
+ * @param {{pattern:number, scale:number, height:number, y:number}} g biomeConfig ground
+ */
+export function groundHeight(g, x, z) {
+  const px = x * g.scale;
+  const py = z * g.scale;
+  const k = Math.round(g.pattern);
+  let h = 0;
+  if (k === 0) h = fbm(px * 0.8, py * 0.8) * 1.6 - 0.5;
+  else if (k === 1) {
+    const n = fbm(px * 0.6, py * 0.6);
+    h = n + 0.35 * Math.sin(px * 3 + n * 4);
+  } else if (k === 5 || k === 9 || k === 10) h = fbm(px * 0.7, py * 0.7) - 0.3;
+  else if (k === 6) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
+  else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
+  else if (k === 11) {
+    const qx = Math.abs(fract(px * 0.25) - 0.5);
+    const qy = Math.abs(fract(py * 0.25) - 0.5);
+    h = (qx + qy) * 2 - 0.5;
+  }
+  const t = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 11));
+  const c = t * t * (3 - 2 * t);
+  return g.y + h * g.height * (0.12 + 0.88 * c) - (1 - c) * 0.6;
+}
 
 function setFromGround(u, prefix, g) {
   u[`uPat${prefix}`].value = g.pattern;

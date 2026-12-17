@@ -1,60 +1,56 @@
 // 9.2 ÇÖL MİRAJI — gizemli, sıcak, kadim.
-// Sonsuz kum tepeleri, yarı gömülü tapınaklar, antik şehir silüetleri, kum fırtınaları ve sıcak hava dalgaları.
+// Sahne Blender modelleriyle kurulur (tools/blender/col_yapi.py, col_doga.py → public/models/col_*.glb): hilal kumullar,
+// kırık papirüs sütunları, yarı gömülü tapınaklar, dikilitaşlar, hurmalı vahalar, ray üstü anıtsal kapı, gömülü firavun başı,
+// kızıl kumtaşı kayalar; uzakta kum sırtları, antik şehir ve piramitler. Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual, CORRIDOR } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { modelGeo, shadeFar } from '../modelGeo.js';
+import { groundHeight } from '../../world/Ground.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
 const GY = -1.1; // biyomun zemin seviyesi (biomeConfig.desert.ground.y)
 
 // ------------------------------------------------------------------ renk paleti
-const SAND = [0xf0c07a, 0xe6b06a, 0xd9a05c, 0xf6d49c];
 const STONE = 0xd8b07a;
 const STONE_L = 0xe8c894;
 const STONE_D = 0xb08250;
 const STONE_DD = 0x7a5534;
 const TEAL = 0x3f8f8c;
 const OCHRE_RED = 0xa8452e;
-const LAPIS = 0x2a4fa0;
 const GOLD = 0xffc24a;
-const DARK = 0x2a1608;
+
+// Blender paletiyle aynı adlar (tools/blender/col_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  kum: 0xe2b27a, kum_koyu: 0xc99560,
+  tas: 0xd6b384, tas_koyu: 0xa98559, tas_acik: 0xe8cda0,
+  boya_firuze: 0x4f8f87, boya_kirmizi: 0x9c4a32, boya_lacivert: 0x2e4c86, altin: 0xd9a640,
+  isik: 0xffb35a, alev: 0xff8a2a,
+  su: 0x2b7f86, su_derin: 0x1c5a66,
+  palmiye_govde: 0x7a5a3c, palmiye_yaprak: 0x5f7f3a, palmiye_kuru: 0xa08a4e, hurma: 0x6a3e22, cali: 0x8a8a4a,
+  cadir: 0x5a3226, cadir_serit: 0xd8c098,
+  kaya: 0xb4683f, kaya_koyu: 0x7a4028,
+};
+const mg = (name, o) => modelGeo(name, COL, o);
+/** Kumul instance renkleri: modelin kum rengini hafifçe çeşitlendirir. */
+const DUNE_TINT = [0xffffff, 0xf8efe2, 0xfff7ea, 0xf0e2ce];
+const FOG = 0xf3c48c; // biomeConfig.desert.palette.fogColor
+/** Zeminin (kum tepeleri dahil) o noktadaki yüksekliği; d = ray boyunca mesafe (dünya z = -d). */
+const gy = (x, d) => groundHeight(BIOMES.desert.ground, x, -d);
+const FAR_LIGHT = { base: 0.7, sun: [-0.35, 0.8, 0.45] };
 
 // ------------------------------------------------------------------ ek ilkel şekiller
-/** Üçgen prizma: ekseni X boyunca, tepe +Y'de (alınlık, çadır). */
-const PRISM = (() => {
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 3);
-  g.rotateZ(-Math.PI / 2);
-  g.rotateX(-Math.PI / 2);
-  return g;
-})();
 /** Kare tabanlı piramit (taban kenarı 1). */
 const PYRAMID = (() => {
   const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1);
   g.rotateY(Math.PI / 4);
   return g;
 })();
-/** Kare kesitli, yukarı doğru incelen gövde (dikilitaş, pilon). */
-const TAPER4 = (() => {
-  const g = new THREE.CylinderGeometry(0.36, 0.5, 1, 4, 1);
-  g.rotateY(Math.PI / 4);
-  return g;
-})();
-const PYLON = (() => {
-  const g = new THREE.CylinderGeometry(0.42, 0.5, 1, 4, 1);
-  g.rotateY(Math.PI / 4);
-  return g;
-})();
 
 // ------------------------------------------------------------------ yardımcılar
-/** HDR vertex renkli parça: renk k ile çarpılır, emissiveVC materyalinde kendiliğinden ışır. */
-function gpart(geo, color, t, k = 2.2) {
-  const g = part(geo, color, t);
-  const a = g.attributes.color.array;
-  for (let i = 0; i < a.length; i++) a[i] *= k;
-  return g;
-}
-
 /** Vertex rengi 1'i aşan parçaları emissive yapar: gövde ve ışık tek çizim çağrısında. */
 function emissiveVC(mat) {
   const prev = mat.onBeforeCompile;
@@ -88,244 +84,8 @@ function bakeShade(geo, { base = 0.78, ky = 0.28, kx = -0.12, kz = 0.04 } = {}) 
   return geo;
 }
 
-const pick = (arr, r) => arr[Math.floor(r() * arr.length) % arr.length];
-
 /** Raya bakan dönüş (prop'un ön yüzü +Z'de modellenir); hafifçe gelen trene doğru çevrilir. */
 const faceTrack = (x, jitter = 0) => (x > 0 ? -Math.PI / 2 + 0.55 : Math.PI / 2 - 0.55) + jitter;
-
-// ------------------------------------------------------------------ prop geometrileri
-function duneGeo() {
-  return merge([
-    part(PRIM.sphereLow, 0xffffff, { p: [0, 0, 0], s: [1, 0.34, 0.62] }),
-    part(PRIM.sphereLow, 0xfff4e2, { p: [0.08, 0.06, -0.08], s: [0.82, 0.3, 0.32] }), // rüzgârın keskinleştirdiği sırt
-    part(PRIM.sphereLow, 0xe8d2b4, { p: [-0.32, -0.02, 0.18], s: [0.5, 0.2, 0.4] }),
-    part(PRIM.ico, 0x9a7a5a, { p: [0.4, 0.02, 0.26], r: [0.3, 0.5, 0.1], s: [0.06, 0.05, 0.07] }),
-  ]);
-}
-
-function brokenColumnGeo(r) {
-  const p = [];
-  p.push(part(PRIM.box, STONE_D, { p: [0, 0.25, 0], s: [1.7, 0.5, 1.7] }));
-  p.push(part(PRIM.box, STONE, { p: [0, 0.6, 0], s: [1.4, 0.2, 1.4] }));
-  p.push(part(PRIM.cylLow, STONE, { p: [0, 2.6, 0], s: [1.1, 3.8, 1.1] }));
-  for (const [y, c] of [[1.2, STONE_D], [2.4, TEAL], [2.62, OCHRE_RED], [3.7, STONE_D]]) p.push(part(PRIM.cylLow, c, { p: [0, y, 0], s: [1.15, 0.13, 1.15] }));
-  p.push(part(PRIM.ico, STONE_L, { p: [0.1, 4.55, 0], r: [0.4, 0.2, 0.3], s: [1.0, 0.7, 1.0] })); // kırık tepe
-  p.push(part(PRIM.cylLow, STONE_D, { p: [1.7, 0.42, 0.7], r: [0, 0.6, Math.PI / 2], s: [1.0, 0.95, 1.0] })); // devrilmiş tambur
-  for (let i = 0; i < 4; i++) p.push(part(PRIM.ico, i % 2 ? STONE_D : STONE, { p: [(r() - 0.5) * 3.2, 0.15, (r() - 0.5) * 3.2], r: [r() * 3, r() * 3, 0], s: 0.3 + r() * 0.4 }));
-  p.push(part(PRIM.sphereLow, SAND[0], { p: [-0.6, 0.1, 0.5], s: [2.6, 0.9, 2.2] })); // dibe yığılmış kum
-  return merge(p);
-}
-
-function seatedStatue(p, x, y, z, s = 1, rotY = 0) {
-  const c = Math.cos(rotY);
-  const sn = Math.sin(rotY);
-  const at = (lx, ly, lz) => [x + (lx * c + lz * sn) * s, y + ly * s, z + (-lx * sn + lz * c) * s];
-  p.push(part(PRIM.box, STONE_D, { p: at(0, 0.6, 0), r: [0, rotY, 0], s: [2.6 * s, 1.2 * s, 3.2 * s] }));
-  p.push(part(PRIM.box, STONE, { p: at(0, 2.6, -0.5), r: [0, rotY, 0], s: [1.8 * s, 2.8 * s, 1.6 * s] }));
-  p.push(part(PRIM.box, STONE, { p: at(0, 1.6, 0.7), r: [0, rotY, 0], s: [1.7 * s, 0.8 * s, 1.6 * s] })); // dizler
-  p.push(part(PRIM.sphereLow, STONE_L, { p: at(0, 4.5, -0.4), s: 1.2 * s }));
-  p.push(part(PRIM.cone, LAPIS, { p: at(0, 4.6, -0.6), r: [0, rotY, 0], s: [1.9 * s, 1.8 * s, 1.5 * s] })); // nemes başlık
-  p.push(part(PRIM.box, GOLD, { p: at(0, 4.2, -0.45), r: [0, rotY, 0], s: [1.95 * s, 0.2 * s, 1.5 * s] }));
-}
-
-function templeGeo() {
-  const p = [];
-  // basamaklı platform
-  p.push(part(PRIM.box, STONE_D, { p: [0, 0.5, 0], s: [22, 1, 15] }));
-  p.push(part(PRIM.box, STONE, { p: [0, 1.5, 0], s: [20.5, 1, 14] }));
-  p.push(part(PRIM.box, STONE_D, { p: [0, 2.5, 0], s: [19, 1, 13] }));
-  // naos (ana blok)
-  p.push(part(PRIM.box, STONE_D, { p: [0, 6.5, -1.5], s: [14, 7, 8] }));
-  // içten sızan gizemli ışık (kapı)
-  p.push(part(PRIM.box, DARK, { p: [0, 5.6, 2.52], s: [3.4, 5.2, 0.2] }));
-  p.push(gpart(PRIM.box, 0xffa040, { p: [0, 5.2, 2.6], s: [2.4, 4.2, 0.1] }, 1.7));
-  p.push(gpart(PRIM.box, 0xffd890, { p: [0, 3.3, 3.4], s: [2.2, 0.05, 1.6] }, 1.3)); // eşikte ışık şeridi
-  // sütunlu revak
-  for (let i = 0; i < 6; i++) {
-    const x = -7.5 + i * 3;
-    p.push(part(PRIM.box, STONE, { p: [x, 3.25, 4.6], s: [1.5, 0.5, 1.5] }));
-    p.push(part(PRIM.cylLow, i % 5 === 0 ? STONE_L : STONE, { p: [x, 6.7, 4.6], s: [1.15, 6.9, 1.15] }));
-    p.push(part(PRIM.cylLow, TEAL, { p: [x, 8.6, 4.6], s: [1.2, 0.25, 1.2] }));
-    p.push(part(PRIM.cone, STONE_L, { p: [x, 10.0, 4.6], r: [Math.PI, 0, 0], s: [1.8, 0.9, 1.8] })); // nilüfer başlık
-  }
-  // saçaklık, boyalı kuşak ve hiyeroglifler
-  p.push(part(PRIM.box, STONE, { p: [0, 11.1, 0.4], s: [18.4, 1.4, 10.6] }));
-  p.push(part(PRIM.box, TEAL, { p: [0, 11.35, 0.4], s: [18.5, 0.32, 10.7] }));
-  for (let i = 0; i < 16; i++) p.push(part(PRIM.box, i % 3 ? STONE_DD : OCHRE_RED, { p: [-8.4 + i * 1.12, 10.75, 5.76], s: [0.5, 0.42, 0.08] }));
-  p.push(part(PRIM.box, STONE_D, { p: [0, 12.0, 0.4], s: [19, 0.4, 11.2] }));
-  p.push(part(PRISM, STONE, { p: [0, 12.95, 0.4], s: [19, 3.6, 11.0] })); // alınlık
-  // kanatlı güneş kursu
-  p.push(gpart(PRIM.cyl, GOLD, { p: [0, 12.9, 5.4], r: [Math.PI / 2, 0, 0], s: [1.7, 0.25, 1.7] }, 1.9));
-  p.push(part(PRIM.box, LAPIS, { p: [-2.3, 12.9, 5.25], r: [0, 0, 0.12], s: [2.6, 0.55, 0.12] }));
-  p.push(part(PRIM.box, LAPIS, { p: [2.3, 12.9, 5.25], r: [0, 0, -0.12], s: [2.6, 0.55, 0.12] }));
-  // kapıyı bekleyen oturan heykeller
-  seatedStatue(p, -10.6, 3, 5.6, 1.1);
-  seatedStatue(p, 10.6, 3, 5.6, 1.1);
-  // gömen kum
-  p.push(part(PRIM.sphereLow, SAND[0], { p: [-9, 1.5, 4], s: [12, 7, 10] }));
-  p.push(part(PRIM.sphereLow, SAND[1], { p: [9.5, 2.5, -4], s: [11, 9, 10] }));
-  p.push(part(PRIM.sphereLow, SAND[3], { p: [2, 0.6, 8], s: [16, 3, 6] }));
-  return merge(p);
-}
-
-function obeliskGeo() {
-  const p = [];
-  p.push(part(PRIM.box, STONE_D, { p: [0, 0.6, 0], s: [3, 1.2, 3] }));
-  p.push(part(PRIM.box, STONE, { p: [0, 1.5, 0], s: [2.4, 0.6, 2.4] }));
-  p.push(part(TAPER4, STONE_L, { p: [0, 7.8, 0], s: [2.2, 12, 2.2] }));
-  p.push(gpart(PYRAMID, GOLD, { p: [0, 14.45, 0], s: [1.15, 1.3, 1.15] }, 1.5)); // güneşte parlayan altın tepe
-  // hiyeroglif sütunları (ön ve arka yüz)
-  for (let i = 0; i < 9; i++) {
-    const y = 3 + i * 1.15;
-    const hd = 0.78 - (y - 1.8) * 0.019 + 0.02;
-    for (const sz of [1, -1]) {
-      p.push(part(PRIM.box, i % 4 === 1 ? OCHRE_RED : STONE_DD, { p: [0, y, sz * hd], r: [sz * 0.019, 0, 0], s: [0.45, 0.5, 0.06] }));
-    }
-  }
-  p.push(part(PRIM.sphereLow, SAND[2], { p: [0.8, 0.2, 0.6], s: [4.2, 1.4, 3.6] }));
-  return merge(p);
-}
-
-function palm(p, x, y, z, h, lean, dirA, r) {
-  const segs = 6;
-  let px = x;
-  let pz = z;
-  for (let i = 0; i < segs; i++) {
-    const f = (i + 1) / segs;
-    const nx = x + Math.cos(dirA) * lean * f * f;
-    const nz = z + Math.sin(dirA) * lean * f * f;
-    const rad = 0.5 - f * 0.18;
-    p.push(part(PRIM.cylLow, i % 2 ? 0x8a6a44 : 0x7a5a38, { p: [(px + nx) / 2, y + (i + 0.5) * (h / segs), (pz + nz) / 2], r: [Math.sin(dirA) * lean * 0.08 * f, 0, -Math.cos(dirA) * lean * 0.08 * f], s: [rad, h / segs + 0.1, rad] }));
-    px = nx;
-    pz = nz;
-  }
-  const ty = y + h;
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * TAU + r() * 0.4;
-    p.push(part(PRIM.box, k % 2 ? 0x4f8a3a : 0x6aa04a, { p: [px + Math.cos(a) * 1.5, ty - 0.45, pz + Math.sin(a) * 1.5], r: [0, -a, -0.42], s: [3.3, 0.09, 0.75] }));
-  }
-  for (let k = 0; k < 3; k++) p.push(part(PRIM.sphereLow, 0x6a4a2a, { p: [px + Math.cos(k * 2.1) * 0.35, ty - 0.35, pz + Math.sin(k * 2.1) * 0.35], s: 0.42 }));
-}
-
-function oasisGeo(r) {
-  const p = [];
-  p.push(part(PRIM.sphereLow, SAND[3], { p: [0, -0.35, 0], s: [20, 1, 14] }));
-  p.push(part(PRIM.cylLow, 0x2f9a98, { p: [0, 0.15, 0], s: [15, 0.2, 10] }));
-  p.push(part(PRIM.cylLow, 0x1d6f7a, { p: [0.4, 0.17, 0.2], s: [10, 0.2, 6.4] }));
-  palm(p, -6.5, 0, -2.5, 8.5, 1.8, 0.4, r);
-  palm(p, -4.2, 0, -4.8, 7.0, 1.4, -0.9, r);
-  palm(p, 6.2, 0, -3.2, 9.5, 2.2, 2.6, r);
-  palm(p, 5.0, 0, 4.0, 6.5, 1.2, 2.0, r);
-  for (let i = 0; i < 6; i++) p.push(part(PRIM.sphereLow, i % 2 ? 0x5a9a44 : 0x7ab04e, { p: [(r() - 0.5) * 16, 0.4, (r() < 0.5 ? -1 : 1) * (4 + r() * 2)], s: [1.6, 1.1, 1.4] }));
-  // bedevi çadırı
-  p.push(part(PRISM, 0x6a3a2a, { p: [-1.5, 1.2, -7.5], r: [0, 0.2, 0], s: [5.5, 3.2, 4.4] }));
-  p.push(part(PRISM, 0xd8b890, { p: [-1.5, 1.24, -7.5], r: [0, 0.2, 0], s: [1.4, 3.3, 4.5] }));
-  p.push(part(PRIM.box, DARK, { p: [-1.2, 0.9, -5.6], r: [0, 0.2, 0], s: [1.0, 1.4, 0.1] }));
-  return merge(p);
-}
-
-function gateGeo() {
-  const p = [];
-  for (const sx of [-1, 1]) {
-    const x = sx * 11.6;
-    p.push(part(PYLON, STONE, { p: [x, 7, 0], s: [4.4, 14, 4.4] }));
-    p.push(part(PRIM.box, STONE_D, { p: [x, 0.5, 0], s: [4.4, 1, 4.4] }));
-    // pilon yüzlerinde hiyeroglif panoları
-    for (let i = 0; i < 7; i++) {
-      for (const sz of [1, -1]) p.push(part(PRIM.box, i % 3 === 1 ? OCHRE_RED : i % 3 ? STONE_DD : TEAL, { p: [x, 2.5 + i * 1.3, sz * (1.5 - i * 0.045)], s: [1.6, 0.6, 0.08] }));
-    }
-    // meşaleler
-    p.push(part(PRIM.cylLow, STONE_DD, { p: [x - sx * 2.1, 4.2, 1.2], s: [0.35, 1.2, 0.35] }));
-    p.push(gpart(PRIM.cone, 0xff8a2a, { p: [x - sx * 2.1, 5.25, 1.2], s: [0.55, 0.9, 0.55] }, 2.4));
-    // pilon dibinde kum
-    p.push(part(PRIM.sphereLow, SAND[sx > 0 ? 1 : 0], { p: [x + sx * 2.2, 0.2, 0.8], s: [6.5, 3.6, 7] }));
-    // yatan sfenks
-    const lx = sx * 17;
-    p.push(part(PRIM.box, STONE_D, { p: [lx, 0.8, 0.5], s: [3, 1.6, 6] }));
-    p.push(part(PRIM.box, STONE, { p: [lx, 2.0, 0.2], s: [2.6, 1.2, 5.2] }));
-    p.push(part(PRIM.box, STONE, { p: [lx, 2.9, 2.6], s: [1.8, 2.2, 1.6] }));
-    p.push(part(PRIM.cone, LAPIS, { p: [lx, 3.6, 2.4], s: [2.4, 2.0, 2.0] }));
-    p.push(part(PRIM.sphereLow, STONE_L, { p: [lx, 3.4, 3.0], s: [1.2, 1.4, 1.1] }));
-  }
-  // lento (alt yüzü y = 10.9 > 8: tren rahatça geçer)
-  p.push(part(PRIM.box, STONE, { p: [0, 12.1, 0], s: [27.5, 2.4, 3.4] }));
-  p.push(part(PRIM.box, STONE_D, { p: [0, 13.6, 0], s: [28.5, 0.6, 4.0] }));
-  p.push(part(PRIM.box, TEAL, { p: [0, 11.2, 0], s: [27.6, 0.3, 3.5] }));
-  for (const sz of [1, -1]) {
-    p.push(gpart(PRIM.cyl, GOLD, { p: [0, 12.2, sz * 1.72], r: [Math.PI / 2, 0, 0], s: [1.9, 0.2, 1.9] }, 2.0));
-    for (const sx of [-1, 1]) {
-      for (let k = 0; k < 3; k++) p.push(part(PRIM.box, k % 2 ? GOLD : LAPIS, { p: [sx * (2.6 + k * 0.2), 12.5 - k * 0.32, sz * 1.73], r: [0, 0, sx * -0.1], s: [3.4 - k * 0.6, 0.28, 0.08] }));
-    }
-  }
-  return merge(p);
-}
-
-function colossusGeo() {
-  const p = [];
-  p.push(part(PRIM.sphere, STONE, { p: [0, 5, 0.4], s: [7.6, 9.6, 7.4] })); // yüz
-  p.push(part(PRIM.sphere, STONE_D, { p: [0, 6.2, -1.4], s: [9.6, 9.4, 8.6] })); // nemes arkası
-  for (const sx of [-1, 1]) {
-    for (let i = 0; i < 6; i++) p.push(part(PRIM.box, i % 2 ? GOLD : LAPIS, { p: [sx * 4.5, 6.4 - i * 1.05, 0.8], r: [0, 0, sx * -0.08], s: [1.6, 1.05, 3.4] }));
-  }
-  p.push(part(PRIM.cylLow, GOLD, { p: [0, 9.3, -0.3], s: [8.2, 0.7, 8.2] }));
-  p.push(part(PRIM.cone, GOLD, { p: [0, 10.4, 3.4], s: [0.7, 1.8, 0.7] })); // ureus
-  p.push(part(PRIM.box, STONE_L, { p: [0, 4.9, 4.05], s: [1.1, 2.0, 1.2] })); // burun
-  p.push(part(PRIM.box, 0x9a6a3a, { p: [0, 3.25, 3.85], s: [2.1, 0.45, 0.6] })); // dudak
-  for (const sx of [-1, 1]) {
-    p.push(part(PRIM.box, DARK, { p: [sx * 1.6, 6.3, 3.6], s: [1.9, 0.55, 0.5] }));
-    p.push(gpart(PRIM.sphere, 0x6ad8ff, { p: [sx * 1.6, 6.3, 3.85], s: [0.5, 0.4, 0.2] }, 1.4)); // uyuyan gözlerde soluk ışık
-  }
-  p.push(part(PRIM.cylLow, LAPIS, { p: [0, 1.2, 3.2], r: [0.25, 0, 0], s: [1.2, 2.6, 1.1] })); // sakal
-  p.push(part(PRIM.box, STONE_DD, { p: [2.2, 7.5, 3.0], r: [0.1, 0.4, 0.9], s: [0.25, 4.5, 0.4] })); // çatlak
-  p.push(part(PRIM.sphereLow, SAND[0], { p: [0, -0.4, 1], s: [20, 5.5, 17] }));
-  p.push(part(PRIM.ico, STONE_D, { p: [8.5, 0.6, 4], r: [0.5, 0.8, 0.2], s: [3.2, 2.4, 2.6] })); // kopmuş parça
-  return merge(p);
-}
-
-// ------------------------------------------------------------------ uzak katman geometrileri
-function ridgeGeo(r, cols) {
-  const p = [];
-  for (let i = 0; i < 9; i++) {
-    const w = 70 + r() * 90;
-    p.push(part(PRIM.sphereLow, pick(cols, r), { p: [(i - 4) * 70 + (r() - 0.5) * 30, 0, (r() - 0.5) * 40], s: [w, 20 + r() * 34, 40 + r() * 40] }));
-  }
-  return bakeShade(merge(p), { base: 0.82, ky: 0.22, kx: -0.16 });
-}
-
-function cityGeo(r) {
-  const p = [];
-  const cA = 0xc8925e;
-  const cB = 0xb8824e;
-  const cC = 0xd8a26c;
-  for (let i = 0; i < 26; i++) {
-    const x = -170 + i * 13 + (r() - 0.5) * 8;
-    const h = 8 + r() * 22;
-    const w = 7 + r() * 8;
-    p.push(part(PRIM.box, pick([cA, cB, cC], r), { p: [x, h / 2, (r() - 0.5) * 20], s: [w, h, 8 + r() * 6] }));
-    if (r() < 0.45) p.push(part(PRIM.sphere, cC, { p: [x, h, 0], s: [w * 0.8, w * 0.7, w * 0.8] })); // kubbe
-    if (r() < 0.25) {
-      p.push(part(PRIM.cylLow, cB, { p: [x + w * 0.4, h + 9, 0], s: [1.8, 20, 1.8] })); // minare
-      p.push(part(PRIM.cone, cC, { p: [x + w * 0.4, h + 21, 0], s: [2.6, 4.5, 2.6] }));
-    }
-  }
-  // merkezde ziggurat ve büyük saray kubbesi
-  for (let k = 0; k < 5; k++) p.push(part(PRIM.box, k % 2 ? cA : cB, { p: [40, 4 + k * 8, -10], s: [60 - k * 11, 8, 40 - k * 7] }));
-  p.push(part(PRIM.sphere, cC, { p: [-40, 26, -6], s: [34, 30, 34] }));
-  p.push(part(PRIM.box, cB, { p: [-40, 12, -6], s: [44, 24, 40] }));
-  p.push(part(PRIM.cone, cC, { p: [-40, 46, -6], s: [3, 10, 3] }));
-  return bakeShade(merge(p), { base: 0.8, ky: 0.18, kx: -0.18, kz: 0.06 });
-}
-
-function pyramidsGeo() {
-  return bakeShade(
-    merge([
-      part(PYRAMID, 0xdca86a, { p: [0, 55, 0], s: [150, 110, 150] }),
-      part(PYRAMID, 0xd8a266, { p: [150, 42, -60], s: [120, 84, 120] }),
-      part(PYRAMID, 0xd29c62, { p: [250, 22, 30], s: [64, 44, 64] }),
-    ]),
-    { base: 0.82, ky: 0.15, kx: -0.3, kz: 0.08 },
-  );
-}
 
 // ------------------------------------------------------------------ canlı geometrileri
 function devilGeo() {
@@ -436,53 +196,53 @@ export default class DesertBiome extends BiomeVisual {
   static id = 'desert';
 
   buildProps() {
-    const r = Math.random;
-    const flatSand = () => kit.vcStandard({ roughness: 1, metalness: 0, flatShading: true });
-    const stoneMat = () => emissiveVC(kit.vcStandard({ roughness: 0.92, metalness: 0, flatShading: true }));
+    const stoneMat = () => emissiveVC(kit.vcStandard({ roughness: 0.92, metalness: 0 }));
 
-    // 1) Kum tepecikleri (rüzgârla şekillenmiş, renk tonları instance rengiyle)
+    // 1) Hilal kumullar: birim model, boyut instance ölçeğiyle; rüzgâr yönü hep aynı (kayma yüzü +Z)
     this.addKind({
       name: 'dunes',
-      geometry: duneGeo(),
-      material: flatSand(),
+      geometry: mg('col_kumul'),
+      material: kit.vcStandard({ roughness: 1, metalness: 0 }),
       perChunk: 14,
       colors: true,
       place: (c) => {
         const n = Math.round(13 * Math.max(0.5, c.quality));
         for (let i = 0; i < n; i++) {
-          const sx = c.rng.range(8, 26);
-          const sz = c.rng.range(6, 18);
+          const sx = c.rng.range(10, 30);
+          const sz = c.rng.range(8, 20);
           const x = c.side() * (CORRIDOR + 1.5 + Math.max(sx, sz) * 0.5 + c.rng.range(0, 110));
-          c.add(x, GY - 0.5, c.d(), { rotY: c.rng.range(-0.5, 0.5), sx, sy: c.rng.range(2.2, 7), sz, color: c.rng.pick(SAND) });
+          const d = c.d();
+          c.add(x, gy(x, d) - 0.5, d, { rotY: c.rng.range(-0.35, 0.35), sx, sy: c.rng.range(2.4, 7), sz, color: c.rng.pick(DUNE_TINT) });
         }
       },
     });
 
-    // 2) Kırık antik sütunlar — bazıları devrik, hepsi kuma gömülü
+    // 2) Kırık papirüs sütunları (dibinde devrik tambur, moloz, kum)
     this.addKind({
       name: 'ruinColumns',
-      geometry: brokenColumnGeo(r),
+      geometry: mg('col_sutun'),
       material: stoneMat(),
-      perChunk: 10,
+      perChunk: 8,
       place: (c) => {
-        const n = c.rng.int(4, 10);
+        const n = c.rng.int(3, 8);
         for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.8, 1.8);
-          const toppled = c.rng.chance(0.15);
-          c.add(c.sideX(CORRIDOR + 1.5 + 2.6 * s, 70), GY - c.rng.range(0.2, 1.6) - (toppled ? 0.4 : 0), c.d(), {
+          const s = c.rng.range(0.8, 1.6);
+          const x = c.sideX(CORRIDOR + 1.5 + 2.6 * s, 70);
+          const d = c.d();
+          c.add(x, gy(x, d) - c.rng.range(0.2, 0.9), d, {
             rotY: c.rng.range(0, TAU),
-            rotZ: toppled ? 1.35 : c.rng.range(-0.14, 0.14),
-            rotX: c.rng.range(-0.08, 0.08),
+            rotZ: c.rng.range(-0.08, 0.08),
+            rotX: c.rng.range(-0.06, 0.06),
             scale: s,
           });
         }
       },
     });
 
-    // 3) Yarı gömülü tapınaklar
+    // 3) Yarı gömülü tapınaklar (kapıdan sızan ışık)
     this.addKind({
       name: 'temples',
-      geometry: templeGeo(),
+      geometry: mg('col_tapinak', { mul: { isik: 2.4 } }),
       material: stoneMat(),
       perChunk: 2,
       place: (c) => {
@@ -490,7 +250,8 @@ export default class DesertBiome extends BiomeVisual {
         const n = c.rng.int(1, 2);
         for (let i = 0; i < n; i++) {
           const x = c.sideX(34, 120);
-          c.add(x, GY - c.rng.range(1, 4.5), c.d(), { rotY: faceTrack(x, c.rng.range(-0.3, 0.3)), rotZ: c.rng.range(-0.04, 0.04), scale: c.rng.range(0.8, 1.5) });
+          const d = c.d();
+          c.add(x, gy(x, d) - c.rng.range(0.8, 2.5), d, { rotY: faceTrack(x, c.rng.range(-0.3, 0.3)), rotZ: c.rng.range(-0.03, 0.03), scale: c.rng.range(0.85, 1.4) });
         }
       },
     });
@@ -498,51 +259,79 @@ export default class DesertBiome extends BiomeVisual {
     // 4) Altın tepeli dikilitaşlar
     this.addKind({
       name: 'obelisks',
-      geometry: obeliskGeo(),
+      geometry: mg('col_dikilitas'),
       material: stoneMat(),
       perChunk: 4,
       place: (c) => {
         const n = c.rng.int(0, 4);
         for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.7, 1.6);
-          c.add(c.sideX(CORRIDOR + 3.5 * s, 95), GY - c.rng.range(0, 3), c.d(), { rotY: c.rng.range(0, TAU), rotZ: c.rng.range(-0.08, 0.08), scale: s });
+          const s = c.rng.range(0.7, 1.4);
+          const x = c.sideX(CORRIDOR + 3.5 * s, 95);
+          const d = c.d();
+          c.add(x, gy(x, d) - c.rng.range(0.3, 1.5), d, { rotY: faceTrack(x, c.rng.range(-0.5, 0.5)), rotZ: c.rng.range(-0.05, 0.05), scale: s });
         }
       },
     });
 
-    // 5) Vahalar: palmiyeler, gölet, bedevi çadırı (palmiyeler rüzgârda salınır)
+    // 5) Vahalar: hurmalar, gölet, bedevi çadırı (yapraklar rüzgârda salınır)
     this.addKind({
       name: 'oasis',
-      geometry: oasisGeo(r),
-      material: kit.vcStandard({ roughness: 0.8, flatShading: true }),
+      geometry: mg('col_vaha'),
+      material: kit.vcStandard({ roughness: 0.8, side: THREE.DoubleSide }),
       perChunk: 1,
       sway: 0.5,
       place: (c) => {
-        if (c.rng.chance(0.45)) c.add(c.sideX(26, 85), GY + 0.05, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.3) });
+        if (!c.rng.chance(0.45)) return;
+        const x = c.sideX(26, 85);
+        const d = c.d();
+        // gölet zemin dalgasının altında kalmasın: ayak izinin en yüksek noktasına oturur
+        let y = gy(x, d);
+        for (const [ox, od] of [[-8, 0], [8, 0], [0, -6], [0, 6]]) y = Math.max(y, gy(x + ox, d + od));
+        c.add(x, y - 0.25, d, { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.25) });
       },
     });
 
-    // 6) Rayların üzerinden geçen antik şehir kapısı (lento y > 10)
+    // 6) Rayların üzerinden geçen anıtsal kapı (koridorda y < 10 boş; lento alt yüzü ≈ 10,9)
     this.addKind({
       name: 'gates',
-      geometry: gateGeo(),
+      geometry: mg('col_kapi', { mul: { alev: 3.0 } }),
       material: stoneMat(),
       perChunk: 1,
       place: (c) => {
-        if (c.rng.chance(0.32)) c.add(0, GY + 0.1, c.start + c.len * c.rng.range(0.2, 0.8), { scale: c.rng.range(1, 1.12) });
+        if (!c.rng.chance(0.32)) return;
+        const d = c.start + c.len * c.rng.range(0.2, 0.8);
+        c.add(0, Math.min(gy(-11.6, d), gy(11.6, d)) - 0.3, d, { scale: c.rng.range(1, 1.1) });
       },
     });
 
     // 7) Kuma gömülü dev firavun başı
     this.addKind({
       name: 'colossi',
-      geometry: colossusGeo(),
+      geometry: mg('col_kolos'),
       material: stoneMat(),
       perChunk: 1,
       place: (c) => {
         if (!c.rng.chance(0.4)) return;
         const x = c.sideX(42, 125);
-        c.add(x, GY - c.rng.range(2, 4.5), c.d(), { rotY: faceTrack(x, c.rng.range(-0.4, 0.4)), rotZ: c.rng.range(-0.18, 0.18), scale: c.rng.range(0.9, 1.6) });
+        const d = c.d();
+        c.add(x, gy(x, d) - c.rng.range(0.6, 2), d, { rotY: faceTrack(x, c.rng.range(-0.4, 0.4)), rotZ: c.rng.range(-0.12, 0.12), scale: c.rng.range(0.9, 1.5) });
+      },
+    });
+
+    // 8) Rüzgâr oyuğu kızıl kumtaşı kayalar
+    this.addKind({
+      name: 'rocks',
+      geometry: mg('col_kaya'),
+      material: kit.vcStandard({ roughness: 0.95, metalness: 0 }),
+      perChunk: 2,
+      place: (c) => {
+        const n = c.rng.int(0, 2);
+        for (let i = 0; i < n; i++) {
+          const s = c.rng.range(0.6, 1.6);
+          const x = c.sideX(24, 110);
+          const d = c.d();
+          c.add(x, gy(x, d) - 0.4 * s, d, { rotY: c.rng.range(0, TAU), scale: s });
+        }
       },
     });
   }
@@ -551,29 +340,38 @@ export default class DesertBiome extends BiomeVisual {
     const r = Math.random;
     const vc = (opacity = 1) => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
     // Ufuktaki dev kum sırtları
-    const ridgeMat = vc(1);
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(ridgeGeo(r, [0xe8b475, 0xdca468, 0xf0c286]), ridgeMat);
-      m.position.set((i % 2 ? 1 : -1) * (200 + r() * 200), GY - 10, -320 - i * 160);
-      m.scale.setScalar(1 + r() * 0.6);
-      this.addFar(m, { parallax: 0.035, zMin: -1000, zMax: -280 });
+    if (hasModel('col_sirt')) {
+      const ridgeMat = vc(1);
+      for (let i = 0; i < 4; i++) {
+        const m = new THREE.Mesh(shadeFar(mg('col_sirt'), FOG, 0.28 + i * 0.06, FAR_LIGHT), ridgeMat);
+        m.position.set((i % 2 ? 1 : -1) * (200 + r() * 200), GY - 6, -340 - i * 160);
+        m.rotation.y = (r() - 0.5) * 0.5;
+        m.scale.setScalar(1 + r() * 0.5);
+        this.addFar(m, { parallax: 0.035, zMin: -1000, zMax: -280 });
+      }
     }
     // Antik şehir silüetleri
-    const cityMat = vc(0.82);
-    for (let i = 0; i < 2; i++) {
-      const m = new THREE.Mesh(cityGeo(r), cityMat);
-      m.position.set((i ? 1 : -1) * (230 + r() * 120), GY - 2, -640 - i * 180);
-      m.rotation.y = (r() - 0.5) * 0.4;
-      this.addFar(m, { parallax: 0.015, zMin: -1050, zMax: -520 });
+    if (hasModel('col_sehir')) {
+      const cityMat = vc(1);
+      for (let i = 0; i < 2; i++) {
+        const m = new THREE.Mesh(shadeFar(mg('col_sehir'), FOG, 0.45 + i * 0.1, FAR_LIGHT), cityMat);
+        m.position.set((i ? 1 : -1) * (230 + r() * 120), GY - 1, -640 - i * 180);
+        m.rotation.y = (i ? -1 : 1) * (0.15 + r() * 0.2);
+        this.addFar(m, { parallax: 0.015, zMin: -1050, zMax: -520 });
+      }
     }
     // Uzak piramitler
-    const pyr = new THREE.Mesh(pyramidsGeo(), vc(0.7));
-    pyr.position.set(-420, GY - 6, -900);
-    this.addFar(pyr, { parallax: 0 });
-    const pyr2 = new THREE.Mesh(pyr.geometry, pyr.material);
-    pyr2.position.set(380, GY - 6, -980);
-    pyr2.scale.set(-0.8, 0.8, 0.8);
-    this.addFar(pyr2, { parallax: 0 });
+    if (hasModel('col_piramit')) {
+      const pyr = new THREE.Mesh(shadeFar(mg('col_piramit'), FOG, 0.5, FAR_LIGHT), vc(1));
+      pyr.position.set(-420, GY - 4, -900);
+      pyr.rotation.y = 0.35;
+      this.addFar(pyr, { parallax: 0 });
+      const pyr2 = new THREE.Mesh(pyr.geometry, pyr.material);
+      pyr2.position.set(380, GY - 4, -980);
+      pyr2.rotation.y = -0.5;
+      pyr2.scale.setScalar(0.8);
+      this.addFar(pyr2, { parallax: 0 });
+    }
     // Ufukta titreşen sıcak hava dalgaları
     this.heatBands = [];
     const bandGeo = new THREE.PlaneGeometry(2200, 16);
