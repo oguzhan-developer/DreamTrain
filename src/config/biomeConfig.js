@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -92,7 +92,7 @@ export const BIOMES = {
       hemiSky: 0xdff7ff, hemiGround: 0x8ab8d8, hemiIntensity: 1.2, dirColor: 0xe6f8ff, dirIntensity: 1.5, exposure: 1.0, bloom: 0.75,
       rail: 0xcfe8f5, railEmissive: 0x8ff0ff, railGlow: 1.1, sleeper: 0x6d8ea6, steam: 0xffffff, window: 0xaef4ff, accent: '#9ff4ff',
     },
-    ground: { pattern: G.ICE, colorA: 0xe8f6ff, colorB: 0x9cc8e6, colorC: 0x6fe0ff, scale: 0.04, height: 0.6, speed: 0, emissive: 0x7ff6ff, emissiveStrength: 0.12, y: -0.5 },
+    ground: { pattern: G.GLACIER, colorA: 0xe9f1f7, colorB: 0xaecadf, colorC: 0x4c8fb6, scale: 0.04, height: 1.6, speed: 0, emissive: 0x7ff6ff, emissiveStrength: 0.03, y: -0.5 },
     particles: { shape: P.SPARKLE, color: 0xffffff, color2: 0xd8f6ff, size: 0.24, count: 1100, vel: [-1.4, -2.2, 1], sway: 0.9, additive: false },
     music: ['ice_a', 'ice_b'], ambient: 'ice', gate: 'crystal',
   },

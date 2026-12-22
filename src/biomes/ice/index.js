@@ -1,21 +1,38 @@
 // 9.7 KRİSTAL BUZUL — soğuk ve büyüleyici buz krallığı.
-// Dev buzdağları, kristal mağara kemerleri, parlayan kristaller, buz köprüleri ve donmuş şehir silüetleri.
+// Sahne Blender modelleriyle kurulur (tools/blender/buz_yapi.py, buz_doga.py → public/models/buz_*.glb): yaşlı buzdağları,
+// serak kuleleri, ray üstü doğal buz kemeri, donmuş şelaleli kayalıklar, kar yüklü ladinler, ışıyan kristaller; uzakta
+// donmuş kale ve dağ sırası. Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
-import { BiomeVisual, recycleAhead } from '../BiomeBase.js';
+import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { boost, modelGeo, shadeFar } from '../modelGeo.js';
+import { groundHeight } from '../../world/Ground.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
 const GROUND_Y = -0.5;
 
-// ----------------------------------------------------------------------------- yardımcılar
+// Blender paletiyle aynı adlar (tools/blender/buz_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  kar: 0xeef4f8, kar_golge: 0xb9cfe0,
+  buz_acik: 0xa9d3e6, buz: 0x6fb0d0, buz_derin: 0x2f78a8,
+  kaya: 0x4a5563, kaya_acik: 0x6c7885,
+  kabuk: 0x43342c, ladin: 0x23443f,
+  tas: 0x8fa9bd, cati: 0x3f5f80,
+  kristal: 0x8fe4ff, kristal_uc: 0xe6fbff, pencere: 0xffd9a0,
+};
+const mg = (name, o) => modelGeo(name, COL, o);
+/** Zeminin o noktadaki yüksekliği; d = ray boyunca mesafe (dünya z = -d). */
+const gy = (x, d) => groundHeight(BIOMES.ice.ground, x, -d);
+/** Gösterideki uzak buzdağı sisten etkilenmez; renkleri elle sise yaklaştırılır. */
+const HAZE = { buz_acik: 0xd2e8f1, buz: 0xb2d5e6, buz_derin: 0x8bbad4 };
+const CRYSTAL_TINT = [0xffffff, 0xffffff, 0xd8f4ff, 0xd8c8ff];
+const FOG = 0xbfe2ef; // biomeConfig.ice.palette.fogColor
+const FAR_LIGHT = { base: 0.55, sun: [-0.45, 0.7, 0.55] };
 
-/** Parça renklerini çarpar (1'in üstü → HDR, bloom ile parlar). */
-function boost(geo, k) {
-  const a = geo.attributes.color.array;
-  for (let i = 0; i < a.length; i++) a[i] *= k;
-  return geo;
-}
+// ----------------------------------------------------------------------------- yardımcılar
 
 /** Yeni (paylaşımsız) geometriden parça üretir ve kaynağı serbest bırakır. */
 function fresh(geo, color, t) {
@@ -64,15 +81,7 @@ function crystal(a, b, r, colBody, colTip = colBody, tipFrac = 0.28) {
   return [seg(a, m, r, colBody, HEX), seg(m, b, r, colTip, HEX_TIP)];
 }
 
-function glowBasic(k, opts = {}) {
-  const m = kit.vcBasic(opts);
-  m.color.setScalar(k);
-  return m;
-}
-
-function iceMaterial(emissive = 0x2a6a9a, ei = 0.3, extra = {}) {
-  return kit.vcStandard({ roughness: 0.18, metalness: 0.08, flatShading: true, emissive, emissiveIntensity: ei, ...extra });
-}
+const iceMaterial = () => kit.vcStandard({ roughness: 0.42, metalness: 0 });
 
 // Kuzey ışığı kurdelesi (uzak katman) — dalgalanma tamamen GPU'da
 const AURORA_VERT = /* glsl */ `
@@ -102,179 +111,129 @@ export default class IceBiome extends BiomeVisual {
   static id = 'ice';
 
   buildProps() {
-    const r = Math.random;
+    // Kristal yüzleri: ışıksız malzemede yön gölgesi köşe rengine işlenir (düz parlak leke olmasın)
+    const crystalGeo = shadeFar(mg('buz_kristal', { mul: { kristal: 1.7, kristal_uc: 2.6, kar: 0.85, buz: 0.8 } }), 0x000000, 0, { base: 0.5, sun: [0.5, 0.7, 0.5] });
 
-    // 1) Dev buzdağları
-    const berg = [
-      ice(0xffffff, { p: [0, 1.6, 0], s: [8, 5, 6.5] }, 0.22, 1.1),
-      ice(0xdaf0fc, { p: [2.8, 0.6, 1.2], s: [5.5, 4.2, 5] }, 0.25, 2.3),
-      ice(0xb8e0f6, { p: [-2.8, 0.3, -0.8], s: [5, 3.6, 4.6] }, 0.25, 3.1, 0),
-      fresh(new THREE.OctahedronGeometry(0.5, 0), 0xf4fbff, { p: [0.8, 5.2, 0.2], r: [0, 0.4, 0.15], s: [3.4, 7.5, 3] }),
-      fresh(new THREE.OctahedronGeometry(0.5, 0), 0xe0f4ff, { p: [-1.6, 3.6, 0.8], r: [0, 0.9, -0.25], s: [2.2, 4.5, 2] }),
-      ice(0x6ab4e0, { p: [0, -0.7, 0], s: [11, 2.2, 8.5] }, 0.2, 4.4),
-    ];
+    // 1) Yaşlı buzdağları: raya yakın ayrıntılı, uzakta sade sürüm
+    for (const [name, lod, perChunk, xMin, xMax, sMin, sMax] of [
+      ['bergNear', 0, 2, 26, 62, 0.8, 1.6],
+      ['bergFar', 1, 4, 66, 150, 1.6, 3.6],
+    ]) {
+      this.addKind({
+        name,
+        geometry: mg('buz_dagi', { lod }),
+        material: iceMaterial(),
+        perChunk,
+        place: (c) => {
+          const n = c.rng.int(1, perChunk);
+          for (let i = 0; i < n; i++) {
+            const x = c.sideX(xMin, xMax);
+            const d = c.d();
+            const s = Math.min(c.rng.range(sMin, sMax), (Math.abs(x) - 10) / 9.5);
+            c.add(x, gy(x, d) - 0.4 * s, d, { rotY: c.rng.range(0, TAU), scale: s });
+          }
+        },
+      });
+    }
+
+    // 2) Serak kuleleri: hepsi aynı rüzgâr yönüne yatık
     this.addKind({
-      name: 'icebergs',
-      geometry: merge(berg),
-      material: iceMaterial(0x2a6a9a, 0.28),
-      perChunk: 6,
-      colors: true,
+      name: 'seracs',
+      geometry: mg('buz_serak'),
+      material: iceMaterial(),
+      perChunk: 4,
       place: (c) => {
-        const tints = [0xffffff, 0xe8f6ff, 0xd8ecff, 0xf0fff8];
-        const n = c.rng.int(3, 6);
+        const n = c.rng.int(1, 4);
         for (let i = 0; i < n; i++) {
-          const x = c.sideX(18, 140);
-          c.add(x, GROUND_Y - 0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.min(c.rng.range(0.8, 3.2), (Math.abs(x) - 8.5) / 7), color: c.rng.pick(tints) });
+          const x = c.sideX(24, 115);
+          const d = c.d();
+          const s = Math.min(c.rng.range(0.6, 1.5), (Math.abs(x) - 10) / 9);
+          c.add(x, gy(x, d) - 0.3, d, { rotY: c.rng.range(-0.55, 0.55), scale: s, sy: s * c.rng.range(0.85, 1.2) });
         }
       },
     });
 
-    // 2) Kristal mağara kemerleri (y > 8'in üstünde birleşir)
-    const arch = [];
-    const ACOL = [0xbfefff, 0x8fd8ff, 0xe8fbff, 0xa8c8ff];
-    const AR = 13;
-    const N = 15;
-    for (let i = 0; i < N; i++) {
-      const a0 = 0.04 + (i / N) * (Math.PI - 0.08);
-      const a1 = 0.04 + ((i + 1) / N) * (Math.PI - 0.08);
-      const th = 0.75 + 0.45 * Math.abs(Math.cos((a0 + a1) / 2));
-      arch.push(seg([Math.cos(a0) * AR, 1 + Math.sin(a0) * AR, 0], [Math.cos(a1) * AR, 1 + Math.sin(a1) * AR, 0], th, ACOL[i % 4], HEX));
-      // Dışa bakan kristaller
-      const am = (a0 + a1) / 2;
-      const ox = Math.cos(am);
-      const oy = Math.sin(am);
-      arch.push(...crystal([ox * AR, 1 + oy * AR, (r() - 0.5) * 1.2], [ox * (AR + 2 + r() * 2.5), 1 + oy * (AR + 2 + r() * 2.5), (r() - 0.5) * 2], 0.45 + r() * 0.3, ACOL[(i + 1) % 4], 0xffffff));
-      // İçe sarkan kristaller yalnızca tepede (uç yarıçapı ≥ 10.5 → y > 8)
-      if (am > 0.95 && am < Math.PI - 0.95) {
-        const L = 1.2 + r() * 1.3;
-        arch.push(...crystal([ox * AR, 1 + oy * AR, (r() - 0.5)], [ox * (AR - L), 1 + oy * (AR - L), (r() - 0.5) * 0.8], 0.3 + r() * 0.15, 0xd8f6ff, 0xffffff, 0.4));
-      }
-    }
-    for (const sx of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * TAU;
-        const bx = sx * (AR + 0.4) + Math.cos(a) * 1.2;
-        const bz = Math.sin(a) * 1.4;
-        arch.push(...crystal([bx, GROUND_Y - 0.3, bz], [bx + Math.cos(a) * 1.2 + sx * 0.8, 2.5 + r() * 3.5, bz + Math.sin(a) * 1.2], 0.5 + r() * 0.3, ACOL[i % 4], 0xffffff));
-      }
-    }
+    // 3) Rayın üstünden geçen doğal buz kemeri (koridorda y < 10 boş)
     this.addKind({
-      name: 'crystalArch',
-      geometry: merge(arch),
-      material: iceMaterial(0x3a9acc, 0.5),
-      perChunk: 2,
+      name: 'iceArch',
+      geometry: mg('buz_kemer'),
+      material: iceMaterial(),
+      perChunk: 1,
       place: (c) => {
-        if (!c.rng.chance(0.55)) return;
-        const d0 = c.start + c.rng.range(10, c.len - 25);
-        c.add(0, GROUND_Y, d0, { rotY: c.rng.range(-0.1, 0.1) });
-        if (c.rng.chance(0.5)) c.add(0, GROUND_Y, d0 + c.rng.range(8, 13), { rotY: c.rng.range(-0.1, 0.1), sx: c.rng.range(0.98, 1.06), sy: c.rng.range(0.95, 1.1), sz: 1 });
+        if (!c.rng.chance(0.3)) return;
+        const d = c.start + c.len * c.rng.range(0.2, 0.8);
+        c.add(0, Math.min(gy(-15, d), gy(15, d)) - 0.3, d, { rotY: c.rng.chance(0.5) ? Math.PI : 0 });
       },
     });
 
-    // 3) Parlayan kristal kümeleri (HDR → bloom)
-    const gc = [boost(part(PRIM.sphereLow, 0xe8f4ff, { p: [0, -0.1, 0], s: [2.2, 0.5, 2.0] }), 0.8)];
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU + r() * 0.4;
-      const rr = i === 0 ? 0 : 0.35 + r() * 0.35;
-      const h = i === 0 ? 2.6 : 0.9 + r() * 1.5;
-      const tilt = i === 0 ? 0 : 0.25 + r() * 0.35;
-      const bx = Math.cos(a) * rr;
-      const bz = Math.sin(a) * rr;
-      const parts = crystal([bx, 0, bz], [bx + Math.cos(a) * h * tilt, h, bz + Math.sin(a) * h * tilt], i === 0 ? 0.32 : 0.16 + r() * 0.1, 0xbfefff, 0xffffff, 0.3);
-      boost(parts[0], 1.6 + r() * 0.6);
-      boost(parts[1], 2.8);
-      gc.push(...parts);
-    }
+    // 4) Donmuş şelaleli kayalık (ön yüzü raya bakar)
+    this.addKind({
+      name: 'frozenFalls',
+      geometry: mg('buz_selale'),
+      material: iceMaterial(),
+      perChunk: 1,
+      place: (c) => {
+        if (!c.rng.chance(0.5)) return;
+        const x = c.sideX(34, 85);
+        const d = c.d();
+        c.add(x, gy(x, d) - 0.6, d, { rotY: (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.55) + c.rng.range(-0.2, 0.2), scale: c.rng.range(0.9, 1.4) });
+      },
+    });
+
+    // 5) Kar yüklü ladinler: küçük korular hâlinde
+    this.addKind({
+      name: 'snowPines',
+      geometry: mg('buz_cam'),
+      material: kit.vcStandard({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+      perChunk: 12,
+      sway: 0.08,
+      place: (c) => {
+        const groves = c.rng.int(1, 3);
+        for (let g = 0; g < groves; g++) {
+          const gx = c.sideX(20, 95);
+          const gd = c.d();
+          const n = c.rng.int(2, 5);
+          for (let i = 0; i < n; i++) {
+            const x = Math.sign(gx) * Math.max(13.5, Math.abs(gx) + c.rng.range(-9, 9));
+            const d = gd + c.rng.range(-9, 9);
+            const s = c.rng.range(0.55, 1.25);
+            c.add(x, gy(x, d) - 0.15, d, { rotY: c.rng.range(0, TAU), scale: s, sy: s * c.rng.range(0.9, 1.15) });
+          }
+        }
+      },
+    });
+
+    // 6) Işıyan altıgen kristal öbekleri
     this.addKind({
       name: 'glowCrystals',
-      geometry: merge(gc),
-      material: glowBasic(1),
-      perChunk: 14,
+      geometry: crystalGeo,
+      material: kit.vcBasic(),
+      perChunk: 8,
       colors: true,
       place: (c) => {
-        const tints = [0x9ff4ff, 0xc8a8ff, 0x7ad8ff, 0xffffff, 0x9affd8];
-        for (let i = 0; i < 14; i++) {
-          const x = c.sideX(9.6, 50);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.max(0.4, Math.min(c.rng.range(0.6, 2.4), (Math.abs(x) - 8.5) / 2.2)), color: c.rng.pick(tints) });
+        const n = c.rng.int(4, 8);
+        for (let i = 0; i < n; i++) {
+          const x = c.sideX(10.5, 48);
+          const d = c.d();
+          const s = Math.min(c.rng.range(0.5, 1.9), (Math.abs(x) - 8.8) / 1.6);
+          c.add(x, gy(x, d) - 0.08, d, { rotY: c.rng.range(0, TAU), scale: s, color: c.rng.pick(CRYSTAL_TINT) });
         }
       },
     });
 
-    // 4) Buz kuleleri / donmuş iğneler
-    const spire = [
-      ...crystal([0, GROUND_Y - 0.5, 0], [0, 22, 0], 1.5, 0xd8f0ff, 0xffffff, 0.45),
-      ...crystal([0.9, GROUND_Y, 0.3], [2.2, 11, 0.8], 0.7, 0xb8e0f6, 0xffffff, 0.4),
-      ...crystal([-0.8, GROUND_Y, -0.4], [-2.0, 8, -1.0], 0.6, 0xa8d4f0, 0xffffff, 0.4),
-      ...crystal([0.2, GROUND_Y, -0.9], [0.4, 6, -2.0], 0.5, 0xc8e8fa, 0xffffff, 0.4),
-      fresh(new THREE.TorusGeometry(1.45, 0.22, 4, 12), 0xffffff, { p: [0, 7, 0], r: [Math.PI / 2, 0, 0] }),
-      fresh(new THREE.TorusGeometry(1.2, 0.18, 4, 12), 0xffffff, { p: [0, 12, 0], r: [Math.PI / 2, 0, 0] }),
-      ice(0xf4fbff, { p: [0, GROUND_Y, 0], s: [4.5, 1.4, 4.5] }, 0.25, 6.1, 0),
-    ];
+    // 7) Rüzgârın savurduğu kar yığınları (kuyrukları aynı yöne)
     this.addKind({
-      name: 'iceSpires',
-      geometry: merge(spire),
-      material: iceMaterial(0x2a7ab0, 0.35),
+      name: 'snowDrifts',
+      geometry: mg('buz_yigin'),
+      material: kit.vcStandard({ roughness: 0.95, metalness: 0 }),
       perChunk: 10,
       place: (c) => {
         for (let i = 0; i < 10; i++) {
-          const x = c.sideX(14, 110);
-          c.add(x, GROUND_Y, c.d(), { rotY: c.rng.range(0, 6.28), rotZ: c.rng.range(-0.08, 0.08), scale: Math.min(c.rng.range(0.6, 1.7), (Math.abs(x) - 8.5) / 3.2) });
+          const x = c.sideX(12, 80);
+          const d = c.d();
+          const s = Math.min(c.rng.range(0.7, 2.6), (Math.abs(x) - 9) / 2.6);
+          c.add(x, gy(x, d) - 0.2 * s, d, { rotY: c.rng.range(-0.4, 0.4), scale: s });
         }
-      },
-    });
-
-    // 5) Kar yığınları ve buz parçaları
-    const drift = [
-      ice(0xffffff, { p: [0, 0, 0], s: [3.2, 0.9, 2.4] }, 0.15, 1.7),
-      ice(0xf4f8ff, { p: [1.4, 0, 0.8], s: [2.0, 0.65, 1.6] }, 0.15, 2.9, 0),
-      ice(0xeef6ff, { p: [-1.3, 0, -0.6], s: [1.8, 0.55, 1.5] }, 0.15, 5.3, 0),
-      fresh(new THREE.DodecahedronGeometry(0.5, 0), 0x5a6a80, { p: [0.9, 0.25, -0.7], s: [0.6, 0.45, 0.5] }),
-      fresh(new THREE.DodecahedronGeometry(0.5, 0), 0x4a5a70, { p: [-0.5, 0.2, 0.9], s: 0.35 }),
-      ...crystal([0.3, 0.1, 0.2], [0.5, 1.1, 0.4], 0.12, 0xbfefff, 0xffffff),
-      ...crystal([-0.8, 0.1, 0.1], [-1.0, 0.8, -0.1], 0.1, 0xbfefff, 0xffffff),
-    ];
-    this.addKind({
-      name: 'snowDrifts',
-      geometry: merge(drift),
-      material: kit.vcStandard({ roughness: 0.95, flatShading: true, emissive: 0x8ab8d8, emissiveIntensity: 0.18 }),
-      perChunk: 14,
-      place: (c) => {
-        for (let i = 0; i < 14; i++) {
-          const x = c.sideX(9.6, 80);
-          c.add(x, GROUND_Y - 0.15, c.d(), { rotY: c.rng.range(0, 6.28), scale: Math.max(0.4, Math.min(c.rng.range(0.8, 3), (Math.abs(x) - 8.5) / 2.8)) });
-        }
-      },
-    });
-
-    // 6) Buz köprüleri (rayın yanında, buz sarkıtlı kemerler)
-    const bridge = [];
-    const BR = 11;
-    for (let i = 0; i < 12; i++) {
-      const a0 = 0.4 + (i / 12) * (Math.PI - 0.8);
-      const a1 = 0.4 + ((i + 1) / 12) * (Math.PI - 0.8);
-      const pa = [Math.cos(a0) * BR, 4 + Math.sin(a0) * BR, 0];
-      const pb = [Math.cos(a1) * BR, 4 + Math.sin(a1) * BR, 0];
-      bridge.push(seg(pa, pb, 0.9, i % 2 ? 0xd8f0ff : 0xc0e4fa, PRIM.box));
-      bridge.push(seg([pa[0], pa[1] + 0.9, 0], [pb[0], pb[1] + 0.9, 0], 0.5, 0xffffff, PRIM.box)); // kar örtüsü
-      const mx = (pa[0] + pb[0]) / 2;
-      const my = (pa[1] + pb[1]) / 2;
-      bridge.push(fresh(new THREE.ConeGeometry(0.3, 1, 5), 0xe8f8ff, { p: [mx, my - 1.4 - (i % 3) * 0.4, 0.4], r: [Math.PI, 0, 0], s: [1, 1.8 + (i % 3) * 0.8, 1] }));
-      bridge.push(fresh(new THREE.ConeGeometry(0.22, 1, 5), 0xd0f0ff, { p: [mx + 0.4, my - 1.1, -0.4], r: [Math.PI, 0, 0], s: [1, 1.2 + (i % 2), 1] }));
-    }
-    for (const sx of [-1, 1]) {
-      const bx = sx * Math.cos(0.4) * BR;
-      bridge.push(ice(0xc8e8fa, { p: [bx, 4, 0], s: [3.2, 10, 3.2] }, 0.18, sx * 2.2));
-      bridge.push(ice(0xffffff, { p: [bx, GROUND_Y, 0], s: [5, 2, 5] }, 0.2, sx * 3.1, 0));
-      bridge.push(...crystal([bx, 8, 0], [bx + sx * 1.5, 12, 0.5], 0.5, 0xbfefff, 0xffffff));
-    }
-    this.addKind({
-      name: 'iceBridges',
-      geometry: merge(bridge),
-      material: iceMaterial(0x2a7ab0, 0.3),
-      perChunk: 2,
-      place: (c) => {
-        const n = c.rng.int(0, 2);
-        for (let i = 0; i < n; i++) c.add(c.sideX(34, 110), GROUND_Y, c.d(), { rotY: c.rng.range(0, Math.PI), scale: c.rng.range(0.8, 1.5) });
       },
     });
   }
@@ -283,41 +242,27 @@ export default class IceBiome extends BiomeVisual {
     const rnd = Math.random;
     const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 
-    // Donmuş şehir silüetleri (parlayan pencereli kuleler ve kubbeler)
-    for (let i = 0; i < 3; i++) {
-      const parts = [];
-      for (let k = 0; k < 14; k++) {
-        const x = (k - 7) * 16 + rnd() * 8;
-        const z = rnd() * 30;
-        const h = 30 + rnd() * 80 * (1 - Math.abs(k - 7) / 9);
-        const w = 7 + rnd() * 7;
-        const col = [0x9ac8e0, 0xb8e0f0, 0x8abcd8, 0xa8d4ea][k % 4];
-        if (k % 3 === 0) parts.push(part(PRIM.cylLow, col, { p: [x, h / 2, z], s: [w, h, w] }));
-        else parts.push(part(PRIM.box, col, { p: [x, h / 2, z], s: [w, h, w * 0.8] }));
-        if (k % 2) parts.push(part(PRIM.coneLow, 0xd8f4ff, { p: [x, h + w * 0.9, z], s: [w * 0.9, w * 1.8, w * 0.9] }));
-        else parts.push(part(PRIM.sphereLow, 0xc8ecff, { p: [x, h, z], s: [w * 1.05, w * 0.8, w * 1.05] }));
-        for (let j = 0; j < 4; j++) {
-          parts.push(boost(part(PRIM.box, j % 2 ? 0xaef4ff : 0xd8c8ff, { p: [x + (j - 1.5) * w * 0.2, h * (0.3 + j * 0.15), z + w * 0.45], s: [w * 0.12, h * 0.06, 0.4] }), 2.6));
-        }
+    // Buz kayalığının üstünde donmuş kale (sıcak pencere ışıkları sisin içinden seçilir)
+    if (hasModel('buz_kale')) {
+      const mat = basic();
+      for (let i = 0; i < 2; i++) {
+        const m = new THREE.Mesh(shadeFar(mg('buz_kale', { mul: { pencere: 5 } }), FOG, 0.34 + i * 0.12, FAR_LIGHT), mat);
+        m.position.set((i ? 1 : -1) * (250 + rnd() * 90), GROUND_Y - 3, -600 - i * 190);
+        m.rotation.y = (i ? -1 : 1) * 0.35;
+        this.addFar(m, { parallax: 0.02, zMin: -950, zMax: -520 });
       }
-      const m = new THREE.Mesh(merge(parts), basic());
-      m.position.set((i % 2 ? 1 : -1) * (300 + rnd() * 120), GROUND_Y - 2, -640 - i * 140);
-      this.addFar(m, { parallax: 0.02, zMin: -950, zMax: -520 });
     }
 
-    // Uzak buzul dağları
-    for (let i = 0; i < 2; i++) {
-      const parts = [];
-      for (let k = 0; k < 8; k++) {
-        const x = (k - 4) * 70 + rnd() * 30;
-        const h = 90 + rnd() * 110;
-        const w = 70 + rnd() * 50;
-        parts.push(part(PRIM.coneLow, 0x8ab8d8, { p: [x, h / 2 - 5, rnd() * 40], r: [0, rnd(), 0], s: [w, h, w] }));
-        parts.push(part(PRIM.coneLow, 0xf0faff, { p: [x, h * 0.78 - 5, rnd() * 40], r: [0, rnd(), 0], s: [w * 0.45, h * 0.45, w * 0.45] }));
+    // Uzak dağ sırası
+    if (hasModel('buz_zirve')) {
+      const mat = basic();
+      for (let i = 0; i < 3; i++) {
+        const m = new THREE.Mesh(shadeFar(mg('buz_zirve'), FOG, 0.42 + i * 0.09, FAR_LIGHT), mat);
+        m.position.set([-330, 340, 0][i], GROUND_Y - 6, [-860, -900, -990][i]);
+        m.rotation.y = [0.3, -0.35, 0][i];
+        m.scale.set(i === 1 ? -1.05 : 1, 1 + i * 0.12, 1);
+        this.addFar(m, { parallax: 0.008, zMin: -1050, zMax: -760 });
       }
-      const m = new THREE.Mesh(merge(parts), basic());
-      m.position.set(i ? 120 : -160, GROUND_Y - 4, -900 - i * 60);
-      this.addFar(m, { parallax: 0.008, zMin: -1050, zMax: -760 });
     }
 
     // Kuzey ışığı kurdelesi
@@ -337,21 +282,6 @@ export default class IceBiome extends BiomeVisual {
     this._e = new THREE.Euler();
     this._v = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
-
-    // Sürüklenen kar bulutları
-    const cloudGeo = merge(Array.from({ length: 8 }, (_, i) => part(PRIM.sphereLow, i % 3 ? 0xffffff : 0xdcecff, { p: [(i - 3.5) * 3 + Math.random() * 2, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 5], s: [6 + Math.random() * 4, 3.5 + Math.random() * 2, 5 + Math.random() * 3] })));
-    const cloudMat = kit.vcStandard({ roughness: 1, emissive: 0xe8f4ff, emissiveIntensity: 0.35, transparent: true, opacity: 0.85, depthWrite: false });
-    this.clouds = [];
-    for (let i = 0; i < 5; i++) {
-      const c = new THREE.Mesh(cloudGeo, cloudMat);
-      c.position.set((i % 2 ? 1 : -1) * (30 + Math.random() * 80), 34 + Math.random() * 20, -80 - i * 70);
-      c.scale.setScalar(1 + Math.random() * 1.2);
-      c.userData.wind = 1.5 + Math.random() * 2;
-      this.clouds.push(c);
-      this.life.add(c);
-    }
-    // Kare başına nesne üretmemek için geri dönüşüm seçenekleri bir kez kurulur
-    this._cloudOpts = { behind: 40, ahead: 300, spread: 100, minX: 25, rng: Math.random, y: () => 34 + Math.random() * 22 };
 
     // Buz kuşları — sol/sağ kanat, hafif parlayan
     const wing = new THREE.BufferGeometry();
@@ -382,12 +312,6 @@ export default class IceBiome extends BiomeVisual {
   updateLife(dt, t, view) {
     const cam = view.camera.position;
     const m = this._m;
-    // Kar bulutları
-    for (const c of this.clouds) {
-      c.position.x += c.userData.wind * dt;
-      recycleAhead(c, cam.z, this._cloudOpts);
-    }
-
     // Buz kuşları
     let k = 0;
     for (const fl of this.flocks) {
@@ -437,7 +361,7 @@ export default class IceBiome extends BiomeVisual {
   /** Uzakta dev bir buzdağı çatlar ve parçalara ayrılarak çöker. */
   createSpectacle(view) {
     const group = new THREE.Group();
-    const mat = kit.vcStandard({ roughness: 0.2, metalness: 0.05, flatShading: true, emissive: 0x3a7aaa, emissiveIntensity: 0.35, fog: false });
+    const mat = kit.vcStandard({ roughness: 0.4, metalness: 0, emissive: 0x3a7aaa, emissiveIntensity: 0.2, fog: false });
     // [x, y, z, genişlik, yükseklik]
     const defs = [
       [-30, 11, 0, 22, 24], [-8, 13, 4, 24, 28], [16, 11, -2, 22, 24], [36, 8, 2, 16, 18],
@@ -445,13 +369,11 @@ export default class IceBiome extends BiomeVisual {
       [-6, 60, 0, 14, 26], [12, 56, 2, 12, 20],
     ];
     const pieces = defs.map(([x, y, z, w, h], i) => {
-      const top = i >= 7;
-      const parts = [
-        ice(top ? 0xffffff : 0xe8f6ff, { s: [w, h, w * 0.9] }, 0.2, i * 1.7),
-        ice(i < 4 ? 0x7ac0e8 : 0xcfeafa, { p: [w * 0.2, -h * 0.25, w * 0.1], s: [w * 0.7, h * 0.6, w * 0.7] }, 0.25, i * 2.3, 0),
-      ];
-      if (y > 30) parts.push(fresh(new THREE.OctahedronGeometry(0.5, 0), 0xffffff, { p: [0, h * 0.4, 0], r: [0, i, 0.1 * (i % 3)], s: [w * 0.5, h * (top ? 1.1 : 0.6), w * 0.45] }));
-      const mesh = new THREE.Mesh(merge(parts), mat);
+      // alt ve orta sıra buzdağı kütlesi, tepe serak; ölçü hedef kutuya göre, merkez orijinde
+      const geo = i >= 7
+        ? mg('buz_serak', { colors: HAZE, t: { p: [0, -h / 2, 0], r: [0, i, 0], s: [w / 11, h / 19, w / 11] } })
+        : mg('buz_dagi', { lod: 1, colors: HAZE, t: { p: [0, -h / 2, 0], r: [0, i * 1.3, 0], s: [w / 13, h / 10, w / 12] } });
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x, y, z);
       group.add(mesh);
       const len = Math.hypot(x, y - 30, z) || 1;

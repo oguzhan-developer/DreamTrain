@@ -249,7 +249,7 @@ def render_preview(path, res=768, samples=48):
     cam = bpy.data.objects.new('cam', cam_data)
     scene.collection.objects.link(cam)
     direction = Vector(globals().get('PREVIEW_DIR_VEC', (1.0, -1.25, 0.8))).normalized()
-    cam.location = center + direction * radius * 3.4
+    cam.location = center + direction * radius * globals().get('PREVIEW_DIST', 3.4)
     cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam
 

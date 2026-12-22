@@ -127,6 +127,62 @@
       914
     ]
   },
+  "buz_cam": {
+    "lods": 0,
+    "tris": [
+      2296
+    ]
+  },
+  "buz_dagi": {
+    "lods": 2,
+    "tris": [
+      2022,
+      907,
+      299
+    ]
+  },
+  "buz_kale": {
+    "lods": 0,
+    "tris": [
+      5547
+    ]
+  },
+  "buz_kemer": {
+    "lods": 0,
+    "tris": [
+      5344
+    ]
+  },
+  "buz_kristal": {
+    "lods": 0,
+    "tris": [
+      359
+    ]
+  },
+  "buz_selale": {
+    "lods": 0,
+    "tris": [
+      4990
+    ]
+  },
+  "buz_serak": {
+    "lods": 0,
+    "tris": [
+      1598
+    ]
+  },
+  "buz_yigin": {
+    "lods": 0,
+    "tris": [
+      483
+    ]
+  },
+  "buz_zirve": {
+    "lods": 0,
+    "tris": [
+      4448
+    ]
+  },
   "cati_donanimi": {
     "lods": 2,
     "tris": [

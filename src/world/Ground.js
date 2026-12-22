@@ -30,7 +30,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   if (k == 1) { float n = fbm(p * 0.6); return n + 0.35 * sin(p.x * 3.0 + n * 4.0); } // kum tepesi
   if (k == 3) return sin(p.x * 2.0 + t) * 0.25 + sin(p.y * 1.7 - t * 1.3) * 0.25 + fbm(p * 2.0 + t * 0.2) * 0.5; // su
   if (k == 5 || k == 9 || k == 10) return fbm(p * 0.7) - 0.3;
-  if (k == 6) return fbm(p * 0.5) * 1.2 - 0.4;
+  if (k == 6 || k == 14) return fbm(p * 0.5) * 1.2 - 0.4;
   if (k == 8) return fbm(p * 0.6) - 0.3;
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
@@ -184,6 +184,20 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(c1, c2, shade * 0.8);
     float river = smoothstep(0.04, 0.0, abs(sin(w.x * 0.02 + w.y * 0.004) * 0.5 - 0.0) - 0.02);
     col = mix(col, c3, river * step(40.0, abs(w.x)));
+  } else if (k == 14) { // buzul: rüzgârın taradığı kar (c1, gölgesi c2), aralarda çıplak mavi buz (c3) ve ince çatlaklar
+    float big = fbm(w * 0.035 + 7.0);
+    float px = fwidth(w.x) + fwidth(w.y);
+    vec2 sw = vec2(w.x * 0.22 + big * 3.0, w.y * 1.1 + w.x * 0.25);
+    float rip = mix(0.5, vnoise(sw) * 0.65 + vnoise(sw * 2.7) * 0.35, 1.0 - smoothstep(0.4, 1.6, px));
+    col = mix(c2, c1, clamp(0.25 + rip * 0.75 + (big - 0.5) * 0.7, 0.0, 1.0));
+    float ice = smoothstep(0.55, 0.64, big + (rip - 0.5) * 0.12);
+    vec2 v = voronoi(w * 0.11 + fbm(w * 0.09) * 1.6);
+    float crack = smoothstep(0.035 + px * 0.05, 0.0, v.y);
+    vec3 iceCol = c3 * (0.75 + 0.5 * fbm(w * 0.16));
+    iceCol = mix(iceCol, c1, crack * 0.55);
+    col = mix(col, iceCol, ice * 0.85);
+    emissive = em * emStr;
+    spec = 0.12 + ice * 0.8;
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -278,7 +292,7 @@ export function groundHeight(g, x, z) {
     const n = fbm(px * 0.6, py * 0.6);
     h = n + 0.35 * Math.sin(px * 3 + n * 4);
   } else if (k === 5 || k === 9 || k === 10) h = fbm(px * 0.7, py * 0.7) - 0.3;
-  else if (k === 6) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
+  else if (k === 6 || k === 14) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
   else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
   else if (k === 11) {
     const qx = Math.abs(fract(px * 0.25) - 0.5);

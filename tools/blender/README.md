@@ -69,3 +69,12 @@ gömülü firavun başı) ve `col_doga.py` (birim hilal kumul, kızıl kumtaşı
 `col_kumul` birim modeldir (x, y ∈ [-0,5; 0,5], z 0→1); oyunda örnek başına ölçeklenir.
 Oyunda `src/biomes/desert/index.js` → `modelGeo` (ortak `src/biomes/modelGeo.js`): yuvalar `COL` renkleriyle tek geometriye birleşir;
 `isik` / `alev` yuvaları 1'in üstüne çarpılıp kendiliğinden ışır. Nesneler `groundHeight` (Ground.js) ile dalgalı kum zeminine oturur.
+
+## Kristal Buzul biyomu (buz_*)
+
+`buz_ortak.py` (ortak palet `PAL`, `M`), `buz_yapi.py` (buzdağı — LOD'lu, serak kuleleri, ray üstü doğal buz kemeri, donmuş şelaleli
+kayalık) ve `buz_doga.py` (ışıyan kristal öbeği, kar yığını, kar yüklü ladin; uzak: dağ sırası, donmuş kale); `models/buz_<ad>.py`
+sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kemer: |x| < 9 içinde z < 10,5 boş (betik denetler).
+`buz_kale` / `buz_zirve` önizlemesi için `BUZ_GROUND=1 BUZ_SCALE=0.05 npm run model -- buz_kale`, ardından tam ölçü için
+`npm run model -- buz_kale --no-preview`. Önizleme uzaklığı modül değişkeni `dtmodel.PREVIEW_DIST` ile değişir.
+Oyunda `src/biomes/ice/index.js` → `modelGeo` + `groundHeight`; zemin deseni `G.GLACIER` (Ground.js, k == 14).
