@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BiomeVisual, CORRIDOR } from './BiomeBase.js';
 import { kit } from './kit.js';
 import { RainbowMicro } from './micro/rainbow.js';
-import { ClockworkMicro } from './micro/clockwork.js';
+import ClockworkMicro from './micro/clockwork.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
