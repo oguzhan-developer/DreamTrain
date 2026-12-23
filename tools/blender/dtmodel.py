@@ -248,6 +248,19 @@ def _shade_layer(me):
     return a
 
 
+def _corner_data(me, a):
+    """(köşe normalleri, renkler) kopyası. Renk tek tek yazılırsa Blender normalleri her erişimde yeniden hesaplar
+    (dakikalar sürer): önce hepsi okunur, sonunda _write_colors ile topluca yazılır."""
+    col = [0.0] * (len(me.loops) * 4)
+    a.data.foreach_get('color', col)
+    return [c.vector.copy() for c in me.corner_normals], col
+
+
+def _write_colors(me, a, col):
+    a.data.foreach_set('color', col)
+    me.update()
+
+
 def tint(obj, fn):
     """Yüzeye renk geçişi işler. fn(p, n, slot) -> tek sayı ya da (r, g, b) çarpan (0..1; doğrusal).
     p: dünya konumu, n: köşe normali, slot: materyal adı. Birden çok kez çağrılabilir (çarpılır)."""
@@ -256,14 +269,15 @@ def tint(obj, fn):
     mw = obj.matrix_world
     nm = mw.to_3x3()
     names = [m.name if m else '' for m in me.materials] or ['']
-    cn = me.corner_normals
+    cn, col = _corner_data(me, a)
     for p in me.polygons:
         slot = names[min(p.material_index, len(names) - 1)]
         for li in p.loop_indices:
-            r = fn(mw @ me.vertices[me.loops[li].vertex_index].co, (nm @ cn[li].vector).normalized(), slot)
+            r = fn(mw @ me.vertices[me.loops[li].vertex_index].co, (nm @ cn[li]).normalized(), slot)
             r = (r, r, r) if isinstance(r, (int, float)) else r
-            c = a.data[li].color
-            a.data[li].color = [max(0.0, min(1.0, c[k] * r[k])) for k in range(3)] + [1.0]
+            i = li * 4
+            col[i:i + 4] = [max(0.0, min(1.0, col[i + k] * r[k])) for k in range(3)] + [1.0]
+    _write_colors(me, a, col)
 
 
 def bake_ao(dist=None, strength=0.75, rays=28, ground=0.0, skip=(), tone=(0.75, 0.88, 1.0)):
@@ -294,12 +308,13 @@ def bake_ao(dist=None, strength=0.75, rays=28, ground=0.0, skip=(), tone=(0.75, 
         me = o.data
         a = _shade_layer(me)
         names = [m.name if m else '' for m in me.materials] or ['']
-        mw, nm, cn, cache = o.matrix_world, o.matrix_world.to_3x3(), me.corner_normals, {}
+        mw, nm, cache = o.matrix_world, o.matrix_world.to_3x3(), {}
+        cn, col = _corner_data(me, a)
         for p in me.polygons:
             if names[min(p.material_index, len(names) - 1)] in skip:
                 continue
             for li in p.loop_indices:
-                n = (nm @ cn[li].vector).normalized()
+                n = (nm @ cn[li]).normalized()
                 vi = me.loops[li].vertex_index
                 key = (vi, round(n.x, 2), round(n.y, 2), round(n.z, 2))
                 k = cache.get(key)
@@ -318,8 +333,9 @@ def bake_ao(dist=None, strength=0.75, rays=28, ground=0.0, skip=(), tone=(0.75, 
                         if h is not None and h < dist:
                             occ += 1.0 - h / dist
                     k = cache[key] = min(1.0, strength * 1.5 * occ / rays)
-                c = a.data[li].color
-                a.data[li].color = [c[j] * (1 - k) * (1 - k * (1 - tone[j])) for j in range(3)] + [1.0]
+                i = li * 4
+                col[i:i + 4] = [col[i + j] * (1 - k) * (1 - k * (1 - tone[j])) for j in range(3)] + [1.0]
+        _write_colors(me, a, col)
 
 
 def _preview_shade(on):
@@ -344,7 +360,7 @@ def _preview_shade(on):
 
 
 def render_preview(path, res=768, samples=48):
-    """Üç-çeyrek açıdan Cycles (CPU) ile önizleme çizer."""
+    """Üç-çeyrek açıdan önizleme çizer: EEVEE (ekran kartı). MODEL_PREVIEW=cycles: işlemciyle, daha doğru ışık."""
     scene = bpy.context.scene
     objs = [o for o in scene.objects if o.type == 'MESH']
     mn = Vector((1e9, 1e9, 1e9))
@@ -386,13 +402,15 @@ def render_preview(path, res=768, samples=48):
     world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
     scene.world = world
 
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
-    scene.cycles.samples = samples
-    try:
+    if os.environ.get('MODEL_PREVIEW') == 'cycles':
+        scene.render.engine = 'CYCLES'
+        scene.cycles.device = 'CPU'   # Intel UHD'yi Cycles desteklemez
+        scene.cycles.samples = samples
         scene.cycles.use_denoising = True
-    except AttributeError:
-        pass
+    else:
+        scene.render.engine = 'BLENDER_EEVEE'
+        scene.eevee.taa_render_samples = samples
+        scene.eevee.use_raytracing = True
     scene.render.resolution_x = res
     scene.render.resolution_y = res
     scene.render.film_transparent = False
