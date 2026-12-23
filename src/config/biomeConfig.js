@@ -4,11 +4,7 @@
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
-  LAVA_PLAIN: 20,
-  GARDEN: 21,
-  VALLEY: 22,
-  WASHI: 23,
-  STREET: 16,
+  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -188,13 +184,6 @@ export const MICRO_BIOMES = {
     particles: { shape: P.STREAK, color: 0xfff8d8, color2: 0xffffff, size: 0.16, count: 1000, vel: [0, -14, 0], sway: 0, additive: true },
     music: ['micro_lightfall'], ambient: 'ocean', gate: 'arch',
   },
-  stardust: {
-    id: 'stardust', name: 'Yıldız Tozu Geçidi', micro: true,
-    palette: { skyTop: 0x05041a, skyHorizon: 0x3a2a7a, skyBottom: 0x0a0820, sunColor: 0xffe0a0, sunDir: [0.2, 0.2, -1], sunSize: 0.02, sunGlow: 0.8, stars: 1, cloudiness: 0, fogColor: 0x1a1240, fogDensity: 0.005, hemiSky: 0xbfa8ff, hemiGround: 0x2a1a5a, hemiIntensity: 1, dirColor: 0xffe8c0, dirIntensity: 1.1, exposure: 1.1, bloom: 1.3, rail: 0xffe8a0, railEmissive: 0xffd060, railGlow: 2.2, sleeper: 0x2a2050, steam: 0xffe8b0, window: 0xffd890, accent: '#ffd890' },
-    ground: { pattern: G.VOID, colorA: 0x05030f, colorB: 0x3a2a6a, colorC: 0xffd890, scale: 0.015, height: 0, speed: 0.4, emissive: 0xffc860, emissiveStrength: 0.8, y: -18 },
-    particles: { shape: P.SPARKLE, color: 0xffe8a0, color2: 0xffffff, size: 0.34, count: 1100, vel: [0, 0.3, 6], sway: 0.5, additive: true },
-    music: ['micro_stardust'], ambient: 'cosmic', gate: 'starRing',
-  },
   crystalcave: {
     id: 'crystalcave', name: 'Kristal Mağara', micro: true,
     palette: { skyTop: 0x0a0418, skyHorizon: 0x3a1a5a, skyBottom: 0x0a0418, sunColor: 0xd0a0ff, sunDir: [0, 0.3, -1], sunSize: 0, sunGlow: 0, stars: 0.2, cloudiness: 0, fogColor: 0x2a0f45, fogDensity: 0.0085, hemiSky: 0xc890ff, hemiGround: 0x1a0830, hemiIntensity: 0.9, dirColor: 0xd8b0ff, dirIntensity: 0.9, exposure: 1.1, bloom: 1.4, rail: 0xd8b0ff, railEmissive: 0xc070ff, railGlow: 2, sleeper: 0x2a1840, steam: 0xe0c0ff, window: 0xe0a0ff, accent: '#d890ff' },
@@ -202,41 +191,13 @@ export const MICRO_BIOMES = {
     particles: { shape: P.SPARKLE, color: 0xf0b0ff, color2: 0x9ad8ff, size: 0.26, count: 600, vel: [0, 0.3, 0.5], sway: 0.3, additive: true },
     music: ['micro_crystal'], ambient: 'ice', gate: 'crystal',
   },
-  balloons: {
-    id: 'balloons', name: 'Renkli Balonlar Dünyası', micro: true,
-    palette: { skyTop: 0x4ab0ff, skyHorizon: 0xfff0f8, skyBottom: 0xffe0f0, sunColor: 0xffffff, sunDir: [0.2, 0.5, -1], sunSize: 0.04, sunGlow: 0.5, stars: 0, cloudiness: 0.6, fogColor: 0xffe8f4, fogDensity: 0.005, hemiSky: 0xffffff, hemiGround: 0xffc0e0, hemiIntensity: 1.3, dirColor: 0xffffff, dirIntensity: 1.8, exposure: 1, bloom: 0.5, rail: 0xffffff, railEmissive: 0xff8ad8, railGlow: 0.8, sleeper: 0xffb0d0, steam: 0xffffff, window: 0xffe0f0, accent: '#ff8ad8' },
-    ground: { pattern: G.CLOUDS, colorA: 0xffffff, colorB: 0xffd8ec, colorC: 0xbfe0ff, scale: 0.012, height: 2.2, speed: 0.8, emissive: 0xffffff, emissiveStrength: 0.15, y: -3 },
-    particles: { shape: P.DOT, color: 0xff9ad8, color2: 0x9ad8ff, size: 0.3, count: 500, vel: [0.3, 0.8, 0.3], sway: 0.8, additive: true },
-    music: ['micro_balloons'], ambient: 'clouds', gate: 'arch',
-  },
-  // Gizli dünyalar
-  silent: {
-    id: 'silent', name: 'Sessiz Rüya Koridoru', micro: true, secret: true,
-    palette: { skyTop: 0x000000, skyHorizon: 0x1a1a2a, skyBottom: 0x000000, sunColor: 0xffffff, sunDir: [0, 0.1, -1], sunSize: 0.01, sunGlow: 0.3, stars: 0.6, cloudiness: 0, fogColor: 0x0a0a14, fogDensity: 0.006, hemiSky: 0x8a8aff, hemiGround: 0x000000, hemiIntensity: 0.6, dirColor: 0xffffff, dirIntensity: 0.6, exposure: 1.15, bloom: 1.6, rail: 0xffffff, railEmissive: 0xffffff, railGlow: 3, sleeper: 0x1a1a24, steam: 0xffffff, window: 0xffffff, accent: '#ffffff' },
-    ground: { pattern: G.MIRROR, colorA: 0x000000, colorB: 0x14141e, colorC: 0xffffff, scale: 0.04, height: 0, speed: 0, emissive: 0xffffff, emissiveStrength: 0.25, y: -0.5 },
-    particles: { shape: P.SPARKLE, color: 0xffffff, color2: 0xaab0ff, size: 0.2, count: 400, vel: [0, 0.1, 0.4], sway: 0.1, additive: true },
-    music: ['secret_silent'], ambient: 'cosmic', gate: 'mirror',
-  },
-  sunset: {
-    id: 'sunset', name: 'Sonsuz Gün Batımı', micro: true, secret: true,
-    palette: { skyTop: 0x2a1a5a, skyHorizon: 0xff7a3a, skyBottom: 0xff4a6a, sunColor: 0xffb060, sunDir: [0, 0.06, -1], sunSize: 0.12, sunGlow: 1.6, stars: 0.2, cloudiness: 0.6, fogColor: 0xff8a6a, fogDensity: 0.005, hemiSky: 0xffb08a, hemiGround: 0x6a2a4a, hemiIntensity: 1.1, dirColor: 0xffa060, dirIntensity: 2, exposure: 1.05, bloom: 1.1, rail: 0xffd0a0, railEmissive: 0xffa040, railGlow: 1.4, sleeper: 0x6a3a3a, steam: 0xffe0c0, window: 0xffb060, accent: '#ffa040' },
-    ground: { pattern: G.WATER, colorA: 0x6a2a4a, colorB: 0xff6a4a, colorC: 0xffd890, scale: 0.03, height: 0.8, speed: 0.5, emissive: 0xff8a3a, emissiveStrength: 0.5, y: -1.2 },
-    particles: { shape: P.DOT, color: 0xffd0a0, color2: 0xff8a6a, size: 0.22, count: 400, vel: [0.2, 0.3, 0.5], sway: 0.5, additive: true },
-    music: ['secret_sunset'], ambient: 'ocean', gate: 'arch',
-  },
+  // Gizli dünya
   clockwork: {
     id: 'clockwork', name: 'Dev Saatin İçi', micro: true, secret: true,
     palette: { skyTop: 0x1a120a, skyHorizon: 0x8a6a3a, skyBottom: 0x2a1a0a, sunColor: 0xffd890, sunDir: [0, 0.4, -1], sunSize: 0, sunGlow: 0.2, stars: 0, cloudiness: 0, fogColor: 0x4a3418, fogDensity: 0.0078, hemiSky: 0xffd890, hemiGround: 0x3a2410, hemiIntensity: 1.0, dirColor: 0xffd890, dirIntensity: 1.3, exposure: 1.05, bloom: 0.9, rail: 0xd8a84a, railEmissive: 0xffc860, railGlow: 1.2, sleeper: 0x4a3418, steam: 0xfff0d0, window: 0xffd890, accent: '#ffc860' },
     ground: { pattern: G.LIBRARY, colorA: 0x2a1a0a, colorB: 0x6a4a1a, colorC: 0xffc860, scale: 0.09, height: 0, speed: 0, emissive: 0xffa030, emissiveStrength: 0.2, y: -0.5 },
     particles: { shape: P.SPARKLE, color: 0xffd890, color2: 0xffffff, size: 0.22, count: 400, vel: [0, 0.4, 0.4], sway: 0.3, additive: true },
     music: ['secret_clockwork'], ambient: 'time', gate: 'clock',
-  },
-  reverseRiver: {
-    id: 'reverseRiver', name: 'Tersine Akan Nehir', micro: true, secret: true,
-    palette: { skyTop: 0x1a3a5a, skyHorizon: 0xa8f0d8, skyBottom: 0x3a7a8a, sunColor: 0xffffff, sunDir: [0.2, 0.4, -1], sunSize: 0.03, sunGlow: 0.6, stars: 0.3, cloudiness: 0.4, fogColor: 0x8ad0c8, fogDensity: 0.006, hemiSky: 0xe0fff8, hemiGround: 0x2a6a6a, hemiIntensity: 1.2, dirColor: 0xffffff, dirIntensity: 1.5, exposure: 1, bloom: 0.8, rail: 0xd0fff0, railEmissive: 0x7affd8, railGlow: 1.3, sleeper: 0x2a5a5a, steam: 0xffffff, window: 0xaaffe8, accent: '#7affd8' },
-    ground: { pattern: G.WATER, colorA: 0x0a4a5a, colorB: 0x3aaab0, colorC: 0xe0fff8, scale: 0.035, height: 0.9, speed: -2.2, emissive: 0x7affd8, emissiveStrength: 0.3, y: -1.2 },
-    particles: { shape: P.BUBBLE, color: 0xd0fff0, color2: 0x7affd8, size: 0.26, count: 600, vel: [0, -1.4, -3], sway: 0.6, additive: true },
-    music: ['secret_river'], ambient: 'ocean', gate: 'jelly',
   },
 };
 

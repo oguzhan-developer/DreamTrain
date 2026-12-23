@@ -67,7 +67,7 @@ Bütün tuşlar, fare hassasiyeti ve Y ekseni **Ayarlar** menüsünden değişti
   - Kristaller: odak, altın, kalp, prizma.
   - Riskli ve güvenli rotalar, özel istasyonlar.
 - **12 ana biyom:** Bulut Ovası, Çöl Mirajı, Neon Şehir, Gece Okyanusu, Kozmik Boşluk, Zümrüt Orman, Kristal Buzul, Uçan Kütüphane, Volkanik Cam Dünyası, Dev Bahçe, Zaman Vadisi, Origami Krallığı. Her birinin kendine ait paleti, zemini, prop'ları, uzak katmanı, canlıları, parçacıkları, engelleri, yolcuları, büyük gösterisi, müzikleri ve ambiyansı vardır.
-- **10 mikro ve gizli dünya:** 6 mikro-biyom ve gizli geçitle girilen 4 gizli dünya.
+- **5 mikro ve gizli dünya:** 4 mikro-biyom ve gizli geçitle girilen 1 gizli dünya (Dev Saatin İçi).
 - **Dream Director:** Olayları ağırlıklı nadirlikle seçer (Yaygın, Nadir, Çok Nadir, Efsanevi). Cooldown ve tekrar önleme uygular, biyom uyumuna bakar, çakışmaları engeller ve son 20 saniyelik oyuncu performansına göre içerik seçer.
   - 7 atmosferik olay.
   - 8 oynanış olayı.
