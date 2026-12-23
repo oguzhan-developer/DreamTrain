@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { BiomeVisual, CORRIDOR } from './BiomeBase.js';
 import { kit } from './kit.js';
-import { gearParts } from './time/index.js';
+import ClockworkMicro from './micro/clockwork.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
@@ -808,114 +808,6 @@ class SunsetMicro extends BiomeVisual {
     }
     this.wingL.instanceMatrix.needsUpdate = true;
     this.wingR.instanceMatrix.needsUpdate = true;
-  }
-}
-
-// =================================================================== DEV SAATİN İÇİ (gizli)
-const BRASS = 0xc8963a;
-
-class ClockworkMicro extends BiomeVisual {
-  static id = 'clockwork';
-
-  buildProps() {
-    // 1) Pirinç tavan kirişleri ve yan kolonlar (perçinli)
-    const beam = [
-      part(PRIM.box, BRASS, { p: [0, 13.2, 0], s: [28, 1.0, 1.4] }),
-      part(PRIM.box, 0x8a6a2a, { p: [0, 12.5, 0], s: [27, 0.4, 0.8] }),
-      part(PRIM.box, BRASS, { p: [13.5, 6.6, 0], s: [1.2, 14, 1.4] }),
-      part(PRIM.box, BRASS, { p: [-13.5, 6.6, 0], s: [1.2, 14, 1.4] }),
-    ];
-    for (let i = 0; i < 13; i++) beam.push(part(PRIM.sphereLow, 0xe8c070, { p: [-12 + i * 2, 13.2, 0.72], s: 0.28 }));
-    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) beam.push(part(PRIM.sphereLow, 0xe8c070, { p: [sx * 13.5, 1 + i * 2.2, 0.72], s: 0.26 }));
-    this.addKind({
-      name: 'brassBeams',
-      geometry: merge(beam),
-      material: kit.vcStandard({ metalness: 0.8, roughness: 0.35 }),
-      perChunk: 6,
-      place: (c) => {
-        for (let i = 0; i < 6; i++) c.add(0, -0.5, c.start + 7.5 + i * 15);
-      },
-    });
-    // 2) Duvardaki sabit dişliler (yüzleri koridora bakar)
-    this.addKind({
-      name: 'wallGears',
-      geometry: merge([...gearParts(1, 14, 0.4, 0xb8863a), ...gearParts(0.45, 9, 0.5, 0xd8a84a, [0.9, 0.9, 0.3])]),
-      material: kit.vcStandard({ metalness: 0.75, roughness: 0.4 }),
-      perChunk: 10,
-      place: (c) => {
-        const n = c.rng.int(6, 10);
-        for (let i = 0; i < n; i++) {
-          const side = c.side();
-          const s = c.rng.range(1.5, 4.5);
-          c.add(side * c.rng.range(14.5, 18), c.rng.range(1, 12), c.d(), { rotY: -side * Math.PI / 2, rotZ: c.rng.range(0, TAU), scale: s });
-        }
-      },
-    });
-    // 3) Yaylar ve pistonlar
-    const spring = [part(PRIM.cyl, 0x8a8a94, { p: [0, 3, 0], s: [0.25, 6, 0.25] }), part(PRIM.cylLow, BRASS, { p: [0, 0.2, 0], s: [1.6, 0.4, 1.6] }), part(PRIM.cylLow, BRASS, { p: [0, 6.0, 0], s: [1.6, 0.4, 1.6] })];
-    for (let i = 0; i < 10; i++) spring.push(part(PRIM.torus, 0xd8b060, { p: [0, 0.7 + i * 0.52, 0], r: [Math.PI / 2 + 0.12, 0, 0], s: [1.3, 1.3, 1.3] }));
-    this.addKind({
-      name: 'springs',
-      geometry: merge(spring),
-      material: kit.vcStandard({ metalness: 0.85, roughness: 0.3 }),
-      perChunk: 6,
-      place: (c) => {
-        const n = c.rng.int(3, 6);
-        for (let i = 0; i < n; i++) c.add(c.sideX(10.5, 22), -0.5, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.8, 1.4) });
-      },
-    });
-  }
-
-  buildLife() {
-    // Dönen dişliler (instanced değil, < 20 mesh). Rayları çevreleyen iç dişli halkalar + yan dişliler.
-    const metal = kit.vcStandard({ metalness: 0.8, roughness: 0.32 });
-    const ring = [part(new THREE.TorusGeometry(13.6, 0.75, 6, 56), BRASS)];
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * TAU;
-      ring.push(part(PRIM.box, 0xb8863a, { p: [Math.cos(a) * 12.6, Math.sin(a) * 12.6, 0], r: [0, 0, a], s: [1.0, 0.9, 1.2] }));
-    }
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU;
-      ring.push(part(PRIM.box, 0x8a6a2a, { p: [Math.cos(a) * 14.6, Math.sin(a) * 14.6, 0], r: [0, 0, a], s: [2.4, 1.4, 1.0] }));
-    }
-    const ringGeo = merge(ring);
-    const sideGeo = merge(gearParts(1, 16, 0.5, 0xd8a84a));
-    this.gears = [];
-    this.ringSpan = 5 * 40;
-    for (let i = 0; i < 5; i++) {
-      const m = new THREE.Mesh(ringGeo, metal);
-      m.position.set(0, 2.2, -i * 40);
-      m.userData = { speed: (i % 2 ? -1 : 1) * 0.18, span: this.ringSpan };
-      this.gears.push(m);
-      this.life.add(m);
-    }
-    this.sideSpan = 8 * 25;
-    for (let i = 0; i < 8; i++) {
-      const side = i % 2 ? 1 : -1;
-      const R = 3 + (i % 3) * 1.2;
-      const pivot = new THREE.Group();
-      pivot.position.set(side * (11.2 + R * 0.1), 2 + (i % 4) * 2.5, -12 - i * 25);
-      pivot.rotation.y = -side * (Math.PI / 2);
-      const g = new THREE.Mesh(sideGeo, metal);
-      g.scale.setScalar(R);
-      pivot.add(g);
-      pivot.userData = { speed: ((i % 2 ? 1 : -1) * 0.9) / R, span: this.sideSpan, spin: g };
-      this.gears.push(pivot);
-      this.life.add(pivot);
-    }
-    this.placed = false;
-  }
-
-  updateLife(dt, t, view) {
-    const camZ = view.camera.position.z;
-    const revealZ = this.uRevealZ.value - 15;
-    for (const g of this.gears) {
-      const u = g.userData;
-      g.position.z = wrapAhead(g.position.z, camZ, 30, u.span);
-      if (u.spin) u.spin.rotation.z += u.speed * dt;
-      else g.rotation.z += u.speed * dt;
-      g.visible = g.position.z > revealZ;
-    }
   }
 }
 
