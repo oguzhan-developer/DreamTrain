@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, RINGDUST: 18,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -63,13 +63,13 @@ export const BIOMES = {
   cosmic: {
     id: 'cosmic', name: 'Kozmik Boşluk', subtitle: 'Gerçekliğin sınırları ötesinde', calm: false,
     palette: {
-      skyTop: 0x02010a, skyHorizon: 0x1a0d3c, skyBottom: 0x05030f, sunColor: 0xaee6ff, sunDir: [-0.5, 0.25, -1], sunSize: 0.02, sunGlow: 0.7,
-      stars: 1.0, cloudiness: 0, fogColor: 0x0b0620, fogDensity: 0.0042,
-      hemiSky: 0x7f6cff, hemiGround: 0x1c0f3a, hemiIntensity: 0.8, dirColor: 0xd8e6ff, dirIntensity: 1.1, exposure: 1.1, bloom: 1.15,
-      rail: 0xc8d8ff, railEmissive: 0x9f7bff, railGlow: 2.4, sleeper: 0x2a2450, steam: 0xd2c4ff, window: 0xc6a8ff, accent: '#b49bff',
+      skyTop: 0x03050d, skyHorizon: 0x141c38, skyBottom: 0x0c1226, sunColor: 0xffe2b4, sunDir: [-0.92, 0.34, 0.18], sunSize: 0.03, sunGlow: 0.4,
+      stars: 0.9, cloudiness: 0, fogColor: 0x141c38, fogDensity: 0.0031,
+      hemiSky: 0x8ea6e8, hemiGround: 0x3c3a5c, hemiIntensity: 0.7, dirColor: 0xffdfb4, dirIntensity: 2.3, exposure: 1.1, bloom: 0.9,
+      rail: 0xcfc6b6, railEmissive: 0x9fdcff, railGlow: 1.7, sleeper: 0x3a3a50, steam: 0xd6deff, window: 0xffdca0, accent: '#b49bff',
     },
-    ground: { pattern: G.VOID, colorA: 0x03020a, colorB: 0x241450, colorC: 0x7fd8ff, scale: 0.01, height: 0, speed: 0.2, emissive: 0x6a4cff, emissiveStrength: 0.6, y: -22 },
-    particles: { shape: P.SPARKLE, color: 0xe6e0ff, color2: 0x8fd4ff, size: 0.28, count: 800, vel: [0, 0, 3], sway: 0.2, additive: true },
+    ground: { pattern: G.RINGDUST, colorA: 0x070a16, colorB: 0x46506e, colorC: 0xd2b491, scale: 0.01, height: 0, speed: 0, emissive: 0xffd9a0, emissiveStrength: 0.5, y: -22 },
+    particles: { shape: P.DOT, color: 0xffe8c4, color2: 0xa8d4ff, size: 0.14, count: 520, vel: [0.1, 0.05, 1.2], sway: 0.25, additive: true },
     music: ['cosmic_a', 'cosmic_b'], ambient: 'cosmic', gate: 'starRing',
   },
   forest: {

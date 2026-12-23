@@ -1089,6 +1089,110 @@
       2672
     ]
   },
+  "kozmik_asteroit_a": {
+    "lods": 2,
+    "tris": [
+      4600,
+      2070,
+      690
+    ]
+  },
+  "kozmik_asteroit_b": {
+    "lods": 2,
+    "tris": [
+      4400,
+      1980,
+      660
+    ]
+  },
+  "kozmik_asteroit_c": {
+    "lods": 2,
+    "tris": [
+      3000,
+      1350,
+      450
+    ]
+  },
+  "kozmik_damar": {
+    "lods": 2,
+    "tris": [
+      2974,
+      1338,
+      435
+    ]
+  },
+  "kozmik_fener": {
+    "lods": 2,
+    "tris": [
+      944,
+      423,
+      138
+    ]
+  },
+  "kozmik_kalinti": {
+    "lods": 0,
+    "tris": [
+      9410
+    ]
+  },
+  "kozmik_kapi": {
+    "lods": 0,
+    "tris": [
+      15818
+    ]
+  },
+  "kozmik_kapi_halka": {
+    "lods": 0,
+    "tris": [
+      3568
+    ]
+  },
+  "kozmik_kent": {
+    "lods": 0,
+    "tris": [
+      10028
+    ]
+  },
+  "kozmik_kopru": {
+    "lods": 0,
+    "tris": [
+      7212
+    ]
+  },
+  "kozmik_parca": {
+    "lods": 2,
+    "tris": [
+      1924,
+      858,
+      264
+    ]
+  },
+  "kozmik_rasathane": {
+    "lods": 0,
+    "tris": [
+      23462
+    ]
+  },
+  "kozmik_usturlap": {
+    "lods": 0,
+    "tris": [
+      10478
+    ]
+  },
+  "kozmik_usturlap_ic": {
+    "lods": 0,
+    "tris": [
+      5828
+    ]
+  },
+  "kozmik_yelkenli": {
+    "lods": 2,
+    "tris": [
+      2055,
+      912,
+      293
+    ]
+  },
   "kurek": {
     "lods": 2,
     "tris": [
