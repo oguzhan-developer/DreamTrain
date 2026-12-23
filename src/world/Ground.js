@@ -22,6 +22,11 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.07 + 13.1; a *= 0.5; } return v; }
 
+// bulut kabarığı: yuvarlak tepeler, aralarında keskin yarıklar (desen 17); groundHeight'taki puff ile aynı
+float puff(vec2 q, float t) {
+  return 0.62 * abs(2.0 * vnoise(q) - 1.0) + 0.38 * abs(2.0 * vnoise(q * 2.3 + 7.7) - 1.0);
+}
+
 float heightFn(float pat, vec2 w, float scale, float speed) {
   vec2 p = w * scale;
   int k = int(pat + 0.5);
@@ -35,6 +40,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
     float far = mix(0.15, 1.0, smoothstep(20.0, 90.0, abs(w.x)));
     return (sin(w.x * 0.07 + w.y * 0.11 + t * 0.9) * 0.6 + sin(w.x * 0.16 - w.y * 0.06 + t * 1.3) * 0.4) * far;
   }
+  if (k == 17) return puff(w * scale, 0.0) - 0.35; // şafak bulut denizi: kabarık tepeler (ayrıntı pattern'de)
   if (k == 8) return fbm(p * 0.6) - 0.3;
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
@@ -94,6 +100,44 @@ vec2 voronoi(vec2 x) {
     if (d < md) { md2 = md; md = d; } else if (d < md2) { md2 = d; }
   }
   return vec2(sqrt(md), sqrt(md2) - sqrt(md));
+}
+
+// ----------------------------------------------------------- şafak bulut denizi (desen 17)
+/** Hücre başına bir kubbe: yuvarlak tepeler, aralarında yumuşak yarık (0..1). */
+float domes(vec2 x) {
+  vec2 n = floor(x); vec2 f = fract(x);
+  float s = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + 0.15 + 0.7 * vec2(hash2(n + g), hash2(n + g + 17.0)) - f;
+    s += exp(-9.0 * dot(r, r)); // yumuşak en büyük (log-sum): dikişsiz kubbe birleşimi
+  }
+  return clamp(1.0 + log(s + 1e-4) * 0.32, 0.0, 1.0);
+}
+
+/** Büyük kabarık + iki kat kubbe; ince kat uzakta söner. */
+float puffDetail(vec2 w, float scale, float t, float px) {
+  vec2 q = w * scale;
+  vec2 b = q + 0.10 * vec2(vnoise(q * 3.7 + 3.1), vnoise(q * 3.7 + 9.4)) + t * 0.0012;
+  float h = puff(q, t) * 0.8 + 0.34 * domes(b * 3.4) * (1.0 - smoothstep(6.0, 16.0, px));
+  float fade = 1.0 - smoothstep(1.8, 4.8, px);
+  if (fade > 0.0) h += 0.20 * fade * domes(b * 8.9 + 4.0);
+  return h;
+}
+
+/** c1: güneş alan tepe, c2: gölgeli yamaç, c3: derin yarık; em: güneşin süzüldüğü ince kenar. */
+vec3 cloudSea(vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float t, vec3 em, float emStr, out vec3 emissive) {
+  float px = fwidth(w.x) + fwidth(w.y);
+  float e = 0.035 / scale;
+  vec2 L = normalize(uSunDir.xz);
+  float h = puffDetail(w, scale, t, px);
+  float hs = puffDetail(w + L * e, scale, t, px);
+  float lit = smoothstep(-0.13, 0.12, h - hs);
+  float deep = smoothstep(0.62, 0.15, h);
+  vec3 col = mix(c2, c1, lit);
+  col = mix(col, c3, deep * 0.6);
+  emissive = em * emStr * lit * smoothstep(0.35, 0.9, h);
+  return col;
 }
 
 // Desen: rgb = albedo, emissive ayrı döner
@@ -202,6 +246,8 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(col, iceCol, ice * 0.85);
     emissive = em * emStr;
     spec = 0.12 + ice * 0.8;
+  } else if (k == 17) {
+    col = cloudSea(w, c1, c2, c3, scale, t, em, emStr, emissive);
   } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
     emissive = vec3(0.0);
   } else if (k == 12) { // gökkuşağı
@@ -349,6 +395,7 @@ export function groundHeight(g, x, z) {
     h = n + 0.35 * Math.sin(px * 3 + n * 4);
   } else if (k === 5 || k === 9 || k === 10) h = fbm(px * 0.7, py * 0.7) - 0.3;
   else if (k === 6 || k === 14) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
+  else if (k === 17) h = 0.62 * Math.abs(2 * vnoise(px, py) - 1) + 0.38 * Math.abs(2 * vnoise(px * 2.3 + 7.7, py * 2.3 + 7.7) - 1) - 0.35;
   else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
   else if (k === 11) {
     const qx = Math.abs(fract(px * 0.25) - 0.5);

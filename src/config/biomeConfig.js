@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -15,13 +15,13 @@ export const BIOMES = {
   clouds: {
     id: 'clouds', name: 'Bulut Ovası', subtitle: 'Pastel bir gökyüzünün sessiz rüyası', calm: true,
     palette: {
-      skyTop: 0x5a86da, skyHorizon: 0xf6c8e0, skyBottom: 0xf4e4f0, sunColor: 0xfff1c9, sunDir: [0.3, 0.32, -1], sunSize: 0.035, sunGlow: 0.6,
-      stars: 0, cloudiness: 0.8, fogColor: 0xeac8de, fogDensity: 0.0034,
-      hemiSky: 0xe8f0ff, hemiGround: 0xffd6e8, hemiIntensity: 1.1, dirColor: 0xfff0d8, dirIntensity: 1.8, exposure: 0.88, bloom: 0.35,
+      skyTop: 0x2078f2, skyHorizon: 0xffbe84, skyBottom: 0xf6cfc6, sunColor: 0xffd28a, sunDir: [0.62, 0.27, -0.8], sunSize: 0.04, sunGlow: 0.6,
+      stars: 0, cloudiness: 0.22, fogColor: 0xffc8a4, fogDensity: 0.0028,
+      hemiSky: 0xcfdfff, hemiGround: 0xe9bccb, hemiIntensity: 1.0, dirColor: 0xffdcae, dirIntensity: 2.6, exposure: 0.96, bloom: 0.35,
       rail: 0xf6f2e8, railEmissive: 0xffd77a, railGlow: 0.9, sleeper: 0xd9b98a, steam: 0xffffff, window: 0xffe6a8, accent: '#ffd36b',
     },
-    ground: { pattern: G.CLOUDS, colorA: 0xffffff, colorB: 0xf2d6ea, colorC: 0xc9d8ff, scale: 0.012, height: 2.6, speed: 0.6, emissive: 0xfff3fb, emissiveStrength: 0.04, y: -3.2 },
-    particles: { shape: P.DOT, color: 0xffffff, color2: 0xffe3f1, size: 0.35, count: 600, vel: [0.4, 0.15, 0.6], sway: 0.6, additive: true },
+    ground: { pattern: G.CLOUDSEA, colorA: 0xfff0dc, colorB: 0xf0c6d0, colorC: 0xa8a2e6, scale: 0.02, height: 6.5, speed: 1, emissive: 0xffd9b0, emissiveStrength: 0.12, y: -4.6 },
+    particles: { shape: P.DOT, color: 0xfff6e8, color2: 0xffd9c8, size: 0.3, count: 420, vel: [0.4, 0.15, 0.6], sway: 0.6, additive: true },
     music: ['clouds_a', 'clouds_b', 'clouds_c'], ambient: 'clouds', gate: 'arch',
   },
   desert: {
