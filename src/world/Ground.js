@@ -202,6 +202,8 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(col, iceCol, ice * 0.85);
     emissive = em * emStr;
     spec = 0.12 + ice * 0.8;
+  } else if (k == 16) { // ıslak cadde: renk streetColor'da hesaplanır (yansıma bakış açısına bağlı)
+    emissive = vec3(0.0);
   } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
     emissive = vec3(0.0);
   } else if (k == 12) { // gökkuşağı
@@ -268,6 +270,98 @@ vec3 seaColor(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 em, float emStr, vec3 V, v
   return col;
 }
 
+// ----------------------------------------------------------- ıslak cadde (desen 16)
+/** Cephelerin yansıyan ışığı: bakış ışını |x| = 21,5 düzleminde z'ye (hz) ve yüksekliğe (hy) çarpar. rough: 0 ayna, 1 pürüzlü. */
+vec3 streetFacade(float hz, float hy, float s, float rough, vec3 warm, vec3 sky) {
+  float lot = floor(hz / 14.0);
+  float top = 20.0 + 26.0 * hash2(vec2(lot, s + 4.0));
+  float sv = vnoise(vec2(hz * 0.21, s * 7.0 + 9.0));
+  vec3 shop = mix(warm, vec3(1.0, 0.86, 0.7), sv) * (0.25 + 1.0 * vnoise(vec2(hz * 0.27 + 40.0, s * 3.0)));
+  float lo = smoothstep(4.6 + 5.0 * rough, 3.0 - 2.0 * rough, hy) * mix(0.9, 0.45, rough);
+  // pencereler: aynada tek tek, pürüzlü asfaltta dikey ışık sütunu
+  vec2 g = vec2(hz / 3.1, hy / 3.3);
+  float h = hash2(floor(g) + s * 37.0);
+  vec2 f = abs(fract(g) - 0.5);
+  float win = step(0.62, h) * smoothstep(0.42, 0.26, f.x) * smoothstep(0.42, 0.24, f.y);
+  float col = pow(vnoise(vec2(hz * 0.42, s * 5.0)), 3.0) * 0.55;
+  vec3 wc = mix(warm * 0.9, vec3(0.62, 0.78, 1.0), step(0.86, h));
+  vec3 c = shop * lo + mix(wc * win * 0.8, warm * 0.8 * col, rough) * step(4.4, hy + rough * 3.0);
+  // dikey neon tabelalar: seyrek renkli şeritler
+  float sc = floor(hz / 9.0);
+  float sh = hash2(vec2(sc, s + 21.0));
+  float dz = (fract(hz / 9.0) - 0.2 - 0.6 * hash2(vec2(sc, s + 2.0))) * 9.0;
+  vec3 nc = sh > 0.86 ? vec3(0.62, 0.45, 1.0) : sh > 0.72 ? vec3(0.15, 0.85, 0.75) : vec3(1.0, 0.26, 0.17);
+  c += nc * step(0.52, sh) * exp(-dz * dz * mix(2.6, 0.7, rough)) * smoothstep(3.0, 6.0, hy + rough * 3.0) * smoothstep(17.0, 9.0, hy) * mix(1.3, 0.75, rough);
+  return mix(sky * 0.8, c, smoothstep(top + 1.0, top - 1.0, hy));
+}
+
+vec3 streetColor(vec2 w, vec3 c1, vec3 sky, vec3 c3, vec3 warm, vec3 hemi, vec3 V) {
+  float ax = abs(w.x);
+  float sx = w.x < 0.0 ? -1.0 : 1.0;
+  float px = length(fwidth(w));
+  float fine = 1.0 - smoothstep(0.15, 0.7, px);
+  float n1 = vnoise(w * 0.35);
+  float grit = mix(0.5, vnoise(w * 9.0), fine);
+  float walk = smoothstep(17.5, 17.6, ax);
+  float bed = 1.0 - smoothstep(8.6, 9.0, ax);
+  // yüzey: asfalt (yamalı), kaldırım karoları, ray balastı
+  vec3 alb = c1 * (0.72 + 0.35 * grit + 0.25 * (n1 - 0.5));
+  vec2 pv = abs(fract(w * vec2(1.0, 0.5) + vec2(0.0, 0.5 * step(1.0, mod(floor(w.x), 2.0)))) - 0.5);
+  float joint = smoothstep(0.47, 0.49, max(pv.x, pv.y + 0.235)) * fine;
+  alb = mix(alb, c3 * (0.75 + 0.3 * hash2(floor(w))) * (1.0 - 0.45 * joint), walk);
+  float stone = mix(0.5, vnoise(w * 15.0) * 0.6 + grit * 0.4, fine);
+  alb = mix(alb, c3 * vec3(0.92, 0.98, 0.96) * (0.40 + 0.95 * stone) * (0.85 + 0.3 * n1), bed);
+  // yol çizgileri (hafif aşınmış)
+  float ln = smoothstep(0.09, 0.06, abs(ax - 12.75)) * step(fract(w.y / 9.0), 0.36);
+  ln = max(ln, smoothstep(0.08, 0.05, abs(ax - 9.75)));
+  ln = max(ln, smoothstep(0.07, 0.04, abs(ax - 15.45)) * 0.7);
+  float zc = mod(-w.y, 90.0);
+  ln = max(ln, step(24.0, zc) * step(zc, 27.4) * step(10.1, ax) * step(ax, 17.1) * step(fract(ax * 0.95), 0.52));
+  ln *= (1.0 - walk) * (1.0 - bed) * smoothstep(0.12, 0.42, n1 * 0.6 + grit * 0.4 + 0.12) * (1.0 - smoothstep(0.6, 2.5, px));
+  alb = mix(alb, vec3(0.52, 0.52, 0.49), ln * 0.75);
+  // su: çukurlarda ayna gibi, geri kalanında ince film
+  float pud = smoothstep(0.50, 0.64, vnoise(w * vec2(0.17, 0.10) + 5.0) * 0.62 + n1 * 0.38) * (1.0 - 0.75 * walk) * (1.0 - bed);
+  alb *= mix(1.0, 0.45, pud);
+  float rough = mix(1.0, 0.10, pud);
+  // yağmur halkaları
+  vec2 rip = vec2(0.0);
+  if (px < 0.12) {
+    vec2 cw = w * 1.5; vec2 id = floor(cw); vec2 cf = fract(cw) - 0.5;
+    float ph = fract(uTime * 0.9 + hash2(id));
+    cf -= (vec2(hash2(id + 3.0 + floor(uTime * 0.9 + hash2(id))), hash2(id + 8.0)) - 0.5) * 0.5;
+    float d = length(cf);
+    rip = cf / (d + 1e-3) * sin((d - ph * 0.45) * 60.0) * exp(-pow((d - ph * 0.45) * 14.0, 2.0)) * (1.0 - ph) * 0.10 * (1.0 - smoothstep(0.05, 0.12, px));
+  }
+  vec3 n = normalize(vec3(rip.x + (grit - 0.5) * 0.10 * rough, 1.0, rip.y + (n1 - 0.5) * 0.05 * rough));
+  float ndv = max(dot(n, V), 0.0);
+  float fres = mix(0.10, 0.05, pud) + 0.92 * pow(1.0 - ndv, mix(3.6, 4.4, pud));
+  fres *= mix(0.62, 1.0, pud) * (1.0 - 0.55 * bed) * (1.0 - 0.35 * walk);
+  vec3 R = reflect(-V, n); R.y = abs(R.y) + 1e-3;
+  float s = R.x < 0.0 ? -1.0 : 1.0;
+  float tx = (21.5 * s - w.x) / (abs(R.x) < 1e-3 ? 1e-3 * s : R.x);
+  vec3 ref = sky;
+  if (tx > 0.0) ref = mix(sky, streetFacade(w.y + R.z * tx, R.y * tx, s, rough, warm, sky), exp(-tx * 0.007));
+  // lamba başlarının yansıması (ızgara: |x| 15,5, yükseklik 8,5, 30 m'de bir)
+  for (int i = 0; i < 2; i++) {
+    float ls = i == 0 ? -1.0 : 1.0;
+    float tl = (15.5 * ls - w.x) / (abs(R.x) < 1e-3 ? 1e-3 : R.x);
+    if (tl <= 0.0) continue;
+    float dz = mod(-(w.y + R.z * tl), 30.0) - 15.0;
+    float dy = R.y * tl - 8.5;
+    float k = 1.0 / (1.0 + tl * 0.02);
+    ref += warm * exp(-(dz * dz * mix(9.0, 0.9, rough) + dy * dy * mix(7.0, 0.10, rough))) * mix(5.0, 1.1, rough) * k;
+  }
+  // lamba havuzları ve dükkân önü ışığı
+  float lz = mod(-w.y, 30.0) - 15.0;
+  float r2 = (ax - 15.5) * (ax - 15.5) + lz * lz;
+  float pool = 1.0 / ((1.0 + r2 / 40.0) * (1.0 + r2 / 40.0));
+  float q2 = (ax - 18.9) * (ax - 18.9) + lz * lz;
+  pool += 0.9 / ((1.0 + q2 / 5.0) * (1.0 + q2 / 5.0));
+  float spill = exp(-max(21.5 - ax, 0.0) * 0.30) * step(ax, 24.0) * (0.35 + 0.65 * vnoise(vec2(w.y * 0.2, sx * 3.0)));
+  spill = max(spill * 0.8, 0.10 * step(24.0, ax));
+  return alb * (hemi * (0.45 + 0.65 * bed) + warm * (pool * 1.45 + spill + 0.22 * bed)) + ref * fres;
+}
+
 void main() {
   vec3 emA; float spA; vec3 emB; float spB;
   vec3 colA = vec3(0.0); vec3 colB = vec3(0.0);
@@ -287,6 +381,8 @@ void main() {
   vec3 col = albedo * (hemi * 0.55 + uSunCol * uSunInt * diff * 0.32) + uSunCol * sp * 0.8 + emissive;
   if (uPatA > 14.5 && uPatA < 15.5 && vB < 0.999) col = mix(seaColor(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
   if (uPatB > 14.5 && uPatB < 15.5 && vB > 0.001) col = mix(col, seaColor(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
+  if (uPatA > 15.5 && uPatA < 16.5 && vB < 0.999) col = mix(streetColor(vWorld.xz, uA1, uA2, uA3, uEmA * uEmStrA, hemi, V), col, vB);
+  if (uPatB > 15.5 && uPatB < 16.5 && vB > 0.001) col = mix(col, streetColor(vWorld.xz, uB1, uB2, uB3, uEmB * uEmStrB, hemi, V), vB);
   // sınırda ince parlayan çizgi (kapı izi)
   float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
   col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);

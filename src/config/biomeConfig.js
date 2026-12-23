@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, STREET: 16,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -39,13 +39,13 @@ export const BIOMES = {
   neon: {
     id: 'neon', name: 'Neon Şehir', subtitle: 'Yağmurlu geleceğin parıldayan metropolü', calm: false,
     palette: {
-      skyTop: 0x080418, skyHorizon: 0x5a1a6e, skyBottom: 0x14082a, sunColor: 0xff4fd8, sunDir: [0, 0.12, -1], sunSize: 0.0, sunGlow: 0.0,
-      stars: 0.15, cloudiness: 0.3, fogColor: 0x2a1240, fogDensity: 0.0078,
-      hemiSky: 0x6a4cff, hemiGround: 0xff2f9a, hemiIntensity: 0.75, dirColor: 0x8fa4ff, dirIntensity: 0.6, exposure: 1.05, bloom: 1.05,
-      rail: 0x2a2f45, railEmissive: 0x37f2ff, railGlow: 2.2, sleeper: 0x1a1c2a, steam: 0xc6b8ff, window: 0x6ff8ff, accent: '#3ff0ff',
+      skyTop: 0x0a1120, skyHorizon: 0x363c55, skyBottom: 0x10131c, sunColor: 0xe8b090, sunDir: [0.05, 0.02, -1], sunSize: 0.0, sunGlow: 0.26,
+      stars: 0, cloudiness: 0.3, fogColor: 0x2b2d3d, fogDensity: 0.0064,
+      hemiSky: 0x8fa2cc, hemiGround: 0x6b4c3a, hemiIntensity: 0.62, dirColor: 0xa9bce8, dirIntensity: 0.45, exposure: 1.05, bloom: 0.7,
+      rail: 0x8a939e, railEmissive: 0xffd2a4, railGlow: 0.3, sleeper: 0x958c82, steam: 0xd8dcea, window: 0xffd9a0, accent: '#ffb45a',
     },
-    ground: { pattern: G.CITY, colorA: 0x0c0d18, colorB: 0x1d2140, colorC: 0xff3fbf, scale: 0.05, height: 0, speed: 0, emissive: 0x2ce8ff, emissiveStrength: 0.9, y: -0.6 },
-    particles: { shape: P.STREAK, color: 0x9fdcff, color2: 0xff8ad8, size: 0.12, count: 1400, vel: [0.4, -22, 2], sway: 0, additive: true },
+    ground: { pattern: G.STREET, colorA: 0x2e3238, colorB: 0x3a3b4e, colorC: 0x5d5f62, scale: 0.05, height: 0, speed: 0, emissive: 0xffb878, emissiveStrength: 1, y: -0.6 },
+    particles: { shape: P.STREAK, color: 0xb8c8dc, color2: 0xe8d8c4, size: 0.1, count: 1400, vel: [1.2, -24, 2], sway: 0, additive: true },
     music: ['neon_a', 'neon_b', 'neon_c'], ambient: 'neon', gate: 'digital',
   },
   ocean: {

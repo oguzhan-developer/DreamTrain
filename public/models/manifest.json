@@ -1251,6 +1251,162 @@
       690
     ]
   },
+  "neon_agac": {
+    "lods": 0,
+    "tris": [
+      1648
+    ]
+  },
+  "neon_apartman": {
+    "lods": 0,
+    "tris": [
+      6974
+    ]
+  },
+  "neon_apartman_uzak": {
+    "lods": 0,
+    "tris": [
+      2572
+    ]
+  },
+  "neon_araba": {
+    "lods": 0,
+    "tris": [
+      1280
+    ]
+  },
+  "neon_blok": {
+    "lods": 0,
+    "tris": [
+      1544
+    ]
+  },
+  "neon_bordur": {
+    "lods": 0,
+    "tris": [
+      320
+    ]
+  },
+  "neon_carsi": {
+    "lods": 0,
+    "tris": [
+      5736
+    ]
+  },
+  "neon_carsi_uzak": {
+    "lods": 0,
+    "tris": [
+      2200
+    ]
+  },
+  "neon_cit": {
+    "lods": 0,
+    "tris": [
+      184
+    ]
+  },
+  "neon_direk": {
+    "lods": 0,
+    "tris": [
+      1555
+    ]
+  },
+  "neon_gecit": {
+    "lods": 0,
+    "tris": [
+      5714
+    ]
+  },
+  "neon_kose": {
+    "lods": 0,
+    "tris": [
+      1528
+    ]
+  },
+  "neon_kule_cam": {
+    "lods": 0,
+    "tris": [
+      1822
+    ]
+  },
+  "neon_kule_konut": {
+    "lods": 0,
+    "tris": [
+      2732
+    ]
+  },
+  "neon_lamba": {
+    "lods": 0,
+    "tris": [
+      506
+    ]
+  },
+  "neon_lokanta": {
+    "lods": 0,
+    "tris": [
+      2678
+    ]
+  },
+  "neon_magaza": {
+    "lods": 0,
+    "tris": [
+      2268
+    ]
+  },
+  "neon_metro": {
+    "lods": 0,
+    "tris": [
+      2520
+    ]
+  },
+  "neon_minibus": {
+    "lods": 0,
+    "tris": [
+      1334
+    ]
+  },
+  "neon_ofis": {
+    "lods": 0,
+    "tris": [
+      1760
+    ]
+  },
+  "neon_tugla": {
+    "lods": 0,
+    "tris": [
+      5483
+    ]
+  },
+  "neon_tugla_uzak": {
+    "lods": 0,
+    "tris": [
+      2602
+    ]
+  },
+  "neon_ufuk_a": {
+    "lods": 0,
+    "tris": [
+      2380
+    ]
+  },
+  "neon_ufuk_b": {
+    "lods": 0,
+    "tris": [
+      2096
+    ]
+  },
+  "neon_viyaduk": {
+    "lods": 0,
+    "tris": [
+      4204
+    ]
+  },
+  "neon_yaya": {
+    "lods": 0,
+    "tris": [
+      596
+    ]
+  },
   "ocak_gozu": {
     "lods": 0,
     "tris": [

@@ -333,7 +333,7 @@ export const GAMEPLAY_HINTS = {
 };
 
 export const SPECTACLE_NAMES = {
-  clouds: 'Dev Gökyüzü Balinası', desert: 'Ufuktaki Kum Fırtınası', neon: 'Dev Hologram Pano', ocean: 'Derinlerden Gelen Dev',
+  clouds: 'Dev Gökyüzü Balinası', desert: 'Ufuktaki Kum Fırtınası', neon: 'Işıklı Dron Gösterisi', ocean: 'Derinlerden Gelen Dev',
   cosmic: 'Yükselen Gezegen', forest: 'Ateş Böceklerinin Uçuşu', ice: 'Parçalanan Buz Dağı', library: 'Kitap Sürüsü',
   volcano: 'Volkan Patlaması', garden: 'Kelebek Bulutu', time: 'Saat Kulesinin Çanı', origami: 'Origami Ejderhası',
 };

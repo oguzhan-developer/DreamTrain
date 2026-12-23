@@ -9,6 +9,8 @@ npm run model -- fener --no-preview
 ```
 
 - Çıktı: `public/models/<ad>.glb` ve önizleme `tools/blender/previews/<ad>.png`
+- Önizlemeyi ekran kartı çizer (EEVEE). `MODEL_PREVIEW=cycles` işlemciyle, daha doğru ışıkla çizer (yavaş; Cycles Intel UHD'yi desteklemez).
+- Köşe rengini döngü içinde tek tek yazma: `_corner_data` ile oku, `_write_colors` ile topluca yaz (yoksa dakikalar sürer).
 - Yardımcılar `dtmodel.py`: `mat`, `box`, `cyl`, `sphere`, `torus`, `lathe` (profil döndürme),
   `array_around`, `join`, `finish`. Birim metre, Z yukarı.
 - Varsayılan kalite: 48 kenarlı silindirler, 3 segmentli pah, 35°'ye göre yumuşak gölgeleme.
@@ -78,6 +80,19 @@ sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kemer: |x| < 9 içinde z < 
 `buz_kale` / `buz_zirve` önizlemesi için `BUZ_GROUND=1 BUZ_SCALE=0.05 npm run model -- buz_kale`, ardından tam ölçü için
 `npm run model -- buz_kale --no-preview`. Önizleme uzaklığı modül değişkeni `dtmodel.PREVIEW_DIST` ile değişir.
 Oyunda `src/biomes/ice/index.js` → `modelGeo` + `groundHeight`; zemin deseni `G.GLACIER` (Ground.js, k == 14).
+
+## Neon Şehir biyomu (neon_*)
+
+`neon_ortak.py` (palet `PAL`, ağ toplayıcı `Kit`, cephe parçaları: pencere, balkon, klima, tente, vitrin, yazısız tabela, çatı), `neon_bina.py`
+(cadde sırası: apartman, tuğla han, çarşı kulesi, ofis, mağaza, lokanta; arka sıra: blok, cam kule, konut kulesi), `neon_sokak.py` (lamba, telli direk,
+araba, kamyonet, ağaç, köşe seti, bordür, ray çiti, yaya; rayın üstünden: yaya köprüsü, viyadük + metro), `neon_uzak.py` (ufuk).
+Ön yüz Blender -Y ve y = 0 düzleminde, gövde +Y; kaldırım z = 0. Üst geçitlerin altı koridorda ≥ 10 m.
+- Pencere yuvaları `p_ev`, `p_ofis`, `p_dukkan`, `p_ekran` renk değil **(kimlik, u, v)** taşır (`Kit.pane`); odanın içini, perdeyi, rafları ve ışığın
+  açık olup olmadığını oyunda `cityMaterial` (src/biomes/neon/index.js) örnek başına hesaplar. Bu yuvalara `tint` / gölge uygulanmaz, LOD üretilmez.
+- Gölge `neon_ortak.bake` ile pişer: köşesi başka parçanın içinde kalan geniş duvarlar kararmaz.
+- Sokak lambaları sabit ızgaradadır (|x| = 15,5; 30 m'de bir, 15 m kaydırılmış): duvar ışığı (`streetLight`), zemindeki ışık havuzu ve yansıma
+  (Ground.js desen 16, `G.STREET`) aynı ızgarayı kullanır. Izgara değişirse üçü birlikte değişmeli.
+- Caddenin planı (parseller, üst geçit) chunk başına bir kez `plan(c)` ile kurulur; bütün türler onu okur.
 
 ## Biyomu oyunda görmek ve ölçmek
 
