@@ -1,21 +1,65 @@
-// 9.5 KOZMİK BOŞLUK — gerçekliğin sınırları ötesinde, sonsuz uzayda yolculuk.
-// Zemin y = -22'de uzak bir boşluktur; prop'lar rayın çevresinde süzülür.
+// 9.5 KOZMİK BOŞLUK — tren bir gaz devinin toz halkaları üzerinde, terk edilmiş bir gözlemevi uygarlığının içinden geçer.
+// Sahne Blender modelleriyle kurulur (tools/blender/kozmik_yapi.py, kozmik_doga.py → public/models/kozmik_*.glb):
+// rayın geçtiği dönen çemberli yıldız kapısı, yüzen adada rasathane, dev usturlap, sütunlu kalıntı, ışık akan kırık su
+// kemeri, sıra sıra yol fenerleri; kuşak hâlinde akan kraterli asteroitler ve kristal damarlı kayalar; uzakta halkalı
+// gaz devi, aylar, bulutsu ve gözlemevi kenti. Zemin (desen 18) halka düzleminin toz bantlarıdır.
+// Modellerde gölge ve renk geçişi köşe rengine pişmiştir. Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { glowVC, modelGeo, shadeFar } from '../modelGeo.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
-const { part, merge, PRIM } = kit;
+const { part, merge } = kit;
 const TAU = Math.PI * 2;
 
-// ----------------------------------------------------------------------------- yardımcılar
+// Blender paletiyle aynı adlar (tools/blender/kozmik_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  tas: 0xd9d0c1, tas_koyu: 0x8d8894, pirinc: 0xd2a04e, pirinc_koyu: 0x7a5630, patina: 0x4d8580,
+  kaya: 0xa59c98, cam: 0x22384f, yelken: 0xe9cf9c,
+  isik: 0xffcf8a, kristal: 0x7fe3ff, kristal_mor: 0xb49bff,
+};
+/** Işıyan yuvaların parlaklığı (1'in üstü → glowVC'de ışıma, bloom ile parlar). */
+const GLOW = { isik: 2.8, kristal: 2.3, kristal_mor: 2.3 };
+const mg = (name, o = {}) => modelGeo(name, COL, { mul: GLOW, ...o });
+const FOG = BIOMES.cosmic.palette.fogColor;
 
-/** Parça renklerini çarpar (1'in üstü → HDR, bloom ile parlar). */
-function boost(geo, k) {
-  const a = geo.attributes.color.array;
-  for (let i = 0; i < a.length; i++) a[i] *= k;
-  return geo;
+/** Gök cisimlerinin ışığı: güneşle aynı yandan ama biraz arkamızdan gelir; dolgun evre görünür. */
+const FAR_SUN = new THREE.Vector3(-0.78, 0.36, 0.62).normalize();
+
+/** Uzay malzemesi: yıldız ışığı kenar parlaması ve karanlık yüzde biraz dolgu. */
+const spaceMat = (opts = {}, rim = 0.35, fill = 0.1) => glowVC(kit.vcStandard({ roughness: 0.7, metalness: 0, ...opts }), { rim, rimColor: 0x8fb4ff, fill });
+
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.5) + jitter;
+
+/**
+ * Örneği kendi ekseninde döndürür (konum ve normal birlikte; ışık doğru kalır).
+ * @param {string} axis GLSL vec3 (yerel eksen; `sPos` = örneğin dünya konumu)
+ * @param {string} speed GLSL float (radyan/sn)
+ */
+function spin(mat, key, axis, speed) {
+  const own = mat.onBeforeCompile;
+  const ownKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    own.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvec3 kzRot(vec3 v, vec3 k, float a) { float c = cos(a); return v * c + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - c); }')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  vec3 sPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+  vec3 sAxis = normalize(${axis});
+  float sAng = uTime * (${speed});
+  objectNormal = kzRot(objectNormal, sAxis, sAng);`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = kzRot(transformed, sAxis, sAng);');
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|spin:${key}`;
+  return mat;
 }
+/** Asteroitlerin yavaş, birbirinden farklı yuvarlanışı. */
+const tumble = (mat) => spin(mat, 'tumble', 'vec3(sin(sPos.x * 1.7), 1.2, cos(sPos.z * 0.9))', '0.05 + 0.11 * fract(sPos.x * 0.37 + sPos.z * 0.13)');
 
+// ----------------------------------------------------------------------------- engellerin kaya parçaları
 /** Yeni (paylaşımsız) bir geometriden parça üretir ve kaynağı serbest bırakır. */
 function fresh(geo, color, t) {
   const g = part(geo, color, t);
@@ -43,542 +87,623 @@ function rock(color, t, amp = 0.25, seed = 0, detail = 1) {
   return fresh(lumpy(detail, amp, seed), color, t);
 }
 
-const _ca = new THREE.Color();
-const _cb = new THREE.Color();
+// ----------------------------------------------------------------------------- gök cisimleri
+const NOISE = /* glsl */ `
+float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }`;
+const RING_IN = 1.42;
+const RING_OUT = 2.45;
+/** Halkanın yarıçapa göre yoğunluğu: geniş bantlar, ince oluklar, belirgin bir boşluk. */
+const RING = /* glsl */ `
+float ringD(float r) {
+  float t = (r - ${RING_IN.toFixed(2)}) / ${(RING_OUT - RING_IN).toFixed(2)};
+  float d = 0.45 + 0.75 * vn(vec2(t * 9.0, 2.0)) - 0.35 * vn(vec2(t * 60.0, 7.0));
+  d *= smoothstep(0.0, 0.10, t) * smoothstep(1.0, 0.93, t);
+  d *= 1.0 - 0.92 * smoothstep(0.022, 0.012, abs(t - 0.62));
+  d *= 1.0 - 0.6 * smoothstep(0.012, 0.004, abs(t - 0.86));
+  return clamp(d, 0.0, 1.0) * (t < 0.26 ? 0.55 : 1.0);
+}`;
+const PLANET_VERT = 'varying vec3 vP; varying vec3 vNv; varying vec3 vVv; void main() { vP = position; vNv = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vVv = mv.xyz; gl_Position = projectionMatrix * mv; }';
+const TONE = '\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n';
+
+/** Bantlı, girdaplı gaz devi; halkanın gölgesi yüzeye düşer. uL: gezegenin yerel eksenlerinde güneş yönü. */
+const PLANET_FRAG = `
+uniform vec3 uL; uniform vec3 uC[5]; uniform vec3 uAtmo; uniform float uRing;
+varying vec3 vP; varying vec3 vNv; varying vec3 vVv;
+${NOISE}${RING}
+void main() {
+  vec3 p = normalize(vP);
+  float w = vn(p.xz * 2.6 + p.y * 3.0) - 0.5;
+  float w2 = vn(vec2(p.x * 7.0 + p.z * 5.0, p.y * 24.0)) - 0.5;
+  float w3 = vn(vec2(p.x * 19.0 - p.z * 16.0 + w2 * 3.0, p.y * 60.0)) - 0.5;
+  float y = p.y + w * 0.05 + w2 * 0.035 + w3 * 0.012;
+  vec2 sp = (vec2(dot(p, normalize(vec3(0.35, 0.0, 0.9))) < 0.0 ? 9.0 : p.x - p.z * 0.39, p.y + 0.28)) * vec2(5.5, 11.0);
+  float spot = smoothstep(1.0, 0.55, length(sp) + w3 * 0.5);
+  float b = sin(y * 15.0) * 0.5 + 0.5;
+  float b2 = sin(y * 37.0 + 1.3) * 0.5 + 0.5;
+  vec3 c = mix(uC[0], uC[1], smoothstep(0.15, 0.85, b));
+  c = mix(c, uC[2], smoothstep(0.55, 1.0, b2) * 0.55);
+  c = mix(c, uC[3], smoothstep(0.55, 0.95, abs(y)));
+  c = mix(c, uC[4], spot * 0.8);
+  c *= 0.9 + 0.35 * w2 + 0.3 * w3;
+  float d = dot(p, uL);
+  float day = smoothstep(-0.10, 0.55, d);
+  if (uRing > 0.5) {
+    float t = -p.y / uL.y;
+    float r = length((p + uL * t).xz);
+    day *= 1.0 - 0.72 * step(0.0, t) * ringD(r) * step(${RING_IN.toFixed(2)}, r) * step(r, ${RING_OUT.toFixed(2)});
+  }
+  float rim = pow(1.0 - max(0.0, dot(normalize(vNv), -normalize(vVv))), 3.0);
+  vec3 col = c * (0.012 + day * 1.05) + uAtmo * rim * (0.03 + 0.9 * smoothstep(-0.25, 0.5, d));
+  gl_FragColor = vec4(col, 1.0);${TONE}}`;
+/** Halka: toz bantları, gezegenin gölgesi. */
+const RING_FRAG = `
+uniform vec3 uL; uniform vec3 uC[5];
+varying vec3 vP;
+${NOISE}${RING}
+void main() {
+  float r = length(vP.xz);
+  float d = ringD(r);
+  float b = dot(vP, uL);
+  float miss = sqrt(max(0.0, dot(vP, vP) - b * b));
+  float lit = b > 0.0 ? 1.0 : smoothstep(0.97, 1.05, miss);
+  vec3 c = mix(uC[1], uC[2], vn(vec2(r * 14.0, 4.0))) * (0.55 + 0.6 * d);
+  gl_FragColor = vec4(c * (0.03 + 0.85 * lit), d * 0.92);${TONE}}`;
+
+/** Kraterli, evreli ay (diske çizilir). uL: diskin eksenlerinde güneş yönü. */
+const MOON_FRAG = `
+uniform vec3 uL; uniform vec3 uTint; uniform float uSeed;
+varying vec3 vP;
+${NOISE}
+vec3 crater(vec2 p, float s) { // xy: eğim, z: taban koyuluğu
+  vec2 g = p * s; vec2 n = floor(g); vec2 f = fract(g); vec3 v = vec3(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)); vec2 q = f - (o + 0.2 + 0.6 * vec2(h2(n + o + uSeed), h2(n + o + 19.0)));
+    float r = 0.10 + 0.34 * h2(n + o + 7.0) * h2(n + o + 3.0); float d = length(q) / r;
+    v.xy += normalize(q + 1e-4) * (smoothstep(0.35, 0.9, d) * smoothstep(1.05, 0.9, d) - 0.7 * smoothstep(0.95, 1.1, d) * smoothstep(1.5, 1.1, d));
+    v.z += smoothstep(0.9, 0.5, d);
+  }
+  return v;
+}
+void main() {
+  vec2 p = vP.xy;
+  float r = length(p);
+  float z = sqrt(max(0.0, 1.0 - r * r));
+  vec2 s = p / (0.6 + 0.4 * z) + uSeed;
+  vec3 k = crater(s, 2.6) + crater(s + 3.1, 6.0) * 0.7;
+  float maria = smoothstep(0.45, 0.65, vn(s * 1.7) * 0.7 + vn(s * 4.1) * 0.3);
+  vec3 n = normalize(vec3(p, z) - vec3(k.xy * 0.42, 0.0));
+  float day = smoothstep(-0.02, 0.5, dot(n, uL)) * smoothstep(-0.12, 0.12, dot(vec3(p, z), uL));
+  float b = (0.95 - 0.35 * maria - 0.12 * k.z) * (0.85 + 0.3 * vn(s * 14.0));
+  gl_FragColor = vec4(uTint * b * (0.02 + day), smoothstep(1.0, 0.985, r));${TONE}}`;
 
 /**
- * Bantlı gezegen küresi. Işık köşe renklerine gömülür (uzak katman MeshBasic ile çizilir).
- * @param {number} radius
- * @param {number[]} bands  en az 2 renk (güneyden kuzeye)
+ * Halkalı gaz devi.
+ * @param {number} R yarıçap
+ * @param {number[]} bands 5 renk: koyu bant, açık bant, ince bant, kutup, leke
+ * @param {THREE.Euler} tilt eksen eğikliği
  */
-function planetGeo(radius, bands, { seg = 48, light = [-0.55, 0.35, 0.75], ambient = 0.12, swirl = 0.08, rim = 0.35, rimColor = 0x9fd8ff } = {}) {
-  const g = new THREE.SphereGeometry(radius, seg, Math.round(seg * 0.66));
-  const pos = g.attributes.position;
-  const nor = g.attributes.normal;
-  const L = new THREE.Vector3(light[0], light[1], light[2]).normalize();
-  const cs = bands.map((b) => new THREE.Color(b));
-  const rc = new THREE.Color(rimColor);
-  const cols = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) / radius;
-    const y = pos.getY(i) / radius;
-    const z = pos.getZ(i) / radius;
-    let v = (y * 0.5 + 0.5) * (cs.length - 1) + Math.sin(x * 7 + z * 5) * swirl * cs.length + Math.sin(y * 23 + x * 3) * 0.12;
-    v = Math.max(0, Math.min(cs.length - 1.001, v));
-    const i0 = Math.floor(v);
-    _ca.copy(cs[i0]).lerp(cs[i0 + 1], v - i0);
-    const d = nor.getX(i) * L.x + nor.getY(i) * L.y + nor.getZ(i) * L.z;
-    const shade = ambient + (1 - ambient) * Math.max(0, d);
-    // Kameraya bakan yüzün kenarında ince atmosfer ışıması
-    const rk = rim * Math.pow(1 - Math.abs(nor.getZ(i)), 3) * (0.3 + Math.max(0, d));
-    cols[i * 3] = _ca.r * shade + rc.r * rk;
-    cols[i * 3 + 1] = _ca.g * shade + rc.g * rk;
-    cols[i * 3 + 2] = _ca.b * shade + rc.b * rk;
+function planet(R, bands, tilt, { ring = true, atmo = 0xffd2a0 } = {}) {
+  const g = new THREE.Group();
+  g.rotation.copy(tilt);
+  const uL = { value: FAR_SUN.clone().applyQuaternion(new THREE.Quaternion().setFromEuler(tilt).invert()) };
+  const uC = { value: bands.map((c) => new THREE.Color(c)) };
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({ uniforms: { uL, uC, uAtmo: { value: new THREE.Color(atmo) }, uRing: { value: ring ? 1 : 0 } }, vertexShader: PLANET_VERT, fragmentShader: PLANET_FRAG, fog: false }));
+  g.add(body);
+  if (ring) {
+    const geo = new THREE.RingGeometry(RING_IN, RING_OUT, 128, 1).rotateX(-Math.PI / 2);
+    g.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uL, uC }, vertexShader: PLANET_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })));
   }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g.scale.setScalar(R);
   return g;
 }
 
-/** Yarıçapa göre bantlı gezegen halkası (Cassini boşluğu dahil). */
-function ringGeo(inner, outer, bands, segs = 128) {
-  const g = new THREE.RingGeometry(inner, outer, segs, 6);
-  const pos = g.attributes.position;
-  const cs = bands.map((b) => new THREE.Color(b));
-  const cols = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const r = Math.hypot(pos.getX(i), pos.getY(i));
-    const t = (r - inner) / (outer - inner);
-    const v = Math.max(0, Math.min(cs.length - 1.001, t * (cs.length - 1)));
-    const i0 = Math.floor(v);
-    _ca.copy(cs[i0]).lerp(cs[i0 + 1], v - i0);
-    let k = 0.7 + 0.3 * Math.sin(t * 46);
-    if (t > 0.58 && t < 0.64) k *= 0.15; // Cassini boşluğu
-    k *= Math.min(1, t * 6) * Math.min(1, (1 - t) * 5);
-    cols[i * 3] = _ca.r * k;
-    cols[i * 3 + 1] = _ca.g * k;
-    cols[i * 3 + 2] = _ca.b * k;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  return g;
-}
-
-/** Sarmal eğri boyunca tüp. Eksen z, merkez orijin. */
-function helixTube(radius, length, turns, tube, phase = 0, seg = 180) {
-  const pts = [];
-  for (let i = 0; i <= seg; i++) {
-    const t = i / seg;
-    const a = phase + t * turns * TAU;
-    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, length / 2 - t * length));
-  }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, tube, 5, false);
-}
-
-/** Spiral galaksi nokta bulutu. */
-function galaxyPoints(n, radius, colIn, colOut, arms = 3) {
-  const pos = new Float32Array(n * 3);
-  const col = new Float32Array(n * 3);
-  const ci = new THREE.Color(colIn);
-  const co = new THREE.Color(colOut);
-  for (let i = 0; i < n; i++) {
-    const r = Math.pow(Math.random(), 1.6) * radius;
-    const arm = (i % arms) / arms;
-    const a = arm * TAU + r * 0.045 + (Math.random() - 0.5) * (0.5 + (1 - r / radius) * 1.2);
-    pos[i * 3] = Math.cos(a) * r + (Math.random() - 0.5) * radius * 0.05;
-    pos[i * 3 + 1] = Math.sin(a) * r + (Math.random() - 0.5) * radius * 0.05;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * radius * 0.06 * (1 - r / radius);
-    _ca.copy(ci).lerp(co, Math.min(1, r / radius * 1.3));
-    const b = 0.5 + Math.random() * 0.7;
-    col[i * 3] = _ca.r * b;
-    col[i * 3 + 1] = _ca.g * b;
-    col[i * 3 + 2] = _ca.b * b;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
-}
-
-function glowBasic(k, opts = {}) {
-  const m = kit.vcBasic(opts);
-  m.color.setScalar(k);
+/** Bakışa dönük kraterli ay diski. */
+function moonDisc(R, pos, tint, seed) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
+  m.position.copy(pos);
+  m.lookAt(0, 0, 0);
+  m.scale.setScalar(R);
+  const uL = { value: FAR_SUN.clone().applyQuaternion(m.quaternion.clone().invert()) };
+  m.material = new THREE.ShaderMaterial({ uniforms: { uL, uTint: { value: new THREE.Color(tint) }, uSeed: { value: seed } }, vertexShader: PLANET_VERT, fragmentShader: MOON_FRAG, transparent: true, depthWrite: false, fog: false });
   return m;
 }
 
-// ----------------------------------------------------------------------------- biyom
+// ----------------------------------------------------------------------------- bulutsu
+const BAND_N = new THREE.Vector3(0.42, 0.86, 0.28).normalize(); // gökada kuşağının dikmesi
+const fract = (v) => v - Math.floor(v);
+function h3(x, y, z) {
+  let a = fract(x * 0.1031);
+  let b = fract(y * 0.103);
+  let c = fract(z * 0.0973);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d;
+  b += d;
+  c += d;
+  return fract((a + b) * c);
+}
+function vn3(x, y, z) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const s = (t) => t * t * (3 - 2 * t);
+  const fx = s(x - ix);
+  const fy = s(y - iy);
+  const fz = s(z - iz);
+  const l = (a, b, t) => a + (b - a) * t;
+  const q = (dz) => l(l(h3(ix, iy, iz + dz), h3(ix + 1, iy, iz + dz), fx), l(h3(ix, iy + 1, iz + dz), h3(ix + 1, iy + 1, iz + dz), fx), fy);
+  return l(q(0), q(1), fz);
+}
+function fbm3(x, y, z, n) {
+  let v = 0;
+  let a = 0.5;
+  for (let i = 0; i < n; i++) {
+    v += a * vn3(x, y, z);
+    x = x * 2.03 + 11.3;
+    y = y * 2.03 + 7.1;
+    z = z * 2.03 + 3.7;
+    a *= 0.5;
+  }
+  return v;
+}
+/** Gökyüzünü saran gökada kuşağı ve bulutsu: bir kez hesaplanan küçük doku (kürenin içine, toplamalı). */
+function nebula() {
+  const W = 384;
+  const H = 144;
+  const data = new Uint8Array(W * H * 4);
+  const col = new THREE.Color();
+  const cool = new THREE.Color(0x2c4c96);
+  const violet = new THREE.Color(0x6a4aa8);
+  const warm = new THREE.Color(0xd98a62);
+  const heart = new THREE.Vector3(0.45, 0.42, -1).normalize(); // kuşağın sıcak yüreği
+  const v = new THREE.Vector3();
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < H; j++) {
+    const th = (1 - j / (H - 1)) * Math.PI * 0.56; // tepeden ufkun biraz altına
+    for (let i = 0; i < W; i++) {
+      const ph = (i / W) * TAU;
+      v.set(-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th)); // SphereGeometry ile aynı
+      data[(j * W + i) * 4 + 3] = 255;
+      const far = Math.abs(v.dot(BAND_N) - 0.12);
+      if (far > 0.78 || v.y < -0.16) continue; // kuşaktan uzak: siyah (hesap yarıya iner)
+      const wx = fbm3(v.x * 2.1 + 5, v.y * 2.1, v.z * 2.1, 3) - 0.45;
+      const b = v.dot(BAND_N) - 0.12 + wx * 0.45;
+      const band = Math.exp(-((b / 0.24) ** 2));
+      const n = fbm3(v.x * 4.2 + wx * 2, v.y * 4.2 + 9, v.z * 4.2, 5);
+      const lane = sm(0.10, 0.0, Math.abs(b + (n - 0.5) * 0.3)) * sm(0.35, 0.6, fbm3(v.x * 6 + 3, v.y * 6, v.z * 6, 3)); // karanlık toz şeridi
+      const near = Math.max(0, v.dot(heart));
+      let k = band * sm(0.28, 0.78, n) * (0.42 + 0.62 * near ** 4) * (1 - 0.85 * lane);
+      k *= sm(-0.16, 0.12, v.y);
+      col.copy(cool).lerp(violet, sm(0.35, 0.62, fbm3(v.x * 2.4, v.y * 2.4 + 4, v.z * 2.4 + 8, 2))).lerp(warm, sm(0.55, 0.98, near) * sm(0.35, 0.7, n) * 0.85);
+      const o = (j * W + i) * 4;
+      const e = (c) => 255 * Math.min(1, c * k) ** (1 / 2.2);
+      data[o] = e(col.r);
+      data[o + 1] = e(col.g);
+      data[o + 2] = e(col.b);
+    }
+  }
+  const tex = new THREE.DataTexture(data, W, H);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  mat.addEventListener('dispose', () => tex.dispose());
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1080, 48, 18, 0, TAU, 0, Math.PI * 0.56), mat);
+  m.renderOrder = -20;
+  return m;
+}
+
+/** Kuyruk: başta (0) dar ve parlak, +Y yönünde genişleyip söner; bend ile kavislenir. */
+function tailGeo(len, r0, r1, bend, color) {
+  const g = new THREE.CylinderGeometry(r1, r0, len, 24, 16, true).translate(0, len / 2, 0);
+  const p = g.attributes.position;
+  const c = new Float32Array(p.count * 3);
+  const col = new THREE.Color(color);
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.max(0, p.getY(i) / len);
+    p.setX(i, p.getX(i) + bend * t * t);
+    const k = (1 - t) ** 1.8;
+    c.set([col.r * k, col.g * k, col.b * k], i * 3);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g.toNonIndexed();
+}
+/** Toplamalı ışık konisi: yüzey bakışa dikleştikçe söner, sert kenar görünmez. */
+function tailMaterial(gain) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uGain: { value: gain } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexColors: true, fog: false,
+    vertexShader: `
+varying vec3 vN; varying vec3 vV; varying vec3 vC;
+void main() {
+  vec4 p = vec4(position, 1.0); vec3 n = normal;
+#ifdef USE_INSTANCING
+  p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+#endif
+  vec4 mv = modelViewMatrix * p; vN = normalize(normalMatrix * n); vV = mv.xyz; vC = color; gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: `
+uniform float uGain; varying vec3 vN; varying vec3 vV; varying vec3 vC;
+void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC * f * f * uGain, 1.0); }`,
+  });
+}
+
+// ----------------------------------------------------------------------------- yerleşim
+const LANDMARKS = ['observatory', 'gate', 'colonnade', 'astrolabe', 'gate', 'aqueduct', 'observatory', 'colonnade', 'astrolabe', 'aqueduct', null];
+/** Büyük yapıların uzaklık aralığı, yüksekliği ve kapladığı yarıçap. */
+const SITE = {
+  observatory: { x: [30, 42], y: [-4, 0.5], r: 17 },
+  astrolabe: { x: [25, 36], y: [-5.5, -2], r: 13 },
+  colonnade: { x: [25, 36], y: [-2.5, 1], r: 18 },
+  aqueduct: { x: [26, 40], y: [-5, -1], r: 19 },
+};
+/** Asteroit kuşakları: ray boyunca kesintisiz kıvrılan iki akıntı (d = ray uzaklığı → merkez). */
+const BELTS = [
+  (d) => [-(70 + 15 * Math.sin(d * 0.011)), 16 + 9 * Math.sin(d * 0.0083 + 1), 0.35],
+  (d) => [74 + 17 * Math.sin(d * 0.009 + 2), -3 + 8 * Math.sin(d * 0.0107), -0.3],
+];
 
 export default class CosmicBiome extends BiomeVisual {
   static id = 'cosmic';
 
+  /** Chunk başına en çok bir büyük yapı; hepsi aynı kararı okur, son ikisi tekrarlanmaz. */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    let what = c.rng.pick(LANDMARKS);
+    const last = [this._mark?.what, this._mark?.prev]; // son iki yapı tekrarlanmaz
+    if (what && last.includes(what)) what = Object.keys(SITE).find((k) => !last.includes(k));
+    const s = SITE[what];
+    const side = -(this._mark?.side || c.side()); // yapılar sağlı sollu gelir
+    const x = s ? side * c.rng.range(...s.x) : 0;
+    const d = c.start + c.len * c.rng.range(0.35, 0.65);
+    const along = what === 'aqueduct'; // su kemeri raya koşut uzanır
+    this._mark = {
+      start: c.start, what, prev: last[0], x, d, side,
+      y: s ? c.rng.range(...s.y) : 0,
+      rotY: s ? (along ? -side * Math.PI * 0.5 + c.rng.range(-0.12, 0.12) : faceTrack(x, c.rng.range(-0.2, 0.2))) : 0,
+      scale: s ? c.rng.range(0.95, 1.12) : 1,
+    };
+    this._taken = s ? [[x, this._mark.y + 4, d, s.r]] : [];
+    return this._mark;
+  }
+
+  /** Nesne için yer ayırır; başka bir nesneyle iç içe girecekse false. */
+  room(c, x, y, d, r) {
+    this.landmark(c);
+    if (Math.abs(x) - r < 9.5) return false;
+    for (const [a, b, e, q] of this._taken) if (Math.hypot(x - a, y - b, d - e) < r + q) return false;
+    this._taken.push([x, y, d, r]);
+    return true;
+  }
+
   buildProps() {
-    const r = Math.random;
+    const mark = (name, what, model, { material = spaceMat(), at = null } = {}) =>
+      this.addKind({
+        name,
+        geometry: mg(model),
+        material,
+        perChunk: 1,
+        place: (c) => {
+          const m = this.landmark(c);
+          if (m.what !== what) return;
+          const [dy, tilt] = at || [0, 0];
+          c.add(m.x, m.y + dy * m.scale, m.d, { rotY: m.rotY, rotX: tilt, scale: m.scale });
+        },
+      });
 
-    // 1) Düşük yerçekiminde süzülen kayalar
-    const rocks = [
-      rock(0xffffff, { s: [2, 1.7, 1.8] }, 0.3, 1.3),
-      rock(0xd8d0e8, { p: [1.3, 0.5, 0.4], s: 0.7 }, 0.35, 4.1, 0),
-      rock(0xc8c0dc, { p: [-1.0, -0.6, -0.5], s: 0.55 }, 0.35, 2.2, 0),
-      boost(fresh(new THREE.OctahedronGeometry(0.5, 0), 0xc8a8ff, { p: [0.2, 0.85, 0.3], r: [0.3, 0, 0.4], s: [0.3, 0.8, 0.3] }), 1.2),
-    ];
+    // 1) Büyük yapılar (chunk başına en çok biri); çemberleri döner
+    mark('gate', 'gate', 'kozmik_kapi');
+    mark('gateWheel', 'gate', 'kozmik_kapi_halka', { material: spin(spaceMat(), 'gate', 'vec3(0.0, 0.0, 1.0)', '0.16'), at: [4, 0] });
+    mark('observatory', 'observatory', 'kozmik_rasathane');
+    mark('colonnade', 'colonnade', 'kozmik_kalinti');
+    mark('aqueduct', 'aqueduct', 'kozmik_kopru');
+    mark('astrolabe', 'astrolabe', 'kozmik_usturlap');
+    mark('orrery', 'astrolabe', 'kozmik_usturlap_ic', { material: spin(spaceMat(), 'orrery', 'vec3(0.0, 1.0, 0.0)', '0.22'), at: [12.4, 0.28] });
+
+    // 2) Yol fenerleri: raya eşit aralıkla, sağlı sollu
     this.addKind({
-      name: 'floatRocks',
-      geometry: merge(rocks),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true, emissive: 0x1a0f3a, emissiveIntensity: 0.4 }),
-      perChunk: 18,
-      colors: true,
+      name: 'lamps',
+      geometry: mg('kozmik_fener', { mul: { ...GLOW, isik: 3.4 } }),
+      material: spaceMat({}, 0.4, 0.16),
+      perChunk: 4,
       place: (c) => {
-        const tints = [0x8a7aa8, 0x6a6080, 0xa89ab8, 0x5a5470, 0x7a6a9a];
-        for (let i = 0; i < 18; i++) {
-          const x = c.sideX(10, 110);
-          const s = Math.min(c.rng.range(0.5, 4.5), (Math.abs(x) - 8.5) * 0.5);
-          c.add(x, c.rng.range(-14, 22), c.d(), { rotX: c.rng.range(0, 6.28), rotY: c.rng.range(0, 6.28), rotZ: c.rng.range(0, 6.28), scale: s, color: c.rng.pick(tints) });
+        const m = this.landmark(c);
+        const STEP = 30;
+        for (let k = Math.ceil(c.start / STEP); k * STEP < c.end; k++) {
+          const d = k * STEP;
+          if (m.what === 'gate' && Math.abs(d - m.d) < 9) continue;
+          const side = k % 2 ? 1 : -1;
+          c.add(side * 12.4, 1.6 + 0.35 * Math.sin(k * 1.9), d, { rotY: side > 0 ? 0 : Math.PI, scale: 1.15 });
         }
       },
     });
 
-    // 2) Süzülen kristal kümeleri
-    const shards = [];
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU;
-      const tilt = 0.3 + r() * 0.6;
-      shards.push(part(PRIM.octa, i % 3 ? 0xb89aff : 0x8fe4ff, { p: [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4], r: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt], s: [0.5, 2.2 + r() * 1.8, 0.5] }));
+    // 3) Kristal damarlı kayalar: yolun yakınında, kuşaktan ayrılmış; yarığı raya bakar
+    for (const [name, lod, per, xMin, xMax, sMin, sMax] of [['veins', 0, 2, 17, 34, 1.6, 3.4], ['veinsFar', 1, 1, 42, 100, 3, 7]]) {
+      this.addKind({
+        name,
+        geometry: mg('kozmik_damar', { lod }),
+        material: spaceMat({ roughness: 0.85 }, 0.35, 0.12),
+        perChunk: per,
+        place: (c) => {
+          for (let i = 0; i < per; i++) {
+            if (c.rng.chance(0.3)) continue;
+            const x = c.sideX(xMin, xMax);
+            const s = c.rng.range(sMin, sMax);
+            const y = c.rng.range(-7, 11);
+            const d = c.d();
+            if (this.room(c, x, y, d, s * 1.2)) c.add(x, y, d, { rotY: faceTrack(x, c.rng.range(-0.5, 0.5)), rotX: c.rng.range(-0.3, 0.3), rotZ: c.rng.range(-0.6, 0.6), scale: s });
+          }
+        },
+      });
     }
-    shards.push(part(PRIM.octa, 0xe6d8ff, { s: [0.9, 3.6, 0.9] }));
-    shards.push(rock(0x4a4060, { p: [0, -0.4, 0], s: [1.6, 0.9, 1.6] }, 0.3, 3.3));
-    this.addKind({
-      name: 'crystalShards',
-      geometry: merge(shards),
-      material: kit.vcStandard({ roughness: 0.2, metalness: 0.3, flatShading: true, emissive: 0x4a2aaa, emissiveIntensity: 0.7 }),
-      perChunk: 8,
-      place: (c) => {
-        const n = c.rng.int(4, 8);
-        for (let i = 0; i < n; i++) {
-          const x = c.sideX(11, 70);
-          c.add(x, c.rng.range(-6, 14), c.d(), { rotX: c.rng.range(-0.6, 0.6), rotY: c.rng.range(0, 6.28), rotZ: c.rng.range(-0.6, 0.6), scale: Math.min(c.rng.range(0.8, 2.2), (Math.abs(x) - 8.5) * 0.4) });
-        }
-      },
-    });
 
-    // 3) Trenin içinden geçtiği yıldız halkaları (yarıçap > 9)
-    const ring = [
-      boost(fresh(new THREE.TorusGeometry(11, 0.24, 6, 80), 0xb49bff), 2.4),
-      boost(fresh(new THREE.TorusGeometry(12.1, 0.08, 4, 80), 0x8fe4ff), 3),
-    ];
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      ring.push(boost(part(PRIM.octa, i % 2 ? 0xffffff : 0xffe2a8, { p: [Math.cos(a) * 11, Math.sin(a) * 11, 0], r: [0, 0, a], s: [0.5, 1.3, 0.5] }), 3.2));
-      ring.push(boost(part(PRIM.box, 0x8fe4ff, { p: [Math.cos(a + 0.26) * 11.55, Math.sin(a + 0.26) * 11.55, 0], r: [0, 0, a + 0.26], s: [1.1, 0.08, 0.08] }), 2.5));
+    // 4) Moloz: kalıntılardan kopup ray boyunca süzülen sütun ve silme parçaları
+    for (const [name, lod, per, xMin, xMax] of [['rubble', 0, 1, 15, 26], ['rubbleFar', 1, 2, 30, 70]]) {
+      this.addKind({
+        name,
+        geometry: mg('kozmik_parca', { lod }),
+        material: spaceMat(),
+        perChunk: per,
+        place: (c) => {
+          for (let i = 0; i < per; i++) {
+            if (c.rng.chance(0.3)) continue;
+            const x = c.sideX(xMin, xMax);
+            const s = c.rng.range(0.5, 0.95) * (lod ? 1.4 : 1);
+            const y = c.rng.range(-6, 9);
+            const d = c.d();
+            if (this.room(c, x, y, d, s * 4)) c.add(x, y, d, { rotY: c.rng.range(0, TAU), rotX: c.rng.range(-0.7, 0.7), rotZ: c.rng.range(-0.7, 0.7), scale: s });
+          }
+        },
+      });
     }
-    this.addKind({
-      name: 'starRings',
-      geometry: merge(ring),
-      material: glowBasic(1.0),
-      perChunk: 3,
-      place: (c) => {
-        if (!c.rng.chance(0.6)) return;
-        // Ardışık halkalar bir geçit/tünel hissi verir
-        const d0 = c.start + c.rng.range(5, c.len - 30);
-        const n = c.rng.int(1, 3);
-        const spin = c.rng.range(0, 6.28);
-        for (let i = 0; i < n; i++) c.add(0, 3, d0 + i * 11, { rotZ: spin + i * 0.35 });
-      },
-    });
 
-    // 4) Spiral raylar: koridoru saran ışıklı çift sarmal
-    const helix = [];
-    const H_LEN = 44;
-    const H_TURNS = 1.25;
-    for (const [phase, col] of [[0, 0x8fe4ff], [Math.PI, 0xc89bff]]) {
-      helix.push(boost(fresh(helixTube(10.3, H_LEN, H_TURNS, 0.12, phase), col), 2.6));
-      helix.push(boost(fresh(helixTube(11.0, H_LEN, H_TURNS, 0.12, phase), col), 2.6));
-      // Sarmal travers'ler
-      const ties = 26;
-      for (let i = 0; i <= ties; i++) {
-        const t = i / ties;
-        const a = phase + t * H_TURNS * TAU;
-        helix.push(boost(part(PRIM.box, 0xffffff, { p: [Math.cos(a) * 10.65, Math.sin(a) * 10.65, H_LEN / 2 - t * H_LEN], r: [0, 0, a], s: [1.0, 0.1, 0.32] }), 1.6));
-      }
+    // 5) Asteroit kuşakları: iriler çekirdekte, küçükler kenarda; hepsi aynı iki eğriyi izler
+    const tints = [0xffffff, 0xe8dcd2, 0xd0d4e6, 0xf2e2d0, 0xc4c4d4];
+    for (const [name, model, lod, per, sMin, sMax, spread] of [
+      ['rockBigA', 'kozmik_asteroit_a', 0, 1, 6, 11, 0.5],
+      ['rockBigB', 'kozmik_asteroit_b', 0, 1, 5, 10, 0.6],
+      ['rockBigC', 'kozmik_asteroit_c', 0, 1, 5, 9, 0.6],
+      ['rockMidA', 'kozmik_asteroit_a', 1, 4, 2, 4.5, 1.1],
+      ['rockMidC', 'kozmik_asteroit_c', 1, 4, 1.8, 4.5, 1.1],
+      ['rockSmallB', 'kozmik_asteroit_b', 2, 14, 0.5, 1.7, 1.9],
+      ['rockSmallC', 'kozmik_asteroit_c', 2, 14, 0.4, 1.6, 1.9],
+    ]) {
+      this.addKind({
+        name,
+        geometry: mg(model, { lod }),
+        material: tumble(spaceMat({ roughness: 0.95 }, 0.28, 0.06)),
+        perChunk: per,
+        colors: true,
+        place: (c) => {
+          for (let i = 0; i < per; i++) {
+            const d = c.d();
+            const [bx, by, tilt] = c.rng.pick(BELTS)(d);
+            const g = () => (c.rng.next() + c.rng.next() + c.rng.next() - 1.5) * 1.6; // yaklaşık normal dağılım
+            const u = g() * 13 * spread;
+            const s = sMin + (sMax - sMin) * c.rng.next() ** 2;
+            const x = bx + u;
+            const y = by + u * tilt * Math.sign(bx) * -1 + g() * 3.2 * spread;
+            if (this.room(c, x, y, d, s * 1.15)) c.add(x, y, d, { rotX: c.rng.range(0, TAU), rotY: c.rng.range(0, TAU), rotZ: c.rng.range(0, TAU), scale: s, color: c.rng.pick(tints) });
+          }
+        },
+      });
     }
-    this.addKind({
-      name: 'helixRails',
-      geometry: merge(helix),
-      material: glowBasic(1.0),
-      perChunk: 1,
-      place: (c) => {
-        if (c.rng.chance(0.55)) c.add(0, 3, c.start + c.rng.range(25, c.len - 25), { rotZ: c.rng.range(0, 6.28) });
-      },
-    });
-
-    // 5) Işık portalları (yan tarafta, trene dönük)
-    const portal = [
-      boost(fresh(new THREE.TorusGeometry(4, 0.32, 8, 48), 0x8fe4ff), 1.8),
-      boost(fresh(new THREE.TorusGeometry(3.45, 0.1, 6, 48), 0xd89bff), 2.2),
-    ];
-    {
-      // Merkezden kenara beyazdan mora solan disk (eklemeli → kenar saydam)
-      const disc = new THREE.CircleGeometry(3.35, 40);
-      const p = disc.attributes.position;
-      const cols = new Float32Array(p.count * 3);
-      const cIn = new THREE.Color(0xffffff);
-      const cMid = new THREE.Color(0x9a6aff);
-      for (let i = 0; i < p.count; i++) {
-        const t = Math.hypot(p.getX(i), p.getY(i)) / 3.35;
-        _ca.copy(cIn).lerp(cMid, Math.min(1, t * 1.6));
-        const k = 0.55 * (1 - t * 0.7);
-        cols[i * 3] = _ca.r * k;
-        cols[i * 3 + 1] = _ca.g * k;
-        cols[i * 3 + 2] = _ca.b * k;
-      }
-      disc.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      portal.push(disc.toNonIndexed());
-      disc.dispose();
-    }
-    // Spiral kollar (içe akan ışık noktaları)
-    for (let arm = 0; arm < 4; arm++) {
-      for (let j = 0; j < 9; j++) {
-        const t = j / 9;
-        const a = arm * (TAU / 4) + t * 3.2;
-        const rr = 3.2 * (1 - t * 0.85);
-        portal.push(boost(part(PRIM.ico, arm % 2 ? 0x8fe4ff : 0xe0c8ff, { p: [Math.cos(a) * rr, Math.sin(a) * rr, 0.05], s: 0.28 * (1 - t * 0.5) }), 1.6));
-      }
-    }
-    this.addKind({
-      name: 'lightPortals',
-      geometry: merge(portal),
-      material: glowBasic(1.5, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-      perChunk: 2,
-      place: (c) => {
-        const n = c.rng.int(0, 2);
-        for (let i = 0; i < n; i++) {
-          const x = c.sideX(18, 70);
-          c.add(x, c.rng.range(2, 18), c.d(), { rotY: -Math.sign(x) * c.rng.range(0.3, 0.7), rotZ: c.rng.range(0, 6.28), scale: c.rng.range(1.4, 2.6) });
-        }
-      },
-    });
-
-    // 6) Yıldız kümeleri (parlayan minik yıldızlar)
-    const stars = [];
-    const starCols = [0xffffff, 0xcfe4ff, 0xe8d0ff, 0xffe6b0, 0x9fe8ff];
-    for (let i = 0; i < 18; i++) {
-      const rr = Math.pow(r(), 0.7) * 5;
-      const a = r() * TAU;
-      const b = (r() - 0.5) * Math.PI;
-      const s = 0.12 + r() * 0.4;
-      stars.push(boost(part(PRIM.octa, starCols[i % 5], { p: [Math.cos(a) * Math.cos(b) * rr, Math.sin(b) * rr, Math.sin(a) * Math.cos(b) * rr], r: [r() * 3, r() * 3, 0], s: [s, s * 2.2, s] }), 3.5));
-    }
-    this.addKind({
-      name: 'starClusters',
-      geometry: merge(stars),
-      material: glowBasic(1.0),
-      perChunk: 8,
-      place: (c) => {
-        for (let i = 0; i < 8; i++) c.add(c.sideX(16, 130), c.rng.range(-15, 45), c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(1, 3) });
-      },
-    });
-
-    // 7) Halkalı küçük aylar
-    const moonBody = planetGeo(1, [0x7a6a98, 0xd8ccf0, 0xa890c8, 0xf0e8ff], { seg: 24, ambient: 1, rim: 0 });
-    const moon = [
-      moonBody.toNonIndexed(), // bantlı renkler korunur
-      fresh(new THREE.TorusGeometry(1.75, 0.32, 3, 48), 0xe8d8ff, { r: [Math.PI / 2 - 0.35, 0, 0.2], s: [1, 1, 0.12] }),
-      fresh(new THREE.TorusGeometry(2.25, 0.12, 3, 48), 0xb8c8ff, { r: [Math.PI / 2 - 0.35, 0, 0.2], s: [1, 1, 0.12] }),
-    ];
-    moonBody.dispose();
-    this.addKind({
-      name: 'planetoids',
-      geometry: merge(moon),
-      material: kit.vcStandard({ roughness: 0.8, emissive: 0x2a1a5a, emissiveIntensity: 0.35, side: THREE.DoubleSide }),
-      perChunk: 3,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(1, 3);
-        const tints = [0xffffff, 0xffd8c0, 0xc0e8ff, 0xffc8f0];
-        for (let i = 0; i < n; i++) c.add(c.sideX(40, 150), c.rng.range(5, 60), c.d(), { rotY: c.rng.range(0, 6.28), rotZ: c.rng.range(-0.4, 0.4), scale: c.rng.range(3, 9), color: c.rng.pick(tints) });
-      },
-    });
   }
 
   buildFar() {
-    const rnd = Math.random;
     const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const ringMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const light = { base: 0.22, sun: FAR_SUN.toArray() };
+    this.addFar(nebula(), { parallax: 0, wrap: false });
 
-    // Dev halkalı gezegenler
-    const planets = [
-      { r: 110, bands: [0x5a3a8a, 0xc89ad8, 0xffd8b0, 0xe8a87a, 0x9a6ac8], ring: [0xffe8c8, 0xc8a8e8, 0x8a7ab8], x: -380, y: 140, z: -820 },
-      { r: 60, bands: [0x1a4a7a, 0x4ab8d8, 0xb8f0ff, 0x3a8ac8], ring: null, x: 330, y: 60, z: -700 },
-      { r: 80, bands: [0x8a3a5a, 0xff9a7a, 0xffd0a0, 0xc85a7a], ring: [0xfff0d8, 0xff9ab8, 0x6a5a9a], x: 460, y: 220, z: -950 },
-    ];
-    for (const pl of planets) {
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(planetGeo(pl.r, pl.bands), basic()));
-      if (pl.ring) {
-        const rm = new THREE.Mesh(ringGeo(pl.r * 1.35, pl.r * 2.3, pl.ring), ringMat());
-        rm.rotation.set(-1.25, 0.2, 0.35);
-        g.add(rm);
+    // Kuşak boyunca sıkışan uzak yıldızlar
+    const N = 1300;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const v = new THREE.Vector3();
+    const cc = new THREE.Color();
+    for (let i = 0; i < N; ) {
+      v.randomDirection();
+      if (v.y < -0.04) continue;
+      const b = v.dot(BAND_N) - 0.12;
+      if (Math.random() > Math.exp(-((b / 0.2) ** 2)) + 0.12) continue;
+      v.multiplyScalar(1060).toArray(pos, i * 3);
+      cc.setHSL(Math.random() < 0.6 ? 0.6 : 0.09, 0.55, 0.78).multiplyScalar(0.25 + 1.1 * Math.random() ** 3).toArray(col, i * 3);
+      i++;
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    stars.renderOrder = -19;
+    this.addFar(stars, { parallax: 0, wrap: false });
+
+    // Halkalı gaz devi, buzlu küçük kardeşi ve aylar (sonsuz uzakta: kaymaz)
+    const giant = planet(172, [0xa8643c, 0xe6c49a, 0xf6e6cc, 0x7f6a72, 0xc2502e], new THREE.Euler(0.30, 0.25, -0.36));
+    giant.position.set(-360, 215, -860);
+    const ice = planet(40, [0x2f6d8c, 0x5fa8bc, 0xa8dcdc, 0x3a5f94, 0x2a4a80], new THREE.Euler(0.2, 0, 0.5), { ring: false, atmo: 0x9fe0ff });
+    ice.position.set(560, 120, -760);
+    this.giant = giant;
+    for (const o of [giant, ice]) this.addFar(o, { parallax: 0, wrap: false });
+    this.addFar(moonDisc(27, new THREE.Vector3(-20, 330, -900), 0xcfc4b8, 3.7), { parallax: 0, wrap: false });
+    this.addFar(moonDisc(15, new THREE.Vector3(-640, 95, -700), 0xb8b4c4, 9.1), { parallax: 0, wrap: false });
+    this.addFar(moonDisc(34, new THREE.Vector3(900, 300, 90), 0xc8b8a8, 5.3), { parallax: 0, wrap: false });
+
+    // Gözlemevi kenti: ışıklı pencereleri boşlukta parlar
+    if (hasModel('kozmik_kent')) {
+      const mat = basic();
+      const geo = mg('kozmik_kent', { mul: { ...GLOW, isik: 3.2 } });
+      for (let i = 0; i < 2; i++) {
+        const g = geo.clone();
+        const yaw = i ? -0.55 : 0.5;
+        g.rotateY(yaw);
+        const m = new THREE.Mesh(shadeFar(g, FOG, 0.12 + i * 0.12, { ...light, base: 0.3 }), mat);
+        m.position.set(i ? 270 : -250, i ? 26 : -8, i ? -520 : -700);
+        m.scale.setScalar(1.05 + i * 0.1);
+        this.addFar(m, { parallax: 0.03, zMin: -860, zMax: -380 });
       }
-      g.position.set(pl.x, pl.y, pl.z);
-      g.rotation.z = (rnd() - 0.5) * 0.5;
-      this.addFar(g, { parallax: 0.012, zMin: -1050, zMax: -560 });
+      geo.dispose();
     }
-
-    // Spiral galaksi diskleri
-    this.galaxies = [];
-    const galMat = new THREE.PointsMaterial({ size: 9, map: kit.glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true });
-    galMat.color.setScalar(1.6);
-    for (let i = 0; i < 2; i++) {
-      const gp = new THREE.Points(galaxyPoints(1800, 160, i ? 0xfff0d0 : 0xffe0f0, i ? 0x6ab8ff : 0xa06aff, i ? 2 : 3), galMat);
-      gp.position.set(i ? 520 : -560, i ? 320 : 380, -1000 + i * 60);
-      gp.rotation.set(-1.0 + i * 0.4, i ? -0.5 : 0.5, rnd() * 3);
-      gp.frustumCulled = false;
-      this.galaxies.push(gp);
-      this.addFar(gp, { parallax: 0, wrap: false });
-    }
-
-    // Bulutsu (nebula) parıltıları
-    const neb = [0x8a4aff, 0x3ab8ff, 0xff4ac8, 0x6a5aff, 0x4affd8];
-    for (let i = 0; i < 5; i++) {
-      const sm = new THREE.SpriteMaterial({ map: kit.glowTexture(), color: neb[i], transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const s = new THREE.Sprite(sm);
-      const sc = 380 + rnd() * 320;
-      s.scale.set(sc * 1.5, sc, 1);
-      s.position.set((i - 2) * 300 + (rnd() - 0.5) * 120, 80 + rnd() * 260, -1050 - rnd() * 100);
-      this.addFar(s, { parallax: 0, wrap: false });
+    // Uzak kuşak: ufku boydan boya kesen eğik asteroit yayı
+    if (hasModel('kozmik_asteroit_c')) {
+      const n = 96;
+      const belt = new THREE.InstancedMesh(shadeFar(mg('kozmik_asteroit_c', { lod: 2 }), FOG, 0.25, light), basic(), n);
+      const q = new THREE.Quaternion();
+      const e = new THREE.Euler();
+      const s = new THREE.Vector3();
+      const m4 = new THREE.Matrix4();
+      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.4;
+      for (let i = 0; i < n; i++) {
+        const a = -1.35 + (2.7 * (i + Math.random())) / n;
+        const R = 640 + g() * 60;
+        const k = 1.6 + 9 * Math.random() ** 4;
+        q.setFromEuler(e.set((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, Math.random() * TAU)); // ışık köşe rengine gömülü: az döndür
+        belt.setMatrixAt(i, m4.compose(v.set(Math.sin(a) * R, 58 + Math.sin(a) * 95 + g() * 16, -Math.cos(a) * R), q, s.set(k, k * 0.8, k)));
+      }
+      belt.frustumCulled = false;
+      this.addFar(belt, { parallax: 0, wrap: false });
     }
   }
 
   buildLife() {
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
-    this._e = new THREE.Euler();
+    this._e = new THREE.Euler(0, 0, 0, 'YXZ');
     this._v = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
     this._dir = new THREE.Vector3();
     this._up = new THREE.Vector3(0, 1, 0);
     this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
 
-    // Kayan yıldızlar / meteorlar: baş + kuyruk, eklemeli
-    const TAIL = 22;
-    const head = boost(part(PRIM.ico, 0xffffff, { s: 1.1 }), 3);
-    const tail = part(new THREE.ConeGeometry(0.55, TAIL, 8, 6, true), 0xffffff, { p: [0, TAIL / 2, 0] });
-    {
-      const p = tail.attributes.position;
-      const c = tail.attributes.color.array;
-      const hot = new THREE.Color(0xc8b0ff);
-      const cool = new THREE.Color(0x4a8aff);
-      for (let i = 0; i < p.count; i++) {
-        const t = p.getY(i) / TAIL;
-        _ca.copy(hot).lerp(cool, t);
-        const k = 2.2 * Math.pow(1 - t, 1.6);
-        c[i * 3] = _ca.r * k;
-        c[i * 3 + 1] = _ca.g * k;
-        c[i * 3 + 2] = _ca.b * k;
-      }
-    }
-    this.meteorCount = 8;
-    this.meteorMesh = new THREE.InstancedMesh(merge([head, tail]), glowBasic(1, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), this.meteorCount);
-    this.meteorMesh.frustumCulled = false;
-    this.meteors = Array.from({ length: this.meteorCount }, (_, i) => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, wait: i * 0.7, scale: 1 }));
-    for (let i = 0; i < this.meteorCount; i++) this.meteorMesh.setMatrixAt(i, this._zero);
+    // Güneş yelkenlileri: trenle aynı yöne ağır ağır süzülür
+    this.shipN = 3;
+    this.ships = new THREE.InstancedMesh(mg('kozmik_yelkenli'), spaceMat({ side: THREE.DoubleSide }, 0.5, 0.2), this.shipN);
+    this.ships.frustumCulled = false;
+    this.shipData = Array.from({ length: this.shipN }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (30 + i * 13), y: 27 + i * 5, z: -90 - i * 110, ph: i * 2.3, v: 5 + i * 1.6, s: 1.15 + (i % 2) * 0.5 }));
 
-    // Yavaşça dönen asteroit alanları
-    this.fieldPer = 16;
-    this.fields = Array.from({ length: 3 }, (_, i) => ({ center: new THREE.Vector3((i % 2 ? 1 : -1) * (40 + i * 20), 6 + i * 5, -120 - i * 140), spin: 0.04 + i * 0.02 }));
-    const astGeo = merge([rock(0xffffff, { s: [1.3, 1, 1.1] }, 0.32, 2.7), rock(0xe0d8f0, { p: [0.7, 0.3, 0.2], s: 0.45 }, 0.4, 5.1, 0)]);
-    const astMat = kit.vcStandard({ roughness: 0.95, flatShading: true, emissive: 0x150a30, emissiveIntensity: 0.5 });
-    this.astMesh = new THREE.InstancedMesh(astGeo, astMat, this.fieldPer * 3);
-    this.astMesh.frustumCulled = false;
-    const tints = [0x8a7aa8, 0x6a6080, 0xb8a8d0, 0x5a5470];
-    const col = new THREE.Color();
-    this.rocks = [];
-    for (let i = 0; i < this.fieldPer * 3; i++) {
-      this.rocks.push({ r: 4 + Math.random() * 22, a: Math.random() * TAU, h: (Math.random() - 0.5) * 10, w: (0.05 + Math.random() * 0.12) * (Math.random() < 0.5 ? -1 : 1), s: 0.4 + Math.pow(Math.random(), 2) * 3.2, rx: Math.random() * 6, ry: Math.random() * 6, sx: (Math.random() - 0.5) * 0.8, sy: (Math.random() - 0.5) * 0.8, ph: Math.random() * 6 });
-      this.astMesh.setColorAt(i, col.set(tints[i % 4]));
-    }
-    this.life.add(this.meteorMesh, this.astMesh);
+    // Kayan yıldızlar
+    this.meteorN = 5;
+    this.meteorMesh = new THREE.InstancedMesh(merge([tailGeo(46, 0.35, 1.5, 0, 0xcfe0ff)]), tailMaterial(2.6), this.meteorN);
+    this.meteorMesh.frustumCulled = false;
+    this.meteors = Array.from({ length: this.meteorN }, (_, i) => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, wait: 1 + i * 1.6, scale: 1 }));
+    for (let i = 0; i < this.meteorN; i++) this.meteorMesh.setMatrixAt(i, this._zero);
+    this.life.add(this.ships, this.meteorMesh);
   }
 
   _spawnMeteor(m, cam) {
-    m.pos.set(cam.x + (Math.random() - 0.5) * 500, 60 + Math.random() * 110, cam.z - 160 - Math.random() * 320);
+    m.pos.set(cam.x + (Math.random() - 0.5) * 620, 110 + Math.random() * 150, cam.z - 300 - Math.random() * 260);
     const sx = m.pos.x > cam.x ? -1 : 1;
-    m.vel.set(sx * (0.6 + Math.random() * 0.5), -(0.3 + Math.random() * 0.35), (Math.random() - 0.4) * 0.5).normalize().multiplyScalar(90 + Math.random() * 80);
-    m.life = 1.4 + Math.random() * 1.2;
-    m.scale = 0.6 + Math.random() * 0.9;
+    m.vel.set(sx * (0.7 + Math.random() * 0.5), -(0.22 + Math.random() * 0.3), (Math.random() - 0.4) * 0.4).normalize().multiplyScalar(150 + Math.random() * 90);
+    m.life = 1.1 + Math.random() * 0.9;
+    m.scale = 0.8 + Math.random() * 0.9;
   }
 
   updateLife(dt, t, view) {
     const cam = view.camera.position;
-    const m = this._m;
-    // Meteorlar
-    for (let i = 0; i < this.meteorCount; i++) {
+    for (let i = 0; i < this.shipN; i++) {
+      const s = this.shipData[i];
+      s.z -= s.v * dt;
+      if (s.z > cam.z + 45 || s.z < cam.z - 460) {
+        s.z = cam.z - 260 - Math.random() * 140;
+        s.x = (Math.random() < 0.5 ? -1 : 1) * (26 + Math.random() * 42);
+        s.y = 26 + Math.random() * 16; // yapıların üstünden geçer
+      }
+      const w = t * 0.35 + s.ph;
+      this._e.set(Math.cos(w * 1.3) * 0.05, Math.cos(w) * -0.16, Math.cos(w) * 0.14);
+      this._m.compose(this._v.set(s.x + Math.sin(w) * 5, s.y + Math.sin(w * 1.3) * 1.2, s.z), this._q.setFromEuler(this._e), this._s.setScalar(s.s));
+      this.ships.setMatrixAt(i, this._m);
+    }
+    this.ships.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < this.meteorN; i++) {
       const me = this.meteors[i];
       if (me.life <= 0) {
         me.wait -= dt;
-        if (me.wait <= 0) this._spawnMeteor(me, cam);
-        else {
-          this.meteorMesh.setMatrixAt(i, this._zero);
-          continue;
-        }
+        if (me.wait > 0) continue;
+        this._spawnMeteor(me, cam);
+        me.wait = 2 + Math.random() * 6;
       }
       me.life -= dt;
       if (me.life <= 0) {
-        me.wait = 0.4 + Math.random() * 3;
         this.meteorMesh.setMatrixAt(i, this._zero);
         continue;
       }
       me.pos.addScaledVector(me.vel, dt);
-      this._dir.copy(me.vel).normalize().negate();
-      this._q.setFromUnitVectors(this._up, this._dir);
-      const fade = Math.min(1, me.life * 2.5);
-      this._s.setScalar(me.scale * fade);
-      m.compose(me.pos, this._q, this._s);
-      this.meteorMesh.setMatrixAt(i, m);
+      this._q.setFromUnitVectors(this._up, this._dir.copy(me.vel).normalize().negate());
+      this.meteorMesh.setMatrixAt(i, this._m.compose(me.pos, this._q, this._s.setScalar(me.scale * Math.min(1, me.life * 2.5))));
     }
     this.meteorMesh.instanceMatrix.needsUpdate = true;
-
-    // Asteroit alanları — merkezler kameranın önüne geri dönüştürülür
-    let k = 0;
-    for (let f = 0; f < this.fields.length; f++) {
-      const fl = this.fields[f];
-      if (fl.center.z > cam.z + 60) {
-        fl.center.set(cam.x + (Math.random() < 0.5 ? -1 : 1) * (42 + Math.random() * 70), -6 + Math.random() * 28, cam.z - 280 - Math.random() * 200);
-      }
-      for (let i = 0; i < this.fieldPer; i++, k++) {
-        const ro = this.rocks[k];
-        ro.a += ro.w * fl.spin * 10 * dt;
-        this._v.set(fl.center.x + Math.cos(ro.a) * ro.r, fl.center.y + ro.h + Math.sin(t * 0.4 + ro.ph) * 0.8, fl.center.z + Math.sin(ro.a) * ro.r * 0.7);
-        this._e.set(ro.rx + t * ro.sx, ro.ry + t * ro.sy, 0);
-        this._q.setFromEuler(this._e);
-        this._s.setScalar(ro.s);
-        m.compose(this._v, this._q, this._s);
-        this.astMesh.setMatrixAt(k, m);
-      }
-    }
-    this.astMesh.instanceMatrix.needsUpdate = true;
-
-    // Galaksiler çok yavaş döner
-    for (const g of this.galaxies) g.rotation.z += dt * 0.01;
   }
 
-  /** Dev bir gezegen ufkun altından yükselir. */
+  /** Dev kuyruklu yıldız: kristal damarlı çekirdek, eğri toz kuyruğu ve düz iyon kuyruğuyla trenin önünden geçer. */
   createSpectacle(view) {
     const group = new THREE.Group();
-    const R = 170;
-    const planetMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const planet = new THREE.Mesh(planetGeo(R, [0x2a1a6a, 0x6a4ac8, 0xff9ad8, 0xffd8a8, 0xc8f0ff, 0x6a8aff, 0x3a2a8a], { seg: 64, light: [-0.3, 0.6, 0.75], ambient: 0.16, rim: 0.6, rimColor: 0xbfe8ff }), planetMat);
-    const atmoMat = new THREE.MeshBasicMaterial({ color: 0x7fc8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false, fog: false });
-    const atmo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.07, 48, 32), atmoMat);
-    const ringMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
-    const rings = new THREE.Mesh(ringGeo(R * 1.3, R * 2.2, [0xfff0d8, 0xd8b8ff, 0x8fd8ff, 0x6a5ab8], 160), ringMat);
-    rings.rotation.set(-1.32, 0.18, 0.3);
-    const haloMat = new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0x9fc8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const glow = new THREE.Sprite(haloMat);
-    glow.scale.set(R * 4.2, R * 4.2, 1);
-    // Küçük uydu
-    const moon = new THREE.Mesh(planetGeo(16, [0xb8b0c8, 0xf0eaff], { seg: 24, light: [-0.3, 0.6, 0.75] }), planetMat);
-    moon.position.set(R * 1.6, R * 0.5, 40);
-    group.add(glow, atmo, planet, rings, moon);
+    const geo = mg('kozmik_damar', { mul: { kristal: 6, kristal_mor: 6 } });
+    const mat = spaceMat({ fog: false, roughness: 0.9 }, 0.9, 0.25);
+    const core = new THREE.Mesh(geo, mat);
+    core.scale.setScalar(11);
+    const dustG = tailGeo(330, 9, 58, 70, 0xffd9a6);
+    const ionG = tailGeo(420, 7, 26, 0, 0x7fc8ff);
+    const dustM = tailMaterial(0);
+    const ionM = tailMaterial(0);
+    const tails = new THREE.Group();
+    tails.add(new THREE.Mesh(dustG, dustM), new THREE.Mesh(ionG, ionM));
+    const comaM = new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xbfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const coma = new THREE.Sprite(comaM);
+    coma.scale.setScalar(82);
+    group.add(tails, coma, core);
     view.scene.add(group);
-
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const DIST = 660;
-    const Y0 = -R * 2.6;
-    const Y1 = -10;
-    const DURATION = 22;
-    let t = 0;
-    let emitAcc = 0;
-    let chimed = false;
-    const em = { x: 0, y: 0, z: 0, count: 26, speed: 5, spread: [6, 2, 6], dir: [0, 0.4, 0], color: 0xc8b0ff, color2: 0x8fe4ff, life: 2.8, size: 0.7, sizeEnd: 0.05, gravity: -0.8, drag: 0.4 };
     view.bus?.emit('sfx', { id: 'rumble' });
 
-    const place = () => {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const from = new THREE.Vector3(side * 330, 205, -400);
+    const to = new THREE.Vector3(-side * 270, 118, -290);
+    const dir = to.clone().sub(from).normalize();
+    tails.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+    const DURATION = 20;
+    let t = 0;
+    let acc = 0;
+    let chimed = false;
+    const em = { x: 0, y: 0, z: 0, count: 10, speed: 4, spread: [8, 3, 8], dir: [-side, -0.3, 0.2], color: 0xffe2b0, color2: 0x9fdcff, life: 2.6, size: 0.55, sizeEnd: 0.05, gravity: 0.6, drag: 0.4 };
+    const step = (dt) => {
       const cam = view.camera.position;
-      const rise = Math.min(1, t / 10);
-      const e = rise * rise * (3 - 2 * rise);
-      let y = Y0 + (Y1 - Y0) * e;
-      if (t > DURATION - 5) y -= Math.pow(t - (DURATION - 5), 2) * 14; // sonunda yavaşça batar
-      group.position.set(cam.x + side * 170, y, cam.z - DIST);
+      const u = t / DURATION;
+      group.position.copy(from).lerp(to, u).add(this._v.set(cam.x, 0, cam.z));
+      core.rotation.set(t * 0.12, t * 0.2, 0);
+      const k = Math.min(1, t / 4) * Math.min(1, Math.max(0, (DURATION - t) / 4));
+      const s = k * k * (3 - 2 * k);
+      core.scale.setScalar(11 * Math.min(1, s * 3 + 0.001));
+      dustM.uniforms.uGain.value = 1.0 * s;
+      ionM.uniforms.uGain.value = 1.3 * s * (0.94 + 0.06 * Math.sin(t * 5));
+      comaM.opacity = 0.6 * s;
+      if (!chimed && t > 6) {
+        chimed = true;
+        view.bus?.emit('sfx', { id: 'chime' });
+      }
+      // Kuyruğun tozu trenin çevresine yağar
+      if (view.particles && u > 0.25 && u < 0.85) {
+        acc += dt;
+        while (acc > 0.12) {
+          acc -= 0.12;
+          em.x = cam.x + (Math.random() - 0.5) * 60;
+          em.y = cam.y + 8 + Math.random() * 12;
+          em.z = cam.z - 25 - Math.random() * 60;
+          view.particles.glow?.emit(em);
+        }
+      }
     };
-    place();
-
+    step(0);
     return {
       update(dt) {
         t += dt;
-        place();
-        planet.rotation.y += dt * 0.03;
-        moon.position.x = Math.cos(t * 0.12) * R * 1.7;
-        moon.position.z = Math.sin(t * 0.12) * R * 0.6 + 40;
-        const inK = Math.min(1, t / 6);
-        const outK = Math.min(1, Math.max(0, (DURATION - t) / 4));
-        haloMat.opacity = 0.55 * inK * outK * (0.9 + 0.1 * Math.sin(t * 1.3));
-        atmoMat.opacity = 0.3 * inK * outK;
-        if (!chimed && t > 7) {
-          chimed = true;
-          view.bus?.emit('sfx', { id: 'chime' });
-        }
-        // Gezegen yükselirken trenin çevresinde yıldız tozu süzülür
-        const p = view.particles;
-        if (p && t < 12) {
-          emitAcc += dt;
-          while (emitAcc > 0.12) {
-            emitAcc -= 0.12;
-            const cam = view.camera.position;
-            em.x = cam.x + side * (12 + Math.random() * 25);
-            em.y = cam.y + 2 + Math.random() * 10;
-            em.z = cam.z - 40 - Math.random() * 60;
-            p.glow.emit(em);
-          }
-        }
+        step(dt);
         return t < DURATION;
       },
       dispose() {
         view.scene.remove(group);
-        group.traverse((o) => {
-          if (!o.isSprite) o.geometry?.dispose(); // sprite geometrisi three içinde paylaşımlı
-        });
-        planetMat.dispose();
-        atmoMat.dispose();
-        ringMat.dispose();
-        haloMat.dispose();
+        for (const o of [geo, dustG, ionG, mat, dustM, ionM, comaM]) o.dispose();
       },
     };
   }

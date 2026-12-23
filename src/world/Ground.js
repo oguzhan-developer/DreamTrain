@@ -250,6 +250,8 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = cloudSea(w, c1, c2, c3, scale, t, em, emStr, emissive);
   } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
     emissive = vec3(0.0);
+  } else if (k == 18) { // gezegen halkası: renk ringDust'ta hesaplanır (bakış açısına bağlı)
+    emissive = vec3(0.0);
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -314,6 +316,39 @@ vec3 seaColor(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 em, float emStr, vec3 V, v
   return col;
 }
 
+// ----------------------------------------------------------- gezegen halkası (desen 18)
+/** Ray boyunca uzanan toz ve buz bantları (c2 gölgede, c3 güneşte), aralarında derin boşluk (c1) ve altta yıldızlar. */
+vec3 ringDust(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 em, float emStr, vec3 V, vec3 L) {
+  float px = fwidth(w.x);
+  float x = w.x + 26.0 * (vnoise(w * vec2(0.012, 0.0035)) - 0.5);
+  // geniş bant → oluk → ince çizgi; uzakta incelikler ortalamaya söner
+  float b1 = vnoise(vec2(x * 0.026, 3.0));
+  float b2 = mix(vnoise(vec2(x * 0.11, w.y * 0.0018 + 9.0)), 0.5, smoothstep(3.0, 9.0, px));
+  float b3 = mix(vnoise(vec2(x * 0.62, w.y * 0.004)), 0.5, smoothstep(0.5, 1.7, px));
+  float clump = vnoise(w * vec2(0.05, 0.016) + 5.0) * 0.7 + vnoise(w * vec2(0.17, 0.06)) * 0.3;
+  float grit = mix(vnoise(w * vec2(1.9, 0.9)), 0.5, smoothstep(0.15, 0.7, length(fwidth(w)))); // toz tanesi dokusu
+  float dens = smoothstep(0.30, 0.72, b1 * 0.62 + b2 * 0.38) * (0.55 + 0.9 * b3) * (0.35 + 1.3 * clump) * (0.75 + 0.5 * grit);
+  // güneşe bakarken toz ışığı öne saçar
+  float fwd = pow(max(dot(-V, L), 0.0), 5.0);
+  vec3 dust = mix(c2, c3, clamp((vnoise(vec2(x * 0.019, 41.0)) - 0.32) * 1.7 + (b2 - 0.5) * 0.7, 0.0, 1.0)); // bant bant sıcak toz, soğuk buz
+  vec3 col = mix(c1, dust * 0.42, clamp(dens, 0.0, 1.0)) + em * emStr * dens * fwd * 0.8;
+  // iri taneler: buz ve taş parçaları tek tek parlar
+  vec2 cell = floor(w * 1.1);
+  vec2 cf = fract(w * 1.1) - 0.5 - 0.6 * (vec2(hash2(cell), hash2(cell + 5.0)) - 0.5);
+  float pz = length(fwidth(w)) * 1.1;
+  float big = hash2(cell + 7.0);
+  float r = 0.04 + 0.2 * big * big * big * big;
+  float gr = step(0.62, hash2(cell + 11.0)) * smoothstep(r + pz, r * 0.4, length(cf)) * (1.0 - smoothstep(0.15, 0.7, pz));
+  col += mix(c3, vec3(0.75, 0.86, 1.0), hash2(cell + 2.0)) * gr * clamp(dens * 1.6, 0.0, 1.0) * (0.12 + 0.5 * big * big);
+  // boşlukların altından görünen yıldızlar (çok derinde: kayma az)
+  vec2 q = w - V.xz / max(V.y, 0.12) * 260.0;
+  vec2 sc = floor(q * 0.16);
+  vec2 sf = fract(q * 0.16) - 0.5 - 0.6 * (vec2(hash2(sc), hash2(sc + 3.0)) - 0.5);
+  float ps = length(fwidth(q)) * 0.16;
+  col += vec3(0.8, 0.88, 1.0) * step(0.86, hash2(sc + 9.0)) * smoothstep(0.05 + ps, 0.0, length(sf)) * (1.0 - smoothstep(0.1, 0.4, ps)) * (1.0 - clamp(dens * 1.5, 0.0, 1.0));
+  return col;
+}
+
 void main() {
   vec3 emA; float spA; vec3 emB; float spB;
   vec3 colA = vec3(0.0); vec3 colB = vec3(0.0);
@@ -333,6 +368,8 @@ void main() {
   vec3 col = albedo * (hemi * 0.55 + uSunCol * uSunInt * diff * 0.32) + uSunCol * sp * 0.8 + emissive;
   if (uPatA > 14.5 && uPatA < 15.5 && vB < 0.999) col = mix(seaColor(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
   if (uPatB > 14.5 && uPatB < 15.5 && vB > 0.001) col = mix(col, seaColor(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
+  if (uPatA > 17.5 && uPatA < 18.5 && vB < 0.999) col = mix(ringDust(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
+  if (uPatB > 17.5 && uPatB < 18.5 && vB > 0.001) col = mix(col, ringDust(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
   // sınırda ince parlayan çizgi (kapı izi)
   float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
   col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);
