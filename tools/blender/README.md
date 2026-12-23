@@ -9,6 +9,8 @@ npm run model -- fener --no-preview
 ```
 
 - Çıktı: `public/models/<ad>.glb` ve önizleme `tools/blender/previews/<ad>.png`
+- Önizlemeyi ekran kartı çizer (EEVEE). `MODEL_PREVIEW=cycles` işlemciyle, daha doğru ışıkla çizer (yavaş; Cycles Intel UHD'yi desteklemez).
+- Köşe rengini döngü içinde tek tek yazma: `_corner_data` ile oku, `_write_colors` ile topluca yaz (yoksa dakikalar sürer).
 - Yardımcılar `dtmodel.py`: `mat`, `box`, `cyl`, `sphere`, `torus`, `lathe` (profil döndürme),
   `array_around`, `join`, `finish`. Birim metre, Z yukarı.
 - Varsayılan kalite: 48 kenarlı silindirler, 3 segmentli pah, 35°'ye göre yumuşak gölgeleme.
