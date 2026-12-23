@@ -1,103 +1,240 @@
-// 9.10 DEV BAHÇE — oyuncunun kendini minyatür hissettiği dev bitki dünyası.
+// 9.10 DEV BAHÇE — karınca gözünden, yağmur sonrası bir yaz ikindisi.
+// Sahne Blender modelleriyle kurulur (tools/blender/bahce_bitki.py, bahce_esya.py → public/models/bahce_*.glb):
+// rayın üstünde gündüzsefası sarmış dal kemeri, devrik saksı, sulama kabı, toprağa saplı kürek; papatya, lale, gelincik,
+// karahindiba, çançiçeği, yonca, çim, mantar, çakıl, salyangoz; uzakta bahçe çiti, kır evi ve çiçek tarlası.
+// Güneş hep karşıdan gelir: yaprak malzemesi ışığı içinden geçirir. Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { modelGeo, shadeFar } from '../modelGeo.js';
+import { groundHeight } from '../../world/Ground.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
-const { part, merge, PRIM } = kit;
+const TAU = Math.PI * 2;
+const CFG = BIOMES.garden;
+const FOG = CFG.palette.fogColor;
+const SUN = new THREE.Vector3(...CFG.palette.sunDir).normalize();
+/** Zeminin o noktadaki yüksekliği; d = ray boyunca mesafe (dünya z = -d). */
+const gy = (x, d) => groundHeight(CFG.ground, x, -d);
 
-function flower(petal, center) {
-  const parts = [part(PRIM.cylLow, 0x4f9a2a, { p: [0, 7, 0], s: [0.6, 14, 0.6] }), part(PRIM.sphereLow, 0x6ab83a, { p: [1.4, 5, 0], r: [0, 0, -0.8], s: [3, 0.3, 1.4] })];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    parts.push(part(PRIM.sphereLow, petal, { p: [Math.cos(a) * 2.2, 14, Math.sin(a) * 2.2], r: [0, -a, 0.4], s: [2.6, 0.4, 1.4] }));
+// Blender paletiyle aynı adlar ve renkler (tools/blender/bahce_ortak.py PAL)
+const COL = {
+  // bitki
+  cim: 0x8fc63f, sap: 0x7fb040, yaprak: 0x6fae3a, yonca: 0x6cb544, sarmasik: 0x5f9e3c,
+  beyaz_tac: 0xfffaf0, sari_goz: 0xffc21f, lale_kirmizi: 0xf2402f, lale_pembe: 0xff8fb4, lale_sari: 0xffd23c,
+  gelincik: 0xff4a22, sefa: 0x6f7cff, can: 0x9a86ff, tohum: 0xfff6e2, yonca_cicek: 0xffd9e6,
+  siyah: 0x2a2230, dal: 0x8a6a4a, toprak: 0x8a6446,
+  // mantar
+  sapka: 0xe8402c, mantar_sap: 0xf7ecd6, benek: 0xfff8e8,
+  // eşya
+  pismis: 0xd9774a, pismis_ic: 0xa9583a, cinko: 0xa9c4c6, pirinc: 0xe0b252, celik: 0xc3ccd0,
+  boya: 0x3f8f8a, ahsap: 0xc08a56, beyaz_boya: 0xf4efe2, tas: 0xb9b2a4, tas_sicak: 0xc9a888, kiremit: 0xc8603f,
+  cam: 0xffdf9a,
+  // canlı
+  kabuk: 0xe0a05a, kabuk_acik: 0xf7dcae, salyangoz: 0xd8b98e, ugur: 0xf0341f, krem: 0xfff3d8,
+  kanat: 0xffffff, ari_sari: 0xffc63a, ari_kanat: 0xeaf4ff,
+  cig: 0xffffff,
+};
+/** cig: 1'in üstü → malzeme o yüzeyi su damlası gibi gölgeler. */
+const mg = (name, o = {}) => modelGeo(name, COL, { mul: { cig: 2 }, ...o });
+
+const v3 = (v) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
+const rgb = (hex, k = 1) => { const c = new THREE.Color(hex).multiplyScalar(k); return v3({ x: c.r, y: c.g, z: c.b }); };
+
+/**
+ * Bahçe malzemesi: köşe rengi + karşıdan gelen güneşin yapraktan süzülen ışığı + sıcak kenar ışığı + çiy damlaları.
+ * @param {{through?:number, fill?:number, rim?:number}} o through: ışık geçirgenliği (0 = katı cisim), fill: gölgede kendi
+ *   renginden dolgu, rim: güneş yönündeki kenar parlaması
+ */
+function gardenMat(o = {}, { through = 0, fill = 0.12, rim = 0.35 } = {}) {
+  const mat = kit.vcStandard({ roughness: 0.7, metalness: 0, ...o });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float dew = step(1.001, max(max(vColor.r, vColor.g), vColor.b));`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 gSun = normalize((viewMatrix * vec4(${v3(SUN)}, 0.0)).xyz);
+  vec3 gUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  vec3 gEye = normalize(vViewPosition);
+  float gBack = max(0.0, -dot(normal, gSun));
+  float gInto = pow(max(0.0, -dot(gEye, gSun)), 5.0);
+  vec3 gTint = diffuseColor.rgb * (0.45 + 0.75 * diffuseColor.rgb);
+  totalEmissiveRadiance += gTint * ${rgb(CFG.palette.dirColor)} * (${through.toFixed(3)} * (0.22 + 0.78 * gBack + 0.55 * gInto)) + diffuseColor.rgb * ${fill.toFixed(3)};
+  float gRim = pow(1.0 - abs(dot(normal, gEye)), 3.0) * max(0.0, dot(normal, normalize(gSun + gUp)) * 0.6 + 0.4);
+  totalEmissiveRadiance += ${rgb(CFG.palette.dirColor)} * (diffuseColor.rgb * 0.7 + 0.3) * gRim * ${rim.toFixed(3)};`)
+      .replace('#include <opaque_fragment>', `
+  if (dew > 0.5) { // damla: üstü koyu, altı parlak (ışığı ters çevirir), kenarı göğü yansıtır, tepede pırıltı
+    float dUp = dot(normal, gUp);
+    float dv = abs(dot(normal, gEye));
+    outgoingLight = mix(vec3(0.95, 1.0, 0.72), vec3(0.16, 0.34, 0.12), smoothstep(-0.75, 0.35, dUp));
+    outgoingLight = mix(outgoingLight, vec3(0.92, 0.98, 1.0), pow(1.0 - dv, 2.5) * 0.8);
+    outgoingLight += vec3(2.6, 2.4, 1.9) * smoothstep(0.955, 0.985, dot(normal, normalize(gEye + gSun * 0.5 + gUp * 0.9)));
   }
-  parts.push(part(PRIM.sphereLow, center, { p: [0, 14.3, 0], s: [1.8, 1, 1.8] }));
-  return merge(parts);
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => `garden:${through},${fill},${rim}`;
+  return mat;
 }
+/** Tek katlı bitki yüzeyi. */
+const leafMat = (through = 0.75) => gardenMat({ side: THREE.DoubleSide, roughness: 0.62 }, { through, fill: 0.16, rim: 0.12 });
+const solidMat = (o) => gardenMat(o, { fill: 0.14, rim: 0.5 });
+
+/** Mevcut eklentinin üstüne köşe hareketi ekler (kod `transformed`, `position`, `uTime`, `iPos` kullanır). */
+function motion(mat, key, uTime, glsl) {
+  const own = mat.onBeforeCompile;
+  const ownKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    own.call(mat, shader, renderer);
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  float iId = float(gl_InstanceID);\n${glsl}`);
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|${key}`;
+  return mat;
+}
+
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.55) + jitter;
+
+// Büyük eşyalar: [x en az, x en çok, taban yarıçapı]
+const BIG = { pot: [27, 40, 15], can: [28, 42, 15], trowel: [21, 34, 7], shrooms: [19, 30, 8] };
+const LANDMARKS = ['arch', 'pot', 'shrooms', 'can', 'arch', 'trowel', 'pot', 'can', 'trowel', 'shrooms'];
 
 export default class GardenBiome extends BiomeVisual {
   static id = 'garden';
 
+  /** Chunk başına bir büyük nesne; art arda aynısı gelmez. Bitkiler bunun çevresine dizilir (bkz. spot). */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    let what = c.rng.pick(LANDMARKS);
+    if (what === this._mark?.what) what = LANDMARKS[(LANDMARKS.indexOf(what) + 1) % 4];
+    const big = BIG[what];
+    const x = big ? c.side() * c.rng.range(big[0], big[1]) : 0;
+    this._mark = { start: c.start, what, x, d: c.start + c.len * c.rng.range(0.3, 0.7), rotY: big ? faceTrack(x, c.rng.range(-0.25, 0.25)) : 0, scale: big ? c.rng.range(0.94, 1.1) : 1 };
+    this._busy = big ? [[x, this._mark.d, big[2]]] : [[-13, this._mark.d, 5], [13, this._mark.d, 5]];
+    return this._mark;
+  }
+
+  /** Dolu yerlere girmeyen bir nokta bulur ve ayırır; yer yoksa null. r: taban yarıçapı, x en az koridor + r. */
+  spot(c, xMin, xMax, r, tries = 7) {
+    this.landmark(c);
+    for (let i = 0; i < tries; i++) {
+      const x = c.sideX(Math.max(xMin, 9 + r), xMax);
+      const d = c.d();
+      if (this._busy.some(([bx, bd, br]) => (bx - x) ** 2 + (bd - d) ** 2 < (br + r) ** 2)) continue;
+      this._busy.push([x, d, r]);
+      return { x, d, y: gy(x, d) };
+    }
+    return null;
+  }
+
   buildProps() {
-    const mat = () => kit.vcStandard({ roughness: 0.7 });
-    // 1-2) Dev çiçekler (iki renk)
-    this.addKind({ name: 'flowersPink', geometry: flower(0xff7ab8, 0xffd36b), material: mat(), perChunk: 7, sway: 0.25,
-      place: (c) => { for (let i = 0; i < 7; i++) c.add(c.sideX(10, 70), -0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.7, 1.6) }); } });
-    this.addKind({ name: 'flowersBlue', geometry: flower(0x7ab8ff, 0xffffff), material: mat(), perChunk: 6, sway: 0.25,
-      place: (c) => { for (let i = 0; i < 6; i++) c.add(c.sideX(12, 80), -0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.8, 1.8) }); } });
-    // 3) Dev yapraklar / çimen bıçakları
-    const blade = merge([0, 1, 2, 3, 4].map((i) => part(PRIM.coneLow, i % 2 ? 0x5aaa30 : 0x7ac84a, { p: [(i - 2) * 0.8, 4, (i % 2) * 0.6], r: [0, i, (i - 2) * 0.12], s: [0.9, 8 + i, 0.3] })));
-    this.addKind({ name: 'grassBlades', geometry: blade, material: kit.vcStandard({ roughness: 0.8, flatShading: true }), perChunk: 16, sway: 0.4,
-      place: (c) => { for (let i = 0; i < 16; i++) c.add(c.sideX(9, 60), -0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.6, 1.4) }); } });
-    // 4) Dev mantarlar
-    const shroom = merge([part(PRIM.cylLow, 0xf6efe0, { p: [0, 3, 0], s: [1.4, 6, 1.4] }), part(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe84a4a, { p: [0, 5.8, 0], s: [4.4, 3, 4.4] }), ...Array.from({ length: 6 }, (_, i) => part(PRIM.sphereLow, 0xffffff, { p: [Math.cos(i) * 2.6, 7.4, Math.sin(i) * 2.6], s: 0.5 }))]);
-    this.addKind({ name: 'mushrooms', geometry: shroom, material: mat(), perChunk: 4,
-      place: (c) => { for (let i = 0; i < 4; i++) c.add(c.sideX(12, 70), -0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.7, 1.5) }); } });
-    // 5) Minyatür evler
-    const house = merge([part(PRIM.box, 0xfff0d8, { p: [0, 0.7, 0], s: [1.6, 1.4, 1.4] }), part(PRIM.coneLow, 0xc85a3a, { p: [0, 1.9, 0], r: [0, Math.PI / 4, 0], s: [1.6, 1, 1.6] }), part(PRIM.box, 0x6a4a2a, { p: [0, 0.45, 0.71], s: [0.35, 0.6, 0.04] })]);
-    this.addKind({ name: 'tinyHouses', geometry: house, material: kit.vcStandard({ roughness: 0.8, flatShading: true }), perChunk: 6,
-      place: (c) => { for (let i = 0; i < 6; i++) if (c.rng.chance(0.7)) c.add(c.sideX(9.5, 30), -0.3, c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.8, 1.2) }); } });
-    // 6) Küçük su kanalları (parlak şerit)
-    const canal = new THREE.BoxGeometry(2.2, 0.1, 90);
-    const cm = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x5ac8ff).multiplyScalar(1.3) });
-    this.addKind({ name: 'canals', geometry: canal, material: cm, perChunk: 2,
-      place: (c) => { c.add(-12, -0.2, c.start + 45); if (c.rng.chance(0.5)) c.add(14, -0.2, c.start + 45); } });
+    // 1) Büyük nesneler (chunk başına bir)
+    const mark = (name, model, material) =>
+      this.addKind({ name, geometry: mg(model), material, perChunk: 1,
+        place: (c) => {
+          if (name === 'arch' && this._mark?.start === c.start) this._mark.start = NaN; // aynı parça yeniden dolduruluyor: baştan karar ver
+          const m = this.landmark(c);
+          if (m.what === name) c.add(m.x, name === 'arch' ? CFG.ground.y : gy(m.x, m.d), m.d, { rotY: m.rotY, scale: m.scale });
+        } });
+    mark('arch', 'bahce_kemer', leafMat(0.6));
+    mark('pot', 'bahce_saksi', solidMat({ roughness: 0.85, side: THREE.DoubleSide }));
+    mark('can', 'bahce_sulama', solidMat({ roughness: 0.4, metalness: 0.15, side: THREE.DoubleSide }));
+    mark('trowel', 'bahce_kurek', solidMat({ roughness: 0.6, metalness: 0.1 }));
+    mark('shrooms', 'bahce_mantar', solidMat({ roughness: 0.5, side: THREE.DoubleSide }));
+
+    // 2) Bitkiler: r = taban yarıçapı (ölçek 1'de)
+    const plants = (name, model, { n, x, r, s, sway = 0.12, through = 0.8, chance = 1, material = leafMat(through), tilt = 0.05 }) =>
+      this.addKind({ name, geometry: mg(model), material, perChunk: n, sway,
+        place: (c) => {
+          for (let i = 0; i < n; i++) {
+            if (!c.rng.chance(chance)) continue;
+            const k = c.rng.range(s[0], s[1]);
+            const p = this.spot(c, x[0], x[1], r * k);
+            if (p) c.add(p.x, p.y, p.d, { rotY: c.rng.range(0, TAU), rotX: c.rng.range(-tilt, tilt), rotZ: c.rng.range(-tilt, tilt), scale: k });
+          }
+        } });
+    plants('daisies', 'bahce_papatya', { n: 1, x: [16, 26], r: 4, s: [0.8, 1.1] });
+    plants('tulips', 'bahce_lale', { n: 1, x: [15, 28], r: 4, s: [0.75, 1.05], through: 0.95 });
+    plants('poppies', 'bahce_gelincik', { n: 1, x: [15, 26], r: 4, s: [0.8, 1.1], through: 1.05 });
+    plants('dandelions', 'bahce_karahindiba', { n: 1, x: [15, 34], r: 3.5, s: [0.8, 1.15], chance: 0.65, through: 1.0 });
+    plants('bells', 'bahce_cancicegi', { n: 1, x: [14, 24], r: 3.5, s: [0.8, 1.1], through: 0.95 });
+    plants('clover', 'bahce_yonca', { n: 3, x: [11, 24], r: 3, s: [0.6, 1.0] });
+    plants('pebbles', 'bahce_cakil', { n: 3, x: [11, 30], r: 2.6, s: [0.6, 1.3], sway: 0, tilt: 0, material: solidMat({ roughness: 0.8 }) });
+    plants('snails', 'bahce_salyangoz', { n: 1, x: [12, 20], r: 3.5, s: [0.8, 1.1], sway: 0, tilt: 0, chance: 0.4, material: solidMat({ roughness: 0.35 }) });
+    plants('grass', 'bahce_cim', { n: 20, x: [10, 34], r: 1.0, s: [0.5, 1.3], sway: 0.25 });
+    // Uzak kopyalar: az bölmeli modeller
+    plants('daisiesFar', 'bahce_papatya_uzak', { n: 4, x: [32, 95], r: 3, s: [0.9, 1.5] });
+    plants('tulipsFar', 'bahce_lale_uzak', { n: 3, x: [32, 90], r: 3, s: [0.9, 1.5], through: 0.95 });
+    plants('poppiesFar', 'bahce_gelincik_uzak', { n: 3, x: [32, 90], r: 3, s: [0.9, 1.6], through: 1.05 });
+    plants('cloverFar', 'bahce_yonca_uzak', { n: 5, x: [26, 60], r: 2.5, s: [0.9, 1.5] });
+    plants('grassFar', 'bahce_cim_uzak', { n: 80, x: [24, 125], r: 0.6, s: [1.0, 2.6], sway: 0.25 });
   }
 
   buildFar() {
-    const mat = this.farMaterial(0x8ac870);
-    const hedge = merge(Array.from({ length: 8 }, (_, i) => part(PRIM.sphereLow, 0xffffff, { p: [(i - 4) * 50, 0, Math.random() * 30], s: [60, 70 + Math.random() * 60, 50] })));
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(hedge, mat);
-      m.position.set((i % 2 ? -1 : 1) * 320, -10, -450 - i * 150);
-      this.addFar(m, { parallax: 0.04, zMin: -1000, zMax: -300 });
-    }
-    // dev salyangoz silueti
-    const snail = new THREE.Mesh(merge([part(PRIM.sphere, 0xffffff, { p: [0, 40, 0], s: [70, 70, 30] }), part(PRIM.capsule, 0xffffff, { p: [50, 10, 0], r: [0, 0, Math.PI / 2], s: [18, 80, 18] })]), this.farMaterial(0x9ab878));
-    snail.position.set(-420, -10, -700);
-    this.addFar(snail, { parallax: 0.02, zMin: -1000, zMax: -400 });
+    const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+    const light = { base: 0.62, sun: [0.5, 0.7, -0.35] };
+    const put = (model, mix, x, z, rot, s, o) => {
+      const m = new THREE.Mesh(shadeFar(mg(model), FOG, mix, light), basic());
+      m.position.set(x, CFG.ground.y - 1, z);
+      m.rotation.y = rot;
+      if (Array.isArray(s)) m.scale.set(...s); else m.scale.setScalar(s);
+      this.addFar(m, o);
+    };
+    // Kır evi ve ağaçlar: göğün önünde en solgun katman
+    put('bahce_ev', 0.6, -250, -860, 0.25, 1, { parallax: 0.004, zMin: -960, zMax: -700 });
+    // Bahçe çiti: gökdelen boyunda, iki kanat
+    put('bahce_cit', 0.46, -330, -640, 0.35, 1, { parallax: 0.01, zMin: -800, zMax: -520 });
+    put('bahce_cit', 0.5, 340, -700, -0.35, [-1, 1, 1], { parallax: 0.01, zMin: -860, zMax: -560 });
+    // Dev çiçek tarlası
+    put('bahce_tarla', 0.30, -240, -430, 0.3, 1, { parallax: 0.03, zMin: -620, zMax: -330 });
+    put('bahce_tarla', 0.38, 250, -540, -0.3, [-1, 1.15, 1], { parallax: 0.03, zMin: -680, zMax: -380 });
   }
 
   buildLife() {
-    // Kelebekler — kanat çırpan InstancedMesh
-    const wing = new THREE.PlaneGeometry(0.9, 0.7);
-    wing.translate(0.45, 0, 0);
-    this.bN = 40;
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    this.wl = new THREE.InstancedMesh(wing, mat, this.bN);
-    this.wr = new THREE.InstancedMesh(wing, mat, this.bN);
-    const cols = [0xff7ab8, 0xffd36b, 0x7ab8ff, 0xb07aff];
-    const c = new THREE.Color();
-    for (let i = 0; i < this.bN; i++) {
-      c.set(cols[i % 4]).multiplyScalar(1.4);
-      this.wl.setColorAt(i, c);
-      this.wr.setColorAt(i, c);
-    }
-    this.wl.frustumCulled = this.wr.frustumCulled = false;
-    this.life.add(this.wl, this.wr);
-    this.bugs = Array.from({ length: this.bN }, () => ({ p: new THREE.Vector3((Math.random() - 0.5) * 80, 2 + Math.random() * 10, -Math.random() * 300), ph: Math.random() * 6 }));
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
-    this._e = new THREE.Euler();
+    this._e = new THREE.Euler(0, 0, 0, 'YXZ');
     this._s = new THREE.Vector3(1, 1, 1);
     this._v = new THREE.Vector3();
+    const inst = (geo, mat, n) => {
+      const m = new THREE.InstancedMesh(geo, mat, n);
+      m.frustumCulled = false;
+      this.life.add(m);
+      return m;
+    };
+    // Kelebekler: kanat çırpışı gölgelendiricide (|x| ile), renk örnek başına
+    this.bN = 34;
+    this.fly = inst(mg('bahce_kelebek'), motion(leafMat(0.9), 'flap', this.uTime, `
+  float fa = sin(uTime * (9.0 + mod(iId, 4.0)) + iId * 1.7) * 0.75 + 0.35;
+  float fx = abs(position.x);
+  transformed.x = sign(position.x) * fx * cos(fa);
+  transformed.y += fx * sin(fa);`), this.bN);
+    const cols = [0xff9a2e, 0x7fb4ff, 0xffe45c, 0xff7fae, 0xfff6e6, 0xb48cff];
+    const c = new THREE.Color();
+    for (let i = 0; i < this.bN; i++) this.fly.setColorAt(i, c.set(cols[i % cols.length]));
+    this.bugs = Array.from({ length: this.bN }, (_, i) => ({ p: new THREE.Vector3((i % 2 ? 1 : -1) * (10 + Math.random() * 34), 4 + Math.random() * 13, -Math.random() * 300), ph: Math.random() * 6, s: 0.55 + Math.random() * 0.6 }));
+    // Arılar: çiçekten çiçeğe
+    this.beeN = 12;
+    this.bees = inst(mg('bahce_ari'), motion(gardenMat({ side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.35, fill: 0.2, rim: 0.4 }), 'buzz', this.uTime, `
+  float bw = smoothstep(0.30, 1.1, abs(position.x)) * step(0.28, position.y);
+  transformed.y += sin(uTime * 70.0 + iId) * 0.45 * bw;`), this.beeN);
+    this.beeData = Array.from({ length: this.beeN }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (13 + Math.random() * 16), y: 7 + Math.random() * 8, z: -20 - i * 24, ph: i * 1.7 }));
+  }
+
+  _put(mesh, i, x, y, z, rx, ry, rz, s) {
+    this._e.set(rx, ry, rz);
+    this._m.compose(this._v.set(x, y, z), this._q.setFromEuler(this._e), this._s.setScalar(s));
+    mesh.setMatrixAt(i, this._m);
   }
 
   _drawButterflies(list, t) {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      const flap = Math.sin(t * 14 + b.ph) * 1.1;
-      this._v.copy(b.p);
-      this._e.set(0, b.ph, flap);
-      this._q.setFromEuler(this._e);
-      this._m.compose(this._v, this._q, this._s);
-      this.wl.setMatrixAt(i, this._m);
-      this._e.set(0, b.ph + Math.PI, -flap);
-      this._q.setFromEuler(this._e);
-      this._m.compose(this._v, this._q, this._s);
-      this.wr.setMatrixAt(i, this._m);
+      this._put(this.fly, i, b.p.x, b.p.y, b.p.z, -0.35 + Math.sin(t * 1.3 + b.ph) * 0.2, b.yaw ?? b.ph + Math.sin(t * 0.7 + b.ph) * 0.9, Math.sin(t * 1.1 + b.ph) * 0.25, b.s);
     }
-    this.wl.instanceMatrix.needsUpdate = this.wr.instanceMatrix.needsUpdate = true;
+    this.fly.instanceMatrix.needsUpdate = true;
   }
 
   updateLife(dt, t, view) {
@@ -105,16 +242,30 @@ export default class GardenBiome extends BiomeVisual {
     for (const b of this.bugs) {
       b.p.x += Math.sin(t * 0.9 + b.ph) * 2 * dt;
       b.p.y += Math.cos(t * 1.3 + b.ph) * 1.2 * dt;
-      if (Math.abs(b.p.x) < 7) b.p.x += Math.sign(b.p.x || 1) * 6 * dt;
-      if (b.p.z > camZ + 10) b.p.set((Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 40), 2 + Math.random() * 10, camZ - 150 - Math.random() * 200);
+      if (Math.abs(b.p.x) < 9) b.p.x += Math.sign(b.p.x || 1) * 6 * dt;
+      if (b.p.z > camZ + 10) b.p.set((Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 40), 4 + Math.random() * 13, camZ - 150 - Math.random() * 200);
     }
     this._drawButterflies(this.bugs, t);
+    for (let i = 0; i < this.beeN; i++) {
+      const b = this.beeData[i];
+      if (b.z > camZ + 14) {
+        b.z = camZ - 180 - Math.random() * 110;
+        b.x = (Math.random() < 0.5 ? -1 : 1) * (13 + Math.random() * 18);
+        b.y = 7 + Math.random() * 8;
+      }
+      // sekiz çizerek dolanır, ara ara havada asılı kalır; gidiş yönüne bakar
+      const a = t * 0.8 + b.ph + Math.sin(t * 0.5 + b.ph) * 0.8;
+      const dx = Math.cos(a) * 3.2;
+      const dz = Math.cos(a * 2) * 3;
+      this._put(this.bees, i, b.x + Math.sin(a) * 3.2, b.y + Math.sin(t * 1.9 + b.ph) * 0.5, b.z + Math.sin(a * 2) * 1.5, 0.12, Math.atan2(dx, dz), -Math.sin(a) * 0.2, 0.9);
+    }
+    this.bees.instanceMatrix.needsUpdate = true;
   }
 
   /** Dev kelebek bulutu trenin üzerinden geçer. */
   createSpectacle(view) {
     const self = this;
-    const swarm = Array.from({ length: this.bN }, (_, i) => ({ p: new THREE.Vector3(), ph: i * 0.7, a: Math.random() * 6.28, r: 4 + Math.random() * 10 }));
+    const swarm = Array.from({ length: this.bN }, (_, i) => ({ p: new THREE.Vector3(), ph: i * 0.7, a: Math.random() * TAU, r: 4 + Math.random() * 12, yaw: 0, s: 0.7 + Math.random() * 0.6 }));
     let t = 0;
     const saved = this.bugs;
     this.bugs = [];
@@ -123,12 +274,14 @@ export default class GardenBiome extends BiomeVisual {
       update(dt) {
         t += dt;
         const cz = view.camera.position.z;
+        const cx = -44 + t * 7.4;
         for (const s of swarm) {
-          s.a += dt * 1.5;
-          s.p.set(-40 + t * 7 + Math.cos(s.a) * s.r, 9 + Math.sin(s.a * 1.7) * 3, cz - 50 + Math.sin(s.a) * s.r);
+          s.a += dt * 1.1;
+          s.p.set(cx + Math.cos(s.a) * s.r, 12.5 + Math.sin(s.a * 1.7 + s.ph) * 3, cz - 46 + Math.sin(s.a) * s.r);
+          s.yaw = -s.a + Math.sin(t * 2 + s.ph) * 0.3 + Math.PI;
         }
         self._drawButterflies(swarm, t);
-        if (view.particles && Math.random() < 0.4) view.particles.glow.emit({ x: -40 + t * 7, y: 9, z: cz - 50, count: 3, speed: 3, color: 0xffd36b, color2: 0xff7ab8, life: 1, size: 0.4 });
+        if (view.particles && Math.random() < 0.4) view.particles.glow.emit({ x: cx, y: 12, z: cz - 46, count: 3, speed: 3, color: 0xffd36b, color2: 0xff9ac0, life: 1.2, size: 0.4 });
         return t < 12;
       },
       dispose() { self.bugs = saved; },

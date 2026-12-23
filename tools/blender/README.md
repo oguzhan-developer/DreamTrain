@@ -81,6 +81,15 @@ sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kemer: |x| < 9 içinde z < 
 `npm run model -- buz_kale --no-preview`. Önizleme uzaklığı modül değişkeni `dtmodel.PREVIEW_DIST` ile değişir.
 Oyunda `src/biomes/ice/index.js` → `modelGeo` + `groundHeight`; zemin deseni `G.GLACIER` (Ground.js, k == 14).
 
+## Dev Bahçe biyomu (bahce_*)
+
+`bahce_ortak.py` (ortak palet `PAL`, yüzey üreticisi `B`: köşeyle birlikte rengi de yazar), `bahce_bitki.py` (papatya, lale, gelincik,
+karahindiba, çançiçeği, çim, yonca, mantar; `_uzak` betikleri aynı bitkiyi az bölmeyle kurar) ve `bahce_esya.py` (ray üstü çiçekli dal
+kemeri, devrik saksı, sulama kabı, kürek, çakıl, salyangoz, kelebek, arı; uzak: çit, kır evi, çiçek tarlası). Ölçek: 1 cm ≈ 2 m.
+Kemer: |x| < 8,8 içinde z < 9,9 boş (betik denetler). Köşe rengi yalnız koyultur; paletteki renk o yüzeyin en açık hâlidir.
+Oyunda `src/biomes/garden/index.js`: `gardenMat` karşıdan gelen güneşi yapraktan geçirir, `cig` yuvasını su damlası gibi gölgeler;
+kelebeğin kanat çırpışı |x| ile gölgelendiricidedir. Zemin deseni `G.GARDEN` (Ground.js, k == 21).
+
 ## Biyomu oyunda görmek ve ölçmek
 
 ```

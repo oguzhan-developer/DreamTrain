@@ -37,6 +37,150 @@
       558
     ]
   },
+  "bahce_ari": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_cakil": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_cancicegi": {
+    "lods": 0,
+    "tris": [
+      3468
+    ]
+  },
+  "bahce_cim": {
+    "lods": 0,
+    "tris": [
+      332
+    ]
+  },
+  "bahce_cim_uzak": {
+    "lods": 0,
+    "tris": [
+      100
+    ]
+  },
+  "bahce_cit": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_ev": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_gelincik": {
+    "lods": 0,
+    "tris": [
+      4052
+    ]
+  },
+  "bahce_gelincik_uzak": {
+    "lods": 0,
+    "tris": [
+      428
+    ]
+  },
+  "bahce_karahindiba": {
+    "lods": 0,
+    "tris": [
+      2603
+    ]
+  },
+  "bahce_kelebek": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_kemer": {
+    "lods": 0,
+    "tris": [
+      19576
+    ]
+  },
+  "bahce_kurek": {
+    "lods": 0,
+    "tris": [
+      2950
+    ]
+  },
+  "bahce_lale": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "bahce_lale_uzak": {
+    "lods": 0,
+    "tris": [
+      543
+    ]
+  },
+  "bahce_mantar": {
+    "lods": 0,
+    "tris": [
+      6518
+    ]
+  },
+  "bahce_papatya": {
+    "lods": 0,
+    "tris": [
+      6790
+    ]
+  },
+  "bahce_papatya_uzak": {
+    "lods": 0,
+    "tris": [
+      1149
+    ]
+  },
+  "bahce_saksi": {
+    "lods": 0,
+    "tris": [
+      4188
+    ]
+  },
+  "bahce_salyangoz": {
+    "lods": 0,
+    "tris": [
+      2874
+    ]
+  },
+  "bahce_sulama": {
+    "lods": 0,
+    "tris": [
+      3894
+    ]
+  },
+  "bahce_tarla": {
+    "lods": 0,
+    "tris": [
+      6698
+    ]
+  },
+  "bahce_yonca": {
+    "lods": 0,
+    "tris": [
+      2524
+    ]
+  },
+  "bahce_yonca_uzak": {
+    "lods": 0,
+    "tris": [
+      459
+    ]
+  },
   "battaniye": {
     "lods": 0,
     "tris": [

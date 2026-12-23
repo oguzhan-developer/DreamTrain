@@ -5,6 +5,7 @@ export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
   LAVA_PLAIN: 20,
+  GARDEN: 21,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -124,13 +125,13 @@ export const BIOMES = {
   garden: {
     id: 'garden', name: 'Dev Bahçe', subtitle: 'Minicik bir trenin dev dünyası', calm: true,
     palette: {
-      skyTop: 0x5ab0ff, skyHorizon: 0xd8f6d0, skyBottom: 0xbfe8a8, sunColor: 0xfff8d0, sunDir: [0.4, 0.55, -1], sunSize: 0.04, sunGlow: 0.7,
-      stars: 0, cloudiness: 0.5, fogColor: 0xcfeec0, fogDensity: 0.0056,
-      hemiSky: 0xeaffd8, hemiGround: 0x6a9a3a, hemiIntensity: 1.25, dirColor: 0xfff6d8, dirIntensity: 2.1, exposure: 1.0, bloom: 0.5,
+      skyTop: 0x2a84ea, skyHorizon: 0xe6efc0, skyBottom: 0xdcdc92, sunColor: 0xffe9a4, sunDir: [0.42, 0.34, -1], sunSize: 0.045, sunGlow: 0.75,
+      stars: 0, cloudiness: 0.2, fogColor: 0xe8e2a0, fogDensity: 0.0044,
+      hemiSky: 0xfff3d2, hemiGround: 0x7f9440, hemiIntensity: 1.15, dirColor: 0xffe0a0, dirIntensity: 2.3, exposure: 1.0, bloom: 0.5,
       rail: 0x9a8a6a, railEmissive: 0xffe07a, railGlow: 0.3, sleeper: 0x7a5a3a, steam: 0xffffff, window: 0xffeaa0, accent: '#ffe07a',
     },
-    ground: { pattern: G.GRASS, colorA: 0x4f9a2a, colorB: 0x7fc84a, colorC: 0xff7ab8, scale: 0.08, height: 0.4, speed: 0, emissive: 0x000000, emissiveStrength: 0, y: -0.3 },
-    particles: { shape: P.DOT, color: 0xfff6a0, color2: 0xffffff, size: 0.18, count: 700, vel: [0.6, 0.25, 0.3], sway: 1.2, additive: true },
+    ground: { pattern: G.GARDEN, colorA: 0x5e4430, colorB: 0x58812a, colorC: 0x9ab445, scale: 0.03, height: 1.8, speed: 0, emissive: 0x000000, emissiveStrength: 0, y: -0.4 },
+    particles: { shape: P.DOT, color: 0xfff0a8, color2: 0xffffff, size: 0.16, count: 480, vel: [0.6, 0.25, 0.3], sway: 1.2, additive: true },
     music: ['garden_a', 'garden_b'], ambient: 'garden', gate: 'flower',
   },
   time: {
