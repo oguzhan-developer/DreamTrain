@@ -4,6 +4,7 @@
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
+  LAVA_PLAIN: 20,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -111,13 +112,13 @@ export const BIOMES = {
   volcano: {
     id: 'volcano', name: 'Volkanik Cam Dünyası', subtitle: 'Obsidyen ve ateşin karanlık yurdu', calm: false,
     palette: {
-      skyTop: 0x12040a, skyHorizon: 0x9a2a12, skyBottom: 0x2a0806, sunColor: 0xff6a2a, sunDir: [-0.3, 0.14, -1], sunSize: 0.05, sunGlow: 1.1,
-      stars: 0, cloudiness: 0.5, fogColor: 0x3a120c, fogDensity: 0.0072,
-      hemiSky: 0xff8a5a, hemiGround: 0x2a0606, hemiIntensity: 0.8, dirColor: 0xff9a6a, dirIntensity: 1.3, exposure: 1.05, bloom: 1.1,
-      rail: 0x3a3238, railEmissive: 0xff5a1a, railGlow: 1.6, sleeper: 0x1a1214, steam: 0x8a7a78, window: 0xff9a4a, accent: '#ff6a2a',
+      skyTop: 0x1a1a30, skyHorizon: 0x654554, skyBottom: 0x2a1a20, sunColor: 0xff7438, sunDir: [-0.3, 0.14, -1], sunSize: 0.0, sunGlow: 0.42,
+      stars: 0, cloudiness: 0.16, fogColor: 0x4f3540, fogDensity: 0.0052,
+      hemiSky: 0xa9a4c8, hemiGround: 0x6a2c1c, hemiIntensity: 1.35, dirColor: 0xffb68c, dirIntensity: 1.6, exposure: 1.05, bloom: 0.75,
+      rail: 0x3a3238, railEmissive: 0xff5a1a, railGlow: 0.6, sleeper: 0x3c3238, steam: 0x8a7a78, window: 0xff9a4a, accent: '#ff6a2a',
     },
-    ground: { pattern: G.LAVA, colorA: 0x0e0a0e, colorB: 0x2a1a20, colorC: 0xff5a10, scale: 0.035, height: 1.2, speed: 0.4, emissive: 0xff4a08, emissiveStrength: 1.6, y: -0.8 },
-    particles: { shape: P.DOT, color: 0xff7a2a, color2: 0x6a5a58, size: 0.2, count: 900, vel: [0.3, 1.2, 0.6], sway: 0.7, additive: true },
+    ground: { pattern: G.LAVA_PLAIN, colorA: 0x38333c, colorB: 0x6a626b, colorC: 0x948a8a, scale: 0.035, height: 2.4, speed: 1, emissive: 0xff5a18, emissiveStrength: 1.2, y: -0.8 },
+    particles: { shape: P.DOT, color: 0xff8a3a, color2: 0x7a4a3a, size: 0.13, count: 600, vel: [0.3, 1.2, 0.6], sway: 0.7, additive: true },
     music: ['volcano_a', 'volcano_b'], ambient: 'volcano', gate: 'obsidian',
   },
   garden: {
