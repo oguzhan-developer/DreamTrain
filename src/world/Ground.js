@@ -36,6 +36,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
     return (sin(w.x * 0.07 + w.y * 0.11 + t * 0.9) * 0.6 + sin(w.x * 0.16 - w.y * 0.06 + t * 1.3) * 0.4) * far;
   }
   if (k == 8) return fbm(p * 0.6) - 0.3;
+  if (k == 21) return fbm(p * 0.9) - 0.35; // dev bahçe: yumuşak toprak tümsekleri
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
 }
@@ -202,6 +203,22 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(col, iceCol, ice * 0.85);
     emissive = em * emStr;
     spec = 0.12 + ice * 0.8;
+  } else if (k == 21) { // dev bahçe: iri kesekli nemli toprak (c1), yastık yastık yosun (c2) ve güneşli yosun uçları (c3)
+    float px = fwidth(w.x) + fwidth(w.y);
+    float big = fbm(w * 0.045 + 5.0);
+    float mid = fbm(w * 0.21 + 2.0);
+    float near = 1.0 - smoothstep(0.12, 0.7, px);
+    vec2 q = w * 1.35 + 0.5 * vec2(vnoise(w * 0.9), vnoise(w * 0.9 + 9.0));
+    vec2 cl = near > 0.0 ? voronoi(q) : vec2(0.4);               // kesek ve yosun yastığı aynı hücrelerden
+    float dome = mix(0.55, 1.0 - smoothstep(0.05, 0.85, cl.x), near);
+    float grain = mix(0.5, vnoise(w * 6.5), 1.0 - smoothstep(0.03, 0.16, px));
+    vec3 soil = c1 * (0.58 + 0.20 * dome + 0.42 * mid + 0.34 * (grain - 0.5) + 0.22 * (vnoise(w * 2.3) - 0.5));
+    float tuftN = mix(0.5, vnoise(w * 3.1 + 4.0) * 0.6 + grain * 0.4, near);
+    vec3 moss = c2 * (0.62 + 0.42 * mid + 0.34 * (tuftN - 0.5) + 0.12 * dome);
+    moss = mix(moss, c3, smoothstep(0.40, 0.75, big + (tuftN - 0.5) * 0.25) * (0.30 + 0.35 * tuftN));
+    float m = smoothstep(0.42, 0.50, big * 0.75 + mid * 0.3 + (tuftN - 0.5) * 0.10 + 0.09 * smoothstep(9.0, 30.0, abs(w.x)));
+    col = mix(soil, moss, m);
+    spec = 0.06 * (1.0 - m);
   } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
     emissive = vec3(0.0);
   } else if (k == 12) { // gökkuşağı
@@ -350,6 +367,7 @@ export function groundHeight(g, x, z) {
   } else if (k === 5 || k === 9 || k === 10) h = fbm(px * 0.7, py * 0.7) - 0.3;
   else if (k === 6 || k === 14) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
   else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
+  else if (k === 21) h = fbm(px * 0.9, py * 0.9) - 0.35;
   else if (k === 11) {
     const qx = Math.abs(fract(px * 0.25) - 0.5);
     const qy = Math.abs(fract(py * 0.25) - 0.5);
