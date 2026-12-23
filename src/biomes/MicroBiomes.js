@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { BiomeVisual, CORRIDOR } from './BiomeBase.js';
 import { kit } from './kit.js';
 import { gearParts } from './time/index.js';
+import { BalloonsMicro } from './micro/balloons.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
@@ -498,130 +499,6 @@ class CrystalCaveMicro extends BiomeVisual {
         }
       },
     });
-  }
-}
-
-// =================================================================== RENKLİ BALONLAR DÜNYASI
-const BALLOON_COLS = [0xff4a6a, 0xffc83a, 0x4ab8ff, 0x7aff7a, 0xb07aff, 0xff8a3a, 0xff7ad8, 0x3affd8];
-
-function balloonParts(color = 0xffffff, at = [0, 0, 0], len = 2.3) {
-  const [x, y, z] = at;
-  return [
-    part(PRIM.sphere, color, { p: [x, y + len + 0.7, z], s: [1.0, 1.2, 1.0] }),
-    part(PRIM.coneLow, color, { p: [x, y + len + 0.05, z], s: [0.18, 0.18, 0.18] }),
-    part(PRIM.cylLow, 0xe8e8f0, { p: [x, y + len / 2, z], s: [0.02, len, 0.02] }),
-  ];
-}
-
-class BalloonsMicro extends BiomeVisual {
-  static id = 'balloons';
-
-  buildProps() {
-    // 1) Yüzlerce tek balon (instanced, salınımlı)
-    this.balloonGeo = merge(balloonParts(0xffffff));
-    this.addKind({
-      name: 'balloons',
-      geometry: this.balloonGeo,
-      material: kit.vcStandard({ roughness: 0.3, metalness: 0.05, emissive: 0x2a1a2a, emissiveIntensity: 0.4 }),
-      perChunk: 60,
-      sway: 0.6,
-      colors: true,
-      place: (c) => {
-        for (let i = 0; i < 60; i++) {
-          const s = c.rng.range(0.8, 1.8);
-          const over = c.rng.chance(0.3);
-          const x = over ? c.rng.range(-12, 12) : c.sideX(9.2 + 0.6 * s, 60);
-          const y = over ? c.rng.range(9.5, 26) : c.rng.range(-0.5, 20);
-          c.add(x, y, c.d(), { rotY: c.rng.range(0, TAU), rotZ: c.rng.range(-0.15, 0.15), scale: s, color: c.rng.pick(BALLOON_COLS) });
-        }
-      },
-    });
-    // 2) Hediye kutusuna bağlı balon demetleri
-    const bunch = [part(PRIM.box, 0xff5a7a, { p: [0, 0.6, 0], s: [1.2, 1.2, 1.2] }), part(PRIM.box, 0xffe060, { p: [0, 0.6, 0], s: [1.24, 1.24, 0.22] }), part(PRIM.box, 0xffe060, { p: [0, 0.6, 0], s: [0.22, 1.24, 1.24] })];
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU;
-      const rr = i === 0 ? 0 : 0.9 + (i % 2) * 0.5;
-      const len = 4 + (i % 3) * 0.9;
-      const bx = Math.cos(a) * rr;
-      const bz = Math.sin(a) * rr;
-      bunch.push(part(PRIM.sphere, BALLOON_COLS[i % BALLOON_COLS.length], { p: [bx, 1.2 + len + 0.7, bz], s: [1.0, 1.2, 1.0] }));
-      const dx = bx;
-      const dz = bz;
-      const L = Math.hypot(dx, len, dz);
-      bunch.push(part(PRIM.cylLow, 0xe8e8f0, { p: [bx / 2, 1.2 + len / 2, bz / 2], r: [Math.atan2(dz, len), 0, -Math.atan2(dx, len)], s: [0.02, L, 0.02] }));
-    }
-    this.addKind({
-      name: 'balloonBunches',
-      geometry: merge(bunch),
-      material: kit.vcStandard({ roughness: 0.35 }),
-      perChunk: 6,
-      sway: 0.3,
-      place: (c) => {
-        const n = c.rng.int(2, 6);
-        for (let i = 0; i < n; i++) c.add(c.sideX(12, 45), -0.6, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.4) });
-      },
-    });
-    // 3) Kurdeleli hediye kutuları
-    this.addKind({
-      name: 'giftBoxes',
-      geometry: merge([
-        part(PRIM.box, 0xffffff, { p: [0, 0.5, 0], s: [1, 1, 1] }),
-        part(PRIM.box, 0xfff4c0, { p: [0, 0.5, 0], s: [1.03, 1.03, 0.18] }),
-        part(PRIM.box, 0xfff4c0, { p: [0, 0.5, 0], s: [0.18, 1.03, 1.03] }),
-        part(PRIM.torus, 0xfff4c0, { p: [-0.18, 1.1, 0], r: [0, Math.PI / 2, 0.5], s: 0.5 }),
-        part(PRIM.torus, 0xfff4c0, { p: [0.18, 1.1, 0], r: [0, Math.PI / 2, -0.5], s: 0.5 }),
-      ]),
-      material: kit.vcStandard({ roughness: 0.5 }),
-      perChunk: 8,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(3, 8);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.8, 2.2);
-          c.add(c.sideX(9.5 + s, 40), -0.6, c.d(), { rotY: c.rng.range(0, TAU), scale: s, color: c.rng.pick(BALLOON_COLS) });
-        }
-      },
-    });
-  }
-
-  buildLife() {
-    // Gökyüzüne yükselen serbest balonlar
-    this.riseN = 48;
-    this.risers = new THREE.InstancedMesh(this.balloonGeo, kit.vcStandard({ roughness: 0.3, emissive: 0x2a1a2a, emissiveIntensity: 0.4 }), this.riseN);
-    this.risers.frustumCulled = false;
-    this.risers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < this.riseN; i++) this.risers.setColorAt(i, _c.set(BALLOON_COLS[i % BALLOON_COLS.length]));
-    this.life.add(this.risers);
-    this.rise = new Float32Array(this.riseN * 5);
-    for (let i = 0; i < this.riseN; i++) this.respawnRiser(i, 0, true);
-  }
-
-  respawnRiser(i, camZ, initial = false) {
-    const o = i * 5;
-    const over = Math.random() < 0.4;
-    this.rise[o] = over ? (Math.random() - 0.5) * 20 : (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 40);
-    this.rise[o + 1] = initial ? Math.random() * 30 : over ? 9 + Math.random() * 4 : -2 + Math.random() * 4;
-    this.rise[o + 2] = camZ - 30 - Math.random() * 280;
-    this.rise[o + 3] = 1.2 + Math.random() * 1.8;
-    this.rise[o + 4] = Math.random() * TAU;
-  }
-
-  updateLife(dt, t, view) {
-    const camZ = view.camera.position.z;
-    const revealZ = this.uRevealZ.value - 20;
-    const R = this.rise;
-    for (let i = 0; i < this.riseN; i++) {
-      const o = i * 5;
-      R[o + 1] += R[o + 3] * dt;
-      if (R[o + 1] > 40 || R[o + 2] > camZ + 20 || R[o + 2] < camZ - 600) this.respawnRiser(i, camZ);
-      _p.set(R[o] + Math.sin(t * 0.8 + R[o + 4]) * 0.6, R[o + 1], R[o + 2]);
-      _e.set(0, R[o + 4], Math.sin(t * 1.3 + R[o + 4]) * 0.12);
-      _q.setFromEuler(_e);
-      _s.setScalar(R[o + 2] < revealZ ? 0 : 1.1);
-      _m.compose(_p, _q, _s);
-      this.risers.setMatrixAt(i, _m);
-    }
-    this.risers.instanceMatrix.needsUpdate = true;
   }
 }
 

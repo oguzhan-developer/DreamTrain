@@ -1567,6 +1567,94 @@
       1252
     ]
   },
+  "senlik_agac": {
+    "lods": 0,
+    "tris": [
+      1134
+    ]
+  },
+  "senlik_balon_a": {
+    "lods": 2,
+    "tris": [
+      8598,
+      2250,
+      474
+    ]
+  },
+  "senlik_balon_b": {
+    "lods": 2,
+    "tris": [
+      9602,
+      2270,
+      418
+    ]
+  },
+  "senlik_balon_c": {
+    "lods": 2,
+    "tris": [
+      9238,
+      2554,
+      546
+    ]
+  },
+  "senlik_balon_d": {
+    "lods": 2,
+    "tris": [
+      13638,
+      2994,
+      986
+    ]
+  },
+  "senlik_balon_e": {
+    "lods": 2,
+    "tris": [
+      13064,
+      2930,
+      660
+    ]
+  },
+  "senlik_bayrak": {
+    "lods": 0,
+    "tris": [
+      3730
+    ]
+  },
+  "senlik_cicek": {
+    "lods": 0,
+    "tris": [
+      634
+    ]
+  },
+  "senlik_kamp": {
+    "lods": 0,
+    "tris": [
+      7734
+    ]
+  },
+  "senlik_kemer": {
+    "lods": 0,
+    "tris": [
+      18228
+    ]
+  },
+  "senlik_minik": {
+    "lods": 0,
+    "tris": [
+      288
+    ]
+  },
+  "senlik_sisen": {
+    "lods": 0,
+    "tris": [
+      6656
+    ]
+  },
+  "senlik_tepeler": {
+    "lods": 0,
+    "tris": [
+      5142
+    ]
+  },
   "sinyal_diregi": {
     "lods": 0,
     "tris": [
