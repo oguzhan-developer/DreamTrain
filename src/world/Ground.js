@@ -27,6 +27,17 @@ float puff(vec2 q, float t) {
   return 0.62 * abs(2.0 * vnoise(q) - 1.0) + 0.38 * abs(2.0 * vnoise(q * 2.3 + 7.7) - 1.0);
 }
 
+// soğuyan lav ovası (desen 20): solda raya yakın, sağda uzak iki lav nehri. Dönen: x = kıyıya uzaklık (nehir içinde < 0),
+// y = nehir merkezine göre enine konum, z = yarı genişlik. JS eşi: lavaRivers()
+vec3 lavaRiver(vec2 w) {
+  float lx = -33.0 - 7.0 * sin(w.y * 0.017) - 3.5 * sin(w.y * 0.041 + 1.0);
+  float rx = 80.0 + 14.0 * sin(w.y * 0.011 + 2.0) + 5.0 * sin(w.y * 0.027);
+  float lw = 4.4 + 1.2 * sin(w.y * 0.029);
+  vec3 a = vec3(abs(w.x - lx) - lw, w.x - lx, lw);
+  vec3 b = vec3(abs(w.x - rx) - 6.5, w.x - rx, 6.5);
+  return a.x < b.x ? a : b;
+}
+
 float heightFn(float pat, vec2 w, float scale, float speed) {
   vec2 p = w * scale;
   int k = int(pat + 0.5);
@@ -42,6 +53,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   }
   if (k == 17) return puff(w * scale, 0.0) - 0.35; // şafak bulut denizi: kabarık tepeler (ayrıntı pattern'de)
   if (k == 8) return fbm(p * 0.6) - 0.3;
+  if (k == 20) return mix(-0.3, fbm(p * 0.7) - 0.3, smoothstep(0.0, 14.0, lavaRiver(w).x)); // lav ovası: nehir yatağı düz
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
 }
@@ -138,6 +150,11 @@ vec3 cloudSea(vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float t, vec3 em, 
   col = mix(col, c3, deep * 0.6);
   emissive = em * emStr * lit * smoothstep(0.35, 0.9, h);
   return col;
+}
+
+/** Lav rengi: 0 soğuk kabuk → 1 akkor. */
+vec3 lavaRamp(float k) {
+  return vec3(1.9, 0.16, 0.012) * smoothstep(0.12, 0.6, k) + vec3(1.1, 0.72, 0.14) * smoothstep(0.52, 1.0, k);
 }
 
 // Desen: rgb = albedo, emissive ayrı döner
@@ -282,6 +299,45 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(col, c3, brass);
     emissive = c3 * brass * 0.06;
     spec = 0.35 + brass * 0.4 + (1.0 - edge) * 0.35;
+  } else if (k == 20) { // soğuyan lav ovası: levha levha bazalt (c1, c2), kül örtüsü (c3), yama yama kor çatlaklar, lav nehirleri
+    float px = fwidth(w.x) + fwidth(w.y);
+    vec3 rv = lavaRiver(w);
+    float big = fbm(w * 0.021 + 5.0);
+    float mid = fbm(w * 0.17);
+    rv.x += (vnoise(w * 0.42) - 0.5) * 1.5 + (vnoise(w * 1.3) - 0.5) * 0.5; // girintili kıyı
+    if (rv.x < 0.6) { // akan lav: ortası akkor, üstünde sürüklenen kabuk levhaları, kıyıya doğru donar
+      vec2 q = vec2(rv.y, w.y + t * 1.7);
+      q += 1.3 * vec2(vnoise(q * 0.31 + t * 0.10), vnoise(q * 0.31 + 19.0));
+      vec2 v = voronoi(q * vec2(0.34, 0.21));
+      float edge = smoothstep(0.0, -2.6, rv.x);
+      float cool = vnoise(q * vec2(0.16, 0.07) + 3.0);
+      float crust = smoothstep(0.02, 0.22, v.y) * smoothstep(0.16 + 0.22 * edge, 0.40 + 0.22 * edge, cool + 0.3 * (1.0 - edge));
+      float heat = (0.44 + 0.34 * edge) * (0.74 + 0.42 * vnoise(q * vec2(1.3, 0.6))) * (1.0 - (0.86 - 0.12 * vnoise(q * 2.3)) * crust);
+      heat *= smoothstep(0.6, -0.5, rv.x);
+      col = c1 * 0.6;
+      emissive = lavaRamp(heat) * emStr;
+      spec = 0.3;
+    } else {
+      vec2 v = voronoi(w * 0.15 + mid * 0.9);
+      vec2 v2 = voronoi(w * 0.52 + mid * 1.6); // levhaların içindeki ince soğuma çatlakları
+      float ash = smoothstep(0.42, 0.66, big * 0.6 + mid * 0.45);
+      float seam = smoothstep(0.055 + px * 0.05, 0.0, v.y);
+      float lip = smoothstep(0.05, 0.09, v.y) * smoothstep(0.26, 0.10, v.y) * (1.0 - smoothstep(0.2, 0.8, px)); // levha kenarı ışık alır
+      float fine = smoothstep(0.05 + px * 0.10, 0.0, v2.y) * (1.0 - smoothstep(0.10, 0.45, px));
+      // halat lav: levhaların üstünde kıvrım kıvrım donmuş dalgalar
+      float grit = mix(vnoise(w * 2.6) * 0.6 + vnoise(w * 7.0) * 0.4, 0.5, smoothstep(0.08, 0.45, px));
+      float rope = sin(w.y * 2.2 + w.x * 0.7 + mid * 26.0) * (1.0 - smoothstep(0.25, 0.9, px));
+      col = mix(c1, c2, clamp(0.34 + (mid - 0.5) * 0.7 + rope * 0.22 + lip * 0.5 + (v2.x - 0.4) * 0.35 + (grit - 0.5) * 0.7, 0.0, 1.0));
+      col = mix(col, c3, ash * (0.40 + 0.5 * grit));
+      col *= (1.0 - seam * 0.78 * (1.0 - ash * 0.5)) * (1.0 - fine * 0.42 * (1.0 - ash * 0.7));
+      float hot = smoothstep(0.55, 0.70, fbm(w * 0.027 + 11.0)) + smoothstep(9.0, 0.0, rv.x) * 0.8;
+      hot *= smoothstep(7.0, 12.0, abs(w.x)) * (1.0 - ash * 0.7);
+      float pulse = 0.75 + 0.25 * sin(uTime * 0.9 + big * 40.0);
+      float core = smoothstep(0.05 + px * 0.04, 0.0, v.y);
+      emissive = lavaRamp(core * 0.72 * pulse) * min(hot, 1.0) * emStr;
+      emissive += em * col * (seam * hot * 1.2 + 1.5 * exp(-rv.x * 0.21)); // çatlağın ve nehrin yakınına vuran kor ışığı
+      spec = 0.35 * (1.0 - ash);
+    }
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -446,6 +502,16 @@ function fbm(x, y) {
   return v;
 }
 
+/** Desen 20 lav nehirleri (shader'daki lavaRiver ile aynı): en yakın nehrin merkezi, yarı genişliği ve kıyıya uzaklık. */
+export function lavaRiver(x, z) {
+  const lx = -33 - 7 * Math.sin(z * 0.017) - 3.5 * Math.sin(z * 0.041 + 1);
+  const rx = 80 + 14 * Math.sin(z * 0.011 + 2) + 5 * Math.sin(z * 0.027);
+  const lw = 4.4 + 1.2 * Math.sin(z * 0.029);
+  const a = { x: lx, half: lw, dist: Math.abs(x - lx) - lw };
+  const b = { x: rx, half: 6.5, dist: Math.abs(x - rx) - 6.5 };
+  return a.dist < b.dist ? a : b;
+}
+
 /**
  * Biyom zemininin dünya (x, z) noktasındaki yüksekliği; shader'daki fullHeight ile aynı (zamanla değişen
  * desenlerde t = 0 alınır, Rüya Kapısı'ndaki iki biyom karışımı hesaba katılmaz).
@@ -464,7 +530,10 @@ export function groundHeight(g, x, z) {
   else if (k === 6 || k === 14) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
   else if (k === 17) h = 0.62 * Math.abs(2 * vnoise(px, py) - 1) + 0.38 * Math.abs(2 * vnoise(px * 2.3 + 7.7, py * 2.3 + 7.7) - 1) - 0.35;
   else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
-  else if (k === 11) {
+  else if (k === 20) {
+    const s = Math.min(1, Math.max(0, lavaRiver(x, z).dist / 14));
+    h = -0.3 + (fbm(px * 0.7, py * 0.7)) * s * s * (3 - 2 * s);
+  } else if (k === 11) {
     const qx = Math.abs(fract(px * 0.25) - 0.5);
     const qy = Math.abs(fract(py * 0.25) - 0.5);
     h = (qx + qy) * 2 - 0.5;

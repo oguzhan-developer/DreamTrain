@@ -1,13 +1,22 @@
-// 9.9 VOLKANİK CAM DÜNYASI — karanlık, sıcak ve tehlikeli.
-// Görsel dil: parlak yüzlü obsidyen kayalar, altıgen bazalt sütunlar, rayların yanında akan lav nehirleri,
-// toprağı yaran magma çatlakları, kızıl gökyüzünde püsküren uzak volkanlar.
+// 9.9 VOLKANİK CAM DÜNYASI — soğumakta olan bir lav ovasının alacakaranlığı.
+// Kara cam ve altıgen bazalt, mor-gri göğün soğuk kenar ışığıyla okunur; ateş yalnız çatlaklarda, nehirlerde, şelalede ve ocakta.
+// Sahne Blender modelleriyle kurulur (tools/blender/volkan_yapi.py, volkan_doga.py → public/models/volkan_*.glb):
+// rayın üstünde bazalt kemer, lav şelalesi, dövmehane kalıntısı, sütun kayalıkları, obsidyen kuleler, halat lav, fumaroller,
+// kömür ağaçlar, gümüş kılıç otu; uzakta tüten yanardağ ve sırtlar. Lav nehirleri zemin deseninde akar (Ground.js, desen 20).
+// Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { modelGeo, shadeFar } from '../modelGeo.js';
+import { groundHeight, lavaRiver } from '../../world/Ground.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
 const { part, merge, PRIM } = kit;
 
-const GY = -0.8; // zemin yüksekliği (biomeConfig → volcano.ground.y)
+const GROUND = BIOMES.volcano.ground;
+const GY = GROUND.y; // zemin yüksekliği
+const FOG = BIOMES.volcano.palette.fogColor;
 const PI = Math.PI;
 const TAU = PI * 2;
 const OBS_A = 0x16121c;
@@ -17,6 +26,17 @@ const LAVA_HOT = 0xffd060;
 const LAVA = 0xff6a1a;
 const LAVA_DEEP = 0xff3a0a;
 const CRUST = 0x1a0806;
+
+// Blender paletiyle aynı adlar (tools/blender/volkan_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  bazalt: 0x5c5661, bazalt_ust: 0x8a828a, obsidyen: 0x2e2a38, kesme: 0x4c4652, kul: 0x968c8e, kukurt: 0xd8c08c,
+  komur: 0x38302f, tunc: 0xa8703c, gumus: 0xa9bdb6, gumus_koyu: 0x5b7a74, cicek: 0x9a3a56, tuy: 0x3b2f36,
+  lav: 0xffffff, kor: 0xff3c08,
+};
+// Işıyanlar: 'lav' üç kanalda da 1'i aşar → akan lav gölgelendiricisi (köşe rengi = sıcaklık); 'kor' yalnız kırmızıda aşar → sabit kor
+const GLOW = { lav: 4, kor: 2.6 };
+const mg = (name, o = {}) => modelGeo(name, COL, { mul: GLOW, ...o });
+const gy = (x, d) => groundHeight(GROUND, x, -d);
 
 // ------------------------------------------------------------------ yardımcılar
 const _qa = new THREE.Quaternion();
@@ -34,43 +54,16 @@ function seg(geo, color, a, b, w = 0.2, dz = w) {
   return part(geo, color, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [_ea.x, _ea.y, _ea.z], s: [w, len, dz] });
 }
 
-function glowMat(intensity, opts = {}) {
-  const m = kit.vcBasic(opts);
-  m.color.setScalar(intensity);
-  return m;
-}
-
-function disposeOwned(root) {
-  root.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
-  });
-}
-
 const smooth = (a, b, x) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
 
-// Lav akışı: BiomeBase.patch zincirine parça gölgelendirici ekler — parlaklık nehir boyunca dalgalanarak akar.
-const LAVA_GLSL = `
-  float fa = sin(vFlowP.z * 0.45 - uTime * 1.6 + sin(vFlowP.x * 1.1 + uTime * 0.7) * 1.4);
-  float fb = sin(vFlowP.z * 1.7 + vFlowP.x * 2.3 - uTime * 2.6);
-  diffuseColor.rgb *= 0.82 + 0.38 * fa + 0.18 * fb;`;
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (PI / 2 - 0.45) + jitter;
 
-function addFlow(material, key, glsl) {
-  const base = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    base(shader, renderer);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFlowP;')
-      .replace('#include <project_vertex>', 'vFlowP = position + iPos;\n#include <project_vertex>');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vFlowP;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${glsl}`);
-  };
-  material.customProgramCacheKey = () => `biomeProp:${key}`;
-}
+/** Geniş ayak izinin en alçak zemin noktası: etekler havada kalmaz. */
+const lowest = (x, d, r) => Math.min(gy(x, d), gy(x - r, d), gy(x + r, d), gy(x, d - r), gy(x, d + r));
 
 /** Uyarı kazıkları (şerit kenarlarında, ±1.3). */
 function warnStakes(k, color = 0xff3a1a, z = 1.0) {
@@ -85,535 +78,476 @@ function warnStakes(k, color = 0xff3a1a, z = 1.0) {
 
 const obsidianMat = (k) => k.cachedMaterial('volcano:obsidian', () => k.vcStandard({ roughness: 0.1, metalness: 0.6, flatShading: true }));
 
-// ------------------------------------------------------------------ prop geometrileri
-function obsidianGeometry(rnd) {
-  const p = [];
-  p.push(part(PRIM.dodeca, OBS_A, { p: [0, 0.9, 0], r: [rnd(), rnd() * 3, rnd()], s: [3.2, 2.6, 2.8] }));
-  p.push(part(PRIM.ico, OBS_B, { p: [1.6, 0.5, 0.6], r: [rnd(), rnd(), rnd()], s: [1.8, 1.4, 1.6] }));
-  p.push(part(PRIM.ico, 0x100c14, { p: [-1.4, 0.4, -0.5], r: [rnd(), rnd(), rnd()], s: [1.5, 1.1, 1.4] }));
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + rnd() * 0.5;
-    const h = 2.2 + rnd() * 1.8;
-    p.push(part(PRIM.octa, i % 2 ? OBS_C : 0x3a1420, { p: [Math.cos(a) * 0.8, 1.2 + h * 0.3, Math.sin(a) * 0.7], r: [Math.sin(a) * 0.45, rnd(), -Math.cos(a) * 0.45], s: [0.55, h, 0.55] }));
-  }
-  return merge(p);
+// ------------------------------------------------------------------ gölgelendiriciler
+const NOISE_GLSL = /* glsl */ `
+float vHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vHash(i), vHash(i + vec2(1, 0)), f.x), mix(vHash(i + vec2(0, 1)), vHash(i + vec2(1, 1)), f.x), f.y); }`;
+
+// Akan lav: p.x enine, p.y akış boyunca (metre). Zemindeki nehirle aynı renk rampası (Ground.js lavaRamp).
+const LAVA_GLSL = /* glsl */ `
+vec3 vRamp(float k) { return vec3(1.9, 0.16, 0.012) * smoothstep(0.12, 0.6, k) + vec3(1.1, 0.72, 0.14) * smoothstep(0.52, 1.0, k); }
+vec3 vLava(vec2 p, float heat, float t) {
+  vec2 q = vec2(p.x, p.y - t * 2.4);
+  q.x += 0.7 * vNoise(q * 0.45);
+  float a = vNoise(q * vec2(1.5, 0.34));
+  float b = vNoise(q * vec2(3.4, 0.8) + 7.0);
+  float crust = smoothstep(0.50, 0.74, a * 0.66 + b * 0.42) * (1.35 - heat);
+  return vRamp(heat * (0.72 + 0.34 * b) * (1.0 - crust)) * 1.5;
+}`;
+
+/**
+ * Biyomun ortak malzemesi: soğuk gök kenar ışığı, en yakın lav nehrinden yüzlere vuran kor ışığı, akan 'lav' yuvası ve
+ * (cam > 0 ise) ortam haritası olmadan gök yansıması.
+ */
+function volcMat(uTime, { rim = 0.42, fill = 0.12, glass = 0, river = true, ...opts } = {}) {
+  const mat = kit.vcStandard({ roughness: glass ? 0.16 : 0.82, metalness: 0, ...opts });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uVTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
+      .replace('#include <project_vertex>', 'vObj = position;\n#include <project_vertex>');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uVTime;\nvarying vec3 vObj;\n${NOISE_GLSL}\n${LAVA_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float gOn = step(1.001, vColor.r);
+  float gLava = step(1.001, vColor.b);
+  diffuseColor.rgb *= 1.0 - gOn;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  reflectedLight.directSpecular *= ${glass ? '0.3' : '1.0'};`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 wN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  vec3 wRel = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+  vec3 wP = cameraPosition + wRel;
+  vec3 wV = normalize(wRel);
+  vec3 glow = vec3(0.0);
+  if (gOn > 0.5) glow = gLava > 0.5 ? vLava(vec2(vObj.x, vObj.z - vObj.y), vColor.r * 0.25, uVTime) : vColor.rgb * (0.82 + 0.18 * sin(uVTime * 1.7 + vObj.y * 2.0 + vObj.x));
+  float rimK = pow(1.0 - abs(dot(wN, wV)), 3.0) * (0.35 + 0.65 * clamp(wN.y * 0.5 + 0.5, 0.0, 1.0));
+  vec3 lit = diffuseColor.rgb * ${fill.toFixed(3)} + vec3(0.42, 0.44, 0.66) * ${rim.toFixed(3)} * rimK;
+${river ? `
+  // en yakın lav nehrinin kor ışığı (Ground.js lavaRiver ile aynı eğriler)
+  float lx = -33.0 - 7.0 * sin(wP.z * 0.017) - 3.5 * sin(wP.z * 0.041 + 1.0);
+  float rx = 80.0 + 14.0 * sin(wP.z * 0.011 + 2.0) + 5.0 * sin(wP.z * 0.027);
+  float dl = lx - wP.x; float dr = rx - wP.x;
+  float dn = abs(dl) < abs(dr) ? dl : dr;
+  float hy = max(wP.y - ${GY.toFixed(2)}, 0.0);
+  vec3 toL = normalize(vec3(dn, -hy - 0.4, 0.0));
+  float lam = max(dot(wN, toL) * 0.75 + 0.25, 0.0);
+  lit += (diffuseColor.rgb + 0.02) * vec3(3.4, 0.85, 0.16) * ${glass ? '0.4 * ' : ''}lam * exp(-max(length(vec2(dn, hy)) - 6.0, 0.0) * 0.085);
+  // yerden seken sıcaklık
+  lit += diffuseColor.rgb * vec3(0.9, 0.26, 0.10) * (0.5 - 0.5 * wN.y) * exp(-hy * 0.10);` : ''}
+${glass ? `
+  vec3 wR = reflect(wV, wN);
+  float fr = 0.05 + 0.95 * pow(1.0 - abs(dot(wN, wV)), 4.0);
+  vec3 sky = mix(vec3(0.24, 0.13, 0.17), vec3(0.11, 0.12, 0.22), smoothstep(-0.02, 0.45, wR.y));
+  sky += vec3(1.3, 0.42, 0.15) * pow(max(dot(wR, normalize(vec3(-0.3, 0.14, -1.0))), 0.0), 26.0);
+  sky = mix(sky, vec3(0.20, 0.06, 0.03), smoothstep(0.0, -0.35, wR.y));
+  lit += sky * (fr * ${(glass * 0.75).toFixed(2)} + 0.13);` : ''}
+  totalEmissiveRadiance += mix(lit, glow, gOn);`);
+  };
+  mat.customProgramCacheKey = () => `volc:${rim},${fill},${glass},${river}`;
+  return mat;
 }
 
-function basaltGeometry(rnd) {
-  const hex = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
-  const cells = [[0, 0, 1]];
-  for (let k = 0; k < 6; k++) {
-    const a = PI / 6 + (k * PI) / 3;
-    cells.push([Math.sin(a) * 0.87, Math.cos(a) * 0.87, 0.7]);
-    cells.push([Math.sin(a) * 1.73, Math.cos(a) * 1.73, 0.4]);
-    cells.push([Math.sin((k * PI) / 3) * 1.5, Math.cos((k * PI) / 3) * 1.5, 0.45]);
-  }
-  const cols = [0x2a2428, 0x342c30, 0x221c20, 0x3a3034];
-  const p = [];
-  for (const [x, z, f] of cells) {
-    if (f < 1 && rnd() < 0.22) continue;
-    const h = (2 + rnd() * 3) * (0.5 + f) + rnd();
-    p.push(part(hex, cols[Math.floor(rnd() * cols.length)], { p: [x, h / 2, z], s: [0.97, h, 0.97] }));
-    p.push(part(hex, 0x4a3e40, { p: [x, h + 0.04, z], r: [rnd() * 0.12, 0, rnd() * 0.12], s: [0.92, 0.1, 0.92] }));
-  }
-  hex.dispose();
-  return merge(p);
-}
-
-function lavaRiverGeometry(rnd) {
-  const p = [];
-  const SEG = 14;
-  const L = 3;
-  for (let i = 0; i < SEG; i++) {
-    const z0 = (i - SEG / 2) * L - 0.3;
-    const z1 = z0 + L + 0.6;
-    const x0 = Math.sin(i * 0.45) * 1.6;
-    const x1 = Math.sin((i + 1) * 0.45) * 1.6;
-    p.push(seg(PRIM.box, CRUST, [x0, -0.06, z0], [x1, -0.06, z1], 4.4, 0.08));
-    p.push(seg(PRIM.box, LAVA_DEEP, [x0, 0, z0], [x1, 0, z1], 3.2, 0.1));
-    p.push(seg(PRIM.box, LAVA_HOT, [x0, 0.04, z0], [x1, 0.04, z1], 1.6, 0.1));
-    if (rnd() < 0.55) p.push(part(PRIM.ico, 0x2a0c08, { p: [x0 + (rnd() - 0.5) * 1.8, 0.08, z0 + L / 2], r: [0, rnd() * 3, 0], s: [0.8, 0.16, 1.0] }));
-    if (rnd() < 0.5) p.push(part(PRIM.dodeca, 0x120808, { p: [x0 + (rnd() < 0.5 ? -1 : 1) * 2.3, 0.2, z0 + rnd() * L], s: [0.9, 0.6, 0.9] }));
-  }
-  return merge(p);
-}
-
-function magmaCrackGeometry(rnd) {
-  const p = [];
-  let x = 0;
-  let z = -6;
-  for (let i = 0; i < 8; i++) {
-    const nx = (rnd() - 0.5) * 1.4;
-    const nz = z + 1.2 + rnd() * 0.6;
-    p.push(seg(PRIM.box, CRUST, [x, 0.02, z], [nx, 0.02, nz], 0.9, 0.14));
-    p.push(seg(PRIM.box, LAVA, [x, 0.07, z], [nx, 0.07, nz], 0.32, 0.1));
-    p.push(seg(PRIM.box, LAVA_HOT, [x, 0.09, z], [nx, 0.09, nz], 0.12, 0.1));
-    if (rnd() < 0.45) {
-      const bx = nx + (rnd() < 0.5 ? -1 : 1) * (0.8 + rnd() * 0.8);
-      const bz = nz + 0.6 + rnd() * 0.6;
-      p.push(seg(PRIM.box, CRUST, [nx, 0.02, nz], [bx, 0.02, bz], 0.5, 0.12));
-      p.push(seg(PRIM.box, LAVA, [nx, 0.07, nz], [bx, 0.07, bz], 0.14, 0.1));
+/** Duman öbeği geometrisi: her duman topu kameraya dönen bir kare; konumu ve evresi köşe özniteliğinde. */
+function smokeGeo(n) {
+  const pos = [];
+  const seed = [];
+  const idx = [];
+  for (let i = 0; i < n; i++) {
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(x, y, 0);
+      seed.push(i / n, (i * 0.618) % 1, (i * 0.381 + 0.2) % 1);
     }
-    x = nx;
-    z = nz;
+    const b = i * 4;
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
-  return merge(p);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aPuff', new THREE.Float32BufferAttribute(seed, 3));
+  g.setIndex(idx);
+  return g;
 }
 
-// Orta mesafe volkan konisi: yarıçap(y) = 20 - 16.4 * y / 22
-const VR = (y) => 20 - (16.4 * y) / 22;
-function coneGeometry(rnd) {
-  const cone = new THREE.CylinderGeometry(0.18, 1, 1, 10, 3);
-  const p = [part(cone, 0x1c1214, { p: [0, 11, 0], s: [20, 22, 20] })];
-  p.push(part(PRIM.torus, 0x2a1a1a, { p: [0, 22, 0], r: [PI / 2, 0, 0], s: [7.4, 7.4, 4] }));
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + rnd();
-    const r = 17 + rnd() * 5;
-    p.push(part(PRIM.dodeca, i % 2 ? OBS_A : 0x2a1c20, { p: [Math.cos(a) * r, 1, Math.sin(a) * r], s: [3 + rnd() * 3, 2 + rnd() * 3, 3 + rnd() * 3] }));
-  }
-  cone.dispose();
-  return merge(p);
-}
-
-function coneGlowGeometry() {
-  const p = [part(PRIM.cyl, LAVA, { p: [0, 21.9, 0], s: [6.6, 0.3, 6.6] }), part(PRIM.cyl, LAVA_HOT, { p: [0, 22.0, 0], s: [3.6, 0.3, 3.6] })];
-  const angles = [0.3, 1.4, 2.6, 3.9, 5.1];
-  angles.forEach((a, i) => {
-    const y1 = 6 + (i % 3) * 2.5;
-    const r0 = VR(21.6) + 0.25;
-    const r1 = VR(y1) + 0.25;
-    p.push(seg(PRIM.box, i % 2 ? LAVA : LAVA_DEEP, [Math.sin(a) * r0, 21.6, Math.cos(a) * r0], [Math.sin(a) * r1, y1, Math.cos(a) * r1], 1.4, 1.4));
-    p.push(seg(PRIM.box, LAVA_HOT, [Math.sin(a) * (r0 + 0.3), 21.4, Math.cos(a) * (r0 + 0.3)], [Math.sin(a) * (r1 + 0.3), y1 + 3, Math.cos(a) * (r1 + 0.3)], 0.6, 0.6));
+/**
+ * Yükselen duman: topaklar dipten doğar, büyüyerek ve rüzgârla yana yatarak yükselir, tepede dağılır; dibi kor ışığıyla aydınlanır.
+ * @param {{h:number, r0:number, r1:number, drift:number, speed:number, alpha:number, lo:number, hi:number, glow:number, far?:boolean}} o metre
+ */
+function smokeMaterial(uTime, o) {
+  const c = (h) => new THREE.Color(h).toArray().map((v) => v.toFixed(4)).join(', ');
+  const f = (v) => v.toFixed(4);
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uVTime: uTime, uFade: { value: 1 } },
+    vertexShader: `
+#include <common>
+attribute vec3 aPuff;
+uniform float uVTime;
+varying vec2 vQ; varying vec4 vS; varying float vD;
+void main() {
+#ifdef USE_INSTANCING
+  mat4 im = modelMatrix * instanceMatrix;
+#else
+  mat4 im = modelMatrix;
+#endif
+  vec3 origin = im[3].xyz;
+  float sc = length(im[1].xyz);
+  float u = fract(aPuff.x + uVTime * ${f(o.speed)} + origin.x * 0.013);
+  float s = (${f(o.r0)} + (${f(o.r1)} - ${f(o.r0)}) * pow(u, 0.75)) * (0.8 + 0.4 * aPuff.y);
+  float sw = sin(aPuff.z * 40.0) * s * 0.5;
+  vec3 p = origin + sc * vec3(${f(o.drift)} * u * u + sw, ${f(o.h)} * u, cos(aPuff.y * 40.0) * s * 0.4);
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  float a = aPuff.y * 6.28 + uVTime * (aPuff.z - 0.5) * 0.25;
+  vQ = position.xy;
+  mv.xy += mat2(cos(a), -sin(a), sin(a), cos(a)) * position.xy * s * sc;
+  vS = vec4(u, aPuff.y * 17.0, a, smoothstep(0.0, 0.07, u) * pow(1.0 - u, 0.8));
+  vD = length(mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: `
+#include <common>
+uniform float uVTime; uniform float uFade;
+varying vec2 vQ; varying vec4 vS; varying float vD;
+${NOISE_GLSL}
+void main() {
+  float r = length(vQ);
+  float n = vNoise(vQ * 1.7 + vS.y + uVTime * 0.05) * 0.62 + vNoise(vQ * 4.3 - vS.y) * 0.38;
+  float a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.9) * vS.w * ${f(o.alpha)} * uFade;
+  if (a < 0.004) discard;
+  // ekranda yukarı yön: topağın üstü açık, altı koyu ve kızıl
+  float up = clamp((mat2(cos(vS.z), -sin(vS.z), sin(vS.z), cos(vS.z)) * vQ).y * 0.5 + 0.5 + (n - 0.5) * 0.6, 0.0, 1.0);
+  vec3 col = mix(vec3(${c(o.lo)}), vec3(${c(o.hi)}), up);
+  col += vec3(1.5, 0.30, 0.05) * ${f(o.glow)} * exp(-vS.x * 7.0) * (1.2 - up);
+  ${o.far ? '' : `a *= smoothstep(2.0, 9.0, vD);
+  col = mix(col, vec3(${c(FOG)}), 1.0 - exp(-pow(vD * ${f(BIOMES.volcano.palette.fogDensity)}, 2.0)));`}
+  gl_FragColor = vec4(col, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
   });
-  return merge(p);
 }
 
-function glassGeometry(rnd) {
-  const p = [];
-  const cols = [0x6a1a2a, 0x2a0812, 0x8a2a1a, 0x4a0e1e];
-  for (let i = 0; i < 7; i++) {
-    const a = rnd() * TAU;
-    const r = i === 0 ? 0 : 0.4 + rnd() * 0.7;
-    const h = i === 0 ? 3.4 : 1.2 + rnd() * 2;
-    const tilt = i === 0 ? 0 : 0.25 + rnd() * 0.35;
-    p.push(part(PRIM.octa, cols[i % cols.length], { p: [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], r: [Math.sin(a) * tilt, rnd() * 3, -Math.cos(a) * tilt], s: [0.6 + rnd() * 0.3, h, 0.6 + rnd() * 0.3] }));
-  }
-  return merge(p);
-}
+const LANDMARKS = ['arch', 'forge', 'falls', 'columns', 'arch', 'forge', 'falls', 'columns', 'spires'];
 
 // ------------------------------------------------------------------ biyom
 export default class VolcanoBiome extends BiomeVisual {
   static id = 'volcano';
 
+  /** Chunk başına en çok bir büyük yapı; hepsi aynı kararı okur, art arda aynısı gelmez. */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    let what = c.rng.pick(LANDMARKS);
+    if (what === this._mark?.what) what = LANDMARKS[(LANDMARKS.indexOf(what) + 1) % 4];
+    const d = c.start + c.len * c.rng.range(0.3, 0.7);
+    const m = { start: c.start, what, d, x: 0, y: 0, rotY: 0, scale: 1, r: 0 };
+    if (what === 'arch') {
+      m.y = Math.min(gy(-14, d), gy(14, d)) - 0.2;
+    } else if (what === 'falls') { // şelalenin dili soldaki nehirde biter
+      m.x = lavaRiver(-33, -d).x - 19.5;
+      m.rotY = PI / 2;
+      m.y = Math.max(gy(m.x + 6, d), gy(m.x + 10, d), GY - 0.4) - 0.1;
+      m.r = 21;
+    } else {
+      const side = what === 'forge' ? 1 : c.side(); // dövmehane iki nehrin arasında, sağda
+      const far = { forge: [34, 44], columns: [27, 44], spires: [21, 32] }[what];
+      m.x = side > 0 ? c.rng.range(far[0], far[1]) : lavaRiver(-33, -d).x - c.rng.range(20, 30);
+      m.scale = c.rng.range(0.95, 1.15);
+      m.rotY = what === 'spires' ? c.rng.range(0, TAU) : faceTrack(m.x, c.rng.range(-0.25, 0.25));
+      m.y = lowest(m.x, d, 7) - (what === 'forge' ? 0 : 0.2);
+      m.r = { forge: 18, columns: 13, spires: 8 }[what];
+    }
+    this._mark = m;
+    return m;
+  }
+
+  /** Nesne (yarıçap r) büyük yapıya, lav nehirlerine ve bu chunk'a daha önce konanlara çarpmıyor mu? Boşsa yeri ayırır. */
+  isFree(c, x, d, r) {
+    const m = this.landmark(c);
+    if (m.r && Math.hypot(x - m.x, d - m.d) < m.r + r) return false;
+    if (m.what === 'arch' && Math.abs(x) < 23 + r && Math.abs(d - m.d) < 9 + r) return false;
+    if (lavaRiver(x, -d).dist < r * 0.8 + 1.2) return false;
+    if (this._spots?.start !== c.start) this._spots = Object.assign([], { start: c.start });
+    if (this._spots.some((p) => Math.hypot(x - p[0], d - p[1]) < (r + p[2]) * 0.85)) return false;
+    this._spots.push([x, d, r]);
+    return true;
+  }
+
   buildProps() {
-    const r = Math.random;
+    const vm = (o) => volcMat(this.uTime, o);
+    const mark = (name, model, o = {}) =>
+      this.addKind({
+        name,
+        geometry: mg(model),
+        material: vm(o),
+        perChunk: 1,
+        place: (c) => {
+          const m = this.landmark(c);
+          if (m.what === name) c.add(m.x, m.y, m.d, { rotY: m.rotY, scale: m.scale });
+        },
+      });
 
-    // 1) Obsidyen kayalar — koyu, parlak, çok yüzlü
+    // 1) Büyük yapılar (chunk başına en çok biri)
+    mark('arch', 'volkan_kemer');
+    mark('falls', 'volkan_selale');
+    mark('forge', 'volkan_kale', { rim: 0.6, fill: 0.2 });
+    mark('columns', 'volkan_sutun');
+
+    /** Dağınık tür: yer bulursa zemine oturtur. o.r: birim ölçekte ayak izi yarıçapı, o.sink: gömülme payı */
+    const scatter = (name, model, o) =>
+      this.addKind({
+        name,
+        geometry: mg(model, { lod: o.lod ?? 0, colors: o.colors ?? {} }),
+        material: vm(o.mat),
+        perChunk: o.n[1],
+        sway: o.sway || 0,
+        place: (c) => {
+          const n = c.rng.int(o.n[0], o.n[1]);
+          for (let i = 0; i < n; i++) {
+            const x = c.sideX(o.x[0], o.x[1]);
+            const d = c.d();
+            const s = Math.min(c.rng.range(o.s[0], o.s[1]), (Math.abs(x) - 9) / o.r);
+            if (s < o.s[0] * 0.6 || !this.isFree(c, x, d, o.r * s)) continue;
+            c.add(x, lowest(x, d, o.r * s * 0.5) - (o.sink ?? 0.1) * s, d, { rotY: c.rng.range(0, TAU), scale: s, sy: s * c.rng.range(0.9, 1.15) });
+          }
+        },
+      });
+
+    // 2) Obsidyen: tek başına kuleler (yakın), uzak öbekler, jilet gibi kırıklar
     this.addKind({
-      name: 'obsidianRocks',
-      geometry: obsidianGeometry(r),
-      material: kit.vcStandard({ roughness: 0.1, metalness: 0.6, flatShading: true }),
-      perChunk: 16,
+      name: 'spires',
+      geometry: mg('volkan_obsidyen'),
+      material: vm({ glass: 1, rim: 0.3 }),
+      perChunk: 2,
       place: (c) => {
-        for (let i = 0; i < 14; i++) {
-          const x = c.sideX(10.5, 85);
-          const near = Math.abs(x) < 17;
-          c.add(x, GY - 0.25, c.d(), { rotY: c.rng.range(0, TAU), scale: near ? c.rng.range(0.45, 1.0) : c.rng.range(0.8, 2.4) });
-        }
+        const m = this.landmark(c);
+        if (m.what === 'spires') c.add(m.x, m.y - 0.3, m.d, { rotY: m.rotY, scale: m.scale * 1.15 });
+        const x = c.sideX(20, 48);
+        const d = c.d();
+        const s = c.rng.range(0.45, 0.8);
+        if (this.isFree(c, x, d, 5 * s)) c.add(x, lowest(x, d, 2) - 0.3, d, { rotY: c.rng.range(0, TAU), scale: s });
       },
     });
+    scatter('spiresFar', 'volkan_obsidyen', { lod: 1, n: [1, 3], x: [52, 130], s: [0.8, 1.7], r: 5, sink: 0.4, mat: { glass: 1, rim: 0.3 } });
+    scatter('shards', 'volkan_cam', { n: [2, 5], x: [11.5, 34], s: [0.6, 1.3], r: 1.6, sink: 0.08, mat: { glass: 1, rim: 0.3 } });
 
-    // 2) Altıgen bazalt sütun kümeleri
+    // 3) Bazalt: alçak sütun kümeleri, uzak sütun kayalıkları, bloklar, halat lav
+    scatter('stubs', 'volkan_sutun_k', { n: [2, 4], x: [13, 40], s: [0.7, 1.5], r: 3.4, sink: 0.15 });
+    scatter('cliffsFar', 'volkan_sutun', { lod: 1, n: [1, 3], x: [60, 150], s: [0.9, 2.0], r: 10, sink: 0.6 });
+    scatter('rocks', 'volkan_kaya', { colors: { bazalt: 0x433d47 }, n: [2, 6], x: [12.5, 75], s: [0.35, 1.3], r: 3, sink: 0.15 });
+    scatter('ropes', 'volkan_halat', { colors: { bazalt: 0x453f49 }, n: [2, 4], x: [13.5, 42], s: [0.7, 1.4], r: 3, sink: 0.12 });
+
+    // 4) Bitkiler: kömür ağaçlar ve külde yetişen gümüş kılıç otu
+    scatter('trees', 'volkan_agac', { n: [2, 4], x: [15, 46], s: [0.6, 1.1], r: 2.2, sink: 0.1, mat: { rim: 0.5, fill: 0.2 } });
+    scatter('silver', 'volkan_kilicotu', { n: [3, 8], x: [10.6, 28], s: [0.7, 1.35], r: 1.3, sink: 0.03, sway: 0.3, mat: { side: THREE.DoubleSide, rim: 0.2, fill: 0.2 } });
+
+    // 5) Fumaroller ve dumanları (aynı konumlar)
+    const vents = [];
     this.addKind({
-      name: 'basaltColumns',
-      geometry: basaltGeometry(r),
-      material: kit.vcStandard({ roughness: 0.85, metalness: 0.05, flatShading: true }),
-      perChunk: 8,
-      place: (c) => {
-        const n = c.rng.int(3, 7);
-        for (let i = 0; i < n; i++) {
-          const x = c.sideX(12.5, 75);
-          c.add(x, GY - 0.3, c.d(), { rotY: c.rng.range(0, TAU), scale: Math.abs(x) < 20 ? c.rng.range(0.7, 1.2) : c.rng.range(1, 2.2) });
-        }
-      },
-    });
-
-    // 3) Rayın iki yanında akan lav nehirleri (akış gölgelendiricili)
-    const rivers = this.addKind({
-      name: 'lavaRivers',
-      geometry: lavaRiverGeometry(r),
-      material: glowMat(2.3),
+      name: 'vents',
+      geometry: mg('volkan_fumarol', { colors: { bazalt: 0x4a444e } }),
+      material: vm(),
       perChunk: 3,
       place: (c) => {
+        vents.length = 0;
         const n = c.rng.int(1, 3);
         for (let i = 0; i < n; i++) {
-          const s = c.rng.chance(0.5) ? -1 : 1;
-          c.add(s * c.rng.range(12.8, 22), GY + 0.25, c.start + ((i + 0.5) / n) * c.len, { rotY: c.rng.chance(0.5) ? 0 : PI, scale: c.rng.range(0.9, 1.15) });
+          const x = c.sideX(15, 58);
+          const d = c.d();
+          const s = c.rng.range(0.7, 1.5);
+          if (!this.isFree(c, x, d, 3.4 * s)) continue;
+          const y = lowest(x, d, 2.6 * s) - 0.05;
+          c.add(x, y, d, { rotY: c.rng.range(0, TAU), scale: s });
+          vents.push([x, y + 2.7 * s, d, s]);
         }
       },
     });
-    addFlow(rivers.mesh.material, 'lava', LAVA_GLSL);
-
-    // 4) Toprağı yaran magma çatlakları
-    const cracks = this.addKind({
-      name: 'magmaCracks',
-      geometry: magmaCrackGeometry(r),
-      material: glowMat(2.0),
-      perChunk: 6,
-      place: (c) => {
-        const n = c.rng.int(3, 6);
-        for (let i = 0; i < n; i++) c.add(c.sideX(15, 50), GY + 0.2, c.d(), { rotY: c.rng.range(-0.3, 0.3) + (c.rng.chance(0.5) ? PI : 0), scale: c.rng.range(0.8, 1.5) });
-      },
-    });
-    addFlow(cracks.mesh.material, 'lava', LAVA_GLSL);
-
-    // 5) Orta mesafe volkan konileri + 6) krater ve lav damarları (aynı konumlar)
-    const coneSpots = [];
     this.addKind({
-      name: 'volcanoCones',
-      geometry: coneGeometry(r),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 1,
+      name: 'fumes',
+      geometry: hasModel('volkan_fumarol') ? smokeGeo(9) : new THREE.BufferGeometry(),
+      material: smokeMaterial(this.uTime, { h: 11, r0: 0.45, r1: 2.6, drift: 4, speed: 0.07, alpha: 0.42, lo: 0x4a3a40, hi: 0xa89ca6, glow: 0.8 }),
+      perChunk: 3,
       place: (c) => {
-        coneSpots.length = 0;
-        if (!c.rng.chance(0.7)) return;
-        const t = { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.7, 1.35) };
-        const x = c.sideX(75, 160);
-        const d = c.d();
-        if (c.add(x, GY - 1.5, d, t)) coneSpots.push([x, GY - 1.5, d, t]);
+        for (const [x, y, d, s] of vents) c.add(x, y, d, { scale: s });
       },
-    });
-    this.addKind({
-      name: 'craterGlow',
-      geometry: coneGlowGeometry(),
-      material: glowMat(2.6),
-      perChunk: 1,
-      place: (c) => {
-        for (const [x, y, d, t] of coneSpots) c.add(x, y, d, t);
-      },
-    });
-
-    // 7) Volkanik cam kristalleri — yarı saydam, içten kızıl parlayan
-    this.addKind({
-      name: 'glassShards',
-      geometry: glassGeometry(r),
-      material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85, emissive: 0x4a0a04, emissiveIntensity: 0.9, flatShading: true }),
-      perChunk: 6,
-      place: (c) => {
-        const n = c.rng.int(2, 6);
-        for (let i = 0; i < n; i++) c.add(c.sideX(11.5, 55), GY - 0.1, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.8, 2.1) });
-      },
-    });
+    }).mesh.renderOrder = 3;
   }
 
   buildFar() {
-    const rnd = Math.random;
+    const basic = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    const light = { base: 0.4, sun: [-0.45, 0.55, -0.1] };
+    const farLava = { lav: 0xff7a22, kor: 0xff4208 };
+
+    // Tüten yanardağlar: kızıl krater halesi ve duman sütunu
     this.farHalos = [];
-    this.farPlumes = [];
-
-    // 1) Sıradağ silüetleri (rayla paralel)
-    const ridge = [];
-    for (let i = 0; i < 16; i++) {
-      const h = 40 + rnd() * 90;
-      ridge.push(part(PRIM.coneLow, i % 2 ? 0x1e0c0e : 0x2a1214, { p: [(i - 8) * 26 + rnd() * 10, h / 2 - 10, rnd() * 20], r: [0, rnd(), 0], s: [50 + rnd() * 30, h, 40] }));
-    }
-    const ridgeGeo = merge(ridge);
-    const ridgeMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    for (let i = 0; i < 4; i++) {
-      const side = i % 2 ? 1 : -1;
-      const m = new THREE.Mesh(ridgeGeo, ridgeMat);
-      m.position.set(side * (330 + rnd() * 60), GY - 6, -380 - Math.floor(i / 2) * 400);
-      m.rotation.y = side * (PI / 2);
-      this.addFar(m, { parallax: 0.02, zMin: -1000, zMax: -200 });
-    }
-
-    // 2) Püsküren uzak volkanlar: kızgın krater, lav damarları, duman sütunu, krater parıltısı
-    const cone = new THREE.CylinderGeometry(0.14, 1, 1, 12, 2);
-    const body = merge([part(cone, 0x1a0a0c, { p: [0, 70, 0], s: [90, 140, 90] }), part(PRIM.torus, 0x2a1010, { p: [0, 140, 0], r: [PI / 2, 0, 0], s: [26, 26, 10] })]);
-    cone.dispose();
-    const lavaParts = [part(PRIM.cyl, LAVA_HOT, { p: [0, 139.5, 0], s: [22, 2, 22] })];
-    const R = (y) => 90 - (77.4 * y) / 140;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.3;
-      const y1 = 30 + (i % 3) * 20;
-      lavaParts.push(seg(PRIM.box, i % 2 ? LAVA : LAVA_DEEP, [Math.sin(a) * (R(138) + 1), 138, Math.cos(a) * (R(138) + 1)], [Math.sin(a) * (R(y1) + 1), y1, Math.cos(a) * (R(y1) + 1)], 4, 4));
-    }
-    const lavaGeo = merge(lavaParts);
-    const plumeGeo = merge(Array.from({ length: 9 }, (_, i) => part(PRIM.sphereLow, i % 2 ? 0x2a1616 : 0x3a2220, { p: [(rnd() - 0.5) * 20 + i * 4, 160 + i * 22, (rnd() - 0.5) * 20], s: 30 + i * 9 })));
-    const bodyMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const lavaMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    lavaMat.color.setScalar(2.6);
-    const plumeMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.6, depthWrite: false });
-    for (let i = 0; i < 3; i++) {
+    this.plumes = [];
+    const smoke = smokeMaterial(this.uTime, { h: 250, r0: 13, r1: 78, drift: 150, speed: 0.012, alpha: 0.72, lo: 0x2c2028, hi: 0x6c5a68, glow: 0.45, far: true });
+    const puffs = smokeGeo(30);
+    for (const [x, z, s, mix, rot] of [[-250, -560, 1, 0.2, 0.5], [330, -840, 1.05, 0.42, 2.3]]) {
       const g = new THREE.Group();
-      const plume = new THREE.Mesh(plumeGeo, plumeMat);
-      g.add(new THREE.Mesh(body, bodyMat), new THREE.Mesh(lavaGeo, lavaMat), plume);
-      const h = kit.halo(0xff5a1a, 200, 0.55);
+      if (hasModel('volkan_yanardag')) g.add(new THREE.Mesh(shadeFar(mg('volkan_yanardag', { colors: farLava, mul: { lav: 2.6, kor: 1.5 } }), FOG, mix, light), basic));
+      const h = kit.halo(0xff5a1e, 190, 0.5);
       h.position.set(0, 150, 0);
-      g.add(h);
-      const side = i % 2 ? -1 : 1;
-      g.position.set(side * (260 + rnd() * 160), GY - 8, -450 - i * 170);
-      g.scale.setScalar(0.8 + rnd() * 0.5);
-      this.addFar(g, { parallax: 0.02, zMin: -1000, zMax: -300 });
+      const p = new THREE.Mesh(puffs, smoke);
+      p.position.y = 134;
+      p.frustumCulled = false;
+      p.renderOrder = 1;
+      g.add(h, p);
+      g.position.set(x, GY - 6, z);
+      g.rotation.y = rot;
+      g.scale.setScalar(s);
+      this.addFar(g, { parallax: 0.006, zMin: -1000, zMax: -420 });
       this.farHalos.push(h);
-      this.farPlumes.push(plume);
+    }
+
+    // Dağ sırtları (rayla kabaca paralel)
+    if (hasModel('volkan_sirt')) {
+      for (let i = 0; i < 4; i++) {
+        const side = i % 2 ? 1 : -1;
+        const m = new THREE.Mesh(shadeFar(mg('volkan_sirt'), FOG, 0.4 + (i >> 1) * 0.2, light), basic);
+        m.position.set(side * (330 + i * 28), GY - 3, -330 - (i >> 1) * 330 - (i % 2) * 110);
+        m.rotation.y = side * (PI / 2 - 0.42);
+        m.scale.set(i > 1 ? -1.1 : 1, 0.8 + i * 0.12, 1);
+        this.addFar(m, { parallax: 0.012, zMin: -1000, zMax: -240 });
+      }
     }
   }
 
   buildLife() {
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
-    this._e = new THREE.Euler();
+    this._e = new THREE.Euler(0, 0, 0, 'YXZ');
     this._v = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
-    const inst = (geo, mat, n) => {
-      const m = new THREE.InstancedMesh(geo, mat, n);
-      m.frustumCulled = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.life.add(m);
-      return m;
+
+    // Kor kuşları: kanat çırpışı |x| ile büyür (gölgelendiricide), arada süzülür
+    const mat = volcMat(this.uTime, { side: THREE.DoubleSide, rim: 0.6, fill: 0.25, river: false });
+    const own = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      own(shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uVTime;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+  float bw = abs(position.x);
+  float bp = uVTime * 5.2 + float(gl_InstanceID) * 2.1;
+  float glide = smoothstep(-0.2, 0.5, sin(uVTime * 0.45 + float(gl_InstanceID) * 1.7));
+  transformed.y += (sin(bp - bw * 0.55) * 0.42 * (1.0 - glide * 0.88) + 0.10) * bw * smoothstep(0.1, 0.6, bw);`);
     };
+    mat.customProgramCacheKey = () => 'volc:bird';
+    const B = (this.birdN = 9);
+    this.birds = new THREE.InstancedMesh(mg('volkan_kus'), mat, B);
+    this.birds.frustumCulled = false;
+    this.life.add(this.birds);
+    this.flock = Array.from({ length: B }, (_, i) => ({ x: 0, y: 0, z: 0, R: 8 + (i % 4) * 4, w: (i % 2 ? 1 : -1) * (0.28 + (i % 3) * 0.07), ph: i * 2.3 }));
+    this.flock.forEach((b) => this._spawnBird(b, 0, true));
 
-    // --- Kor kümeleri: dönerek yükselen kıvılcım bulutları
-    this.emberClusters = 6;
-    this.emberPer = 12;
-    const E = this.emberClusters * this.emberPer;
-    this.embers = inst(merge([part(PRIM.octa, 0xffa040, { s: [0.22, 0.34, 0.22] })]), glowMat(3.6), E);
-    this.ecP = new Float32Array(this.emberClusters * 3);
-    this.ecV = new Float32Array(this.emberClusters);
-    this.eR = new Float32Array(E);
-    this.ePh = new Float32Array(E);
-    this.eSp = new Float32Array(E);
-    this.eOy = new Float32Array(E);
-    for (let i = 0; i < E; i++) {
-      this.eR[i] = 0.4 + Math.random() * 2.6;
-      this.ePh[i] = Math.random() * TAU;
-      this.eSp[i] = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 1.4);
-      this.eOy[i] = (Math.random() - 0.5) * 3;
-    }
-    for (let c = 0; c < this.emberClusters; c++) this._spawnEmbers(c, 0, true);
-
-    // --- Ateş kuşları: parlayan kanatlar (gövde + sol/sağ kanat)
-    const B = (this.birdN = 10);
-    const bodyGeo = merge([
-      part(PRIM.sphere, LAVA_HOT, { s: [0.5, 0.45, 1.2] }),
-      part(PRIM.sphere, 0xfff0b0, { p: [0, 0.12, 0.65], s: 0.38 }),
-      part(PRIM.cone, 0xffa030, { p: [0, 0.1, 0.92], r: [PI / 2, 0, 0], s: [0.12, 0.28, 0.12] }),
-      part(PRIM.cone, LAVA, { p: [0, 0, -1.2], r: [-PI / 2, 0, 0], s: [0.5, 1.6, 0.14] }),
-      part(PRIM.cone, LAVA_DEEP, { p: [0.25, 0, -1.4], r: [-PI / 2, 0, -0.3], s: [0.3, 1.8, 0.1] }),
-      part(PRIM.cone, LAVA_DEEP, { p: [-0.25, 0, -1.4], r: [-PI / 2, 0, 0.3], s: [0.3, 1.8, 0.1] }),
-    ]);
-    const wingR = merge([part(PRIM.sphere, 0xffb040, { p: [1.1, 0, 0], s: [2.2, 0.08, 0.9] }), part(PRIM.sphere, LAVA, { p: [2.1, 0, -0.25], s: [1.1, 0.06, 0.5] })]);
-    const wingL = merge([part(PRIM.sphere, 0xffb040, { p: [-1.1, 0, 0], s: [2.2, 0.08, 0.9] }), part(PRIM.sphere, LAVA, { p: [-2.1, 0, -0.25], s: [1.1, 0.06, 0.5] })]);
-    const birdMat = glowMat(2.6, { side: THREE.DoubleSide });
-    this.birdBody = inst(bodyGeo, birdMat, B);
-    this.birdWL = inst(wingL, birdMat, B);
-    this.birdWR = inst(wingR, birdMat, B);
-    this.bC = new Float32Array(B * 3);
-    this.bR = new Float32Array(B);
-    this.bW = new Float32Array(B);
-    this.bPh = new Float32Array(B);
-    for (let i = 0; i < B; i++) this._spawnBird(i, 0, true);
-
-    // --- Lav kabarcıkları: şişer, patlar, kıvılcım saçar
-    const L = (this.bubbleN = 18);
-    this.bubbles = inst(merge([part(PRIM.sphereLow, LAVA, { s: 1 }), part(PRIM.sphereLow, LAVA_HOT, { p: [0.12, 0.2, 0.1], s: 0.45 })]), glowMat(2.8), L);
-    this.blP = new Float32Array(L * 2);
-    this.blAge = new Float32Array(L);
-    this.blLife = new Float32Array(L);
-    this.blSize = new Float32Array(L);
-    for (let i = 0; i < L; i++) this._spawnBubble(i, 0, true);
-    this._pop = { x: 0, y: 0, z: 0, count: 10, speed: 4, spread: [1, 1.2, 1], dir: [0, 1.3, 0], color: LAVA, color2: LAVA_HOT, life: 0.8, size: 0.35, sizeEnd: 0.05, gravity: 9, drag: 1 };
+    // Lav nehrinden sıçrayan damlalar ve yükselen korlar
+    this._spat = 0;
+    this._pop = { x: 0, y: 0, z: 0, count: 9, speed: 4.5, spread: [0.8, 0.7, 0.8], dir: [0, 1.5, 0], color: 0xff7a20, color2: 0xffc060, life: 1.0, size: 0.34, sizeEnd: 0.05, gravity: 9, drag: 0.6 };
+    this._ember = { x: 0, y: 0, z: 0, count: 3, speed: 1.4, spread: [0.8, 0.4, 0.8], dir: [0.3, 1.3, 0], color: 0xff6a18, color2: 0xffa040, life: 4.5, size: 0.2, sizeEnd: 0.04, gravity: -0.5, drag: 0.2, jitter: 5 };
   }
 
-  _spawnEmbers(c, camZ, initial) {
+  _spawnBird(b, camZ, initial) {
     const r = Math.random;
-    this.ecP[c * 3] = (r() < 0.5 ? -1 : 1) * (6 + r() * 36);
-    this.ecP[c * 3 + 1] = initial ? GY + r() * 20 : GY + 0.5;
-    this.ecP[c * 3 + 2] = camZ - 25 - r() * (initial ? 200 : 150);
-    this.ecV[c] = 0.9 + r() * 1.4;
-  }
-
-  _spawnBird(i, camZ, initial) {
-    const r = Math.random;
-    this.bC[i * 3] = (r() < 0.5 ? -1 : 1) * (18 + r() * 45);
-    this.bC[i * 3 + 1] = 12 + r() * 20;
-    this.bC[i * 3 + 2] = camZ - (initial ? 40 + r() * 260 : 200 + r() * 160);
-    this.bR[i] = 6 + r() * 10;
-    this.bW[i] = (r() < 0.5 ? -1 : 1) * (0.35 + r() * 0.35);
-    this.bPh[i] = r() * TAU;
-  }
-
-  _spawnBubble(i, camZ, initial) {
-    const r = Math.random;
-    this.blP[i * 2] = (r() < 0.5 ? -1 : 1) * (9.5 + r() * 9);
-    this.blP[i * 2 + 1] = camZ - 15 - r() * 110;
-    this.blLife[i] = 1.2 + r() * 1.6;
-    this.blAge[i] = initial ? r() * this.blLife[i] : -r() * 1.5;
-    this.blSize[i] = 0.5 + r() * 1.1;
+    b.x = (r() < 0.5 ? -1 : 1) * (18 + r() * 42);
+    b.y = 11 + r() * 16;
+    b.z = camZ - (initial ? 40 + r() * 240 : 200 + r() * 140);
   }
 
   updateLife(dt, t, view) {
-    const camZ = view.camera.position.z;
-    const m = this._m;
-    const q = this._q;
-    const e = this._e;
-    const v = this._v;
-    const s = this._s;
+    const cam = view.camera.position;
 
-    // uzak volkanlar: krater parıltısı nabız gibi atar, duman döner
+    // krater halesi nabız gibi atar
     for (let i = 0; i < this.farHalos.length; i++) {
-      const k = 200 * (1 + Math.sin(t * 2.3 + i * 2) * 0.12 + Math.sin(t * 7.1 + i) * 0.05);
+      const k = 190 * (1 + Math.sin(t * 1.3 + i * 2) * 0.08 + Math.sin(t * 5.1 + i) * 0.03);
       this.farHalos[i].scale.set(k, k, 1);
-      this.farPlumes[i].rotation.y = t * 0.05 + i;
     }
 
-    // korlar
-    const ec = this.ecP;
-    let k = 0;
-    q.identity();
-    for (let c = 0; c < this.emberClusters; c++) {
-      ec[c * 3 + 1] += this.ecV[c] * dt;
-      ec[c * 3] += Math.sin(t * 0.4 + c) * 0.8 * dt;
-      if (ec[c * 3 + 1] > GY + 28 || ec[c * 3 + 2] > camZ + 25) this._spawnEmbers(c, camZ, false);
-      const life = 1 - (ec[c * 3 + 1] - GY) / 28;
-      for (let j = 0; j < this.emberPer; j++, k++) {
-        const a = this.ePh[k] + t * this.eSp[k];
-        const rr = this.eR[k] * (1 + (1 - life) * 0.8);
-        v.set(ec[c * 3] + Math.cos(a) * rr, ec[c * 3 + 1] + this.eOy[k] + Math.sin(t * 2 + this.ePh[k]) * 0.4, ec[c * 3 + 2] + Math.sin(a) * rr);
-        s.setScalar(Math.max(0, life) * (0.7 + 0.5 * Math.sin(t * 9 + this.ePh[k] * 3)) * 1.3);
-        m.compose(v, q, s);
-        this.embers.setMatrixAt(k, m);
-      }
-    }
-    this.embers.instanceMatrix.needsUpdate = true;
-
-    // ateş kuşları: geniş daireler çizerek süzülür
-    const bc = this.bC;
     for (let i = 0; i < this.birdN; i++) {
-      bc[i * 3 + 2] += 3 * dt;
-      if (bc[i * 3 + 2] > camZ + 40) this._spawnBird(i, camZ, false);
-      const w = this.bW[i];
-      const phi = this.bPh[i] + t * w;
-      const R = this.bR[i];
-      v.set(bc[i * 3] + Math.cos(phi) * R, bc[i * 3 + 1] + Math.sin(t * 0.8 + i) * 2, bc[i * 3 + 2] + Math.sin(phi) * R);
-      // hız yönü: d/dt (cos φ, sin φ) · w
-      const yaw = Math.atan2(-Math.sin(phi) * w, Math.cos(phi) * w + 3 / R);
-      const flap = 0.15 + Math.sin(t * 6 + i * 1.3) * 0.55;
-      s.setScalar(1.3);
-      e.set(0, yaw, 0);
-      q.setFromEuler(e);
-      m.compose(v, q, s);
-      this.birdBody.setMatrixAt(i, m);
-      e.set(0, yaw, -flap);
-      q.setFromEuler(e);
-      m.compose(v, q, s);
-      this.birdWL.setMatrixAt(i, m);
-      e.set(0, yaw, flap);
-      q.setFromEuler(e);
-      m.compose(v, q, s);
-      this.birdWR.setMatrixAt(i, m);
+      const b = this.flock[i];
+      b.z += 3 * dt;
+      if (b.z > cam.z + 40) this._spawnBird(b, cam.z, false);
+      const a = b.ph + t * b.w;
+      const vx = -Math.sin(a) * b.w * b.R;
+      const vz = Math.cos(a) * b.w * b.R + 3;
+      this._v.set(b.x + Math.cos(a) * b.R, b.y + Math.sin(t * 0.6 + i) * 1.8, b.z + Math.sin(a) * b.R);
+      this._e.set(-Math.cos(t * 0.6 + i) * 0.12, Math.atan2(vx, vz), Math.sign(b.w) * 0.3);
+      this._m.compose(this._v, this._q.setFromEuler(this._e), this._s.setScalar(0.85 + (i % 3) * 0.18));
+      this.birds.setMatrixAt(i, this._m);
     }
-    this.birdBody.instanceMatrix.needsUpdate = true;
-    this.birdWL.instanceMatrix.needsUpdate = true;
-    this.birdWR.instanceMatrix.needsUpdate = true;
+    this.birds.instanceMatrix.needsUpdate = true;
 
-    // lav kabarcıkları
-    q.identity();
-    for (let i = 0; i < this.bubbleN; i++) {
-      this.blAge[i] += dt;
-      if (this.blP[i * 2 + 1] > camZ + 10) {
-        this._spawnBubble(i, camZ, false);
-      } else if (this.blAge[i] >= this.blLife[i]) {
-        if (view.particles) {
-          const p = this._pop;
-          p.x = this.blP[i * 2];
-          p.y = GY + this.blSize[i] * 0.4;
-          p.z = this.blP[i * 2 + 1];
-          view.particles.glow.emit(p);
-        }
-        this._spawnBubble(i, camZ, false);
-      }
-      const u = this.blAge[i] / this.blLife[i];
-      const sz = u <= 0 ? 0 : this.blSize[i] * Math.sqrt(u) * (1 + Math.sin(t * 14 + i) * 0.05);
-      v.set(this.blP[i * 2], GY + sz * 0.15, this.blP[i * 2 + 1]);
-      s.set(sz, sz * 0.8, sz);
-      m.compose(v, q, s);
-      this.bubbles.setMatrixAt(i, m);
+    this._spat -= dt;
+    if (view.particles && this._spat <= 0) {
+      this._spat = 0.28 + Math.random() * 0.3;
+      const z = cam.z - 12 - Math.random() * 110;
+      const rv = lavaRiver(Math.random() < 0.75 ? -33 : 80, z);
+      const p = Math.random() < 0.6 ? this._pop : this._ember;
+      p.x = rv.x + (Math.random() - 0.5) * rv.half * 1.3;
+      p.y = GY - 0.4;
+      p.z = z;
+      view.particles.glow.emit(p);
     }
-    this.bubbles.instanceMatrix.needsUpdate = true;
   }
 
   /**
-   * Büyük Patlama: küllü pusun içinden dev bir volkan belirir, gürler, beyaz bir parlamayla patlar;
-   * kraterden parlak lav fıskiyeleri yükselir, yamaçlardan lav akar, duman sütunu göğe tırmanır.
+   * Büyük Patlama: pusun içinden dev bir yanardağ belirir, gürler, parlamayla patlar;
+   * kraterden lav fıskiyeleri yükselir, yamaçlardan lav akar, duman sütunu göğe tırmanır.
    */
   createSpectacle(view) {
     const root = new THREE.Group();
     root.name = 'spectacle:volcano';
     const side = Math.random() < 0.5 ? -1 : 1;
-    root.position.set(side * 135, GY - 2, view.camera.position.z - 240);
+    root.position.set(side * 150, GY - 3, view.camera.position.z - 260);
     view.scene.add(root);
 
-    const H = 90;
-    const RB = 55;
-    const RT = 7.7;
-    const surfY = (r) => (r <= RT ? H : Math.max(0, (H * (RB - r)) / (RB - RT)));
-    const RY = (y) => RB - ((RB - RT) * y) / H;
+    const S = 0.62; // model yüksekliği 150 → 93 m
+    const H = 142 * S; // en alçak ağız kenarı
+    const RT = 14;
+    const RB = 190 * S;
+    const surfY = (r) => (r <= RT ? H - 8 : H * Math.max(0, 1 - ((r - RT) / (RB - RT)) ** 0.8) ** 1.55);
+    const uTime = { value: 0 };
+    const uHeat = { value: 0 }; // lavın yamaçtan inme oranı
+    const uOp = { value: 0 };
 
-    // dağ (sis dışı, saydamlıkla belirir)
-    const cone = new THREE.CylinderGeometry(RT / RB, 1, 1, 14, 4);
-    const mountainMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0 });
-    const mountain = new THREE.Mesh(
-      merge([
-        part(cone, 0x1c0c0e, { p: [0, H / 2, 0], s: [RB, H, RB] }),
-        part(PRIM.torus, 0x2e1412, { p: [0, H, 0], r: [PI / 2, 0, 0], s: [RT * 2, RT * 2, 6] }),
-        ...Array.from({ length: 7 }, (_, i) => part(PRIM.coneLow, 0x241012, { p: [Math.cos(i * 0.9) * 38, 14, Math.sin(i * 0.9) * 38], s: [30, 28 + (i % 3) * 8, 30] })),
-      ]),
-      mountainMat,
-    );
-    cone.dispose();
+    // dağ: sis dışı, saydamlıkla belirir; lav kolları kraterden aşağı uzar
+    const mountainMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true });
+    mountainMat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { uVTime: uTime, uHeat, uOp });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <project_vertex>', 'vObj = position;\n#include <project_vertex>');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform float uVTime; uniform float uHeat; uniform float uOp;\nvarying vec3 vObj;\n${NOISE_GLSL}\n${LAVA_GLSL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  if (vColor.r > 1.001) {
+    float on = smoothstep(1.0 - uHeat, 1.0 - uHeat + 0.08, vObj.y / 150.0);
+    diffuseColor.rgb = mix(vec3(0.05, 0.03, 0.04), vLava(vec2(vObj.x, -vObj.y * 1.6) * 0.16, 0.92, uVTime * 1.4) * 1.4, on);
+  }
+  diffuseColor.a = uOp;`);
+    };
+    mountainMat.customProgramCacheKey = () => 'volc:spectacle';
+    const mountain = new THREE.Mesh(shadeFar(mg('volkan_yanardag'), FOG, 0.12, { base: 0.4, sun: [side * -0.5, 0.5, 0.35] }), mountainMat);
+    mountain.scale.setScalar(S);
+    mountain.rotation.y = side * -0.75; // alçak ağız ve ana lav kolu raya baksın
     root.add(mountain);
 
-    // krater ışıması
-    const craterMat = glowMat(1, { fog: false });
-    const crater = new THREE.Mesh(merge([part(PRIM.cyl, LAVA, { p: [0, H - 0.5, 0], s: [RT * 1.9, 1, RT * 1.9] }), part(PRIM.cyl, LAVA_HOT, { p: [0, H, 0], s: [RT * 1.1, 1, RT * 1.1] })]), craterMat);
-    root.add(crater);
-    const haloMat = new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xff6a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    const halo = new THREE.Sprite(haloMat);
-    halo.position.set(0, H + 4, 0);
-    halo.scale.set(90, 90, 1);
-    root.add(halo);
-    const flashMat = new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xffe0b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    const flash = new THREE.Sprite(flashMat);
-    flash.position.set(0, H + 10, 0);
-    root.add(flash);
+    const glowSprite = (color, y) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: kit.glowTexture(), color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      s.position.set(0, y, 0);
+      root.add(s);
+      return s;
+    };
+    const halo = glowSprite(0xff6a2a, H + 4);
+    const flash = glowSprite(0xffb070, H + 10);
 
-    // yamaçlardan akan lav: krater ağzından büyüyen damarlar
-    const streams = new THREE.Group();
-    streams.position.set(0, H, 0);
-    const sp = [];
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU + 0.2;
-      const y1 = 15 + (i % 3) * 12;
-      sp.push(seg(PRIM.box, i % 2 ? LAVA : LAVA_DEEP, [Math.sin(a) * (RT + 1), -1.5, Math.cos(a) * (RT + 1)], [Math.sin(a) * (RY(y1) + 1.2), y1 - H, Math.cos(a) * (RY(y1) + 1.2)], 3.4, 3.4));
-      sp.push(seg(PRIM.box, LAVA_HOT, [Math.sin(a) * (RT + 1.8), -1, Math.cos(a) * (RT + 1.8)], [Math.sin(a) * (RY(y1 + 12) + 1.8), y1 + 12 - H, Math.cos(a) * (RY(y1 + 12) + 1.8)], 1.4, 1.4));
-    }
-    const streamMat = glowMat(3, { fog: false });
-    streams.add(new THREE.Mesh(merge(sp), streamMat));
-    streams.scale.setScalar(0.001);
-    root.add(streams);
-
-    // duman sütunu (parçacık yoksa da görünür)
-    const plumeMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0, depthWrite: false });
-    const plume = new THREE.Mesh(merge(Array.from({ length: 10 }, (_, i) => part(PRIM.sphereLow, i % 2 ? 0x2a1818 : 0x3e2624, { p: [(Math.random() - 0.5) * 10 + i * 2.5, 12 + i * 13, (Math.random() - 0.5) * 10], s: 16 + i * 6 }))), plumeMat);
-    plume.position.set(0, H, 0);
-    plume.scale.setScalar(0.01);
+    const plumeMat = smokeMaterial(uTime, { h: 190, r0: 12, r1: 62, drift: side * -40, speed: 0.06, alpha: 0.85, lo: 0x2a1e24, hi: 0x6a5660, glow: 1.6, far: true });
+    const plume = new THREE.Mesh(smokeGeo(34), plumeMat);
+    plume.position.y = H - 10;
+    plume.frustumCulled = false;
+    plume.renderOrder = 2;
     root.add(plume);
 
-    // lav fıskiyesi: balistik parlayan damlalar
-    const N = 140;
-    const blobs = new THREE.InstancedMesh(merge([part(PRIM.ico, LAVA_HOT, { s: 1 }), part(PRIM.ico, LAVA, { p: [0, -0.3, 0], s: 0.8 })]), glowMat(3.2, { fog: false }), N);
+    // lav fıskiyesi: balistik damlalar, uçuş yönünde uzar
+    const N = 170;
+    const blobMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a22).multiplyScalar(2.6), fog: false });
+    const blobs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), blobMat, N);
     blobs.frustumCulled = false;
     blobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     root.add(blobs);
@@ -628,17 +562,16 @@ export default class VolcanoBiome extends BiomeVisual {
     const launch = (i) => {
       const r = Math.random;
       bp[i * 3] = (r() - 0.5) * RT;
-      bp[i * 3 + 1] = H + 1;
+      bp[i * 3 + 1] = H - 4;
       bp[i * 3 + 2] = (r() - 0.5) * RT;
       bv[i * 3] = (r() - 0.5) * 30;
       bv[i * 3 + 1] = 34 + r() * 34;
       bv[i * 3 + 2] = (r() - 0.5) * 30;
-      bs[i] = 1.4 + r() * 2.4;
+      bs[i] = 0.5 + r() * r() * 1.9;
       alive[i] = 1;
     };
 
-    const glowFx = { x: 0, y: 0, z: 0, count: 8, speed: 22, spread: [0.45, 0.35, 0.45], dir: [0, 1.4, 0], color: LAVA_HOT, color2: LAVA, life: 2.4, size: 3.2, sizeEnd: 0.4, gravity: 22, drag: 0.3 };
-    const smokeFx = { x: 0, y: 0, z: 0, count: 3, speed: 6, spread: [0.6, 0.3, 0.6], dir: [0, 1.6, 0], color: 0x3a2a28, color2: 0x5a3a30, life: 5, size: 14, sizeEnd: 40, gravity: -1.5, drag: 0.4, alpha: 0.55 };
+    const glowFx = { x: 0, y: 0, z: 0, count: 8, speed: 22, spread: [0.45, 0.35, 0.45], dir: [0, 1.4, 0], color: LAVA_HOT, color2: LAVA, life: 2.4, size: 2.6, sizeEnd: 0.4, gravity: 22, drag: 0.3 };
     let t = 0;
     let fxT = 0;
     let roared = false;
@@ -650,16 +583,16 @@ export default class VolcanoBiome extends BiomeVisual {
     return {
       update(dt) {
         t += dt;
-        // volkan trenle aynı yöne ama daha yavaş "kayar" → tren ona yavaşça yaklaşır
+        uTime.value = t;
+        // yanardağ trenle aynı yöne ama daha yavaş "kayar" → tren ona yavaşça yaklaşır
         root.position.z -= view.speed * 0.62 * dt;
-        const fadeIn = smooth(0, 2, t);
         const fadeOut = 1 - smooth(T - 3, T, t);
-        mountainMat.opacity = fadeIn * fadeOut;
+        uOp.value = smooth(0, 2, t) * fadeOut;
         const erupting = t >= ERUPT && t < STOP;
         const heat = (0.4 + 0.6 * smooth(0.5, ERUPT, t)) * fadeOut;
-        craterMat.color.setScalar(1 + heat * (2.4 + Math.sin(t * 9) * 0.4));
-        haloMat.opacity = 0.7 * heat;
-        halo.scale.setScalar(80 + heat * 50 + Math.sin(t * 5) * 6);
+        uHeat.value = 0.12 + 0.98 * smooth(ERUPT, ERUPT + 5, t);
+        halo.material.opacity = 0.7 * heat;
+        halo.scale.setScalar(90 + heat * 50 + Math.sin(t * 5) * 6);
 
         if (!roared && t >= ERUPT) {
           roared = true;
@@ -668,19 +601,14 @@ export default class VolcanoBiome extends BiomeVisual {
         // patlama parlaması
         const ft = t - ERUPT;
         if (ft >= 0 && ft < 1.4) {
-          flashMat.opacity = 1 - ft / 1.4;
-          flash.scale.setScalar(160 + ft * 420);
-        } else flashMat.opacity = 0;
-
-        streams.scale.setScalar(Math.max(0.001, smooth(ERUPT + 0.3, ERUPT + 5, t)));
-        streamMat.color.setScalar(3 * fadeOut + 0.001);
-        plumeMat.opacity = 0.65 * smooth(0.3, 3, t) * fadeOut;
-        plume.scale.setScalar(Math.max(0.01, smooth(0, 7, t) * (1 + t * 0.03)));
-        plume.rotation.y = t * 0.08;
+          flash.material.opacity = 0.6 * (1 - ft / 1.4) ** 1.5;
+          flash.scale.setScalar(130 + ft * 240);
+        } else flash.material.opacity = 0;
+        plumeMat.uniforms.uFade.value = smooth(0.3, 3.5, t) * fadeOut;
+        plume.scale.setScalar(0.45 + 0.55 * smooth(ERUPT - 1, 7, t));
 
         // lav damlaları
-        let toLaunch = erupting ? Math.ceil(dt * 70) : 0;
-        q.identity();
+        let toLaunch = erupting ? Math.ceil(dt * 80) : 0;
         for (let i = 0; i < N; i++) {
           if (!alive[i]) {
             if (toLaunch > 0) {
@@ -698,8 +626,12 @@ export default class VolcanoBiome extends BiomeVisual {
           bp[i * 3 + 2] += bv[i * 3 + 2] * dt;
           const rr = Math.hypot(bp[i * 3], bp[i * 3 + 2]);
           if (bv[i * 3 + 1] < 0 && bp[i * 3 + 1] < surfY(rr) + 0.5) alive[i] = 0;
+          v.set(bv[i * 3], bv[i * 3 + 1], bv[i * 3 + 2]);
+          const sp = v.length();
+          q.setFromUnitVectors(UP, v.multiplyScalar(1 / (sp || 1)));
           v.set(bp[i * 3], bp[i * 3 + 1], bp[i * 3 + 2]);
-          s3.setScalar(alive[i] ? bs[i] : 0);
+          const s = alive[i] ? bs[i] : 0;
+          s3.set(s * 0.8, s * (0.8 + sp * 0.03), s * 0.8);
           m.compose(v, q, s3);
           blobs.setMatrixAt(i, m);
         }
@@ -707,29 +639,21 @@ export default class VolcanoBiome extends BiomeVisual {
 
         // parçacıklar (varsa)
         fxT -= dt;
-        if (view.particles && fxT <= 0) {
+        if (view.particles && fxT <= 0 && erupting) {
           fxT = 0.06;
-          const wx = root.position.x;
-          const wy = root.position.y + H + 2;
-          const wz = root.position.z;
-          if (erupting) {
-            glowFx.x = wx;
-            glowFx.y = wy;
-            glowFx.z = wz;
-            view.particles.glow.emit(glowFx);
-          }
-          if (t < STOP + 1 && Math.random() < 0.4) {
-            smokeFx.x = wx;
-            smokeFx.y = wy + 6;
-            smokeFx.z = wz;
-            view.particles.soft.emit(smokeFx);
-          }
+          glowFx.x = root.position.x;
+          glowFx.y = root.position.y + H;
+          glowFx.z = root.position.z;
+          view.particles.glow.emit(glowFx);
         }
         return t < T;
       },
       dispose() {
         view.scene.remove(root);
-        disposeOwned(root);
+        root.traverse((o) => {
+          o.geometry?.dispose();
+          o.material?.dispose();
+        });
       },
     };
   }

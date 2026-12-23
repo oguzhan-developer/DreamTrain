@@ -2057,6 +2057,104 @@
       1508
     ]
   },
+  "volkan_agac": {
+    "lods": 2,
+    "tris": [
+      2730,
+      1218,
+      394
+    ]
+  },
+  "volkan_cam": {
+    "lods": 0,
+    "tris": [
+      2058
+    ]
+  },
+  "volkan_fumarol": {
+    "lods": 0,
+    "tris": [
+      3004
+    ]
+  },
+  "volkan_halat": {
+    "lods": 0,
+    "tris": [
+      1460
+    ]
+  },
+  "volkan_kale": {
+    "lods": 0,
+    "tris": [
+      11176
+    ]
+  },
+  "volkan_kaya": {
+    "lods": 0,
+    "tris": [
+      1132
+    ]
+  },
+  "volkan_kemer": {
+    "lods": 0,
+    "tris": [
+      28284
+    ]
+  },
+  "volkan_kilicotu": {
+    "lods": 0,
+    "tris": [
+      1368
+    ]
+  },
+  "volkan_kus": {
+    "lods": 0,
+    "tris": [
+      904
+    ]
+  },
+  "volkan_obsidyen": {
+    "lods": 2,
+    "tris": [
+      5036,
+      2266,
+      754
+    ]
+  },
+  "volkan_selale": {
+    "lods": 0,
+    "tris": [
+      null
+    ]
+  },
+  "volkan_sirt": {
+    "lods": 0,
+    "tris": [
+      3174
+    ]
+  },
+  "volkan_sutun": {
+    "lods": 2,
+    "tris": [
+      null,
+      null,
+      null
+    ]
+  },
+  "volkan_sutun_k": {
+    "lods": 2,
+    "tris": [
+      3048,
+      1370,
+      457
+    ]
+  },
+  "volkan_yanardag": {
+    "lods": 0,
+    "tris": [
+      3646
+    ]
+  },
   "yemek_takimi": {
     "lods": 2,
     "tris": [
