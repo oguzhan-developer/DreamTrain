@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { BiomeVisual, CORRIDOR } from './BiomeBase.js';
 import { kit } from './kit.js';
 import { gearParts } from './time/index.js';
+import { RainbowMicro } from './micro/rainbow.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
@@ -15,8 +16,6 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
-
-const RAINBOW = [0xff3a3a, 0xff8a2a, 0xffe03a, 0x4aff6a, 0x3ac8ff, 0x4a6aff, 0xb04aff];
 
 // ----------------------------------------------------------------- ortak yardımcılar
 /** Işıyan (bloom alan) vertex-color materyali — her tür için yeni örnek (patch materyali değiştirir). */
@@ -71,70 +70,6 @@ function wrapAhead(z, camZ, behind, span) {
   if (z > camZ + behind) z -= Math.ceil((z - camZ - behind) / span) * span;
   if (z < camZ + behind - span * 1.5) z += Math.floor((camZ + behind - z) / span) * span;
   return z;
-}
-
-// =================================================================== GÖKKUŞAĞI TÜNELİ
-class RainbowMicro extends BiomeVisual {
-  static id = 'rainbow';
-
-  buildProps() {
-    // 1) Ardışık ışıyan gökkuşağı kemerleri (iç yarıçap 12.3, merkez y -0.6 → koridorda y > 8.2)
-    const bands = [];
-    for (let i = 0; i < 7; i++) bands.push(part(new THREE.TorusGeometry(12.6 + (6 - i) * 0.62, 0.3, 5, 36, Math.PI), RAINBOW[i]));
-    this.addKind({
-      name: 'rainbowArches',
-      geometry: merge(bands),
-      material: glowMat(1.55),
-      perChunk: 6,
-      place: (c) => {
-        for (let i = 0; i < 6; i++) c.add(0, -0.6, c.start + 7.5 + i * 15, { rotZ: (i % 2 ? 1 : -1) * 0.02 });
-      },
-    });
-    // 2) Pırıltılar: dört köşeli yıldızcıklar kemer halkası boyunca
-    const sparkle = merge([part(PRIM.octa, 0xffffff, { s: [0.22, 1.3, 0.22] }), part(PRIM.octa, 0xffffff, { s: [1.3, 0.22, 0.22] }), part(PRIM.sphereLow, 0xffffff, { s: 0.3 })]);
-    this.addKind({
-      name: 'sparkles',
-      geometry: sparkle,
-      material: glowMat(2.2),
-      perChunk: 40,
-      colors: true,
-      place: (c) => {
-        for (let i = 0; i < 40; i++) {
-          const a = c.rng.range(0.05, Math.PI - 0.05);
-          const r = c.rng.range(11.5, 19);
-          const x = Math.cos(a) * r;
-          const y = Math.sin(a) * r - 0.6;
-          if (!clearOfTrack(x, y, 0.7)) continue;
-          c.add(x, y, c.d(), { rotZ: c.rng.range(0, 1), scale: c.rng.range(0.4, 1.1), color: c.rng.pick(RAINBOW) });
-        }
-      },
-    });
-    // 3) Prizma kristaller (yanlarda, ışığı renklere ayırır)
-    const prism = merge([
-      part(new THREE.CylinderGeometry(0.5, 0.5, 1, 3), 0xffffff, { p: [0, 1.6, 0], s: [1.6, 3.2, 1.6] }),
-      part(new THREE.ConeGeometry(0.5, 1, 3), 0xffffff, { p: [0, 3.7, 0], s: [1.6, 1.0, 1.6] }),
-      part(new THREE.CylinderGeometry(0.5, 0.5, 1, 3), 0xe8e0ff, { p: [0.9, 0.9, 0.4], r: [0.2, 0.4, -0.35], s: [0.9, 1.8, 0.9] }),
-    ]);
-    this.addKind({
-      name: 'prisms',
-      geometry: prism,
-      material: kit.vcStandard({ roughness: 0.1, metalness: 0.2, flatShading: true, emissive: 0x4a2a6a, emissiveIntensity: 0.8 }),
-      perChunk: 8,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(4, 8);
-        for (let i = 0; i < n; i++) c.add(c.sideX(13, 45), -0.8, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.8, 2), color: c.rng.pick(RAINBOW) });
-      },
-    });
-  }
-
-  buildFar() {
-    // Ufukta dev gökkuşağı yayı
-    const arc = merge(RAINBOW.map((col, i) => part(new THREE.TorusGeometry(330 + (6 - i) * 14, 6.5, 4, 64, Math.PI), col)));
-    const m = new THREE.Mesh(arc, additiveMat(0.35, { fog: false }));
-    m.position.set(0, -60, -880);
-    this.addFar(m, { parallax: 0 });
-  }
 }
 
 // =================================================================== SONSUZ AYNALAR KORİDORU

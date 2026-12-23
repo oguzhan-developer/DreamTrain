@@ -675,6 +675,54 @@
       200
     ]
   },
+  "gok_dikit": {
+    "lods": 0,
+    "tris": [
+      3364
+    ]
+  },
+  "gok_kaya": {
+    "lods": 0,
+    "tris": [
+      1590
+    ]
+  },
+  "gok_kemer": {
+    "lods": 0,
+    "tris": [
+      3552
+    ]
+  },
+  "gok_kume": {
+    "lods": 0,
+    "tris": [
+      1182
+    ]
+  },
+  "gok_mercek": {
+    "lods": 0,
+    "tris": [
+      3064
+    ]
+  },
+  "gok_sirt": {
+    "lods": 0,
+    "tris": [
+      3840
+    ]
+  },
+  "gok_sivri": {
+    "lods": 0,
+    "tris": [
+      4104
+    ]
+  },
+  "gok_susen": {
+    "lods": 0,
+    "tris": [
+      1114
+    ]
+  },
   "gosterge_ayagi": {
     "lods": 2,
     "tris": [
