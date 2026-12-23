@@ -976,14 +976,14 @@ export class Ground {
     return m;
   }
 
-  /** Materyali oyunu durdurmadan derler; bitince (ya da henüz çizim yapılmadıysa hemen) done çağrılır. */
-  _prepare(material, done) {
+  /** Nesnenin (gizli parçaları dahil) programlarını oyunu durdurmadan derler; bitince (ya da henüz çizim yapılmadıysa hemen) done çağrılır. */
+  precompile(object, done = () => {}) {
     const v = this.view;
     if (!v) return done();
     const { renderer } = v;
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(v.target);
-    const ready = renderer.compileAsync(new THREE.Mesh(this.mesh.geometry, material), v.camera, v.scene);
+    const ready = renderer.compileAsync(object, v.camera, v.scene);
     renderer.setRenderTarget(prev);
     ready.then(done, done);
   }
@@ -1003,10 +1003,11 @@ export class Ground {
     this.uniforms.uBoundary.value = boundaryZ;
     const pair = this._variant(this.uniforms.uPatA.value, g.pattern);
     this.next = pair;
-    this._prepare(pair, () => {
+    const probe = (m) => new THREE.Mesh(this.mesh.geometry, m);
+    this.precompile(probe(pair), () => {
       if (this.next === pair) this.mesh.material = pair;
     });
-    this._prepare(this._variant(g.pattern), () => {}); // geçiş bitince kullanılacak tek desenli program
+    this.precompile(probe(this._variant(g.pattern))); // geçiş bitince kullanılacak tek desenli program
   }
 
   /** Geçiş tamamlandığında B'yi A'ya taşı. */

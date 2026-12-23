@@ -73,6 +73,9 @@ export class WorldManager {
       this.gate.show(gateD, cur.gate, nd.palette.accent, nd.palette.skyHorizon);
       this.biomes.prepareNext(next.id, -gateD);
       this.env.ground.setNext(nd.ground, -gateD);
+      // Yeni biyomun gölgelendiricileri kapıya varmadan hazır olsun: girişte oyun donmasın
+      const v = this.biomes.visual(next.id);
+      if (v) for (const o of [v.root, v.far, v.life]) this.env.ground.precompile(o);
       this.bus.emit('gate:approach', { d: gateD, next: next.id, name: nd.name });
     }
     if (this.gate.update(dt, trainD, this.particles)) {
