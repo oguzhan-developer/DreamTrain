@@ -2453,6 +2453,129 @@
       40
     ]
   },
+  "saatici_akrep": {
+    "lods": 0,
+    "tris": [
+      416
+    ]
+  },
+  "saatici_balans": {
+    "lods": 1,
+    "tris": [
+      4384,
+      1226
+    ]
+  },
+  "saatici_cark24": {
+    "lods": 1,
+    "tris": [
+      2450,
+      588
+    ]
+  },
+  "saatici_cark36": {
+    "lods": 1,
+    "tris": [
+      4270,
+      856
+    ]
+  },
+  "saatici_cark60": {
+    "lods": 1,
+    "tris": [
+      6090,
+      1324
+    ]
+  },
+  "saatici_catal": {
+    "lods": 1,
+    "tris": [
+      1158,
+      224
+    ]
+  },
+  "saatici_duvar_a": {
+    "lods": 1,
+    "tris": [
+      11300,
+      1564
+    ]
+  },
+  "saatici_duvar_b": {
+    "lods": 1,
+    "tris": [
+      12817,
+      1747
+    ]
+  },
+  "saatici_halka": {
+    "lods": 1,
+    "tris": [
+      16704,
+      3428
+    ]
+  },
+  "saatici_kacis": {
+    "lods": 1,
+    "tris": [
+      2070,
+      565
+    ]
+  },
+  "saatici_kadran": {
+    "lods": 0,
+    "tris": [
+      7192
+    ]
+  },
+  "saatici_kalp": {
+    "lods": 1,
+    "tris": [
+      10530,
+      1420
+    ]
+  },
+  "saatici_kovan": {
+    "lods": 1,
+    "tris": [
+      5828,
+      1906
+    ]
+  },
+  "saatici_pinyon": {
+    "lods": 1,
+    "tris": [
+      732,
+      258
+    ]
+  },
+  "saatici_spiral": {
+    "lods": 1,
+    "tris": [
+      2658,
+      1072
+    ]
+  },
+  "saatici_tasiyici": {
+    "lods": 1,
+    "tris": [
+      7020,
+      928
+    ]
+  },
+  "saatici_yelkovan": {
+    "lods": 0,
+    "tris": [
+      401
+    ]
+  },
+  "saatici_yer_yatagi": {
+    "lods": 1,
+    "tris": [
+      2028,
+      210
+    ]
+  },
   "sandvic_tabagi": {
     "lods": 0,
     "tris": [

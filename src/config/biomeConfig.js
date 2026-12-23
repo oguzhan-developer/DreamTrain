@@ -4,7 +4,7 @@
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
-  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16, WET_STONE: 24,
+  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16, WET_STONE: 24, CLOCKWORK: 32,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -179,10 +179,11 @@ export const MICRO_BIOMES = {
   },
   // Gizli dünya
   clockwork: {
+    // Cep saati mekanizmasının içi: mürekkep karası loşluk, karşıda arkadan ışıklı kadran (sunDir = kadranın yönü)
     id: 'clockwork', name: 'Dev Saatin İçi', micro: true, secret: true,
-    palette: { skyTop: 0x1a120a, skyHorizon: 0x8a6a3a, skyBottom: 0x2a1a0a, sunColor: 0xffd890, sunDir: [0, 0.4, -1], sunSize: 0, sunGlow: 0.2, stars: 0, cloudiness: 0, fogColor: 0x4a3418, fogDensity: 0.0078, hemiSky: 0xffd890, hemiGround: 0x3a2410, hemiIntensity: 1.0, dirColor: 0xffd890, dirIntensity: 1.3, exposure: 1.05, bloom: 0.9, rail: 0xd8a84a, railEmissive: 0xffc860, railGlow: 1.2, sleeper: 0x4a3418, steam: 0xfff0d0, window: 0xffd890, accent: '#ffc860' },
-    ground: { pattern: G.LIBRARY, colorA: 0x2a1a0a, colorB: 0x6a4a1a, colorC: 0xffc860, scale: 0.09, height: 0, speed: 0, emissive: 0xffa030, emissiveStrength: 0.2, y: -0.5 },
-    particles: { shape: P.SPARKLE, color: 0xffd890, color2: 0xffffff, size: 0.22, count: 400, vel: [0, 0.4, 0.4], sway: 0.3, additive: true },
+    palette: { skyTop: 0x07080d, skyHorizon: 0x2a2220, skyBottom: 0x14110f, sunColor: 0xffe0b0, sunDir: [0, 0.3, -1], sunSize: 0, sunGlow: 0.25, stars: 0, cloudiness: 0, fogColor: 0x231d1e, fogDensity: 0.0074, hemiSky: 0xcfd6ea, hemiGround: 0x5a4632, hemiIntensity: 0.9, dirColor: 0xffe2b4, dirIntensity: 1.6, exposure: 1.0, bloom: 0.45, rail: 0xd8a84a, railEmissive: 0xffc860, railGlow: 0.8, sleeper: 0x2b2a30, steam: 0xfff0d0, window: 0xffd890, accent: '#ffc860' },
+    ground: { pattern: G.CLOCKWORK, colorA: 0x4a4b52, colorB: 0x7d7a76, colorC: 0xffdca4, scale: 0.09, height: 0, speed: 0, emissive: 0xd9a441, emissiveStrength: 0.35, y: -0.5 },
+    particles: { shape: P.DOT, color: 0xffe2b0, color2: 0xffffff, size: 0.09, count: 260, vel: [0.05, 0.12, 0.2], sway: 0.4, additive: true },
     music: ['secret_clockwork'], ambient: 'time', gate: 'clock',
   },
 };

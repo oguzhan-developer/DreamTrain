@@ -395,6 +395,25 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
       emissive += em * col * (seam * hot * 1.2 + 1.5 * exp(-rv.x * 0.21)); // çatlağın ve nehrin yakınına vuran kor ışığı
       spec = 0.35 * (1.0 - ash);
     }
+  } else if (k == 32) { // saat plakası: perlaj (üst üste binen dairesel perdah), pirinç dilim çizgileri, kadran yansıması
+    float px = fwidth(w.x) + fwidth(w.y);
+    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 H = normalize(normalize(uSunDir) + V);
+    vec2 g = w / 1.3; float row = floor(g.y / 0.62);
+    vec2 d = vec2(fract(g.x + 0.5 * mod(row + 1.0, 2.0)) - 0.5, g.y - (row + 1.0) * 0.62); // üst sıra alttakini örter
+    if (length(d) > 0.6) d = vec2(fract(g.x + 0.5 * mod(row, 2.0)) - 0.5, g.y - row * 0.62);
+    float r = length(d) + 1e-4;
+    float th = dot(vec2(-d.y, d.x) / r, H.xz); // perdah teğeti: ışık papyonu
+    float fade = 1.0 - smoothstep(0.5, 1.8, px);
+    float sheen = mix(0.35, 0.18 + 0.5 * pow(max(1.0 - th * th, 0.0), 10.0), fade);
+    col = mix(c1, c2, 0.25 + 0.75 * sheen) * (1.0 - 0.16 * fade * smoothstep(0.52, 0.62, r));
+    vec2 q = vec2(abs(w.x) - 12.2, abs(fract(w.y / 45.0) - 0.5) * 45.0 - 22.3);
+    float ln = 0.7 * smoothstep(0.07 + px, 0.03, min(abs(q.x), abs(q.y)));
+    col = mix(col, em, ln * step(8.6, abs(w.x)));
+    vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
+    float az = R.x / max(-R.z, 0.05); float el = R.y / max(-R.z, 0.05) - 0.3;
+    float dial = step(R.z, 0.0) * exp(-(az * az * 14.0 + el * el * 5.0));
+    emissive = c3 * dial * emStr * (0.45 + 0.9 * sheen) + em * ln * 0.03;
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
