@@ -1265,6 +1265,186 @@
       703
     ]
   },
+  "origami_balik": {
+    "lods": 0,
+    "tris": [
+      116
+    ]
+  },
+  "origami_bambu": {
+    "lods": 0,
+    "tris": [
+      3440
+    ]
+  },
+  "origami_bulut": {
+    "lods": 0,
+    "tris": [
+      1104
+    ]
+  },
+  "origami_cam": {
+    "lods": 0,
+    "tris": [
+      740
+    ]
+  },
+  "origami_cark": {
+    "lods": 0,
+    "tris": [
+      240
+    ]
+  },
+  "origami_cicek": {
+    "lods": 0,
+    "tris": [
+      616
+    ]
+  },
+  "origami_dag": {
+    "lods": 0,
+    "tris": [
+      438
+    ]
+  },
+  "origami_degirmen": {
+    "lods": 0,
+    "tris": [
+      1946
+    ]
+  },
+  "origami_dizi": {
+    "lods": 0,
+    "tris": [
+      824
+    ]
+  },
+  "origami_ejder_bas": {
+    "lods": 0,
+    "tris": [
+      816
+    ]
+  },
+  "origami_ejder_govde": {
+    "lods": 0,
+    "tris": [
+      146
+    ]
+  },
+  "origami_ejder_kanat": {
+    "lods": 0,
+    "tris": [
+      248
+    ]
+  },
+  "origami_ejder_kuyruk": {
+    "lods": 0,
+    "tris": [
+      282
+    ]
+  },
+  "origami_fener": {
+    "lods": 0,
+    "tris": [
+      324
+    ]
+  },
+  "origami_firildak": {
+    "lods": 0,
+    "tris": [
+      164
+    ]
+  },
+  "origami_gunes": {
+    "lods": 0,
+    "tris": [
+      1344
+    ]
+  },
+  "origami_kayik": {
+    "lods": 0,
+    "tris": [
+      356
+    ]
+  },
+  "origami_kemer": {
+    "lods": 0,
+    "tris": [
+      3040
+    ]
+  },
+  "origami_kiraz": {
+    "lods": 0,
+    "tris": [
+      8512
+    ]
+  },
+  "origami_kiraz_uzak": {
+    "lods": 0,
+    "tris": [
+      3204
+    ]
+  },
+  "origami_kopru": {
+    "lods": 0,
+    "tris": [
+      2532
+    ]
+  },
+  "origami_koy": {
+    "lods": 0,
+    "tris": [
+      6076
+    ]
+  },
+  "origami_kule": {
+    "lods": 0,
+    "tris": [
+      18828
+    ]
+  },
+  "origami_nilufer": {
+    "lods": 0,
+    "tris": [
+      1200
+    ]
+  },
+  "origami_ot": {
+    "lods": 0,
+    "tris": [
+      52
+    ]
+  },
+  "origami_saray": {
+    "lods": 0,
+    "tris": [
+      17888
+    ]
+  },
+  "origami_sira": {
+    "lods": 0,
+    "tris": [
+      1344
+    ]
+  },
+  "origami_tilki": {
+    "lods": 0,
+    "tris": [
+      316
+    ]
+  },
+  "origami_turna": {
+    "lods": 0,
+    "tris": [
+      106
+    ]
+  },
+  "origami_turnalar": {
+    "lods": 0,
+    "tris": [
+      2536
+    ]
+  },
   "orman_agac": {
     "lods": 2,
     "tris": [

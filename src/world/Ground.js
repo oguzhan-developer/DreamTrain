@@ -22,6 +22,15 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.07 + 13.1; a *= 0.5; } return v; }
 
+// kâğıt diyar (desen 23): yılankavi iki nehir; dönen: en yakın nehir kıyısına uzaklık (içeride eksi). JS: paperRiver
+float paperRiver(vec2 w) {
+  float xl = -33.0 + 7.0 * sin(w.y * 0.021) + 3.5 * sin(w.y * 0.047 + 1.3);
+  float xr = 62.0 + 12.0 * sin(w.y * 0.013 + 2.0) + 5.0 * sin(w.y * 0.037);
+  float sl = 0.147 * cos(w.y * 0.021) + 0.1645 * cos(w.y * 0.047 + 1.3);
+  float sr = 0.156 * cos(w.y * 0.013 + 2.0) + 0.185 * cos(w.y * 0.037);
+  return min(abs(w.x - xl) / sqrt(1.0 + sl * sl) - 5.5, abs(w.x - xr) / sqrt(1.0 + sr * sr) - 7.0);
+}
+
 float heightFn(float pat, vec2 w, float scale, float speed) {
   vec2 p = w * scale;
   int k = int(pat + 0.5);
@@ -37,6 +46,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   }
   if (k == 8) return fbm(p * 0.6) - 0.3;
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
+  if (k == 23) return (vnoise(w * 0.022) * 0.7 + vnoise(w * 0.05 + 9.0) * 0.3) * smoothstep(4.0, 24.0, paperRiver(w)) * (0.35 + 0.65 * smoothstep(18.0, 46.0, abs(w.x))); // kâğıt diyar: ray ve nehir yakını yatık
   return 0.0;
 }
 `;
@@ -209,6 +219,61 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
     col = rb * 0.4;
     emissive = rb * emStr * 0.6;
+  } else if (k == 23) { // kâğıt diyar: üst üste kesilmiş washi yaprakları (c1 yeşil → c2 krem), kat izleri; nehirler (c3) baskılı kâğıt
+    float px = fwidth(w.x) + fwidth(w.y);
+    float rv = paperRiver(w) + (vnoise(w * 0.9) - 0.5) * 0.35;
+    float grain = vnoise(w * vec2(9.0, 2.3)) * 0.5 + vnoise(w * vec2(2.1, 11.0)) * 0.5;
+    grain = mix(grain, 0.5, smoothstep(0.1, 0.6, px));
+    if (rv > 0.0) {
+      // yaprak basamakları: nehir kıyısında kıyıya koşut, açıkta tepeleri izler
+      float f = (vnoise(w * 0.021 + 5.0) * 0.72 + vnoise(w * 0.055) * 0.28) * 5.0 + (vnoise(w * 1.1) - 0.5) * 0.05;
+      f = mix(min(rv * 0.34, 2.99), f, smoothstep(4.0, 14.0, rv));
+      float lv = floor(f);
+      float fr = f - lv;
+      float slope = max(fwidth(f) / max(px, 1e-4), 0.004); // basamak/m: kenar ve gölge her yerde aynı genişlikte
+      float r1 = hash2(vec2(lv, 3.0));
+      col = mix(c1, c2, clamp(lv * 0.17 + r1 * 0.3 - 0.06, 0.0, 1.0));
+      // kat izleri: her yaprak kendi yönünde üçgen ızgara
+      float an = r1 * 3.1;
+      mat2 rm = mat2(cos(an), -sin(an), sin(an), cos(an));
+      vec2 q = rm * w / (9.0 + 5.0 * r1);
+      vec2 qf = fract(q);
+      float side = step(qf.x, qf.y);
+      vec2 qa = min(qf, 1.0 - qf);
+      float cr = min(min(qa.x, qa.y), abs(qf.x - qf.y) * 0.707) * (9.0 + 5.0 * r1);
+      float vis = 1.0 - smoothstep(0.25, 1.4, px);
+      col *= 0.93 + 0.13 * side + 0.06 * (hash2(floor(q)) - 0.5);
+      col = mix(col, col * 0.7 + 0.28, (1.0 - smoothstep(0.02, 0.03 + px, cr)) * 0.5 * vis);
+      col *= 1.0 - 0.10 * exp(-cr * 1.6) * vis;
+      // bazı yapraklar benek baskılı
+      float dot2 = 1.0 - smoothstep(0.13, 0.13 + px * 0.7, length(fract(q * 9.0) - 0.5));
+      col = mix(col, col * 0.55 + vec3(0.42, 0.34, 0.16), dot2 * 0.35 * step(0.55, r1) * (1.0 - smoothstep(0.2, 0.8, px)));
+      // kesik kenar: açık ince şerit, altındaki yaprağa düşen gölge
+      float far = 1.0 - smoothstep(0.5, 2.5, px);
+      float edge = 1.0 - smoothstep(0.16, 0.18 + px, fr / slope);
+      col *= 1.0 - 0.36 * exp(-(1.0 - fr) / slope * 1.5) * far;
+      col = mix(col, vec3(0.98, 0.93, 0.82), edge * 0.8 * far);
+    } else {
+      float dp = -rv;
+      float lv = step(0.7, dp) + step(1.7, dp) + step(3.1, dp);
+      col = mix(vec3(0.80, 0.90, 0.90), c3, lv * 0.333);
+      float e = min(min(abs(dp - 0.7), abs(dp - 1.7)), min(abs(dp - 3.1), dp));
+      col *= 1.0 - 0.28 * exp(-max(e, 0.0) * 6.0);
+      // akan dalga baskısı: üst üste binen yaylar
+      vec2 q = vec2(w.x, w.y - t) * vec2(0.62, 1.05);
+      float ring = 1.0;
+      float dm = 9.0;
+      for (int i = 0; i < 3; i++) {
+        float row = floor(q.y) + float(i);
+        vec2 c = vec2(floor(q.x + 0.5 * mod(row, 2.0)) + 0.5 - 0.5 * mod(row, 2.0), row);
+        float d = length((q - c) * vec2(1.0, 0.72));
+        if (d < 0.72 && dm > 8.0) { dm = d; ring = abs(fract(d * 5.6) - 0.5); }
+      }
+      float wl = smoothstep(0.30 - px, 0.40 + px, ring) * step(dm, 8.0) * (1.0 - smoothstep(0.12, 0.5, px));
+      col = mix(col, vec3(0.93, 0.96, 0.92), wl * 0.42 * step(1.7, dp));
+      spec = 0.25;
+    }
+    col *= 0.90 + 0.20 * grain;
   } else if (k == 13) { // ayna
     vec2 q = floor(w * 0.08);
     float ch = mod(q.x + q.y, 2.0);
@@ -333,6 +398,17 @@ function fbm(x, y) {
   return v;
 }
 
+/** Kâğıt diyar (desen 23) nehirlerinin eksen x'i; side < 0 sol, > 0 sağ. Yarı genişlik 5,5 / 7 m. z dünya koordinatıdır. */
+export function paperRiverX(side, z) {
+  return side < 0 ? -33 + 7 * Math.sin(z * 0.021) + 3.5 * Math.sin(z * 0.047 + 1.3) : 62 + 12 * Math.sin(z * 0.013 + 2) + 5 * Math.sin(z * 0.037);
+}
+/** En yakın kâğıt nehir kıyısına uzaklık (nehrin içinde eksi); shader'daki paperRiver ile aynı. */
+export function paperRiver(x, z) {
+  const sl = 0.147 * Math.cos(z * 0.021) + 0.1645 * Math.cos(z * 0.047 + 1.3);
+  const sr = 0.156 * Math.cos(z * 0.013 + 2) + 0.185 * Math.cos(z * 0.037);
+  return Math.min(Math.abs(x - paperRiverX(-1, z)) / Math.hypot(1, sl) - 5.5, Math.abs(x - paperRiverX(1, z)) / Math.hypot(1, sr) - 7);
+}
+
 /**
  * Biyom zemininin dünya (x, z) noktasındaki yüksekliği; shader'daki fullHeight ile aynı (zamanla değişen
  * desenlerde t = 0 alınır, Rüya Kapısı'ndaki iki biyom karışımı hesaba katılmaz).
@@ -354,10 +430,37 @@ export function groundHeight(g, x, z) {
     const qx = Math.abs(fract(px * 0.25) - 0.5);
     const qy = Math.abs(fract(py * 0.25) - 0.5);
     h = (qx + qy) * 2 - 0.5;
+  } else if (k === 23) {
+    const s = Math.min(1, Math.max(0, (paperRiver(x, z) - 4) / 20));
+    h = (vnoise(x * 0.022, z * 0.022) * 0.7 + vnoise(x * 0.05 + 9, z * 0.05 + 9) * 0.3) * s * s * (3 - 2 * s);
+    const r = Math.min(1, Math.max(0, (Math.abs(x) - 18) / 28));
+    h *= 0.35 + 0.65 * r * r * (3 - 2 * r);
   }
   const t = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 11));
   const c = t * t * (3 - 2 * t);
   return g.y + h * g.height * (0.12 + 0.88 * c) - (1 - c) * 0.6;
+}
+
+/**
+ * Zemin mesh'inin (x, z) noktasında çizilen yüksekliği: groundHeight ızgara köşelerinde alınır, üçgen içinde doğrusal
+ * karışır. Küçük nesneler (çimen, çiçek) bununla tam yüzeye oturur.
+ */
+export function groundMeshHeight(g, x, z) {
+  const cx = SIZE_X / SEG_X;
+  const cz = SIZE_Z / SEG_Z;
+  const ix = Math.floor(x / cx);
+  const iz = Math.floor(z / cz);
+  const u = x / cx - ix;
+  const v = z / cz - iz;
+  const h = (i, k) => groundHeight(g, (ix + i) * cx, (iz + k) * cz);
+  const b = h(0, 1);
+  const d = h(1, 0);
+  if (u + v <= 1) {
+    const a = h(0, 0);
+    return a + (d - a) * u + (b - a) * v;
+  }
+  const c = h(1, 1);
+  return c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
 
 function setFromGround(u, prefix, g) {
