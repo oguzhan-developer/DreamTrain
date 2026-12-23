@@ -252,6 +252,36 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     emissive = vec3(0.0);
   } else if (k == 18) { // gezegen halkası: renk ringDust'ta hesaplanır (bakış açısına bağlı)
     emissive = vec3(0.0);
+  } else if (k == 19) { // kütüphane salonu: balıksırtı parke (c1, c2), ray boyunca mermer şerit ve pirinç kakma (c3)
+    float px = max(fwidth(w.x), 1e-4);
+    float pz = max(fwidth(w.y), 1e-4);
+    float ax = abs(w.x);
+    vec2 q = vec2(w.x / 1.4, w.y);
+    float cx = floor(q.x);
+    float fx = fract(q.x) - 0.5;
+    float v = (q.y + (mod(cx, 2.0) * 2.0 - 1.0) * fx * 1.4) / 0.24; // her sütunda ters eğim
+    float pl = floor(v);
+    float near = 1.0 - smoothstep(0.08, 0.3, max(px, pz));
+    float tone = mix(0.5, hash2(vec2(cx + 40.0, pl)), near);
+    float grain = mix(0.5, vnoise(vec2(v * 6.0, (w.x + w.y) * 1.3)), 1.0 - smoothstep(0.02, 0.12, max(px, pz)));
+    col = mix(c1, c2, tone * 0.75 + grain * 0.25);
+    float gap = max(smoothstep(0.44, 0.5, abs(fract(v) - 0.5)), smoothstep(0.485, 0.5, abs(fx)));
+    col *= 1.0 - 0.5 * gap * near;
+    // ray koridoru: iki tonlu mermer karolar
+    vec2 tq = w / 1.5;
+    vec2 tf = abs(fract(tq) - 0.5);
+    float tn = 1.0 - smoothstep(0.3, 1.2, max(px, pz));
+    float chk = mix(0.5, mod(floor(tq.x) + floor(tq.y), 2.0), tn);
+    float vein = smoothstep(0.06, 0.0, abs(vnoise(w * 0.9 + vnoise(w * 0.35) * 3.0) - 0.5));
+    vec3 mar = mix(vec3(0.030, 0.036, 0.046), vec3(0.32, 0.27, 0.20), chk) * (0.8 + 0.4 * vein * tn);
+    mar *= 1.0 - 0.4 * smoothstep(0.485, 0.5, max(tf.x, tf.y)) * tn;
+    float edge = smoothstep(-px, px, ax - 8.25);
+    col = mix(mar, col, edge);
+    float brass = 1.0 - smoothstep(0.05, 0.05 + px, abs(abs(ax - 8.35) - 0.12));
+    brass = max(brass, 1.0 - smoothstep(0.035, 0.035 + px, abs(ax - 12.0)));
+    col = mix(col, c3, brass);
+    emissive = c3 * brass * 0.06;
+    spec = 0.35 + brass * 0.4 + (1.0 - edge) * 0.35;
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);

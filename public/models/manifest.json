@@ -1309,6 +1309,174 @@
       334
     ]
   },
+  "kutup_ada": {
+    "lods": 0,
+    "tris": [
+      3724
+    ]
+  },
+  "kutup_akrep": {
+    "lods": 0,
+    "tris": [
+      356
+    ]
+  },
+  "kutup_avize": {
+    "lods": 0,
+    "tris": [
+      4732
+    ]
+  },
+  "kutup_avize_uzak": {
+    "lods": 0,
+    "tris": [
+      211
+    ]
+  },
+  "kutup_galeri": {
+    "lods": 0,
+    "tris": [
+      5939
+    ]
+  },
+  "kutup_gecit": {
+    "lods": 0,
+    "tris": [
+      4640
+    ]
+  },
+  "kutup_gecit_uzak": {
+    "lods": 0,
+    "tris": [
+      456
+    ]
+  },
+  "kutup_kadran": {
+    "lods": 0,
+    "tris": [
+      2312
+    ]
+  },
+  "kutup_kemer": {
+    "lods": 0,
+    "tris": [
+      4544
+    ]
+  },
+  "kutup_kemer_uzak": {
+    "lods": 0,
+    "tris": [
+      412
+    ]
+  },
+  "kutup_kitap": {
+    "lods": 0,
+    "tris": [
+      200
+    ]
+  },
+  "kutup_koltuk": {
+    "lods": 0,
+    "tris": [
+      2035
+    ]
+  },
+  "kutup_kucuk_kure": {
+    "lods": 0,
+    "tris": [
+      2860
+    ]
+  },
+  "kutup_kule": {
+    "lods": 0,
+    "tris": [
+      19788
+    ]
+  },
+  "kutup_kure": {
+    "lods": 0,
+    "tris": [
+      7714
+    ]
+  },
+  "kutup_masa": {
+    "lods": 0,
+    "tris": [
+      3840
+    ]
+  },
+  "kutup_pencere": {
+    "lods": 0,
+    "tris": [
+      8825
+    ]
+  },
+  "kutup_pencere_uzak": {
+    "lods": 0,
+    "tris": [
+      1256
+    ]
+  },
+  "kutup_raf_a": {
+    "lods": 0,
+    "tris": [
+      11635
+    ]
+  },
+  "kutup_raf_a_uzak": {
+    "lods": 0,
+    "tris": [
+      1742
+    ]
+  },
+  "kutup_raf_b": {
+    "lods": 0,
+    "tris": [
+      13208
+    ]
+  },
+  "kutup_raf_b_uzak": {
+    "lods": 0,
+    "tris": [
+      1930
+    ]
+  },
+  "kutup_saat": {
+    "lods": 0,
+    "tris": [
+      8166
+    ]
+  },
+  "kutup_sayfa": {
+    "lods": 0,
+    "tris": [
+      48
+    ]
+  },
+  "kutup_tavan": {
+    "lods": 0,
+    "tris": [
+      1956
+    ]
+  },
+  "kutup_tavan_uzak": {
+    "lods": 0,
+    "tris": [
+      250
+    ]
+  },
+  "kutup_yelkovan": {
+    "lods": 0,
+    "tris": [
+      356
+    ]
+  },
+  "kutup_yigin": {
+    "lods": 0,
+    "tris": [
+      1918
+    ]
+  },
   "levye": {
     "lods": 2,
     "tris": [
