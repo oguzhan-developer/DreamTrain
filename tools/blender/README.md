@@ -90,6 +90,16 @@ Kemer: |x| < 8,8 içinde z < 9,9 boş (betik denetler). Köşe rengi yalnız koy
 Oyunda `src/biomes/garden/index.js`: `gardenMat` karşıdan gelen güneşi yapraktan geçirir, `cig` yuvasını su damlası gibi gölgeler;
 kelebeğin kanat çırpışı |x| ile gölgelendiricidedir. Zemin deseni `G.GARDEN` (Ground.js, k == 21).
 
+## Zaman Vadisi biyomu (zaman_*)
+
+`zaman_ortak.py` (palet `PAL`, yuva adıyla çalışan `Mesh`: taş örgü `masonry`, dişli `gear`, özel normalli yaprak `leaf`; hızlı `tint`/`bake`),
+`zaman_agac.py` (akçaağaç a/b, huş, çalı; `_orta` ve `_uzak` sürümler aynı iskeletten daha az ve iri yaprakla üretilir, decimate kullanılmaz),
+`zaman_yapi.py` (ray üstü dişli köprü, saat kulesi, su değirmeni, çark harabesi, gömülü cep saati, güneş saati meydanı) ve
+`zaman_doga.py` (duvar, yaprak yığını, kaya, ot, yaprak, kaz; uzak: ormanlı tepe, dev saat kadranı). Ön yüz Blender -Y (oyunda +Z).
+Dönen parçalar (`zaman_cark*`, `zaman_akrep`, `zaman_yelkovan`, `zaman_degirmen_cark`) ayrı modeldir; yerleri `src/biomes/time/index.js`
+`MACHINES` tablosundadır, gövdeyle tek geometride birleşip gölgelendiricide döner. Köprü: |x| < 8,5 içinde z < 10,4 boş (betik denetler).
+Zemin deseni `G.VALLEY` (Ground.js, k == 22).
+
 ## Biyomu oyunda görmek ve ölçmek
 
 ```

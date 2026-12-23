@@ -2439,6 +2439,180 @@
       976
     ]
   },
+  "zaman_akcaagac_a": {
+    "lods": 0,
+    "tris": [
+      7612
+    ]
+  },
+  "zaman_akcaagac_a_orta": {
+    "lods": 0,
+    "tris": [
+      3840
+    ]
+  },
+  "zaman_akcaagac_b": {
+    "lods": 0,
+    "tris": [
+      7720
+    ]
+  },
+  "zaman_akcaagac_b_orta": {
+    "lods": 0,
+    "tris": [
+      3884
+    ]
+  },
+  "zaman_akcaagac_uzak": {
+    "lods": 0,
+    "tris": [
+      1236
+    ]
+  },
+  "zaman_akrep": {
+    "lods": 0,
+    "tris": [
+      290
+    ]
+  },
+  "zaman_cali": {
+    "lods": 0,
+    "tris": [
+      436
+    ]
+  },
+  "zaman_cark": {
+    "lods": 0,
+    "tris": [
+      2172
+    ]
+  },
+  "zaman_cark_kucuk": {
+    "lods": 0,
+    "tris": [
+      1202
+    ]
+  },
+  "zaman_cark_yalin": {
+    "lods": 0,
+    "tris": [
+      902
+    ]
+  },
+  "zaman_carklar": {
+    "lods": 0,
+    "tris": [
+      10365
+    ]
+  },
+  "zaman_degirmen": {
+    "lods": 0,
+    "tris": [
+      13455
+    ]
+  },
+  "zaman_degirmen_cark": {
+    "lods": 0,
+    "tris": [
+      804
+    ]
+  },
+  "zaman_dev_kadran": {
+    "lods": 0,
+    "tris": [
+      2316
+    ]
+  },
+  "zaman_duvar": {
+    "lods": 0,
+    "tris": [
+      2687
+    ]
+  },
+  "zaman_hus": {
+    "lods": 0,
+    "tris": [
+      3952
+    ]
+  },
+  "zaman_hus_orta": {
+    "lods": 0,
+    "tris": [
+      1874
+    ]
+  },
+  "zaman_hus_uzak": {
+    "lods": 0,
+    "tris": [
+      816
+    ]
+  },
+  "zaman_kaya": {
+    "lods": 0,
+    "tris": [
+      484
+    ]
+  },
+  "zaman_kaz": {
+    "lods": 0,
+    "tris": [
+      191
+    ]
+  },
+  "zaman_kopru": {
+    "lods": 0,
+    "tris": [
+      27298
+    ]
+  },
+  "zaman_kule": {
+    "lods": 0,
+    "tris": [
+      23617
+    ]
+  },
+  "zaman_meydan": {
+    "lods": 0,
+    "tris": [
+      7721
+    ]
+  },
+  "zaman_ot": {
+    "lods": 0,
+    "tris": [
+      122
+    ]
+  },
+  "zaman_saat": {
+    "lods": 0,
+    "tris": [
+      11911
+    ]
+  },
+  "zaman_tepe": {
+    "lods": 0,
+    "tris": [
+      12934
+    ]
+  },
+  "zaman_yaprak": {
+    "lods": 0,
+    "tris": [
+      23
+    ]
+  },
+  "zaman_yelkovan": {
+    "lods": 0,
+    "tris": [
+      290
+    ]
+  },
+  "zaman_yigin": {
+    "lods": 0,
+    "tris": [
+      380
+    ]
+  },
   "ziplatici_govde": {
     "lods": 0,
     "tris": [

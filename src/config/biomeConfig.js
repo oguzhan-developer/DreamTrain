@@ -6,6 +6,7 @@ export const GROUND = {
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
   LAVA_PLAIN: 20,
   GARDEN: 21,
+  VALLEY: 22,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -137,13 +138,13 @@ export const BIOMES = {
   time: {
     id: 'time', name: 'Zaman Vadisi', subtitle: 'Zamanın farklı hızlarda aktığı sonbahar', calm: false,
     palette: {
-      skyTop: 0x4a3a6a, skyHorizon: 0xffb07a, skyBottom: 0xe08a5a, sunColor: 0xffd8a0, sunDir: [0.5, 0.15, -1], sunSize: 0.05, sunGlow: 0.9,
-      stars: 0.1, cloudiness: 0.4, fogColor: 0xd89a7a, fogDensity: 0.0068,
-      hemiSky: 0xffd0a8, hemiGround: 0x6a3a2a, hemiIntensity: 1.05, dirColor: 0xffc890, dirIntensity: 1.7, exposure: 1.0, bloom: 0.6,
-      rail: 0xa08060, railEmissive: 0xffc070, railGlow: 0.5, sleeper: 0x5a3a2a, steam: 0xfff0e0, window: 0xffc070, accent: '#ffb070',
+      skyTop: 0x4a68a8, skyHorizon: 0xffcb92, skyBottom: 0xd9a070, sunColor: 0xffe2a8, sunDir: [0.5, 0.17, -1], sunSize: 0.045, sunGlow: 0.9,
+      stars: 0, cloudiness: 0.45, fogColor: 0xdcae88, fogDensity: 0.0051,
+      hemiSky: 0xd9d4e2, hemiGround: 0x7a5438, hemiIntensity: 1.1, dirColor: 0xffc684, dirIntensity: 2.2, exposure: 0.98, bloom: 0.5,
+      rail: 0xa08060, railEmissive: 0xffc070, railGlow: 0.4, sleeper: 0x5a3f2c, steam: 0xfff0e0, window: 0xffc070, accent: '#ffb070',
     },
-    ground: { pattern: G.AUTUMN, colorA: 0x8a3a1a, colorB: 0xd8702a, colorC: 0xffc04a, scale: 0.07, height: 0.9, speed: 0, emissive: 0x000000, emissiveStrength: 0, y: -0.4 },
-    particles: { shape: P.LEAF, color: 0xff8a2a, color2: 0xd84a1a, size: 0.42, count: 380, vel: [1.2, -0.8, 0.6], sway: 1.8, additive: false },
+    ground: { pattern: G.VALLEY, colorA: 0x8c8044, colorB: 0x7d5a3a, colorC: 0xd46a26, scale: 0.035, height: 1.7, speed: 0, emissive: 0x000000, emissiveStrength: 0, y: -0.4 },
+    particles: { shape: P.LEAF, color: 0xf0922e, color2: 0xc23c1c, size: 0.34, count: 260, vel: [1.0, -0.7, 0.6], sway: 1.8, additive: false },
     music: ['time_a', 'time_b'], ambient: 'time', gate: 'clock',
   },
   origami: {

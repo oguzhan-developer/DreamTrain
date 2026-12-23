@@ -55,6 +55,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   if (k == 8) return fbm(p * 0.6) - 0.3;
   if (k == 20) return mix(-0.3, fbm(p * 0.7) - 0.3, smoothstep(0.0, 14.0, lavaRiver(w).x)); // lav ovası: nehir yatağı düz
   if (k == 21) return fbm(p * 0.9) - 0.35; // dev bahçe: yumuşak toprak tümsekleri
+  if (k == 22) return fbm(p * 0.7) - 0.3; // sonbahar vadisi
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
 }
@@ -282,6 +283,33 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     float m = smoothstep(0.42, 0.50, big * 0.75 + mid * 0.3 + (tuftN - 0.5) * 0.10 + 0.09 * smoothstep(9.0, 30.0, abs(w.x)));
     col = mix(soil, moss, m);
     spec = 0.06 * (1.0 - m);
+  } else if (k == 22) { // sonbahar vadisi: kuru çayır (c1), aralarda toprak (c2), öbek öbek dökülmüş yapraklar (c3 ve tonları)
+    float px = length(fwidth(w));
+    float big = fbm(w * 0.045 + 5.0);
+    float mid = fbm(w * 0.31);
+    float fine = 1.0 - smoothstep(0.15, 0.7, px);
+    col = mix(c2, c1, smoothstep(0.34, 0.56, big * 0.6 + mid * 0.45));
+    col *= 0.86 + 0.3 * mix(0.5, vnoise(w * vec2(6.0, 2.3) + mid * 3.0), fine) * (0.6 + 0.8 * mid);
+    float dens = mix(0.10, 0.92, smoothstep(0.40, 0.64, fbm(w * 0.06 + 21.0) * 0.72 + mid * 0.33));
+    vec3 lk = c3 * vec3(0.80, 0.34, 0.30);
+    vec3 la = c3 * vec3(1.08, 1.45, 1.35);
+    col = mix(col, mix(lk, c3, 0.45 + 0.5 * mid) * 0.82, dens * mix(0.55, 0.28, fine)); // uzakta yaprakların ortalama rengi
+    if (fine > 0.0) {
+      vec2 q = w * 1.9;
+      for (int i = 0; i < 2; i++) {
+        vec2 c = floor(q);
+        float h = hash2(c + 3.7);
+        float an = h * 40.0;
+        vec2 r = fract(q) - 0.5 - 0.3 * (vec2(hash2(c + 11.0), hash2(c + 23.0)) - 0.5);
+        r = mat2(cos(an), -sin(an), sin(an), cos(an)) * r;
+        float leaf = abs(r.y) / 0.19 + r.x * r.x / 0.12;
+        float on = step(hash2(c + 41.0), dens) * (1.0 - smoothstep(0.82, 1.05, leaf)) * fine;
+        vec3 lc = h < 0.4 ? lk : (h < 0.75 ? c3 : la);
+        lc *= 0.72 + 0.36 * smoothstep(-0.05, 0.05, r.y); // orta damarın iki yanı
+        col = mix(col, lc, on);
+        q = w * 2.9 + 7.3;
+      }
+    }
   } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
     emissive = vec3(0.0);
   } else if (k == 18) { // gezegen halkası: renk ringDust'ta hesaplanır (bakış açısına bağlı)
@@ -547,6 +575,7 @@ export function groundHeight(g, x, z) {
   else if (k === 6 || k === 14) h = fbm(px * 0.5, py * 0.5) * 1.2 - 0.4;
   else if (k === 17) h = 0.62 * Math.abs(2 * vnoise(px, py) - 1) + 0.38 * Math.abs(2 * vnoise(px * 2.3 + 7.7, py * 2.3 + 7.7) - 1) - 0.35;
   else if (k === 8) h = fbm(px * 0.6, py * 0.6) - 0.3;
+  else if (k === 22) h = fbm(px * 0.7, py * 0.7) - 0.3;
   else if (k === 21) h = fbm(px * 0.9, py * 0.9) - 0.35;
   else if (k === 20) {
     const s = Math.min(1, Math.max(0, lavaRiver(x, z).dist / 14));

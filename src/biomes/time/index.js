@@ -1,18 +1,236 @@
-// 9.11 ZAMAN VADİSİ — zamanın farklı hızlarda aktığı fantastik sonbahar vadisi.
-// Turuncu-kızıl ağaçlar, havada donmuş yapraklar, eski taş köprüler, sisli göller,
-// zamanda donmuş anlar (havada asılı kalmış araba, donmuş sıçrama), dev saat kuleleri ve hayalet tren yankısı.
+// 9.11 ZAMAN VADİSİ — zamanın farklı hızlarda aktığı, altın saatinde bir sonbahar vadisi.
+// Sahne Blender modelleriyle kurulur (tools/blender/zaman_agac.py, zaman_yapi.py, zaman_doga.py → public/models/zaman_*.glb):
+// kızıl akçaağaçlar ve huşlar; rayın üstünde dişli çarklı taş köprü, saat kulesi, su değirmeni, çark harabesi, gömülü cep
+// saati, güneş saati meydanı; ufukta ormanlı tepeler ve dev saat kadranı.
+// Zaman: çarklar ve ibreler her yapıda başka hızda (kimi geriye) döner, kimi yaprak burgacı ve kaz sürüsü havada donmuştur,
+// trenin kendi yankısı yan hattan geçer. Hepsi tek saatten (uFlow) beslenir: gösteride o saat durunca vadi de durur.
+// Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel } from '../../core/AssetManager.js';
+import { glowVC, modelGeo, shadeFar } from '../modelGeo.js';
+import { BIOMES } from '../../config/biomeConfig.js';
+import { groundHeight } from '../../world/Ground.js';
 
 const { part, merge, PRIM } = kit;
 const TAU = Math.PI * 2;
-const GY = -0.5; // zemin taban yüksekliği (biomeConfig: y -0.4)
-const CORRIDOR_SAFE = 10; // donmuş yaprak sarmalları için güvenli yan mesafe
+const GY = -0.4; // zemin taban yüksekliği (biomeConfig.time.ground.y)
+const FOG = BIOMES.time.palette.fogColor;
+const SUN = new THREE.Vector3(...BIOMES.time.palette.sunDir).normalize();
 
-const AUTUMN = [0xd8401a, 0xe8642a, 0xf08a2a, 0xc82a1a, 0xffa83a, 0xb8321a];
-const TINTS = [0xffffff, 0xffe2d2, 0xffcdb6, 0xfff0c4, 0xffd8d0];
-const FOG = new THREE.Color(0xd89a7a);
+// Blender paletiyle aynı adlar (tools/blender/zaman_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  tas: 0xb79c72, tas_koyu: 0x8e775b, tas_acik: 0xd2b98e, arduvaz: 0x56606e, kiremit: 0x8d4a35, siva: 0xdccba8,
+  ahsap: 0x7b5638, ahsap_koyu: 0x4b3424, pirinc: 0xc3913f, pirinc_koyu: 0x7d5a2c, bakir: 0x5f9482, kadran: 0xf1e6cb,
+  murekkep: 0x2c2420, demir: 0x3d3d42,
+  kabuk: 0x5c4636, hus_kabuk: 0xe6dfd0, yaprak_kizil: 0xb5301c, yaprak_turuncu: 0xdf6a1e, yaprak_altin: 0xf2a324, yaprak_koyu: 0x6e2114,
+  yosun: 0x6d7738, ot: 0x96803e, ot_koyu: 0x6b6a35, kaya: 0x857d70, toprak: 0x6a4d35, balkabagi: 0xdd7a22,
+  isik: 0xffc46b,
+};
+const mg = (name, o = {}) => modelGeo(name, COL, { mul: { isik: 2.6 }, ...o });
+const LEAF_TINT = [0xffffff, 0xfff2d8, 0xffe0c8, 0xf4e6d0, 0xffd8c0];
+const AUTUMN = [0xb5301c, 0xdf6a1e, 0xf2a324, 0xc8481c, 0xe88a22];
+
+/** Zemin yüksekliği; d = ray boyunca mesafe (dünya z = -d). */
+const gy = (x, d) => groundHeight(BIOMES.time.ground, x, -d);
+/** Geniş tabanlı yapı için taban: çevredeki noktaların ortalaması ile en alçağı arasında. */
+function seat(x, d, r) {
+  const h = [gy(x, d), gy(x + r, d), gy(x - r, d), gy(x, d + r), gy(x, d - r)];
+  return (h.reduce((a, b) => a + b, 0) / h.length) * 0.6 + Math.min(...h) * 0.4;
+}
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.55) + jitter;
+
+// ------------------------------------------------------------------ malzemeler
+/** Taş, ahşap, pirinç: altın saatte kenarlar sıcak parlar, gölgede kalan yüz seçilir. */
+const stoneMat = (opts = {}, rim = 0.32, fill = 0.16) => glowVC(kit.vcStandard({ roughness: 0.82, metalness: 0, ...opts }), { rim, rimColor: 0xffc48a, fill });
+
+/** Mevcut eklentiyi koruyarak gölgelendiriciye ek yapar. */
+function extend(mat, key, fn) {
+  const own = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null;
+  const ownKey = own ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    own?.call(mat, shader, renderer);
+    fn(shader);
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|${key}`;
+  return mat;
+}
+
+/** Yaprak ve ot: iki yüzde de kümenin yumuşak normali kullanılır, güneşe karşı bakınca yaprağın içinden ışık süzülür. */
+function leafMat(opts = {}, fill = 0.26) {
+  const mat = glowVC(kit.vcStandard({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide, ...opts }), { rim: 0.12, rimColor: 0xffc48a, fill });
+  return extend(mat, 'leaf', (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float lfSun = pow(clamp(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(${SUN.toArray().map((v) => v.toFixed(4)).join(', ')}, 0.0)).xyz)), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.42) * lfSun * 0.85 * smoothstep(0.12, 0.3, diffuseColor.r);`);
+  });
+}
+
+const SPIN_PARS = `
+attribute vec4 aSpin; attribute vec3 aAxis; uniform float uFlow;
+vec3 spinAround(vec3 v) {
+  float k = 1.0;
+#ifdef USE_INSTANCING
+  float q = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+  k = q < 0.22 ? -1.0 : (q < 0.45 ? 0.3 : (q > 0.85 ? 2.2 : 1.0)); // her yapıda zaman başka akar
+#endif
+  float a = aSpin.w * uFlow * k; float c = cos(a); float s = sin(a);
+  return v * c + cross(aAxis, v) * s + aAxis * dot(aAxis, v) * (1.0 - c);
+}`;
+/** Çark ve ibreleri kendi ekseninde döndürür (aSpin: merkez + hız, aAxis: eksen). bare: BiomeBase.patch uygulanmayan mesh. */
+function spinning(mat, uFlow, bare = false) {
+  return extend(mat, bare ? 'spinBare' : 'spin', (shader) => {
+    shader.uniforms.uFlow = uFlow;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${SPIN_PARS}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  if (aSpin.w != 0.0) objectNormal = spinAround(objectNormal);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  if (aSpin.w != 0.0) {
+    vec3 spC = aSpin.xyz${bare ? '' : ' * rv - vec3(0.0, (1.0 - rv) * 3.0, 0.0)'};
+    transformed = spC + spinAround(transformed - spC);
+  }`);
+  });
+}
+
+// ------------------------------------------------------------------ dönen parçalar
+/** Geometriye dönme bilgisi yazar. */
+function spinAttr(geo, c = [0, 0, 0], rate = 0, axis = [0, 0, 1]) {
+  const n = geo.attributes.position?.count;
+  if (!n) return null;
+  const a = new Float32Array(n * 4);
+  const b = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    a.set([c[0], c[1], c[2], rate], i * 4);
+    b.set(axis, i * 3);
+  }
+  geo.setAttribute('aSpin', new THREE.BufferAttribute(a, 4));
+  geo.setAttribute('aAxis', new THREE.BufferAttribute(b, 3));
+  return geo;
+}
+
+/**
+ * Dönen parça: çerçeve f = { p, yaw, pitch, roll } içinde (x sağ, y yukarı, z yüzden dışarı) at noktasına R ölçekle konur.
+ * rate: rad/s (+ saat yönünün tersi), a: başlangıç açısı.
+ */
+function rotor(model, f, at, R, rate, a = 0) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(f.pitch || 0), f.yaw || 0, f.roll || 0, 'YXZ'));
+  const p = new THREE.Vector3(...at).applyQuaternion(q).add(new THREE.Vector3(...f.p));
+  const g = mg(model);
+  if (!g.attributes.position) return null;
+  const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  g.applyMatrix4(new THREE.Matrix4().compose(p, q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)), new THREE.Vector3(R, R, R)));
+  return spinAttr(g, p.toArray(), rate, axis.toArray());
+}
+
+/** Akrep ve yelkovan; h, m: başlangıç saati. rate: yelkovan hızı (- saat yönü). */
+const hands = (f, R, rate, h, m) => [
+  rotor('zaman_akrep', f, [0, 0, 0.115 * R], R, rate / 12, -((h + m / 60) / 12) * TAU),
+  rotor('zaman_yelkovan', f, [0, 0, 0.15 * R], R, rate, -(m / 60) * TAU),
+];
+
+/** Birbirine geçen çark çifti: B, A'dan th yönünde; dişler kavuşacak biçimde açılandırılır (A 24, B 12 diş, RB = RA / 2). */
+function gearPair(f, a, RA, th, rate, z, lite = false) {
+  const RB = RA / 2;
+  const half = (Math.PI * RA) / 24; // yarım diş adımı
+  const b = [a[0] + Math.cos(th) * (RA + RB), a[1] + Math.sin(th) * (RA + RB)];
+  return [
+    rotor(lite ? 'zaman_cark_yalin' : 'zaman_cark', f, [a[0], a[1], z], RA, rate),
+    rotor('zaman_cark_kucuk', f, [b[0], b[1], z], RB, -rate * 2, th + Math.PI - (-RA * th + half) / RB),
+  ];
+}
+
+/** Gövde + dönen parçalar tek geometride (tek çizim çağrısı). */
+function machine(body, rotors) {
+  const parts = [spinAttr(mg(body)), ...rotors()].filter(Boolean);
+  return hasModel(body) ? merge(parts) : new THREE.BufferGeometry();
+}
+
+// Dönen parçaların yeri tools/blender/zaman_yapi.py ile aynı olmalı (Blender (x, y, z) → oyun (x, z, -y))
+const MACHINES = {
+  kopru: () => machine('zaman_kopru', () => [0, Math.PI].flatMap((yaw, i) => [
+    ...hands({ p: [0, 20.35, i ? -1.96 : 1.96], yaw }, 2.05, -0.5, 10, 9),
+    ...[-1, 1].map((s) => rotor('zaman_cark_yalin', { p: [0, 0, 0], yaw }, [s * 13.1, 11.7, 2.92], 2.25, s * (i ? -0.32 : 0.32), 0.1)),
+  ])),
+  kule: () => {
+    const f = { p: [0.1, 8.5, 3.44], pitch: 0.04 };
+    return machine('zaman_kule', () => [
+      ...[0, Math.PI / 2, -Math.PI / 2].flatMap((yaw) => hands({ p: [Math.sin(yaw) * 3.62, 19.6, Math.cos(yaw) * 3.62], yaw }, 2.25, -0.45, 4, 38)),
+      ...gearPair(f, [-0.62, -0.2], 1.35, 0.45, 0.4, 0.3),
+    ]);
+  },
+  degirmen: () => machine('zaman_degirmen', () => [rotor('zaman_degirmen_cark', { p: [3.1, 3.35, 4.75] }, [0, 0, 0], 1, 0.55)]),
+  carklar: () => machine('zaman_carklar', () => gearPair({ p: [0, 0, 1.75] }, [-2.2, 3.4], 4.6, 0.4288, 0.16, 0)),
+  saat: () => {
+    const f = { p: [0, 3.3, 0], pitch: 0.38, roll: 0.24 };
+    const R = 4.6;
+    return machine('zaman_saat', () => [...hands(f, R, -0.35, 7, 22), ...gearPair(f, [-0.43 * R, -0.43 * R], 0.2 * R, Math.PI / 4, 0.7, 0.1 * R)]);
+  },
+  meydan: () => machine('zaman_meydan', () => []),
+};
+/** Büyük yapılar: taban yarıçapı, raydan uzaklık aralığı, ölçek aralığı. */
+const MARKS = {
+  kopru: { r: 21, x: null, s: [1, 1] },
+  kule: { r: 9, x: [27, 46], s: [0.95, 1.15] },
+  degirmen: { r: 13, x: [28, 40], s: [0.95, 1.1] },
+  carklar: { r: 12, x: [21, 30], s: [1.0, 1.2] },
+  saat: { r: 10, x: [21, 28], s: [1.05, 1.3] },
+  meydan: { r: 11, x: [21, 28], s: [1.0, 1.15] },
+};
+const ORDER = ['kopru', 'kule', 'saat', 'degirmen', 'carklar', 'meydan', 'kopru', 'kule', 'degirmen', null];
+
+// ------------------------------------------------------------------ su (değirmen göleti ve oluğu)
+/** Gölet yarım elipsi, oluktaki su ve çarka dökülen perde (renk.r = 1: akan su). */
+function millWater() {
+  if (!hasModel('zaman_degirmen')) return new THREE.BufferGeometry();
+  const paint = (g, r) => {
+    const n = g.index ? g.toNonIndexed() : g;
+    n.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 3).fill(r), 3));
+    return n;
+  };
+  const s = new THREE.Shape();
+  for (let i = 0; i <= 28; i++) {
+    const a = Math.PI + (Math.PI * i) / 28;
+    s[i ? 'lineTo' : 'moveTo'](3.7 + 7.2 * Math.cos(a), -3.35 + 5.4 * Math.sin(a) * (i % 28 ? 1 : 0));
+  }
+  const pond = new THREE.ShapeGeometry(s);
+  pond.rotateX(-Math.PI / 2);
+  pond.translate(0, 0.2, 0);
+  const flume = new THREE.PlaneGeometry(9.2, 1.1);
+  flume.rotateX(-Math.PI / 2);
+  flume.translate(7.6, 7.36, 4.75);
+  const fall = new THREE.PlaneGeometry(0.9, 1, 1, 6); // oluğun ağzından çarkın sırtına kavisle iner
+  const p = fall.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const v = 0.5 - p.getY(i);
+    p.setXYZ(i, 3.0 - 2.6 * v, 7.36 - 1.5 * v * v, 4.75 + p.getX(i));
+  }
+  fall.computeVertexNormals();
+  return merge([paint(pond, 0), paint(flume, 1), paint(fall, 1)]);
+}
+
+function waterMat(uFlow) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0, side: THREE.DoubleSide });
+  return extend(mat, 'water', (shader) => {
+    shader.uniforms.uFlow = uFlow;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLoc = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlow; varying vec3 vLoc;')
+      .replace('#include <color_fragment>', `
+  float wRun = vColor.r;
+  float wD = length(vLoc.xz - vec2(1.0, 5.4));
+  float wRip = sin(wD * 5.0 - uFlow * 3.0) * exp(-wD * 0.35) + 0.5 * sin(vLoc.x * 2.3 + vLoc.z * 3.1 + uFlow * 0.6);
+  float wStr = smoothstep(0.35, 0.95, sin(vLoc.z * 21.0 + sin(vLoc.x * 1.7 + uFlow * 2.0) * 1.4) * 0.5 + 0.5);
+  float wF = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+  vec3 wPond = mix(vec3(0.035, 0.075, 0.07), vec3(0.85, 0.52, 0.30), clamp(wF * 0.75 + wRip * 0.05, 0.0, 1.0));
+  vec3 wCol = mix(wPond, mix(vec3(0.16, 0.26, 0.27), vec3(0.9, 0.86, 0.78), wStr), wRun);
+  diffuseColor.rgb = wCol * 0.35;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += wCol * 0.5;');
+  });
+}
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -28,29 +246,7 @@ function ownHalo(color, size, opacity = 0) {
   return s;
 }
 
-/** Uzak katman rengi: sis rengine karıştırılmış ton (sis etkilenmeyen materyal için). */
-function hazy(hex, k = 0.45) {
-  return _c.set(hex).lerp(FOG, k).getHex();
-}
-
-/** Beş loblu akçaağaç yaprağı (merkez orijinde, düzlem XY). */
-function mapleLeafGeometry(size = 1) {
-  const s = new THREE.Shape();
-  const radii = [0.5, 0.3, 0.17, 0.3];
-  const n = 20;
-  for (let i = 0; i < n; i++) {
-    const a = Math.PI / 2 + (i / n) * TAU;
-    const r = radii[i % 4] * size;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) s.moveTo(x, y);
-    else s.lineTo(x, y);
-  }
-  s.closePath();
-  return new THREE.ShapeGeometry(s, 1);
-}
-
-/** Dişli çark parçaları (eksen Z, yüzü +Z'ye bakar). */
+/** Dişli çark parçaları (yüzü +Z yönünde). Yolcu, engel ve mikro biyomlar kullanır. */
 function gearParts(R, teeth, thick, color, at = [0, 0, 0], rot = [0, 0, 0]) {
   const parts = [];
   const g = new THREE.Group();
@@ -102,340 +298,251 @@ function handGeometry(w, len, d = 0.2) {
   return g;
 }
 
-/** Donmuş su sıçraması (taç şeklinde damlalar). */
-function splashParts(at, size = 1, color = 0xd8f4ff) {
-  const [x, y, z] = at;
-  const parts = [part(PRIM.cylLow, color, { p: [x, y + 0.6 * size, z], s: [0.35 * size, 1.2 * size, 0.35 * size] })];
-  parts.push(part(PRIM.sphereLow, color, { p: [x, y + 1.35 * size, z], s: 0.42 * size }));
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU;
-    const r = 0.9 * size;
-    parts.push(part(PRIM.sphereLow, color, { p: [x + Math.cos(a) * r, y + 0.45 * size, z + Math.sin(a) * r], r: [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], s: [0.18 * size, 0.7 * size, 0.18 * size] }));
-    if (i % 2 === 0) parts.push(part(PRIM.sphereLow, color, { p: [x + Math.cos(a) * r * 1.5, y + (1.1 + (i % 3) * 0.3) * size, z + Math.sin(a) * r * 1.5], s: 0.16 * size }));
-  }
-  parts.push(part(PRIM.cylLow, color, { p: [x, y + 0.04, z], s: [2.4 * size, 0.06, 2.4 * size] }));
-  return parts;
+/** Trenin yankısı: oyunun kendi lokomotif ve vagon modellerinden, kenarları parlayan hayalet. */
+function echoGeometry() {
+  if (!hasModel('loko_govde') || !hasModel('dis_vagon')) return new THREE.BufferGeometry();
+  const white = (name, z) => modelGeo(name, {}, { lod: 2, t: { p: [0, 0, z] } });
+  return merge([white('loko_govde', 0), white('dis_vagon', 13), white('dis_vagon', 26)]);
 }
-
-/** Hayalet tren yankısı: lokomotif + iki vagon (ön yüz -Z). */
-function ghostTrainGeometry() {
-  const p = [];
-  const c1 = 0xffe2b0;
-  const c2 = 0xffc070;
-  const c3 = 0xa8e8ff;
-  // lokomotif
-  p.push(part(PRIM.cyl, c1, { p: [0, 2.0, -2.6], r: [Math.PI / 2, 0, 0], s: [2.3, 5.0, 2.3] }));
-  p.push(part(PRIM.box, c2, { p: [0, 2.4, 1.2], s: [2.8, 3.2, 2.6] }));
-  p.push(part(PRIM.box, c1, { p: [0, 4.15, 1.2], s: [3.1, 0.3, 3.0] }));
-  p.push(part(PRIM.cyl, c2, { p: [0, 3.9, -4.0], s: [0.6, 1.6, 0.6] }));
-  p.push(part(PRIM.cone, c3, { p: [0, 0.9, -5.4], r: [-Math.PI / 2, 0, 0], s: [2.6, 1.2, 1.6] }));
-  p.push(part(PRIM.sphere, c3, { p: [0, 2.2, -5.15], s: [0.8, 0.8, 0.3] }));
-  p.push(part(PRIM.box, c1, { p: [0, 0.6, -1.4], s: [2.6, 0.5, 8.4] }));
-  for (const z of [-4, -2.2, -0.4, 1.4]) for (const x of [-1.25, 1.25]) p.push(part(PRIM.cylLow, c3, { p: [x, 0.7, z], r: [0, 0, Math.PI / 2], s: [1.2, 0.25, 1.2] }));
-  // vagonlar
-  for (let w = 0; w < 2; w++) {
-    const z0 = 7.6 + w * 9.4;
-    p.push(part(PRIM.box, w ? c1 : c2, { p: [0, 2.3, z0], s: [2.9, 3.0, 8.6] }));
-    p.push(part(PRIM.box, c1, { p: [0, 3.95, z0], s: [3.1, 0.3, 8.8] }));
-    for (let i = 0; i < 4; i++) p.push(part(PRIM.box, c3, { p: [1.46, 2.7, z0 - 3 + i * 2], s: [0.05, 0.9, 1.3] }), part(PRIM.box, c3, { p: [-1.46, 2.7, z0 - 3 + i * 2], s: [0.05, 0.9, 1.3] }));
-    for (const z of [-3, 3]) for (const x of [-1.25, 1.25]) p.push(part(PRIM.cylLow, c3, { p: [x, 0.6, z0 + z], r: [0, 0, Math.PI / 2], s: [1.0, 0.25, 1.0] }));
-  }
-  return merge(p);
-}
-
-/** Dev saat kulesi (uzak katman ve gösteri ortak). İbreleri ayrı mesh olarak döndürür. */
-function buildClockTower({ scale = 1, haze = 0, basic = true, glow = 1.25 } = {}) {
-  const g = new THREE.Group();
-  const col = (h) => (haze ? hazy(h, haze) : h);
-  const parts = [
-    part(PRIM.box, col(0x8a6a58), { p: [0, 2, 0], s: [22, 4, 22] }),
-    part(PRIM.box, col(0x9a7a62), { p: [0, 40, 0], s: [16, 76, 16] }),
-    part(PRIM.box, col(0x7a5a48), { p: [0, 78.5, 0], s: [18, 3, 18] }),
-    part(PRIM.box, col(0xa8846a), { p: [0, 88, 0], s: [17, 16, 17] }),
-    part(PRIM.box, col(0x6a4a3a), { p: [0, 97, 0], s: [19, 2.4, 19] }),
-    part(new THREE.ConeGeometry(0.5, 1, 4), col(0x5a2a2a), { p: [0, 116, 0], r: [0, Math.PI / 4, 0], s: [24, 36, 24] }),
-    part(PRIM.cylLow, col(0xd8a84a), { p: [0, 136, 0], s: [0.6, 8, 0.6] }),
-    part(PRIM.sphereLow, col(0xffd070), { p: [0, 140.5, 0], s: 1.6 }),
-  ];
-  // pencere şeritleri ve köşe payandaları
-  for (let i = 0; i < 6; i++) parts.push(part(PRIM.box, col(0x4a2e22), { p: [0, 12 + i * 10, 8.05], s: [2.2, 4.5, 0.3] }));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(part(PRIM.box, col(0x7a5a48), { p: [sx * 8.4, 40, sz * 8.4], s: [2.2, 78, 2.2] }));
-  const faceParts = clockFaceParts(6.8, [0, 88, 8.7], { hands: false, face: col(0xfff0c8), rim: col(0xc89a3a), tick: col(0x3a2414) });
-  const body = new THREE.Mesh(merge(parts), basic ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }) : kit.vcStandard({ roughness: 0.85 }));
-  const faceMat = kit.vcBasic({ fog: !basic });
-  faceMat.color.setScalar(glow);
-  const face = new THREE.Mesh(merge(faceParts), faceMat);
-  const handMat = new THREE.MeshBasicMaterial({ color: col(0x2a1a10), fog: !basic });
-  const hour = new THREE.Mesh(handGeometry(0.9, 4.4, 0.3), handMat);
-  const minute = new THREE.Mesh(handGeometry(0.55, 6.2, 0.3), handMat);
-  hour.position.set(0, 88, 9.0);
-  minute.position.set(0, 88, 9.2);
-  g.add(body, face, hour, minute);
-  g.scale.setScalar(scale);
-  g.userData.hour = hour;
-  g.userData.minute = minute;
-  return g;
+function echoMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uA: { value: 0 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float uA; varying vec3 vN; varying vec3 vP;
+void main() {
+  float f = pow(1.0 - abs(dot(normalize(vN), normalize(vP))), 1.6);
+  float fade = exp(-pow(length(vP) * 0.0062, 2.0));
+  gl_FragColor = vec4(mix(vec3(1.0, 0.56, 0.20), vec3(1.0, 0.86, 0.58), f), (0.03 + 0.5 * f) * uA * fade);
+}`,
+  });
 }
 
 export default class TimeBiome extends BiomeVisual {
   static id = 'time';
 
+  /** Chunk başına en çok bir büyük yapı; hepsi aynı kararı okur, son ikisi yinelenmez. */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    const recent = (this._recent ||= []);
+    const pool = ORDER.filter((w) => !recent.includes(w));
+    const what = c.rng.pick(pool);
+    recent.push(what);
+    if (recent.length > 2) recent.shift();
+    const k = MARKS[what];
+    const side = c.side();
+    const scale = k ? c.rng.range(k.s[0], k.s[1]) : 1;
+    const rotY = k?.x ? faceTrack(side, c.rng.range(-0.2, 0.2)) : 0;
+    // hiçbir köşesi ray koridoruna girmeyecek kadar uzağa (ör. cep saatinin açık kapağı)
+    const x = k?.x ? side * Math.max(c.rng.range(k.x[0], k.x[1]), 9.6 + this.reach(what, side, rotY) * scale) : 0;
+    const d = c.start + c.len * c.rng.range(0.35, 0.65);
+    this._mark = {
+      start: c.start, what, x, d, r: k?.r ?? 0,
+      y: k ? (x ? seat(x, d, k.r * 0.6) : (seat(18, d, 3) + seat(-18, d, 3)) / 2) + (what === 'meydan' ? 0.2 : 0) : 0,
+      rotY,
+      scale,
+    };
+    return this._mark;
+  }
+
+  /** Yapının merkezinden raya doğru en uzak köşesi (birim ölçekte, dönüşü hesaba katarak). */
+  reach(what, side, rotY) {
+    const p = this.bodies[what]?.attributes.position;
+    if (!p) return 0;
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    let m = 0;
+    for (let i = 0; i < p.count; i += 2) m = Math.max(m, -side * (p.getX(i) * cos + p.getZ(i) * sin));
+    return m;
+  }
+
+  /** (x, d) çevresindeki r yarıçaplı nesne büyük yapıya değmiyor ve onu raydan bakana örtmüyor mu? */
+  free(c, x, d, r) {
+    const m = this.landmark(c);
+    if (!m.what) return true;
+    if (m.what === 'kopru') return Math.abs(d - m.d) > r + 7 || Math.abs(x) > 24 + r;
+    if (Math.hypot(x - m.x, d - m.d) < r + m.r * m.scale) return false;
+    return !(x * m.x > 0 && Math.abs(x) < Math.abs(m.x) && Math.abs(d - m.d) < r * 0.6 + m.r);
+  }
+
   buildProps() {
-    const r = Math.random;
-    // 1) Kızıl akçaağaçlar (rüzgârda salınır)
-    const maple = [part(PRIM.cylLow, 0x5a3422, { p: [0, 2.2, 0], s: [0.6, 4.6, 0.6] })];
-    maple.push(part(PRIM.box, 0x5a3422, { p: [0.7, 3.8, 0], r: [0, 0, -0.7], s: [0.25, 2.0, 0.25] }));
-    maple.push(part(PRIM.box, 0x5a3422, { p: [-0.6, 4.1, 0.3], r: [0.3, 0, 0.8], s: [0.22, 1.8, 0.22] }));
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + r();
-      const rr = i === 0 ? 0 : 1.4 + r() * 0.9;
-      const sz = 2.2 + r() * 1.4;
-      maple.push(part(PRIM.sphereLow, AUTUMN[i % AUTUMN.length], { p: [Math.cos(a) * rr, 5.8 + r() * 1.8 - rr * 0.25, Math.sin(a) * rr], s: [sz, sz * 0.85, sz] }));
-    }
-    this.addKind({
-      name: 'mapleTrees',
-      geometry: merge(maple),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true }),
-      perChunk: 16,
-      sway: 0.5,
-      colors: true,
-      place: (c) => {
-        // küçük korular halinde
-        const groves = c.rng.int(3, 5);
-        for (let gI = 0; gI < groves; gI++) {
-          const gx = c.sideX(11, 75);
-          const gd = c.d();
-          const n = c.rng.int(2, 4);
-          for (let i = 0; i < n; i++) {
-            const x = gx + c.rng.range(-5, 5);
-            const sc = c.rng.range(0.8, 1.6);
-            if (Math.abs(x) < 9 + 4 * sc) continue; // taç yarıçapı koridora taşmasın
-            c.add(x, GY, gd + c.rng.range(-8, 8), { rotY: c.rng.range(0, TAU), scale: sc, color: c.rng.pick(TINTS) });
-          }
-        }
-      },
-    });
+    this.uFlow = { value: 0 };
+    this.flow = 0;
+    this.bodies = {};
 
-    // 2) Altın kavaklar (uzun, ince)
-    const poplar = [part(PRIM.cylLow, 0x6a4a32, { p: [0, 3, 0], s: [0.4, 6, 0.4] })];
-    for (let i = 0; i < 4; i++) poplar.push(part(PRIM.sphereLow, [0xffc040, 0xf0a020, 0xffd860, 0xe89018][i], { p: [(r() - 0.5) * 0.4, 4.4 + i * 1.9, (r() - 0.5) * 0.4], s: [2.6 - i * 0.4, 3.4, 2.6 - i * 0.4] }));
+    // 1) Büyük yapılar (chunk başına en çok biri)
+    for (const [name, make] of Object.entries(MACHINES)) {
+      this.addKind({
+        name,
+        geometry: (this.bodies[name] = make()),
+        material: spinning(stoneMat({ side: THREE.DoubleSide }), this.uFlow),
+        perChunk: 1,
+        place: (c) => {
+          const m = this.landmark(c);
+          if (m.what === name) c.add(m.x, m.y, m.d, { rotY: m.rotY, scale: m.scale });
+        },
+      });
+    }
     this.addKind({
-      name: 'poplars',
-      geometry: merge(poplar),
-      material: kit.vcStandard({ roughness: 0.8, flatShading: true }),
-      perChunk: 10,
-      sway: 0.7,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(5, 10);
-        for (let i = 0; i < n; i++) c.add(c.sideX(12, 95), GY, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.7), color: c.rng.pick(TINTS) });
-      },
-    });
-
-    // 3) Havada donmuş yapraklar — zaman halkasıyla çevrili, donmuş rüzgâr sarmalı
-    const leafGeo = mapleLeafGeometry(1);
-    const frozen = [part(leafGeo, 0xffffff), part(PRIM.box, 0x8a4a1a, { p: [0, -0.55, 0], s: [0.04, 0.3, 0.02] }), part(PRIM.torus, 0xffe6a0, { s: [1.8, 1.8, 0.4] })];
-    leafGeo.dispose();
-    this.addKind({
-      name: 'frozenLeaves',
-      geometry: merge(frozen),
-      material: kit.vcStandard({ roughness: 0.55, side: THREE.DoubleSide, emissive: 0x5a2a06, emissiveIntensity: 0.7 }),
-      perChunk: 30,
-      colors: true,
-      place: (c) => {
-        const swirls = c.rng.int(2, 3);
-        for (let s = 0; s < swirls; s++) {
-          const cx = c.sideX(13, 34);
-          const cd = c.d();
-          const cy = c.rng.range(1.5, 4);
-          const a0 = c.rng.range(0, TAU);
-          for (let i = 0; i < 10; i++) {
-            const a = a0 + i * 0.62;
-            const rr = 1 + i * 0.28;
-            const x = cx + Math.cos(a) * rr;
-            if (Math.abs(x) < CORRIDOR_SAFE) continue;
-            c.add(x, cy + i * 0.42, cd + Math.sin(a) * rr, { rotX: c.rng.range(-1.2, 1.2), rotY: c.rng.range(0, TAU), rotZ: c.rng.range(0, TAU), scale: c.rng.range(0.5, 0.95), color: c.rng.pick(AUTUMN) });
-          }
-        }
-      },
-    });
-
-    // 4) Eski taş köprü + zamanda donmuş an: köprüden düşen araba ve donmuş sıçrama
-    const bridge = [];
-    const stone = [0x9a8a78, 0x8a7a6a, 0xa89888];
-    bridge.push(part(PRIM.box, 0x9a8a78, { p: [0, 4.6, 0], s: [17, 0.7, 3.4] }));
-    bridge.push(part(PRIM.box, 0x7a6a5a, { p: [0, 5.25, 1.55], s: [17, 0.6, 0.35] }));
-    bridge.push(part(PRIM.box, 0x7a6a5a, { p: [0, 5.25, -1.55], s: [17, 0.6, 0.35] }));
-    for (let i = 0; i <= 10; i++) {
-      const a = (Math.PI * i) / 10;
-      bridge.push(part(PRIM.box, stone[i % 3], { p: [Math.cos(a) * 3.6, 0.2 + Math.sin(a) * 3.6, 0], r: [0, 0, a + Math.PI / 2], s: [1.2, 0.9, 3.2] }));
-    }
-    for (const sx of [-1, 1]) {
-      bridge.push(part(PRIM.box, 0x8a7a6a, { p: [sx * 5.9, 2.2, 0], s: [3.4, 4.4, 3.1] }));
-      bridge.push(part(PRIM.box, 0x7a6a5a, { p: [sx * 8.0, 2.2, 0], s: [1.6, 5.4, 3.6] }));
-      bridge.push(part(PRIM.sphereLow, 0x6a7a32, { p: [sx * 5.5, 3.6, 1.6], s: [2.4, 1.0, 0.6] }));
-    }
-    bridge.push(part(PRIM.box, 0x4a7a98, { p: [0, 0.08, 0], s: [6.5, 0.14, 28] }));
-    // düşen araba
-    const cartAt = [1.4, 2.6, 3.4];
-    const cart = new THREE.Group();
-    cart.position.set(cartAt[0], cartAt[1], cartAt[2]);
-    cart.rotation.set(0.6, 0.3, -0.45);
-    cart.updateMatrix();
-    const cartParts = [
-      part(PRIM.box, 0x7a4a2a, { p: [0, 0, 0], s: [2.2, 0.9, 1.4] }),
-      part(PRIM.box, 0x5a321a, { p: [0, -0.5, 0], s: [2.4, 0.15, 1.5] }),
-      part(PRIM.cylLow, 0x3a2414, { p: [-0.7, -0.6, 0.8], r: [Math.PI / 2, 0, 0], s: [0.9, 0.12, 0.9] }),
-      part(PRIM.cylLow, 0x3a2414, { p: [0.7, -0.6, 0.8], r: [Math.PI / 2, 0, 0], s: [0.9, 0.12, 0.9] }),
-      part(PRIM.cylLow, 0x3a2414, { p: [-0.7, -0.6, -0.8], r: [Math.PI / 2, 0, 0], s: [0.9, 0.12, 0.9] }),
-      part(PRIM.box, 0x5a321a, { p: [1.8, -0.3, 0], r: [0, 0, 0.3], s: [1.6, 0.1, 0.1] }),
-    ];
-    for (const g of cartParts) {
-      g.applyMatrix4(cart.matrix);
-      bridge.push(g);
-    }
-    // donmuş elmalar/balkabakları havada
-    for (let i = 0; i < 7; i++) bridge.push(part(PRIM.sphereLow, i % 3 ? 0xd82a1a : 0xf08a1a, { p: [cartAt[0] + (r() - 0.5) * 2.4, cartAt[1] + 0.6 + r() * 1.6, cartAt[2] + 0.6 + r() * 1.2], s: i % 3 ? 0.32 : 0.55 }));
-    // kopmuş korkuluk taşları
-    for (let i = 0; i < 4; i++) bridge.push(part(PRIM.box, 0x8a7a6a, { p: [0.4 + i * 0.6, 4.2 - i * 0.5, 2.2 + i * 0.3], r: [r(), r(), r()], s: 0.45 }));
-    bridge.push(...splashParts([cartAt[0] - 0.2, 0.12, cartAt[2] - 0.4], 0.9));
-    this.addKind({
-      name: 'stoneBridges',
-      geometry: merge(bridge),
-      material: kit.vcStandard({ roughness: 0.82 }),
-      perChunk: 2,
-      place: (c) => {
-        if (c.rng.chance(0.7)) c.add(c.sideX(23, 70), GY, c.d(), { rotY: c.rng.range(-0.4, 0.4) + (c.rng.chance(0.5) ? Math.PI : 0), scale: c.rng.range(0.9, 1.25) });
-      },
-    });
-
-    // 5) Sisli göller: donmuş sıçrama, havada asılı kalmış koi balığı
-    const lake = [];
-    const lakeDisc = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
-    lake.push(part(lakeDisc, 0x5a7a98, { p: [0, 0.05, 0], s: [20, 0.2, 14] }));
-    lake.push(part(lakeDisc, 0x7a9cb8, { p: [0, 0.12, 0], s: [14, 0.2, 9] }));
-    lakeDisc.dispose();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      lake.push(part(PRIM.sphereLow, i % 2 ? 0x8a7a6a : 0x9a8a7a, { p: [Math.cos(a) * 10.2, 0.15, Math.sin(a) * 7.2], s: [1.4 + r(), 0.8, 1.2 + r()] }));
-    }
-    for (let i = 0; i < 6; i++) {
-      const a = r() * TAU;
-      const x = Math.cos(a) * 9;
-      const z = Math.sin(a) * 6.2;
-      lake.push(part(PRIM.cylLow, 0x8a7a3a, { p: [x, 1.0, z], s: [0.08, 2.0, 0.08] }), part(PRIM.capsule, 0x5a3a1a, { p: [x, 2.1, z], s: [0.18, 0.3, 0.18] }));
-    }
-    lake.push(...splashParts([1.5, 0.15, 0.5], 1.4, 0xe0f6ff));
-    // havada donmuş koi
-    const koi = new THREE.Group();
-    koi.position.set(-1.8, 2.6, -0.6);
-    koi.rotation.set(0, 0.4, 0.7);
-    koi.updateMatrix();
-    for (const g of [
-      part(PRIM.sphere, 0xff7a2a, { s: [1.5, 0.55, 0.5] }),
-      part(PRIM.sphere, 0xffffff, { p: [0.3, 0.1, 0], s: [0.6, 0.35, 0.52] }),
-      part(new THREE.ConeGeometry(0.5, 1, 4), 0xff5a1a, { p: [-0.95, 0, 0], r: [0, 0, Math.PI / 2], s: [0.7, 0.6, 0.15] }),
-    ]) {
-      g.applyMatrix4(koi.matrix);
-      lake.push(g);
-    }
-    for (let i = 0; i < 6; i++) lake.push(part(PRIM.sphereLow, 0xe0f6ff, { p: [-1.2 + i * 0.35, 1.4 + Math.sin(i * 0.6) * 0.9, -0.3], s: 0.14 }));
-    this.lakeSpots = [];
-    this.addKind({
-      name: 'mistyLakes',
-      geometry: merge(lake),
-      material: kit.vcStandard({ roughness: 0.18, metalness: 0.25 }),
-      perChunk: 2,
-      place: (c) => {
-        this.lakeSpots.length = 0;
-        const n = c.rng.int(0, 2);
-        for (let i = 0; i < n; i++) {
-          const x = c.sideX(22, 70);
-          const d = c.d();
-          const rot = c.rng.range(0, TAU);
-          if (c.add(x, GY, d, { rotY: rot })) this.lakeSpots.push(x, d, rot);
-        }
-      },
-    });
-    // 6) Göl sisi (eklemeli, şeffaf) — göllerle aynı konumda
-    const mist = merge([
-      part(PRIM.sphereLow, 0xffffff, { p: [0, 0.8, 0], s: [24, 1.8, 17] }),
-      part(PRIM.sphereLow, 0xffe8d8, { p: [2, 1.8, 1], s: [16, 2.4, 11] }),
-      part(PRIM.sphereLow, 0xffd8c8, { p: [-3, 2.6, -1], s: [10, 2.2, 8] }),
-    ]);
-    this.addKind({
-      name: 'lakeMist',
-      geometry: mist,
-      material: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }),
-      perChunk: 2,
-      sway: 0.6,
-      place: (c) => {
-        for (let i = 0; i < this.lakeSpots.length; i += 3) c.add(this.lakeSpots[i], GY, this.lakeSpots[i + 1], { rotY: this.lakeSpots[i + 2] });
-      },
-    });
-
-    // 7) Rayların üzerinden geçen saat kemeri (üst yapı y > 8)
-    const arch = [];
-    for (const sx of [-1, 1]) {
-      arch.push(part(PRIM.box, 0x8a7a6a, { p: [sx * 11.5, 0.6, 0], s: [3.2, 1.2, 3.4] }));
-      arch.push(part(PRIM.box, 0x9a8a78, { p: [sx * 11.5, 8, 0], s: [2.2, 15, 2.6] }));
-      arch.push(part(PRIM.box, 0x7a6a5a, { p: [sx * 11.5, 15.6, 0], s: [3.0, 1.0, 3.2] }));
-      arch.push(part(PRIM.sphereLow, 0xd8401a, { p: [sx * 11.5, 17.0, 0], s: 1.6 }));
-    }
-    for (let i = 0; i <= 12; i++) {
-      const a = (Math.PI * i) / 12;
-      const x = Math.cos(a) * 11.5;
-      const y = 5 + Math.sin(a) * 8.5;
-      arch.push(part(PRIM.box, i % 2 ? 0xa8987a : 0x8a7a6a, { p: [x, y, 0], r: [0, 0, Math.atan2(Math.cos(a) * 8.5, -Math.sin(a) * 11.5)], s: [3.1, 1.0, 2.4] }));
-    }
-    arch.push(part(PRIM.box, 0x7a6a5a, { p: [0, 14.8, 0], s: [8.4, 1.0, 2.8] }));
-    arch.push(part(PRIM.box, 0x9a7a62, { p: [0, 18.8, 0], s: [7, 7, 2.2] }));
-    arch.push(part(new THREE.ConeGeometry(0.5, 1, 4), 0x6a2a22, { p: [0, 24.2, 0], r: [0, Math.PI / 4, 0], s: [9.6, 4, 3.2] }));
-    arch.push(...clockFaceParts(2.7, [0, 18.8, 1.25], { h: 10 * (TAU / 12), m: 2 * (TAU / 12) }));
-    this.addKind({
-      name: 'clockArches',
-      geometry: merge(arch),
-      material: kit.vcStandard({ roughness: 0.8 }),
+      name: 'millWater',
+      geometry: millWater(),
+      material: waterMat(this.uFlow),
       perChunk: 1,
       place: (c) => {
-        if (c.rng.chance(0.55)) c.add(0, GY, c.start + c.len * c.rng.range(0.2, 0.8));
+        const m = this.landmark(c);
+        if (m.what === 'degirmen') c.add(m.x, m.y, m.d, { rotY: m.rotY, scale: m.scale });
+      },
+    });
+
+    // 2) Ağaçlar: yakında yaprak yaprak, uzakta aynı iskeletin sade sürümü; küçük korular hâlinde
+    const trees = [
+      // ad, model, adet, x aralığı, taç yarıçapı, ölçek
+      ['mapleA', 'zaman_akcaagac_a', 1, 15, 27, 6.2, 0.85, 1.15],
+      ['mapleB', 'zaman_akcaagac_b', 1, 15, 28, 5.4, 0.85, 1.2],
+      ['birch', 'zaman_hus', 1, 13, 24, 3.6, 0.85, 1.15],
+      ['mapleMidA', 'zaman_akcaagac_a_orta', 2, 29, 60, 6.2, 0.9, 1.45],
+      ['mapleMidB', 'zaman_akcaagac_b_orta', 2, 27, 60, 5.4, 0.9, 1.4],
+      ['birchMid', 'zaman_hus_orta', 3, 22, 58, 3.6, 0.9, 1.4],
+      ['mapleFar', 'zaman_akcaagac_uzak', 6, 58, 130, 6.2, 1.0, 1.8],
+      ['birchFar', 'zaman_hus_uzak', 4, 56, 125, 3.6, 1.0, 1.7],
+    ];
+    for (const [name, model, n, x0, x1, r, s0, s1] of trees) {
+      this.addKind({
+        name,
+        geometry: mg(model),
+        material: leafMat(),
+        perChunk: n,
+        sway: 0.1,
+        colors: true,
+        place: (c) => {
+          for (let i = 0; i < n; i++) {
+            for (let k = 0; k < 5; k++) {
+              const x = c.sideX(x0, x1);
+              const d = c.d();
+              const s = c.rng.range(s0, s1);
+              if (Math.abs(x) - r * s < 8.8 || !this.free(c, x, d, r * s * 0.8)) continue;
+              c.add(x, gy(x, d) - 0.05, d, { rotY: c.rng.range(0, TAU), scale: s, sy: s * c.rng.range(0.92, 1.12), color: c.rng.pick(LEAF_TINT) });
+              break;
+            }
+          }
+        },
+      });
+    }
+
+    // 3) Kuru taş duvarlar: raya koşut, kimi fenerli
+    this.addKind({
+      name: 'walls',
+      geometry: mg('zaman_duvar'),
+      material: stoneMat({ side: THREE.DoubleSide }),
+      perChunk: 3,
+      place: (c) => {
+        const side = c.side();
+        const x = side * c.rng.range(10.6, 14);
+        const d0 = c.start + c.rng.range(6, c.len - 26);
+        const n = c.rng.int(1, 3);
+        for (let i = 0; i < n; i++) {
+          const d = d0 + i * 9.2;
+          if (this.free(c, x, d, 3)) c.add(x, gy(x, d) - 0.05, d, { rotY: (side > 0 ? -1 : 1) * Math.PI / 2 + c.rng.range(-0.05, 0.05) });
+        }
+      },
+    });
+
+    // 4) Yaprak yığınları, kayalar, kuru otlar
+    const scatter = (name, model, n, x0, x1, bias, s0, s1, r, material) =>
+      this.addKind({
+        name,
+        geometry: mg(model),
+        material,
+        perChunk: n,
+        colors: true,
+        sway: name === 'grass' ? 0.9 : 0,
+        place: (c) => {
+          for (let i = 0; i < n; i++) {
+            const x = c.side() * (x0 + c.rng.next() ** bias * (x1 - x0));
+            const d = c.d();
+            if (!this.free(c, x, d, -2)) continue;
+            c.add(x, gy(x, d) - 0.04, d, { rotY: c.rng.range(0, TAU), scale: Math.min(c.rng.range(s0, s1), (Math.abs(x) - 8.6) / r), color: c.rng.pick(LEAF_TINT) });
+          }
+        },
+      });
+    scatter('heaps', 'zaman_yigin', 6, 10.6, 40, 1.5, 0.8, 1.7, 1.4, leafMat({}, 0.16));
+    scatter('bushes', 'zaman_cali', 6, 11.5, 50, 1.3, 0.8, 1.6, 1.8, leafMat({}, 0.18));
+    scatter('rocks', 'zaman_kaya', 4, 12, 70, 1.3, 0.6, 1.7, 1.9, leafMat({}, 0.24));
+    scatter('grass', 'zaman_ot', 34, 9.6, 46, 1.7, 0.8, 1.6, 0.6, leafMat({}, 0.05));
+
+    // 5) Zamanda donmuş yaprak burgaçları: rüzgâr durmuş, yapraklar havada asılı
+    this.addKind({
+      name: 'frozenLeaves',
+      geometry: mg('zaman_yaprak'),
+      material: leafMat({}, 0.4),
+      perChunk: 70,
+      colors: true,
+      place: (c) => {
+        for (let k = 0; k < 2; k++) {
+          const cx = c.sideX(14, 26);
+          const cd = c.d();
+          if (!this.free(c, cx, cd, 3)) continue;
+          const y0 = gy(cx, cd);
+          const a0 = c.rng.range(0, TAU);
+          const dir = c.side();
+          for (let i = 0; i < 35; i++) { // yerden kalkıp açılan sarmal
+            const t = i / 34;
+            const a = a0 + dir * t * 8.5;
+            const rr = 0.5 + 3.6 * t ** 1.3 + c.rng.range(-0.35, 0.35);
+            const x = cx + Math.cos(a) * rr;
+            if (Math.abs(x) < 9.4) continue;
+            c.add(x, y0 + 0.3 + 7.5 * t ** 0.85 + c.rng.range(-0.3, 0.3), cd + Math.sin(a) * rr, { rotX: c.rng.range(-1.2, 1.2), rotY: c.rng.range(0, TAU), rotZ: c.rng.range(0, TAU), scale: c.rng.range(0.34, 0.62), color: c.rng.pick(AUTUMN) });
+          }
+        }
       },
     });
   }
 
   buildFar() {
     const rnd = Math.random;
-    // Sonbahar tepeleri
-    const hillMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const hillCols = [0xa8482a, 0xc8642a, 0x8a3a2a, 0xd88a3a, 0x7a4a3a];
-    for (let i = 0; i < 4; i++) {
-      const parts = [];
-      for (let k = 0; k < 9; k++) {
-        const s = 40 + rnd() * 50;
-        parts.push(part(PRIM.sphereLow, hazy(hillCols[(k + i) % 5], 0.35 + (i % 2) * 0.2), { p: [(k - 4) * 34 + rnd() * 14, -s * 0.25, rnd() * 30], s: [s * 1.6, s * 0.8, s] }));
+    const light = { base: 0.5, sun: [0.55, 0.6, 0.35] };
+    const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    this.bigHands = [];
+    // Alçak güneşin sis içindeki sıcak halesi
+    const glow = kit.halo(0xffb870, 420, 0.22);
+    glow.position.copy(SUN).multiplyScalar(940);
+    this.addFar(glow, { parallax: 0, wrap: false });
+    // Ormanlı tepe sıraları: ikisi ileride ray boyunca kayar, ikisi yanlarda ufku kapatır
+    if (hasModel('zaman_tepe')) {
+      const mat = basic();
+      for (let i = 0; i < 4; i++) {
+        const wide = i > 1;
+        const m = new THREE.Mesh(shadeFar(mg('zaman_tepe'), FOG, wide ? 0.5 : 0.36, light), mat);
+        const side = i % 2 ? 1 : -1;
+        if (wide) m.position.set(side * 520, -6, -130);
+        else m.position.set(side * (255 + rnd() * 30), -3, -480 - i * 190);
+        m.rotation.y = -side * (wide ? 1.3 : 0.5);
+        m.scale.set(wide ? 1.75 : 1, wide ? 1.35 : 1, wide ? 1.2 : 1.1);
+        this.addFar(m, wide ? { parallax: 0, wrap: false } : { parallax: 0.03, zMin: -900, zMax: -400 });
       }
-      const m = new THREE.Mesh(merge(parts), hillMat);
-      m.position.set((i % 2 ? 1 : -1) * (210 + rnd() * 80), -6, -320 - i * 160);
-      this.addFar(m, { parallax: 0.03, zMin: -1000, zMax: -260 });
     }
-    // Dev saat kuleleri — ibreleri farklı hızlarda döner (biri geriye!)
-    this.towers = [];
-    for (let i = 0; i < 2; i++) {
-      const t = buildClockTower({ scale: 0.9 + rnd() * 0.3, haze: 0.3 });
-      t.position.set((i ? 1 : -1) * (150 + rnd() * 60), -4, -430 - i * 260);
-      t.rotation.y = (i ? -1 : 1) * 0.35;
-      t.userData.rate = i ? -0.22 : 0.9;
-      this.towers.push(t);
-      this.addFar(t, { parallax: 0.05, zMin: -1000, zMax: -300 });
+    // Dev saat kadranı: güneşin karşısında, tepelerin ardından yükselir
+    if (hasModel('zaman_dev_kadran')) {
+      const g = new THREE.Group();
+      const mat = Object.assign(basic(), { side: THREE.DoubleSide });
+      g.add(new THREE.Mesh(shadeFar(mg('zaman_dev_kadran'), FOG, 0.5, light), mat));
+      for (const [name, z] of [['zaman_akrep', 3.2], ['zaman_yelkovan', 4.6]]) {
+        const h = new THREE.Mesh(shadeFar(mg(name, { colors: { murekkep: 0x7d5a2c } }), FOG, 0.42, light), mat);
+        h.scale.setScalar(62);
+        h.position.z = z;
+        g.add(h);
+        this.bigHands.push(h);
+      }
+      g.position.set(-190, 52, -620);
+      g.rotation.y = 0.28;
+      this.addFar(g, { parallax: 0.008, zMin: -760, zMax: -520 });
     }
   }
 
   buildLife() {
     // Yaprak savruntuları: her küme kendi zaman hızında (biri tersine akar — yapraklar yükselir)
-    const leafGeo = mapleLeafGeometry(0.55);
-    const leafMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7, emissive: 0x3a1404, emissiveIntensity: 0.6 });
-    this.leafN = 96;
-    this.leaves = new THREE.InstancedMesh(leafGeo, leafMat, this.leafN);
+    this.leafN = 112;
+    this.leaves = new THREE.InstancedMesh(mg('zaman_yaprak'), leafMat({}, 0.4), this.leafN);
     this.leaves.frustumCulled = false;
     this.leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < this.leafN; i++) this.leaves.setColorAt(i, _c.set(AUTUMN[i % AUTUMN.length]));
@@ -451,25 +558,43 @@ export default class TimeBiome extends BiomeVisual {
       this.leafSpin[i] = (0.4 + Math.random() * 0.9) * (Math.random() < 0.5 ? -1 : 1);
     }
     const RATES = [1, 0.3, 1.7, -0.6];
-    this.flurries = Array.from({ length: 4 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (11 + i * 4), z: -60 - i * 70, h: 9 + Math.random() * 5, time: Math.random() * 10, rate: RATES[i] }));
+    this.flurries = Array.from({ length: 4 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (13 + i * 4), z: -60 - i * 70, h: 9 + Math.random() * 5, time: Math.random() * 10, rate: RATES[i] }));
     this.flurryRates = RATES;
-    this.timeFlow = 1; // gösteride yapraklar donar
+    this.timeFlow = 1; // gösteride zaman durur
     this.timeTarget = 1;
 
-    // Hayalet tren yankısı: önceki hareketlerin yarı saydam yankıları
-    const ghostGeo = ghostTrainGeometry();
+    // Yaban kazları: ilk sürü uçar, ikincisi gökte donmuş kalmıştır (kanatlar kıpırdamaz)
+    this.gooseN = 9;
+    const goose = extend(stoneMat({ side: THREE.DoubleSide }, 0.25, 0.25), 'goose', (shader) => {
+      shader.uniforms.uFlow = this.uFlow;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFlow;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  float gId = float(gl_InstanceID);
+  float gT = gId < ${this.gooseN}.0 ? uFlow * 6.5 : 0.0;
+  float gX = abs(position.x);
+  transformed.y += sin(gT + gId * 0.9 - gX * 0.7) * gX * gX * 0.34;`);
+    });
+    this.geese = new THREE.InstancedMesh(mg('zaman_kaz'), goose, this.gooseN * 2);
+    this.geese.frustumCulled = false;
+    this.life.add(this.geese);
+    this.flocks = [{ x: -40, y: 30, z: -180, yaw: 0.5, v: 7 }, { x: 34, y: 22, z: -150, yaw: -0.7, v: 0 }];
+
+    // Trenin yankısı: önceki geçişin yarı saydam kopyaları
+    const echo = echoGeometry();
     this.ghosts = [];
-    for (let k = 0; k < 4; k++) {
-      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
-      const g = new THREE.Mesh(ghostGeo, mat);
+    for (let k = 0; k < 2; k++) {
+      const g = new THREE.Mesh(echo, echoMaterial());
+      g.renderOrder = 3;
+      if (!k) { // öndeki yankının iç yüzleri görünmesin: önce yalnız derinliği yazılır
+        const depth = new THREE.Mesh(echo, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true }));
+        depth.frustumCulled = false;
+        depth.renderOrder = 2;
+        g.add(depth);
+      }
       g.frustumCulled = false;
       g.visible = false;
       this.ghosts.push(g);
       this.life.add(g);
     }
-    this.ghostHalo = ownHalo(0xffd890, 9, 0);
-    this.ghostHalo.visible = false;
-    this.life.add(this.ghostHalo);
   }
 
   updateLife(dt, t, view) {
@@ -478,14 +603,11 @@ export default class TimeBiome extends BiomeVisual {
     // zaman akışı (gösteri sırasında donar)
     this.timeFlow += (this.timeTarget - this.timeFlow) * Math.min(1, dt * 3);
     const flow = this.timeFlow;
-
-    // uzak saat kuleleri
-    if (this.towers) {
-      for (const tw of this.towers) {
-        const tm = t * tw.userData.rate * flow;
-        tw.userData.minute.rotation.z = -tm;
-        tw.userData.hour.rotation.z = -tm / 12 - 1.3;
-      }
+    this.flow += dt * flow;
+    this.uFlow.value = this.flow;
+    if (this.bigHands.length) {
+      this.bigHands[1].rotation.z = -this.flow * 0.12 - 1.1;
+      this.bigHands[0].rotation.z = -this.flow * 0.01 + 1.0;
     }
 
     // yaprak savruntuları
@@ -496,7 +618,7 @@ export default class TimeBiome extends BiomeVisual {
       fl.time += dt * fl.rate * flow;
       if (fl.z > camZ + 25) {
         fl.z = camZ - 140 - Math.random() * 200;
-        fl.x = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 16);
+        fl.x = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 14);
         fl.h = 8 + Math.random() * 6;
         fl.rate = this.flurryRates[(Math.random() * this.flurryRates.length) | 0];
       }
@@ -509,49 +631,68 @@ export default class TimeBiome extends BiomeVisual {
         const rr = this.leafRad[k] * (0.6 + ph * 0.6);
         _p.set(fl.x + Math.cos(a) * rr, GY + 0.3 + fl.h * (1 - ph), fl.z + Math.sin(a) * rr);
         _e.set(ft * 1.7 + k, ft * 1.1 + k * 0.3, Math.sin(ft * 2 + k) * 0.9);
-        _q.setFromEuler(_e);
-        _s.setScalar(hidden ? 0 : 1);
-        _m.compose(_p, _q, _s);
+        _m.compose(_p, _q.setFromEuler(_e), _s.setScalar(hidden ? 0 : 0.42 + (k % 5) * 0.05));
         this.leaves.setMatrixAt(k, _m);
       }
     }
     this.leaves.instanceMatrix.needsUpdate = true;
 
-    // hayalet tren yankısı: 16 sn'lik döngü, her döngüde taraf değiştirir
-    const cycle = 16;
+    // yaban kazları: V düzeni
+    k = 0;
+    for (const f of this.flocks) {
+      f.x += Math.sin(f.yaw) * f.v * dt * flow;
+      f.z += Math.cos(f.yaw) * f.v * dt * flow;
+      if (f.z > camZ + 40 || Math.abs(f.x) > 150) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        f.x = side * (f.v ? 60 + Math.random() * 40 : 24 + Math.random() * 30);
+        f.z = camZ - 230 - Math.random() * 120;
+        f.y = 20 + Math.random() * 16;
+        f.yaw = -side * (0.6 + Math.random() * 0.6);
+      }
+      const hidden = f.z < revealZ;
+      for (let i = 0; i < this.gooseN; i++, k++) {
+        const row = (i + 1) >> 1;
+        const lat = (i % 2 ? 1 : -1) * row * 2.3;
+        const back = -row * 2.0 - (i % 3) * 0.25;
+        _p.set(f.x + Math.cos(f.yaw) * lat + Math.sin(f.yaw) * back, f.y + Math.sin(i * 1.7 + (f.v ? this.flow * 0.9 : 0)) * 0.35, f.z - Math.sin(f.yaw) * lat + Math.cos(f.yaw) * back);
+        _m.compose(_p, _q.setFromEuler(_e.set(0, f.yaw, 0)), _s.setScalar(hidden ? 0 : 1.35));
+        this.geese.setMatrixAt(k, _m);
+      }
+    }
+    this.geese.instanceMatrix.needsUpdate = true;
+
+    // trenin yankısı: 20 sn'lik döngü, her döngüde taraf değiştirir; ardındaki kopyalar gecikir ve söner
+    const cycle = 20;
     const u = (t % cycle) / cycle;
     const side = Math.floor(t / cycle) % 2 ? 1 : -1;
     const env = Math.min(smooth01(u / 0.15), smooth01((1 - u) / 0.2));
     for (let e = 0; e < this.ghosts.length; e++) {
       const g = this.ghosts[e];
-      const tt = t - e * 0.55;
-      const z = camZ - 46 - Math.sin(tt * 0.42) * 30 + e * 7;
-      g.position.set(side * 13.5, GY + 0.4 + Math.sin(tt * 1.3) * 0.15, z);
-      g.material.opacity = env * (e === 0 ? 0.42 : 0.26 * Math.pow(0.6, e - 1));
+      const z = camZ - 62 - Math.sin((t - e * 0.5) * 0.42) * 30 + e * 9;
+      g.position.set(side * 21, 0.1, z);
+      g.material.uniforms.uA.value = env * [0.95, 0.35][e];
       g.visible = env > 0.01 && z > revealZ;
     }
-    this.ghostHalo.position.set(side * 13.5, 2.6, this.ghosts[0].position.z - 5);
-    this.ghostHalo.visible = this.ghosts[0].visible;
-    this.ghostHalo.material.opacity = env * 0.45;
   }
 
-  /** Dev saat kulesi çalar; altın zaman dalgaları yayılır ve yapraklar donar. */
+  /** Dev saat kulesi çalar: ibreler hızlanıp 12'de durur, altın zaman dalgaları yayılır, vadideki her şey bir an donar. */
   createSpectacle(view) {
     const biome = this;
     const side = Math.random() < 0.5 ? -1 : 1;
-    const tower = buildClockTower({ scale: 0.55, basic: false, glow: 1.6 });
-    const camZ0 = view.camera.position.z;
-    const tz = camZ0 - 330;
-    tower.position.set(side * 52, GY - 1, tz);
-    tower.rotation.y = -side * 0.45;
-    // çan kulesinde sallanan altın çan
-    // kadranın altında, dışarı uzanan kolda sallanan altın çan
-    const bracket = kit.mesh([part(PRIM.box, 0x5a3a22, { p: [0, 78, 11], s: [2, 2, 8] }), part(PRIM.box, 0x5a3a22, { p: [0, 75.5, 14], s: [1.2, 4, 1.2] })], { metal: true });
-    const bell = kit.mesh([part(PRIM.sphere, 0xe8b040, { p: [0, -2.2, 0], s: [5, 5.4, 5] }), part(PRIM.cone, 0xe8b040, { p: [0, -4.6, 0], s: [7, 2.6, 7] }), part(PRIM.sphereLow, 0x8a5a1a, { p: [0, -6.2, 0], s: 1.4 })], { metal: true });
-    bell.position.set(0, 73.5, 14);
-    tower.add(bracket, bell);
-    const faceHalo = ownHalo(0xffd890, 34, 0);
-    faceHalo.position.set(0, 88, 10);
+    const SIZE = 2.1; // ≈75 m
+    const FACE = 19.6 * SIZE;
+    const uSpin = { value: 0 };
+    const geo = MACHINES.kule();
+    const mat = spinning(stoneMat({ side: THREE.DoubleSide }), uSpin, true);
+    const tower = new THREE.Group();
+    const body = new THREE.Mesh(geo, mat);
+    body.frustumCulled = false;
+    body.scale.setScalar(SIZE);
+    tower.add(body);
+    tower.position.set(side * 46, GY, view.camera.position.z - 210);
+    tower.rotation.y = -side * 0.5;
+    const faceHalo = ownHalo(0xffd890, 26, 0);
+    faceHalo.position.set(0, FACE, 4.6 * SIZE);
     tower.add(faceHalo);
     view.scene.add(tower);
 
@@ -574,20 +715,18 @@ export default class TimeBiome extends BiomeVisual {
     let t = 0;
     view.bus?.emit('sfx', { id: 'rumble' });
     biome.timeTarget = 1;
-    const hands = tower.userData;
     const SPIN7 = 0.35 * 49; // t = 7'deki dönüş
-    const FINAL = Math.ceil(SPIN7 / TAU) * TAU; // yelkovan 12'de durur
+    const M0 = (38 / 60) * TAU; // yelkovanın başlangıcı (MACHINES.kule)
+    const FINAL = Math.ceil((SPIN7 + M0) / TAU) * TAU - M0; // yelkovan 12'de durur
     let flash = 0;
     return {
       update(dt) {
         t += dt;
         // ibreler giderek hızlanır, son çandan sonra tam 12'de durur
         const spin = t < 7 ? t * t * 0.35 : SPIN7 + (FINAL - SPIN7) * smooth01((t - 7) / 1.2);
-        hands.minute.rotation.z = -spin;
-        hands.hour.rotation.z = -spin / 12;
-        bell.rotation.z = Math.sin(t * 3.2) * 0.35 * Math.max(0, 1 - Math.max(0, t - 8) * 0.2);
+        uSpin.value = spin / 0.45; // kule ibresi -0,45 rad/s ile kurulu
         flash = Math.max(0, flash - dt * 1.4);
-        faceHalo.material.opacity = 0.25 + flash * 0.75;
+        faceHalo.material.opacity = 0.12 + flash * 0.7;
         if (chimeIdx < CHIMES.length && t >= CHIMES[chimeIdx]) {
           const rp = ripples[chimeIdx];
           rp.age = 0;
@@ -634,12 +773,8 @@ export default class TimeBiome extends BiomeVisual {
         }
         ringGeo.dispose();
         wallGeo.dispose();
-        tower.traverse((o) => {
-          if (o.isMesh) {
-            o.geometry.dispose();
-            if (o !== bell && o !== bracket) o.material.dispose(); // kit metal materyali paylaşımlı
-          }
-        });
+        geo.dispose();
+        mat.dispose();
         faceHalo.material.dispose();
         biome.timeTarget = 1;
       },
@@ -1007,4 +1142,4 @@ function smooth01(x) {
   return t * t * (3 - 2 * t);
 }
 
-export { buildClockTower, gearParts, clockFaceParts };
+export { gearParts };
