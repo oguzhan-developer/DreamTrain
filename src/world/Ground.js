@@ -1,6 +1,8 @@
 // Biyom zemini — tek mesh, tek shader. İki parametre seti (A: mevcut biyom, B: sonraki biyom) dünya z sınırında
 // yumuşakça karışır; böylece yeni biyomun zemini tam olarak Rüya Kapısı'nda başlar. Desen, dalga ve yükseklik
 // dünya koordinatından hesaplanır, mesh kamerayla birlikte ızgaraya oturtularak taşınır (kayma yok).
+// Her desen çifti için yalnız kendi kodunu içeren ayrı program derlenir: bütün desenler tek programda olunca
+// ilk açılışta derleme bir dakikayı aşıyordu. Sonraki biyomun programı kapı uzaktayken arka planda hazırlanır.
 import * as THREE from 'three';
 
 const SIZE_X = 1000;
@@ -46,7 +48,9 @@ float paperRiver(vec2 w) {
   float sr = 0.156 * cos(w.y * 0.013 + 2.0) + 0.185 * cos(w.y * 0.037);
   return min(abs(w.x - xl) / sqrt(1.0 + sl * sl) - 5.5, abs(w.x - xr) / sqrt(1.0 + sr * sr) - 7.0);
 }
+`;
 
+const heightSrc = /* glsl */ `
 float heightFn(float pat, vec2 w, float scale, float speed) {
   vec2 p = w * scale;
   int k = int(pat + 0.5);
@@ -72,105 +76,8 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
 }
 `;
 
-const vert = /* glsl */ `
-${common}
-varying vec3 vWorld;
-varying vec3 vNormalW;
-varying float vB;
-#include <fog_pars_vertex>
-
-float corridor(float x) { return smoothstep(7.0, 18.0, abs(x)); }
-
-float fullHeight(vec2 w, float b) {
-  float c = corridor(w.x);
-  float hA = heightFn(uPatA, w, uScaleA, uSpeedA) * uHeightA;
-  float hB = heightFn(uPatB, w, uScaleB, uSpeedB) * uHeightB;
-  float h = mix(hA, hB, b) * mix(0.12, 1.0, c);
-  float y = mix(uYA, uYB, b);
-  return y + h - (1.0 - c) * 0.6;
-}
-
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  float b = smoothstep(uBoundary + 4.0, uBoundary - 4.0, wp.z);
-  vB = b;
-  float h = fullHeight(wp.xz, b);
-  float e = 1.2;
-  float hx = fullHeight(wp.xz + vec2(e, 0.0), b);
-  float hz = fullHeight(wp.xz + vec2(0.0, e), b);
-  vNormalW = normalize(vec3(h - hx, e, h - hz));
-  wp.y = h;
-  vWorld = wp.xyz;
-  vec4 mvPosition = viewMatrix * wp;
-  gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
-}`;
-
-const frag = /* glsl */ `
-${common}
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunInt; uniform vec3 uHemiSky; uniform vec3 uHemiGround; uniform float uHemiInt;
-varying vec3 vWorld;
-varying vec3 vNormalW;
-varying float vB;
-#include <fog_pars_fragment>
-
-vec2 voronoi(vec2 x) {
-  vec2 n = floor(x); vec2 f = fract(x);
-  float md = 8.0; float md2 = 8.0;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 g = vec2(float(i), float(j));
-    vec2 o = vec2(hash2(n + g), hash2(n + g + 17.0));
-    vec2 r = g + o - f;
-    float d = dot(r, r);
-    if (d < md) { md2 = md; md = d; } else if (d < md2) { md2 = d; }
-  }
-  return vec2(sqrt(md), sqrt(md2) - sqrt(md));
-}
-
-// ----------------------------------------------------------- şafak bulut denizi (desen 17)
-/** Hücre başına bir kubbe: yuvarlak tepeler, aralarında yumuşak yarık (0..1). */
-float domes(vec2 x) {
-  vec2 n = floor(x); vec2 f = fract(x);
-  float s = 0.0;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 g = vec2(float(i), float(j));
-    vec2 r = g + 0.15 + 0.7 * vec2(hash2(n + g), hash2(n + g + 17.0)) - f;
-    s += exp(-9.0 * dot(r, r)); // yumuşak en büyük (log-sum): dikişsiz kubbe birleşimi
-  }
-  return clamp(1.0 + log(s + 1e-4) * 0.32, 0.0, 1.0);
-}
-
-/** Büyük kabarık + iki kat kubbe; ince kat uzakta söner. */
-float puffDetail(vec2 w, float scale, float t, float px) {
-  vec2 q = w * scale;
-  vec2 b = q + 0.10 * vec2(vnoise(q * 3.7 + 3.1), vnoise(q * 3.7 + 9.4)) + t * 0.0012;
-  float h = puff(q, t) * 0.8 + 0.34 * domes(b * 3.4) * (1.0 - smoothstep(6.0, 16.0, px));
-  float fade = 1.0 - smoothstep(1.8, 4.8, px);
-  if (fade > 0.0) h += 0.20 * fade * domes(b * 8.9 + 4.0);
-  return h;
-}
-
-/** c1: güneş alan tepe, c2: gölgeli yamaç, c3: derin yarık; em: güneşin süzüldüğü ince kenar. */
-vec3 cloudSea(vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float t, vec3 em, float emStr, out vec3 emissive) {
-  float px = fwidth(w.x) + fwidth(w.y);
-  float e = 0.035 / scale;
-  vec2 L = normalize(uSunDir.xz);
-  float h = puffDetail(w, scale, t, px);
-  float hs = puffDetail(w + L * e, scale, t, px);
-  float lit = smoothstep(-0.13, 0.12, h - hs);
-  float deep = smoothstep(0.62, 0.15, h);
-  vec3 col = mix(c2, c1, lit);
-  col = mix(col, c3, deep * 0.6);
-  emissive = em * emStr * lit * smoothstep(0.35, 0.9, h);
-  return col;
-}
-
-/** Lav rengi: 0 soğuk kabuk → 1 akkor. */
-vec3 lavaRamp(float k) {
-  return vec3(1.9, 0.16, 0.012) * smoothstep(0.12, 0.6, k) + vec3(1.1, 0.72, 0.14) * smoothstep(0.52, 1.0, k);
-}
-
 // Desen: rgb = albedo, emissive ayrı döner
+const patternBody = /* glsl */ `
 vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float speed, vec3 em, float emStr, out vec3 emissive, out float spec) {
   vec2 p = w * scale;
   int k = int(pat + 0.5);
@@ -500,6 +407,131 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
   }
   return col;
 }
+`;
+
+/** İşlevin yalnız n numaralı desenini bırakan kopyası: diğer dallar derleyicide elenir. */
+function only(src, from, to, n) {
+  return src.replace(from, to).replace(/k == (\d+)/g, (_, d) => (Number(d) === n ? 'true' : 'false'));
+}
+
+/** a ve b desenlerini çizen programın kaynağı; b yoksa tek desen (sınır ve karışım yok). */
+function shaderSource(a, b) {
+  const pair = b !== undefined;
+  const head = `#define PAT_A ${a}\n#define PAT_B ${pair ? b : -1}\n${pair ? '#define PAIR\n' : ''}`;
+  const both = (src, name) => only(src, `${name}(`, `${name}A(`, a) + (pair ? only(src, `${name}(`, `${name}B(`, b) : '');
+  return {
+    vertexShader: head + vert.replace('//HEIGHT', () => both(heightSrc, 'heightFn')),
+    fragmentShader: head + frag.replace('//PATTERN', () => both(patternBody, 'pattern')),
+  };
+}
+
+const vert = /* glsl */ `
+${common}
+//HEIGHT
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vB;
+#include <fog_pars_vertex>
+
+float corridor(float x) { return smoothstep(7.0, 18.0, abs(x)); }
+
+float fullHeight(vec2 w, float b) {
+  float c = corridor(w.x);
+  float h = heightFnA(uPatA, w, uScaleA, uSpeedA) * uHeightA;
+  float y = uYA;
+#ifdef PAIR
+  h = mix(h, heightFnB(uPatB, w, uScaleB, uSpeedB) * uHeightB, b);
+  y = mix(uYA, uYB, b);
+#endif
+  h *= mix(0.12, 1.0, c);
+  return y + h - (1.0 - c) * 0.6;
+}
+
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+#ifdef PAIR
+  float b = smoothstep(uBoundary + 4.0, uBoundary - 4.0, wp.z);
+#else
+  float b = 0.0;
+#endif
+  vB = b;
+  float h = fullHeight(wp.xz, b);
+  float e = 1.2;
+  float hx = fullHeight(wp.xz + vec2(e, 0.0), b);
+  float hz = fullHeight(wp.xz + vec2(0.0, e), b);
+  vNormalW = normalize(vec3(h - hx, e, h - hz));
+  wp.y = h;
+  vWorld = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const frag = /* glsl */ `
+${common}
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunInt; uniform vec3 uHemiSky; uniform vec3 uHemiGround; uniform float uHemiInt;
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vB;
+#include <fog_pars_fragment>
+
+vec2 voronoi(vec2 x) {
+  vec2 n = floor(x); vec2 f = fract(x);
+  float md = 8.0; float md2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = vec2(hash2(n + g), hash2(n + g + 17.0));
+    vec2 r = g + o - f;
+    float d = dot(r, r);
+    if (d < md) { md2 = md; md = d; } else if (d < md2) { md2 = d; }
+  }
+  return vec2(sqrt(md), sqrt(md2) - sqrt(md));
+}
+
+// ----------------------------------------------------------- şafak bulut denizi (desen 17)
+/** Hücre başına bir kubbe: yuvarlak tepeler, aralarında yumuşak yarık (0..1). */
+float domes(vec2 x) {
+  vec2 n = floor(x); vec2 f = fract(x);
+  float s = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + 0.15 + 0.7 * vec2(hash2(n + g), hash2(n + g + 17.0)) - f;
+    s += exp(-9.0 * dot(r, r)); // yumuşak en büyük (log-sum): dikişsiz kubbe birleşimi
+  }
+  return clamp(1.0 + log(s + 1e-4) * 0.32, 0.0, 1.0);
+}
+
+/** Büyük kabarık + iki kat kubbe; ince kat uzakta söner. */
+float puffDetail(vec2 w, float scale, float t, float px) {
+  vec2 q = w * scale;
+  vec2 b = q + 0.10 * vec2(vnoise(q * 3.7 + 3.1), vnoise(q * 3.7 + 9.4)) + t * 0.0012;
+  float h = puff(q, t) * 0.8 + 0.34 * domes(b * 3.4) * (1.0 - smoothstep(6.0, 16.0, px));
+  float fade = 1.0 - smoothstep(1.8, 4.8, px);
+  if (fade > 0.0) h += 0.20 * fade * domes(b * 8.9 + 4.0);
+  return h;
+}
+
+/** c1: güneş alan tepe, c2: gölgeli yamaç, c3: derin yarık; em: güneşin süzüldüğü ince kenar. */
+vec3 cloudSea(vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float t, vec3 em, float emStr, out vec3 emissive) {
+  float px = fwidth(w.x) + fwidth(w.y);
+  float e = 0.035 / scale;
+  vec2 L = normalize(uSunDir.xz);
+  float h = puffDetail(w, scale, t, px);
+  float hs = puffDetail(w + L * e, scale, t, px);
+  float lit = smoothstep(-0.13, 0.12, h - hs);
+  float deep = smoothstep(0.62, 0.15, h);
+  vec3 col = mix(c2, c1, lit);
+  col = mix(col, c3, deep * 0.6);
+  emissive = em * emStr * lit * smoothstep(0.35, 0.9, h);
+  return col;
+}
+
+/** Lav rengi: 0 soğuk kabuk → 1 akkor. */
+vec3 lavaRamp(float k) {
+  return vec3(1.9, 0.16, 0.012) * smoothstep(0.12, 0.6, k) + vec3(1.1, 0.72, 0.14) * smoothstep(0.52, 1.0, k);
+}
+
+//PATTERN
 
 // ----------------------------------------------------------- gece denizi (desen 15)
 /** Dalga eğimi: yönlü dalgacıklar + gürültüyle bükülmüş çırpıntı; uzakta ince dalgalar söner (kırpışma olmaz). */
@@ -694,13 +726,17 @@ vec3 wetStone(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 V, out float wet) {
 }
 
 void main() {
-  vec3 emA; float spA; vec3 emB; float spB;
-  vec3 colA = vec3(0.0); vec3 colB = vec3(0.0);
-  if (vB < 0.999) colA = pattern(uPatA, vWorld.xz, uA1, uA2, uA3, uScaleA, uSpeedA, uEmA, uEmStrA, emA, spA); else { emA = vec3(0.0); spA = 0.0; }
-  if (vB > 0.001) colB = pattern(uPatB, vWorld.xz, uB1, uB2, uB3, uScaleB, uSpeedB, uEmB, uEmStrB, emB, spB); else { emB = vec3(0.0); spB = 0.0; }
-  vec3 albedo = mix(colA, colB, vB);
-  vec3 emissive = mix(emA, emB, vB);
-  float spec = mix(spA, spB, vB);
+  vec3 emissive = vec3(0.0); float spec = 0.0; vec3 albedo = vec3(0.0);
+#ifdef PAIR
+  vec3 emB = vec3(0.0); float spB = 0.0; vec3 colB = vec3(0.0);
+  if (vB < 0.999) albedo = patternA(uPatA, vWorld.xz, uA1, uA2, uA3, uScaleA, uSpeedA, uEmA, uEmStrA, emissive, spec);
+  if (vB > 0.001) colB = patternB(uPatB, vWorld.xz, uB1, uB2, uB3, uScaleB, uSpeedB, uEmB, uEmStrB, emB, spB);
+  albedo = mix(albedo, colB, vB);
+  emissive = mix(emissive, emB, vB);
+  spec = mix(spec, spB, vB);
+#else
+  albedo = patternA(uPatA, vWorld.xz, uA1, uA2, uA3, uScaleA, uSpeedA, uEmA, uEmStrA, emissive, spec);
+#endif
 
   vec3 n = normalize(vNormalW);
   vec3 L = normalize(uSunDir);
@@ -710,23 +746,41 @@ void main() {
   vec3 H = normalize(L + V);
   float sp = pow(max(dot(n, H), 0.0), 60.0) * spec;
   vec3 col = albedo * (hemi * 0.55 + uSunCol * uSunInt * diff * 0.32) + uSunCol * sp * 0.8 + emissive;
-  if (uPatA > 14.5 && uPatA < 15.5 && vB < 0.999) col = mix(seaColor(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
-  if (uPatB > 14.5 && uPatB < 15.5 && vB > 0.001) col = mix(col, seaColor(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
-  if (uPatA > 17.5 && uPatA < 18.5 && vB < 0.999) col = mix(ringDust(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
-  if (uPatB > 17.5 && uPatB < 18.5 && vB > 0.001) col = mix(col, ringDust(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
-  if (uPatA > 15.5 && uPatA < 16.5 && vB < 0.999) col = mix(streetColor(vWorld.xz, uA1, uA2, uA3, uEmA * uEmStrA, hemi, V), col, vB);
-  if (uPatB > 15.5 && uPatB < 16.5 && vB > 0.001) col = mix(col, streetColor(vWorld.xz, uB1, uB2, uB3, uEmB * uEmStrB, hemi, V), vB);
+#if PAT_A == 15
+  if (vB < 0.999) col = mix(seaColor(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
+#endif
+#if PAT_B == 15
+  if (vB > 0.001) col = mix(col, seaColor(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
+#endif
+#if PAT_A == 18
+  if (vB < 0.999) col = mix(ringDust(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
+#endif
+#if PAT_B == 18
+  if (vB > 0.001) col = mix(col, ringDust(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
+#endif
+#if PAT_A == 16
+  if (vB < 0.999) col = mix(streetColor(vWorld.xz, uA1, uA2, uA3, uEmA * uEmStrA, hemi, V), col, vB);
+#endif
+#if PAT_B == 16
+  if (vB > 0.001) col = mix(col, streetColor(vWorld.xz, uB1, uB2, uB3, uEmB * uEmStrB, hemi, V), vB);
+#endif
   float alpha = 1.0; // yalnız desen 24'te 1'den küçük: önceden çizilen aynalı sahne görünür
-  if ((uPatA > 23.5 && uPatA < 24.5) || (uPatB > 23.5 && uPatB < 24.5)) {
-    vec3 lit = hemi * 0.55 + uSunCol * uSunInt * diff * 0.32;
-    float wA = 0.0; float wB = 0.0;
-    if (uPatA > 23.5 && uPatA < 24.5 && vB < 0.999) col = mix(wetStone(vWorld.xz, uA1, uA2, uA3, V, wA) * lit, col, vB);
-    if (uPatB > 23.5 && uPatB < 24.5 && vB > 0.001) col = mix(col, wetStone(vWorld.xz, uB1, uB2, uB3, V, wB) * lit, vB);
-    alpha = 1.0 - mix(wA, wB, vB);
-  }
+#if PAT_A == 24 || PAT_B == 24
+  vec3 lit = hemi * 0.55 + uSunCol * uSunInt * diff * 0.32;
+  float wA = 0.0; float wB = 0.0;
+#if PAT_A == 24
+  if (vB < 0.999) col = mix(wetStone(vWorld.xz, uA1, uA2, uA3, V, wA) * lit, col, vB);
+#endif
+#if PAT_B == 24
+  if (vB > 0.001) col = mix(col, wetStone(vWorld.xz, uB1, uB2, uB3, V, wB) * lit, vB);
+#endif
+  alpha = 1.0 - mix(wA, wB, vB);
+#endif
+#ifdef PAIR
   // sınırda ince parlayan çizgi (kapı izi)
   float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
   col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);
+#endif
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -893,10 +947,14 @@ export class Ground {
     }
     this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, u]);
     // merge kopyalar — renk referanslarını yeniden bağla
-    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: vert, fragmentShader: frag, fog: true });
+    this.variants = new Map(); // 'a' ya da 'a>b' → o desenlerin materyali; hepsi aynı uniform'ları paylaşır
+    this.view = null; // son çizimin koşulları: arka planda derlenen program aynı ayarlarla hazırlanır
     const geo = new THREE.PlaneGeometry(SIZE_X, SIZE_Z, SEG_X, SEG_Z);
     geo.rotateX(-Math.PI / 2);
-    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh = new THREE.Mesh(geo, this._variant(0));
+    this.mesh.onBeforeRender = (renderer, scene, camera) => {
+      this.view = { renderer, scene, camera, target: renderer.getRenderTarget() };
+    };
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -10;
     this.cellX = SIZE_X / SEG_X;
@@ -905,17 +963,50 @@ export class Ground {
     this.currentB = null;
   }
 
+  /** Desen (çifti) için materyal; ilk istekte üretilir. */
+  _variant(a, b) {
+    const key = b === undefined ? `${a}` : `${a}>${b}`;
+    let m = this.variants.get(key);
+    if (!m) {
+      m = new THREE.ShaderMaterial({ uniforms: this.uniforms, ...shaderSource(a, b), fog: true });
+      // Islak taş (24) arkasındaki aynalı sahneyle karışır; diğer desenlerde karışım kapalı
+      if (a === 24 || b === 24) m.blending = THREE.CustomBlending;
+      this.variants.set(key, m);
+    }
+    return m;
+  }
+
+  /** Materyali oyunu durdurmadan derler; bitince (ya da henüz çizim yapılmadıysa hemen) done çağrılır. */
+  _prepare(material, done) {
+    const v = this.view;
+    if (!v) return done();
+    const { renderer } = v;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(v.target);
+    const ready = renderer.compileAsync(new THREE.Mesh(this.mesh.geometry, material), v.camera, v.scene);
+    renderer.setRenderTarget(prev);
+    ready.then(done, done);
+  }
+
   /** Mevcut biyom zemini (A) — sınır yok. */
   setGround(g) {
     setFromGround(this.uniforms, 'A', g);
     setFromGround(this.uniforms, 'B', g);
     this.uniforms.uBoundary.value = -1e9;
+    this.next = null;
+    this.mesh.material = this._variant(g.pattern);
   }
 
   /** Sonraki biyom zeminini kapının z konumundan itibaren hazırla. */
   setNext(g, boundaryZ) {
     setFromGround(this.uniforms, 'B', g);
     this.uniforms.uBoundary.value = boundaryZ;
+    const pair = this._variant(this.uniforms.uPatA.value, g.pattern);
+    this.next = pair;
+    this._prepare(pair, () => {
+      if (this.next === pair) this.mesh.material = pair;
+    });
+    this._prepare(this._variant(g.pattern), () => {}); // geçiş bitince kullanılacak tek desenli program
   }
 
   /** Geçiş tamamlandığında B'yi A'ya taşı. */
@@ -925,9 +1016,6 @@ export class Ground {
 
   applyLight(p) {
     const u = this.uniforms;
-    // Islak taş (24) arkasındaki aynalı sahneyle karışır; diğer desenlerde karışım kapalı
-    const wet = u.uPatA.value === 24 || u.uPatB.value === 24;
-    this.material.blending = wet ? THREE.CustomBlending : THREE.NormalBlending;
     u.uSunDir.value.copy(p.sunDir);
     u.uSunCol.value.copy(p.dirColor);
     u.uSunInt.value = p.dirIntensity;
