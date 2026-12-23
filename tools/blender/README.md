@@ -9,6 +9,8 @@ npm run model -- fener --no-preview
 ```
 
 - Çıktı: `public/models/<ad>.glb` ve önizleme `tools/blender/previews/<ad>.png`
+- Önizlemeyi ekran kartı çizer (EEVEE). `MODEL_PREVIEW=cycles` işlemciyle, daha doğru ışıkla çizer (yavaş; Cycles Intel UHD'yi desteklemez).
+- Köşe rengini döngü içinde tek tek yazma: `_corner_data` ile oku, `_write_colors` ile topluca yaz (yoksa dakikalar sürer).
 - Yardımcılar `dtmodel.py`: `mat`, `box`, `cyl`, `sphere`, `torus`, `lathe` (profil döndürme),
   `array_around`, `join`, `finish`. Birim metre, Z yukarı.
 - Varsayılan kalite: 48 kenarlı silindirler, 3 segmentli pah, 35°'ye göre yumuşak gölgeleme.
@@ -78,6 +80,16 @@ sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kemer: |x| < 9 içinde z < 
 `buz_kale` / `buz_zirve` önizlemesi için `BUZ_GROUND=1 BUZ_SCALE=0.05 npm run model -- buz_kale`, ardından tam ölçü için
 `npm run model -- buz_kale --no-preview`. Önizleme uzaklığı modül değişkeni `dtmodel.PREVIEW_DIST` ile değişir.
 Oyunda `src/biomes/ice/index.js` → `modelGeo` + `groundHeight`; zemin deseni `G.GLACIER` (Ground.js, k == 14).
+
+## Zaman Vadisi biyomu (zaman_*)
+
+`zaman_ortak.py` (palet `PAL`, yuva adıyla çalışan `Mesh`: taş örgü `masonry`, dişli `gear`, özel normalli yaprak `leaf`; hızlı `tint`/`bake`),
+`zaman_agac.py` (akçaağaç a/b, huş, çalı; `_orta` ve `_uzak` sürümler aynı iskeletten daha az ve iri yaprakla üretilir, decimate kullanılmaz),
+`zaman_yapi.py` (ray üstü dişli köprü, saat kulesi, su değirmeni, çark harabesi, gömülü cep saati, güneş saati meydanı) ve
+`zaman_doga.py` (duvar, yaprak yığını, kaya, ot, yaprak, kaz; uzak: ormanlı tepe, dev saat kadranı). Ön yüz Blender -Y (oyunda +Z).
+Dönen parçalar (`zaman_cark*`, `zaman_akrep`, `zaman_yelkovan`, `zaman_degirmen_cark`) ayrı modeldir; yerleri `src/biomes/time/index.js`
+`MACHINES` tablosundadır, gövdeyle tek geometride birleşip gölgelendiricide döner. Köprü: |x| < 8,5 içinde z < 10,4 boş (betik denetler).
+Zemin deseni `G.VALLEY` (Ground.js, k == 22).
 
 ## Biyomu oyunda görmek ve ölçmek
 
