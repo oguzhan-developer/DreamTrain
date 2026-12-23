@@ -247,9 +247,110 @@ export class DebugSystem {
         }
         return { missing: Object.fromEntries(missing), allowed: Object.fromEntries(allowed) };
       },
+      /**
+       * Biyomu dışarıdan gör (tren ve durak gizlenir). Kareyi çizer, döngüyü dondurur, görüntüyü ekrana serer; __RT.shotEnd() eski hâle döner.
+       * d: ray boyunca uzaklık (m), x/y: konum, yaw: + sola (derece), pitch: + yukarı. Örn. __RT.shot('forest', { d: 120, x: 2, y: 4, yaw: 30 })
+       */
+      shot: (id, { d = 60, x = 0, y = 3.6, yaw = 0, pitch = 2, fov = 70, t = 0 } = {}) => {
+        this._freeCam(id, { d, x, y, yaw, pitch, fov, t });
+        game.render(1 / 60);
+        const c = game.renderer.domElement;
+        this._shotEl ||= Object.assign(document.createElement('img'), { style: 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99999' });
+        this.api._lastShot = this._shotEl.src = c.toDataURL('image/jpeg', 0.92);
+        document.body.append(this._shotEl);
+        const info = game.renderer.info();
+        return { tris: info.triangles, calls: info.calls };
+      },
+      shotEnd: () => {
+        this._shotEl?.remove();
+        this._freeCamEnd();
+      },
+      /**
+       * Biyomun çizim yükünü ölç: ray boyunca sabit bakış noktalarında kareler çizilir, GPU beklenir (gizli sekmede de geçerli).
+       * Dönen: ortalama/en kötü kare süresi (ms), karşılık gelen fps, en çok üçgen ve çizim çağrısı. Örn. await __RT.bench('forest')
+       */
+      bench: async (id, frames = 9) => {
+        const gl = game.renderer.renderer.getContext();
+        const px = new Uint8Array(4);
+        const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const ms = [];
+        let tris = 0;
+        let calls = 0;
+        game.renderer.setScale(1);
+        const views = [20, 110, 200].flatMap((d) => [0, 55, -55].map((yaw) => ({ d, yaw })));
+        for (const warm of [true, false]) { // ilk tur ısınma: gölgelendirici derleme ve doku yükleme ölçüme girmez
+          for (const { d, yaw } of views) {
+            this._freeCam(id, { d, x: 0, y: 3.6, yaw, pitch: 2, fov: 74, t: 0 });
+            const each = [];
+            for (let i = 0; i < (warm ? 3 : frames); i++) {
+              const t0 = performance.now();
+              game.render(1 / 60);
+              sync();
+              each.push(performance.now() - t0);
+            }
+            if (!warm) {
+              ms.push(each.sort((a, b) => a - b)[each.length >> 1]); // ortanca: arka plan işlerinin sıçramaları elenir
+              const info = game.renderer.info();
+              tris = Math.max(tris, info.triangles);
+              calls = Math.max(calls, info.calls);
+            }
+          }
+          await new Promise((r) => setTimeout(r)); // sekme donmasın
+        }
+        this._freeCamEnd();
+        const avg = ms.reduce((a, b) => a + b, 0) / ms.length;
+        const worst = Math.max(...ms);
+        return { id, ms: +avg.toFixed(1), worstMs: +worst.toFixed(1), fps: Math.round(1000 / avg), worstFps: Math.round(1000 / worst), tris, calls };
+      },
       perf: () => ({ fps: Math.round(game.perf.fps), frameMs: +game.perf.frameMs.toFixed(2), worstMs: +game.perf.worstMs.toFixed(1), history: game.perf.history.slice(-30), ...game.renderer.info(), scale: game.renderer.scale, quality: game.qualityName }),
     };
     window.__RT = this.api;
+  }
+
+  /** Serbest kamera: sefer başlamadıysa başlatır, biyoma geçer, treni/durağı gizler ve oyun döngüsünü durdurur. */
+  _freeCam(id, { d, x, y, yaw, pitch, fov, t }) {
+    const g = this.game;
+    if (g.attract) {
+      this.api.start();
+      this.api.noAutoPause(true);
+      this.api.god(true);
+      this.api.step(0.5);
+    }
+    this._freeCamEnd();
+    if (g.world.currentId !== id) {
+      this.api.warp(id);
+      this.api.step(3);
+    }
+    if (t) this.api.step(t);
+    const cam = g.camera;
+    const hide = [g.inside?.root, g.interior?.root, g.train?.loco?.group, g.train?.wagons?.group, ...(g.stops?.stops || []).map((s) => s.group)].filter((o) => o?.isObject3D);
+    this._free = { fov: cam.fov, hidden: hide.filter((o) => o.visible), update: g.update, fixedUpdate: g.fixedUpdate, render: g.render, flash: g.flash };
+    for (const o of this._free.hidden) o.visible = false;
+    g.update = () => {};
+    g.fixedUpdate = () => {};
+    const draw = this._free.render;
+    g.render = (dt) => {
+      const z = -(g.trainD + d);
+      cam.position.set(x, y, z);
+      cam.rotation.set((pitch * Math.PI) / 180, (yaw * Math.PI) / 180, 0, 'YXZ');
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      const v = g.world.biomes.visual(id);
+      if (v) v.far.position.set(x * 0.9, 0, z);
+      draw.call(g, dt);
+    };
+  }
+
+  _freeCamEnd() {
+    const f = this._free;
+    if (!f) return;
+    this._free = null;
+    const g = this.game;
+    for (const k of ['update', 'fixedUpdate', 'render']) delete g[k]; // örnek üstündeki geçici sarmalayıcı kalkar, sınıf yöntemi geri gelir
+    for (const o of f.hidden) o.visible = true;
+    g.camera.fov = f.fov;
+    g.camera.updateProjectionMatrix();
   }
 
   toggle() {

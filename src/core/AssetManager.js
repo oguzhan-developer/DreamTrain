@@ -38,6 +38,15 @@ export function part(geo, color, t = {}) {
     colors[i * 3 + 1] = _c.g;
     colors[i * 3 + 2] = _c.b;
   }
+  // Blender'da pişmiş gölge / renk geçişi (dtmodel bake_ao, tint) yuva rengiyle çarpılır
+  const shade = g.attributes.shade;
+  if (shade) {
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] *= shade.getX(i);
+      colors[i * 3 + 1] *= shade.getY(i);
+      colors[i * 3 + 2] *= shade.getZ(i);
+    }
+  }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   if (!g.attributes.uv) {
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
@@ -167,18 +176,28 @@ function extractParts(gltf, mats) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    const shade = geo.attributes.color; // pişmiş gölge (varsa); part() yuva rengiyle çarpar
     for (const key of Object.keys(geo.attributes)) if (key !== 'position' && key !== 'normal') geo.deleteAttribute(key);
+    if (shade) geo.setAttribute('shade', shade);
     if (!geo.attributes.normal) geo.computeVertexNormals();
     // Aynı adlı materyal LOD'lar arasında tek örnek: tek çizim durumu, tek renk ayarı
     let mat = mats.get(o.material.name);
     if (!mat) {
       mat = o.material;
+      mat.vertexColors = false;
       mat.metalness = Math.min(mat.metalness, 0.75); // ortam haritası yok: oyunun metal görünümüyle eşle
       mat.userData.shared = true;
       mats.set(mat.name, mat);
     }
     list.push({ geo, mat });
   });
+  // Gölgesi tümüyle 1 olan parçada gltfpack veriyi atar; birleştirme için nitelik kümeleri eşitlenir
+  if (list.some((p) => p.geo.attributes.shade)) {
+    for (const { geo } of list) {
+      if (geo.attributes.shade) continue;
+      geo.setAttribute('shade', new THREE.BufferAttribute(new Uint8Array(geo.attributes.position.count * 4).fill(255), 4, true));
+    }
+  }
   return list;
 }
 

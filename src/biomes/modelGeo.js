@@ -48,3 +48,34 @@ export function shadeFar(geo, fog, mix, { base = 0.6, sun = [0.35, 0.75, 0.55] }
   c.needsUpdate = true;
   return geo;
 }
+
+/**
+ * Köşe rengi 1'i aşan yuvaları (mul ile çarpılan ışıyanlar) gerçekten ışır yapar ve istenirse ay ışığı gibi
+ * bir kenar parlaması ekler. addKind'a verilmeden önce çağrılır (BiomeBase.patch bu eklentiyi korur).
+ * @param {THREE.MeshStandardMaterial} mat
+ * @param {{rim?:number, rimColor?:number, fill?:number}} o rim: kenar ışığı gücü (0 = yok);
+ *   fill: karanlık sahnede renklerin seçilmesi için yüzeyin kendi renginden dolgu ışığı (0 = yok)
+ */
+export function glowVC(mat, { rim = 0, rimColor = 0xffffff, fill = 0 } = {}) {
+  const c = new THREE.Color(rimColor).multiplyScalar(rim);
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  float gvOn = step(1.001, max(max(vColor.r, vColor.g), vColor.b));
+  vec3 gvGlow = vColor.rgb * gvOn;
+  diffuseColor.rgb *= 1.0 - gvOn;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  totalEmissiveRadiance += gvGlow + diffuseColor.rgb * ${fill.toFixed(4)};
+  float gvUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  float gvRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (0.35 + 0.65 * clamp(gvUp * 0.5 + 0.5, 0.0, 1.0));
+  totalEmissiveRadiance += vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}) * gvRim * (1.0 - gvOn);`,
+      );
+  };
+  mat.customProgramCacheKey = () => `glowVC:${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)},${fill}`;
+  return mat;
+}

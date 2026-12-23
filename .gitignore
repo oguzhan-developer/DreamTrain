@@ -4,3 +4,4 @@ dist
 .vite
 .claude/
 __pycache__/
+.biyom/

@@ -226,8 +226,121 @@ def stats():
 
 def export_glb(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    kw = {}
+    if any(SHADE in o.data.color_attributes for o in _mesh_objs()):
+        kw = dict(export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True,
-                              export_yup=True, export_cameras=False, export_lights=False)
+                              export_yup=True, export_cameras=False, export_lights=False, **kw)
+
+
+# ----------------------------------------------------------------------------- pişmiş gölge ve renk geçişi
+# Köşe rengi niteliği (glTF COLOR_0). Oyunda yuva rengiyle ÇARPILIR (AssetManager.part): 1 = değişmez.
+SHADE = 'Shade'
+
+
+def _shade_layer(me):
+    a = me.color_attributes.get(SHADE)
+    if a is None:
+        a = me.color_attributes.new(SHADE, 'FLOAT_COLOR', 'CORNER')
+        a.data.foreach_set('color', [1.0] * (len(me.loops) * 4))
+    me.color_attributes.active_color = a
+    me.color_attributes.render_color_index = me.color_attributes.find(SHADE)
+    return a
+
+
+def tint(obj, fn):
+    """Yüzeye renk geçişi işler. fn(p, n, slot) -> tek sayı ya da (r, g, b) çarpan (0..1; doğrusal).
+    p: dünya konumu, n: köşe normali, slot: materyal adı. Birden çok kez çağrılabilir (çarpılır)."""
+    me = obj.data
+    a = _shade_layer(me)
+    mw = obj.matrix_world
+    nm = mw.to_3x3()
+    names = [m.name if m else '' for m in me.materials] or ['']
+    cn = me.corner_normals
+    for p in me.polygons:
+        slot = names[min(p.material_index, len(names) - 1)]
+        for li in p.loop_indices:
+            r = fn(mw @ me.vertices[me.loops[li].vertex_index].co, (nm @ cn[li].vector).normalized(), slot)
+            r = (r, r, r) if isinstance(r, (int, float)) else r
+            c = a.data[li].color
+            a.data[li].color = [max(0.0, min(1.0, c[k] * r[k])) for k in range(3)] + [1.0]
+
+
+def bake_ao(dist=None, strength=0.75, rays=28, ground=0.0, skip=(), tone=(0.75, 0.88, 1.0)):
+    """Tüm nesnelere ortam gölgesi pişirir (köşe başına ışın). dist: etki uzaklığı (varsayılan boyutun %10'u),
+    ground: zemin düzlemi yüksekliği (None = zemin yok), skip: gölgelenmeyen yuvalar (ışıyanlar),
+    tone: tam gölgede kanal oranı (soğuk gölge)."""
+    from mathutils.bvhtree import BVHTree
+    objs = _mesh_objs()
+    verts, polys = [], []
+    for o in objs:
+        base = len(verts)
+        verts.extend(o.matrix_world @ v.co for v in o.data.vertices)
+        polys.extend([base + i for i in p.vertices] for p in o.data.polygons)
+    if not verts:
+        return
+    mn = Vector(map(min, *verts)) if len(verts) > 1 else verts[0]
+    mx = Vector(map(max, *verts)) if len(verts) > 1 else verts[0]
+    diag = (mx - mn).length
+    dist = dist or diag * 0.1
+    tree = BVHTree.FromPolygons(verts, polys)
+    eps = diag * 0.0006
+    dirs = []
+    for i in range(rays):                       # kosinüs ağırlıklı yarımküre (Fibonacci)
+        u = (i + 0.5) / rays
+        ph = i * 2.399963
+        dirs.append((math.sqrt(u) * math.cos(ph), math.sqrt(u) * math.sin(ph), math.sqrt(1 - u)))
+    for o in objs:
+        me = o.data
+        a = _shade_layer(me)
+        names = [m.name if m else '' for m in me.materials] or ['']
+        mw, nm, cn, cache = o.matrix_world, o.matrix_world.to_3x3(), me.corner_normals, {}
+        for p in me.polygons:
+            if names[min(p.material_index, len(names) - 1)] in skip:
+                continue
+            for li in p.loop_indices:
+                n = (nm @ cn[li].vector).normalized()
+                vi = me.loops[li].vertex_index
+                key = (vi, round(n.x, 2), round(n.y, 2), round(n.z, 2))
+                k = cache.get(key)
+                if k is None:
+                    # kenara değil yüzün biraz içine: komşu yüzle sıfır mesafeli kesişmeyi önler
+                    q = (mw @ me.vertices[vi].co).lerp(mw @ p.center, 0.04) + n * eps
+                    t1 = n.orthogonal().normalized()
+                    t2 = n.cross(t1)
+                    occ = 0.0
+                    for dx, dy, dz in dirs:
+                        d = t1 * dx + t2 * dy + n * dz
+                        h = tree.ray_cast(q, d, dist)[3]
+                        if ground is not None and d.z < -1e-4 and q.z > ground:
+                            g = (ground - q.z) / d.z
+                            h = g if h is None else min(h, g)
+                        if h is not None and h < dist:
+                            occ += 1.0 - h / dist
+                    k = cache[key] = min(1.0, strength * 1.5 * occ / rays)
+                c = a.data[li].color
+                a.data[li].color = [c[j] * (1 - k) * (1 - k * (1 - tone[j])) for j in range(3)] + [1.0]
+
+
+def _preview_shade(on):
+    """Önizlemede pişmiş renkleri de gösterir (yalnız önizleme için; dışa aktarımdan sonra)."""
+    for m in _materials.values():
+        nt = m.node_tree
+        b = nt.nodes.get('Principled BSDF')
+        if on:
+            va = nt.nodes.new('ShaderNodeVertexColor')
+            va.name = 'dt_shade'
+            va.layer_name = SHADE
+            mx = nt.nodes.new('ShaderNodeVectorMath')
+            mx.name = 'dt_mul'
+            mx.operation = 'MULTIPLY'
+            mx.inputs[1].default_value = b.inputs['Base Color'].default_value[:3]
+            nt.links.new(va.outputs['Color'], mx.inputs[0])
+            nt.links.new(mx.outputs[0], b.inputs['Base Color'])
+        else:
+            for n in ('dt_shade', 'dt_mul'):
+                if n in nt.nodes:
+                    nt.nodes.remove(nt.nodes[n])
 
 
 def render_preview(path, res=768, samples=48):
@@ -328,11 +441,13 @@ def make_lod(sources, ratio, drop_small, model_diag):
         bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def finish(name=None, preview=True, budget=None, lods=True):
+def finish(name=None, preview=True, budget=None, lods=True, ao=None):
     """Değiştiricileri uygular, GLB'yi (+ LOD'ları) dışa aktarır, önizleme çizer.
-    budget: LOD0 üçgen bütçesi; aşılırsa uyarı yazar."""
+    budget: LOD0 üçgen bütçesi; aşılırsa uyarı yazar. ao: bake_ao seçenekleri (dict) — verilirse gölge pişirilir."""
     name = name or model_name()
     _apply_modifiers()
+    if ao is not None:
+        bake_ao(**ao)
     glb = os.path.join(OUT_DIR, name + '.glb')
     export_glb(glb)
     size_kb = os.path.getsize(glb) / 1024
@@ -342,7 +457,12 @@ def finish(name=None, preview=True, budget=None, lods=True):
         print(f'[model] UYARI: {name} bütçeyi aşıyor ({tris0} > {budget})')
     if preview and not os.environ.get('MODEL_NO_PREVIEW'):
         png = os.path.join(PREVIEW_DIR, name + '.png')
+        shaded = any(SHADE in o.data.color_attributes for o in _mesh_objs())
+        if shaded:
+            _preview_shade(True)
         render_preview(png)
+        if shaded:
+            _preview_shade(False)
         print(f'[model] önizleme -> {png}')
     if lods:
         sources = {o.name: o.data.copy() for o in _mesh_objs()}

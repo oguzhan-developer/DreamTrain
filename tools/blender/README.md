@@ -78,3 +78,13 @@ sarmalayıcıları. Ön yüz Blender -Y (oyunda +Z). Kemer: |x| < 9 içinde z < 
 `buz_kale` / `buz_zirve` önizlemesi için `BUZ_GROUND=1 BUZ_SCALE=0.05 npm run model -- buz_kale`, ardından tam ölçü için
 `npm run model -- buz_kale --no-preview`. Önizleme uzaklığı modül değişkeni `dtmodel.PREVIEW_DIST` ile değişir.
 Oyunda `src/biomes/ice/index.js` → `modelGeo` + `groundHeight`; zemin deseni `G.GLACIER` (Ground.js, k == 14).
+
+## Biyomu oyunda görmek ve ölçmek
+
+```
+npm run biyom -- forest                 # ölçüm + standart kareler (.biyom/ klasörüne)
+npm run biyom -- forest --no-bench --shot d=140,y=5,yaw=25
+npm run biyom -- forest ice --no-shots  # yalnız ölçüm
+```
+
+Görünmeyen Chrome açar, tren ve durağı gizleyip biyomu dışarıdan çizer. Oyun içinden: `__RT.shot(id, {...})`, `__RT.bench(id)`.

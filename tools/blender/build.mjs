@@ -5,8 +5,8 @@
 // Çıktı: public/models/<ad>.glb, <ad>.lod1.glb, <ad>.lod2.glb (gltfpack ile meshopt sıkıştırılır),
 //        public/models/manifest.json ve tools/blender/previews/<ad>.png
 // Blender yolu: BLENDER_PATH ortam değişkeni ya da Windows'taki varsayılan kurulum.
-import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -55,6 +55,23 @@ function validGlb(file) {
 }
 
 let packWarned = false;
+/** Dosyayı yenisiyle değiştirir. Windows hedefi kısa süre kilitleyebilir (açık dev sunucusu, virüs tarayıcı): birkaç kez dener. */
+function replaceFile(tmp, file) {
+  for (let i = 0; ; i++) {
+    try {
+      renameSync(tmp, file);
+      return;
+    } catch (e) {
+      if (i >= 8) {
+        copyFileSync(tmp, file); // son çare: yerinde üzerine yaz
+        unlinkSync(tmp);
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
 function compress(file) {
   if (!existsSync(gltfpackCli)) {
     if (!packWarned) console.warn('UYARI: gltfpack kurulu değil, sıkıştırma atlandı (npm i -D gltfpack).');
@@ -81,23 +98,35 @@ function compress(file) {
     unlinkSync(tmp);
     return;
   }
-  renameSync(tmp, file);
+  replaceFile(tmp, file);
 }
 
 const blender = findBlender();
 const trisByModel = {}; // ad -> [lod0, lod1, lod2]
 const budgetWarnings = [];
 let failed = 0;
-for (const name of names) {
+/** spawnSync gibi sonuç döndürür ama beklerken başka modeller de üretilebilir. */
+function run(cmd, argv, opts) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    const c = spawn(cmd, argv, opts);
+    c.stdout.on('data', (b) => (stdout += b));
+    c.stderr.on('data', (b) => (stderr += b));
+    c.on('error', (e) => resolve({ status: 1, stdout, stderr: String(e) }));
+    c.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+async function buildOne(name) {
   const script = join(modelsDir, name.replace(/\.py$/, '') + '.py');
   if (!existsSync(script)) {
     console.error(`Bulunamadı: ${script}`);
     failed++;
-    continue;
+    return;
   }
-  const r = spawnSync(blender, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script], {
+  const r = await run(blender, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script], {
     env: { ...process.env, PYTHONPATH: here, MODEL_NO_PREVIEW: noPreview ? '1' : '' },
-    encoding: 'utf8',
   });
   const out = (r.stdout || '') + (r.stderr || '');
   const lines = out.split(/\r?\n/).filter((l) => /\[model\]|Error|Traceback|^\s+File |Exception/.test(l));
@@ -105,7 +134,7 @@ for (const name of names) {
   if (r.status !== 0) {
     console.error(out.split(/\r?\n/).slice(-25).join('\n'));
     failed++;
-    continue;
+    return;
   }
   const base = name.replace(/\.py$/, '');
   for (const l of lines) {
@@ -125,11 +154,17 @@ for (const name of names) {
   }
 }
 
+// Birkaç model aynı anda üretilir (MODEL_JOBS, varsayılan 3)
+const queue = [...names];
+await Promise.all(Array.from({ length: Math.max(1, Number(process.env.MODEL_JOBS) || 3) }, async () => {
+  while (queue.length) await buildOne(queue.shift());
+}));
+
 // Manifest: public/models içeriğinden yeniden üretilir; tris için önceki değer korunur.
 let prev = {};
 try { prev = JSON.parse(readFileSync(manifestPath, 'utf8')); } catch { /* yok */ }
 const manifest = {};
-const files = readdirSync(outDir).filter((f) => f.endsWith('.glb'));
+const files = readdirSync(outDir).filter((f) => f.endsWith('.glb') && !f.endsWith('.tmp.glb'));
 const bases = [...new Set(files.filter((f) => !/\.lod\d\.glb$/.test(f)).map((f) => f.slice(0, -4)))].sort();
 for (const b of bases) {
   const lods = [1, 2].filter((k) => files.includes(`${b}.lod${k}.glb`)).length;

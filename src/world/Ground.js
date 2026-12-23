@@ -31,6 +31,10 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   if (k == 3) return sin(p.x * 2.0 + t) * 0.25 + sin(p.y * 1.7 - t * 1.3) * 0.25 + fbm(p * 2.0 + t * 0.2) * 0.5; // su
   if (k == 5 || k == 9 || k == 10) return fbm(p * 0.7) - 0.3;
   if (k == 6 || k == 14) return fbm(p * 0.5) * 1.2 - 0.4;
+  if (k == 15) { // gece denizi: ray yakınında cam gibi, açıkta uzun ölü dalga
+    float far = mix(0.15, 1.0, smoothstep(20.0, 90.0, abs(w.x)));
+    return (sin(w.x * 0.07 + w.y * 0.11 + t * 0.9) * 0.6 + sin(w.x * 0.16 - w.y * 0.06 + t * 1.3) * 0.4) * far;
+  }
   if (k == 8) return fbm(p * 0.6) - 0.3;
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   return 0.0;
@@ -198,6 +202,8 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     col = mix(col, iceCol, ice * 0.85);
     emissive = em * emStr;
     spec = 0.12 + ice * 0.8;
+  } else if (k == 15) { // gece denizi: renk seaColor'da hesaplanır (yansıma bakış açısına bağlı)
+    emissive = vec3(0.0);
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -211,6 +217,54 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     emissive = c3 * smoothstep(0.47, 0.5, max(g.x, g.y)) * emStr * 2.0;
     spec = 1.0;
   }
+  return col;
+}
+
+// ----------------------------------------------------------- gece denizi (desen 15)
+/** Dalga eğimi: yönlü dalgacıklar + gürültüyle bükülmüş çırpıntı; uzakta ince dalgalar söner (kırpışma olmaz). */
+vec2 seaSlope(vec2 w, float t, float px) {
+  vec2 g = vec2(0.0);
+  vec2 q = w + 2.2 * vec2(vnoise(w * 0.09 + t * 0.05), vnoise(w * 0.09 + 31.0 - t * 0.04));
+  float a = 0.066; float f = 0.42; float ang = 0.7;
+  for (int i = 0; i < 8; i++) {
+    vec2 d = vec2(cos(ang), sin(ang));
+    float fade = 1.0 - smoothstep(0.5, 2.2, px * f);
+    if (fade <= 0.0) break; // sonraki dalgalar daha ince: onlar da sönük
+    g += d * cos(dot(q, d) * f + t * sqrt(f) * 2.1 + float(i) * 1.7) * a * fade;
+    f *= 1.71; a *= 0.86; ang += 2.4;
+  }
+  return g;
+}
+
+vec3 seaColor(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 em, float emStr, vec3 V, vec3 L) {
+  float t = uTime;
+  float px = length(fwidth(w));
+  vec2 g = seaSlope(w, t, px);
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+  float ndv = max(dot(n, V), 0.0);
+  float fres = 0.03 + 0.97 * pow(1.0 - ndv, 5.0);
+  vec3 R = reflect(-V, n); R.y = abs(R.y);
+  vec3 sky = mix(c3, c1 * 1.6, pow(clamp(R.y, 0.0, 1.0), 0.45));
+  // suyun gövdesi: dalga sırtında ay ışığı süzülür
+  float crest = clamp(0.5 + (g.x + g.y) * 3.0, 0.0, 1.0);
+  vec3 body = mix(c1, c2, 0.25 + 0.45 * crest * ndv + 0.25 * vnoise(w * 0.05));
+  vec3 col = mix(body, sky, fres);
+  // ay yolu: keskin pırıltılar + geniş yumuşak parlaklık
+  float rl = max(dot(R, L), 0.0);
+  float gl = pow(rl, 620.0) * 3.2 + pow(rl, 70.0) * 0.18 + pow(rl, 12.0) * 0.08;
+  col += uSunCol * gl * (0.75 + 0.5 * vnoise(w * 1.7 + t * 0.6));
+  // biyolüminesans: akıntıyla bükülen ince ışık iplikleri ve kıvılcımlar, yama yama
+  float patchy = smoothstep(0.50, 0.72, fbm(w * 0.022 + vec2(t * 0.01, 3.0)));
+  float thread = 0.0;
+  if (patchy > 0.01 && px < 3.0) { // iplikler yalnız ışıklı yamalarda ve yakında hesaplanır
+    vec2 q = w * 0.16 + 1.8 * vec2(vnoise(w * 0.06 + t * 0.03) * 0.6 + vnoise(w * 0.13 + 4.0) * 0.3, vnoise(w * 0.06 + 9.0 - t * 0.025) * 0.6 + vnoise(w * 0.13 + 17.0) * 0.3);
+    thread = pow(1.0 - abs(2.0 * fbm(q) - 1.0), 14.0) * (1.0 - smoothstep(0.6, 3.0, px));
+  }
+  vec2 cell = floor(w * 1.6);
+  vec2 cf = fract(w * 1.6) - 0.5 - 0.35 * (vec2(hash2(cell), hash2(cell + 5.0)) - 0.5);
+  float tw = 0.5 + 0.5 * sin(t * (1.0 + 2.0 * hash2(cell + 2.0)) + 6.28 * hash2(cell + 3.0));
+  float spark = step(0.90, hash2(cell + 7.0)) * smoothstep(0.13, 0.0, length(cf)) * tw * tw * (1.0 - smoothstep(0.1, 0.5, px));
+  col += em * emStr * (patchy * (0.10 + thread * 0.9) + spark * (0.5 + 2.2 * patchy));
   return col;
 }
 
@@ -231,6 +285,8 @@ void main() {
   vec3 H = normalize(L + V);
   float sp = pow(max(dot(n, H), 0.0), 60.0) * spec;
   vec3 col = albedo * (hemi * 0.55 + uSunCol * uSunInt * diff * 0.32) + uSunCol * sp * 0.8 + emissive;
+  if (uPatA > 14.5 && uPatA < 15.5 && vB < 0.999) col = mix(seaColor(vWorld.xz, uA1, uA2, uA3, uEmA, uEmStrA, V, L), col, vB);
+  if (uPatB > 14.5 && uPatB < 15.5 && vB > 0.001) col = mix(col, seaColor(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
   // sınırda ince parlayan çizgi (kapı izi)
   float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
   col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);

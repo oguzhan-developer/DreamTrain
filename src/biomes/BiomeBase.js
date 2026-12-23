@@ -18,7 +18,6 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export const CORRIDOR = 8.5; // ray koridoru yarı genişliği — prop'lar bunun dışına yerleşir
 
@@ -70,7 +69,11 @@ export class BiomeVisual {
     const uTime = this.uTime;
     const uReveal = this.uRevealZ;
     const uSway = { value: sway };
-    material.onBeforeCompile = (shader) => {
+    // Materyalin kendi eklentisi (ışıma, ay kenar ışığı …) varsa korunur, önce o çalışır
+    const own = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
+    const ownKey = own ? `|${material.customProgramCacheKey()}` : '';
+    material.onBeforeCompile = (shader, renderer) => {
+      own?.call(material, shader, renderer);
       shader.uniforms.uTime = uTime;
       shader.uniforms.uRevealZ = uReveal;
       shader.uniforms.uSway = uSway;
@@ -92,7 +95,7 @@ export class BiomeVisual {
   transformed.z += cos(uTime * 1.1 + iPos.x * 0.07) * sw * 0.03;`,
         );
     };
-    material.customProgramCacheKey = () => 'biomeProp';
+    material.customProgramCacheKey = () => `biomeProp${ownKey}`;
     return material;
   }
 
@@ -112,7 +115,6 @@ export class BiomeVisual {
     const mat = this.patch(o.material, { sway: o.sway || 0 });
     const mesh = new THREE.InstancedMesh(o.geometry, mat, per * CHUNK_SLOTS);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < per * CHUNK_SLOTS; i++) mesh.setMatrixAt(i, ZERO);
     if (o.colors) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(per * CHUNK_SLOTS * 3).fill(1), 3);
     }
@@ -121,9 +123,35 @@ export class BiomeVisual {
     mesh.frustumCulled = false;
     mesh.name = o.name || 'kind';
     this.root.add(mesh);
-    const kind = { ...o, mesh, per, counts: new Array(CHUNK_SLOTS).fill(0) };
+    mesh.count = 0;
+    // Slot verisi ayrı tutulur; GPU'ya yalnız yerleştirilmiş örnekler sıkıştırılarak gider (bkz. pack)
+    const kind = {
+      ...o,
+      mesh,
+      per,
+      counts: new Array(CHUNK_SLOTS).fill(0),
+      mats: new Float32Array(per * CHUNK_SLOTS * 16),
+      cols: o.colors ? new Float32Array(per * CHUNK_SLOTS * 3).fill(1) : null,
+    };
     this.kinds.push(kind);
     return kind;
+  }
+
+  /** Dolu slotların örneklerini art arda dizer; mesh.count = gerçekten çizilecek örnek sayısı. */
+  pack(kind) {
+    const { mesh, per, counts, mats, cols } = kind;
+    let n = 0;
+    for (let slot = 0; slot < CHUNK_SLOTS; slot++) {
+      const base = slot * per;
+      const c = counts[slot];
+      if (!c) continue;
+      mesh.instanceMatrix.array.set(mats.subarray(base * 16, (base + c) * 16), n * 16);
+      if (cols) mesh.instanceColor.array.set(cols.subarray(base * 3, (base + c) * 3), n * 3);
+      n += c;
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (cols) mesh.instanceColor.needsUpdate = true;
   }
 
   /** Chunk slotunu doldur. */
@@ -148,11 +176,8 @@ export class BiomeVisual {
           const sc = t.scale ?? 1;
           _s.set(t.sx ?? sc, t.sy ?? sc, t.sz ?? sc);
           _m.compose(_p, _q, _s);
-          kind.mesh.setMatrixAt(base + n, _m);
-          if (kind.mesh.instanceColor) {
-            color.set(t.color ?? 0xffffff);
-            kind.mesh.setColorAt(base + n, color);
-          }
+          _m.toArray(kind.mats, (base + n) * 16);
+          if (kind.cols) color.set(t.color ?? 0xffffff).toArray(kind.cols, (base + n) * 3);
           n++;
           return true;
         },
@@ -162,10 +187,8 @@ export class BiomeVisual {
         d: () => start + rng.next() * (end - start),
       };
       kind.place(ctx);
-      for (let i = n; i < kind.counts[slot]; i++) kind.mesh.setMatrixAt(base + i, ZERO);
       kind.counts[slot] = n;
-      kind.mesh.instanceMatrix.needsUpdate = true;
-      if (kind.mesh.instanceColor) kind.mesh.instanceColor.needsUpdate = true;
+      this.pack(kind);
     }
   }
 
@@ -173,10 +196,8 @@ export class BiomeVisual {
     if (!this.built || !this.slotUsed[slot]) return;
     this.slotUsed[slot] = false;
     for (const kind of this.kinds) {
-      const base = slot * kind.per;
-      for (let i = 0; i < kind.counts[slot]; i++) kind.mesh.setMatrixAt(base + i, ZERO);
       kind.counts[slot] = 0;
-      kind.mesh.instanceMatrix.needsUpdate = true;
+      this.pack(kind);
     }
   }
 

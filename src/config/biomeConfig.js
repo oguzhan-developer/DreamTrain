@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -51,13 +51,13 @@ export const BIOMES = {
   ocean: {
     id: 'ocean', name: 'Gece Okyanusu', subtitle: 'Ay ışığında uyuyan derinlikler', calm: true,
     palette: {
-      skyTop: 0x020a1e, skyHorizon: 0x10406a, skyBottom: 0x031628, sunColor: 0xd9f2ff, sunDir: [0.4, 0.35, -1], sunSize: 0.03, sunGlow: 0.55,
-      stars: 0.7, cloudiness: 0.15, fogColor: 0x0a2c48, fogDensity: 0.0068,
+      skyTop: 0x020a1e, skyHorizon: 0x10406a, skyBottom: 0x031628, sunColor: 0xd9f2ff, sunDir: [0.4, 0.35, -1], sunSize: 0, sunGlow: 0.6,
+      stars: 0.7, cloudiness: 0.15, fogColor: 0x0f3a5e, fogDensity: 0.0068,
       hemiSky: 0x4f8fd0, hemiGround: 0x0a2440, hemiIntensity: 0.9, dirColor: 0xbfe2ff, dirIntensity: 0.9, exposure: 1.1, bloom: 0.95,
       rail: 0x6ea5c8, railEmissive: 0x52e6ff, railGlow: 1.5, sleeper: 0x2e4a5c, steam: 0xb8f0ff, window: 0x7ff0ff, accent: '#6fe4ff',
     },
-    ground: { pattern: G.WATER, colorA: 0x04233f, colorB: 0x0d4f7a, colorC: 0x8ff3ff, scale: 0.03, height: 1.1, speed: 1.0, emissive: 0x2ad4ff, emissiveStrength: 0.35, y: -1.4 },
-    particles: { shape: P.BUBBLE, color: 0x9ff4ff, color2: 0x5fd0ff, size: 0.3, count: 700, vel: [0.1, 1.6, 0.3], sway: 0.8, additive: true },
+    ground: { pattern: G.SEA, colorA: 0x03182e, colorB: 0x0c4a66, colorC: 0x3a78a8, scale: 0.03, height: 0.35, speed: 1.0, emissive: 0x35e0ff, emissiveStrength: 0.55, y: -1.4 },
+    particles: { shape: P.DOT, color: 0x8ff4ff, color2: 0xc8a8ff, size: 0.2, count: 420, vel: [0.15, 0.35, 0.2], sway: 1.2, additive: true },
     music: ['ocean_a', 'ocean_b'], ambient: 'ocean', gate: 'jelly',
   },
   cosmic: {

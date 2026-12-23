@@ -485,6 +485,94 @@
       132
     ]
   },
+  "deniz_adalar": {
+    "lods": 0,
+    "tris": [
+      4332
+    ]
+  },
+  "deniz_anasi": {
+    "lods": 0,
+    "tris": [
+      4600
+    ]
+  },
+  "deniz_balik": {
+    "lods": 0,
+    "tris": [
+      260
+    ]
+  },
+  "deniz_balina": {
+    "lods": 0,
+    "tris": [
+      6374
+    ]
+  },
+  "deniz_fener": {
+    "lods": 0,
+    "tris": [
+      14261
+    ]
+  },
+  "deniz_gemi": {
+    "lods": 0,
+    "tris": [
+      15123
+    ]
+  },
+  "deniz_kasaba": {
+    "lods": 0,
+    "tris": [
+      10449
+    ]
+  },
+  "deniz_kaya": {
+    "lods": 0,
+    "tris": [
+      4679
+    ]
+  },
+  "deniz_kemer": {
+    "lods": 0,
+    "tris": [
+      10918
+    ]
+  },
+  "deniz_mercan_a": {
+    "lods": 2,
+    "tris": [
+      10306,
+      2569,
+      694
+    ]
+  },
+  "deniz_mercan_b": {
+    "lods": 2,
+    "tris": [
+      10494,
+      2504,
+      813
+    ]
+  },
+  "deniz_nilufer": {
+    "lods": 0,
+    "tris": [
+      4194
+    ]
+  },
+  "deniz_tapinak": {
+    "lods": 0,
+    "tris": [
+      10964
+    ]
+  },
+  "deniz_vatoz": {
+    "lods": 0,
+    "tris": [
+      1261
+    ]
+  },
   "dis_vagon": {
     "lods": 2,
     "tris": [
