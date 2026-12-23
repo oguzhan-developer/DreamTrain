@@ -1,180 +1,377 @@
-// 9.1 BULUT OVASI — sakin, büyülü, pastel gökyüzü.
+// 9.1 BULUT OVASI — şafakta bulut denizi (oyunun ilk biyomu).
+// Sahne Blender modelleriyle kurulur (tools/blender/bulut_gok.py, bulut_ada.py, bulut_yapi.py → public/models/bulut_*.glb):
+// buluttan yükselen çayırlı adalar (köy, yel değirmeni, şelale), rayın üstünde mor salkımlı taş kemer, balonlar,
+// heykelsi bulut kümeleri; uzakta kümülüs kuleleri ve ada silüetleri. Gölge ve renk geçişi köşe rengine pişmiştir.
+// Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel, modelGeometries } from '../../core/AssetManager.js';
+import { glowVC, modelGeo, shadeFar } from '../modelGeo.js';
+import { BIOMES } from '../../config/biomeConfig.js';
+import { groundHeight } from '../../world/Ground.js';
 
-const { part, merge, PRIM } = kit;
+const { part, PRIM } = kit;
+const TAU = Math.PI * 2;
 
-function cloudCluster(rng, colA = 0xffffff, colB = 0xffe4f2, n = 7) {
-  const parts = [];
-  for (let i = 0; i < n; i++) {
-    const r = 0.6 + rng() * 0.7;
-    parts.push(part(PRIM.sphereLow, rng() < 0.7 ? colA : colB, { p: [(rng() - 0.5) * 2.6, (rng() - 0.3) * 0.7, (rng() - 0.5) * 1.6], s: [r * 1.4, r, r * 1.2] }));
-  }
-  return merge(parts);
+// Blender paletiyle aynı adlar (tools/blender/bulut_ortak.py PAL); oyunda materyal yuvası → köşe rengi
+const COL = {
+  bulut: 0xffffff, kaya: 0xa08c86, kaya_acik: 0xcdb8a6, toprak: 0x8a6248, cimen: 0x8cad58, cimen_acik: 0xb9c873, yosun: 0x6f8f4a,
+  siva: 0xfbf3e6, tas: 0xcdbfae, tas_koyu: 0x9d8d82, cati: 0xd9764f, mavi: 0x5b8fc4, ahsap: 0x9a6b45, ahsap_koyu: 0x66452f,
+  hasir: 0xc79a5c, halat: 0x8d7350, govde: 0x6e4f43, cicek: 0xf7b3c6, cicek_koyu: 0xe88aa8, yaprak: 0x7da652, salkim: 0xa98be0,
+  papatya: 0xfff6dc, sari: 0xffd25e, kumas_a: 0xe8605a, kumas_b: 0xfff1d8, kumas_c: 0xf5b04c, kus: 0xf7f4f2, kus_koyu: 0x5b6078,
+  gaga: 0xf0925a, su: 0xdff3fa, isik: 0xffd890,
+};
+const mg = (name, o = {}) => modelGeo(name, COL, { mul: { isik: 2.2 }, ...o });
+const PAL = BIOMES.clouds.palette;
+const SUN = new THREE.Vector3(...PAL.sunDir).normalize();
+const vec3 = (v) => `vec3(${v.toArray().map((n) => n.toFixed(4)).join(', ')})`;
+
+/** Bulut denizinin (x, d) noktasındaki yüksekliği. */
+const gy = (x, d) => groundHeight(BIOMES.clouds.ground, x, -d);
+
+/** Şeftali kenar ışıklı ortak malzeme. */
+const dawnMat = (opts = {}, rim = 0.28, fill = 0.14) => glowVC(kit.vcStandard({ roughness: 0.85, metalness: 0, ...opts }), { rim, rimColor: 0xffd9b0, fill });
+
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.5) + jitter;
+
+/** Mevcut eklentinin üstüne köşe hareketi ekler (kod `transformed`, `position`, `uTime`, `iPos` kullanır). */
+function motion(mat, key, glsl) {
+  const own = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null;
+  const ownKey = own ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    own?.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${glsl}`);
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|${key}`;
+  return mat;
 }
+
+/** addKind dışındaki örneklenmiş canlılar için uTime ve iPos'u tanımlar (BiomeBase.patch'in sağladıkları). */
+function lifeUniforms(mat, uTime) {
+  const own = mat.onBeforeCompile;
+  const ownKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    own.call(mat, shader, renderer);
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vec3 iPos = vec3(float(gl_InstanceID) * 3.7, 0.0, float(gl_InstanceID) * 1.9);
+#else
+  vec3 iPos = vec3(0.0);
+#endif`);
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|life`;
+  return mat;
+}
+
+/**
+ * Bulut malzemesi: güneş bulutun içine sızar (yumuşak sınır), güneşe karşı kenarlar parlar, etek bulut denizinin rengine erir.
+ */
+function cloudMaterial() {
+  const m = kit.vcStandard({ roughness: 1, metalness: 0, color: 0xf1ecee });
+  const warm = new THREE.Color(PAL.dirColor);
+  const sea = new THREE.Color(0xe6cbd2);
+  const c3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vWy;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_INSTANCING
+  vWy = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;
+#else
+  vWy = (modelMatrix * vec4(transformed, 1.0)).y;
+#endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWy;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 cL = normalize((viewMatrix * vec4(${vec3(SUN)}, 0.0)).xyz);
+  vec3 cV = normalize(vViewPosition);
+  float cWrap = clamp(dot(normal, cL) * 0.55 + 0.45, 0.0, 1.0);
+  float cEdge = pow(1.0 - abs(dot(normal, cV)), 2.4);
+  float cBack = pow(max(dot(-cV, cL), 0.0), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * (${c3(warm)} * cWrap * 0.14 + vec3(0.17, 0.16, 0.25));
+  totalEmissiveRadiance += ${c3(warm)} * cEdge * (0.10 + 0.55 * cBack);`)
+      .replace('#include <opaque_fragment>', `outgoingLight = mix(${c3(sea)} * 0.95, outgoingLight, smoothstep(-5.5, 0.5, vWy) * 0.75 + 0.25);
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'clouds:puff';
+  return m;
+}
+
+/** Şelale: aşağı akan ince teller, uçta buhara karışıp söner (köşe rengi r = saydamlık). */
+function fallMaterial() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFp; varying float vFt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vFp = position; vFt = uTime;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vFp; varying float vFt;
+float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float fn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `
+  vec2 fq = vec2(vFp.x * 3.4 + vFp.z * 2.0, vFp.y * 0.42 + vFt * 2.6);
+  float fs = fn(fq) * 0.6 + fn(fq * vec2(2.7, 1.8) + 5.0) * 0.4;
+  diffuseColor.rgb = mix(vec3(0.62, 0.80, 0.93), vec3(1.0, 0.98, 0.96), smoothstep(0.3, 0.7, fs));
+  diffuseColor.a = clamp(vColor.r * (0.45 + 0.75 * fs), 0.0, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'clouds:fall';
+  return m;
+}
+
+/** Uzak bulutlar: sahte güneş gölgesi + yüksekliğe bağlı erime (dibi tümüyle sis renginde). */
+function meltFar(geo, fog, mix, y0, y1, side = 1) {
+  const c = geo.attributes.color;
+  const p = geo.attributes.position;
+  const n = geo.attributes.normal;
+  if (!c) return geo;
+  const f = new THREE.Color(fog);
+  const lit = new THREE.Color(0xfff0dc).multiplyScalar(1.12);
+  const dark = new THREE.Color(0xb9a6d2);
+  const col = new THREE.Color();
+  for (let i = 0; i < c.count; i++) {
+    const d = THREE.MathUtils.clamp((n.getX(i) * SUN.x * side + n.getY(i) * 0.5 - n.getZ(i) * -0.35) * 0.55 + 0.4, 0, 1);
+    col.copy(dark).lerp(lit, d * (0.35 + 0.65 * c.getY(i))).lerp(f, mix);
+    c.setXYZ(i, col.r, col.g, col.b);
+  }
+  for (let i = 0; i < c.count; i++) {
+    const k = THREE.MathUtils.smoothstep(p.getY(i), y0, y1);
+    c.setXYZ(i, f.r + (c.getX(i) - f.r) * k, f.g + (c.getY(i) - f.g) * k, f.b + (c.getZ(i) - f.b) * k);
+  }
+  return geo;
+}
+
+// Büyük yapılar: model, yarıçap (yerleşim payı), raydan uzaklık aralığı, taban yüksekliği
+const MARKS = {
+  gate: { model: 'bulut_kemer' },
+  village: { model: 'bulut_koy', r: 17, x: [31, 44], y: 0 },
+  falls: { model: 'bulut_selale', r: 15, x: [28, 42], y: 0 },
+  mill: { model: 'bulut_degirmen', r: 12, x: [25, 40], y: 0 },
+};
+const ORDER = ['village', 'gate', 'falls', 'mill'];
+/** Değirmen kanat göbeğinin model içindeki yeri (three: x, y, z) — tools/blender/bulut_ada.py HUB */
+const HUB = [0, 14.2, 3.9];
 
 export default class CloudsBiome extends BiomeVisual {
   static id = 'clouds';
 
-  buildProps() {
-    const r = Math.random;
-    // 1) Bulut kümeleri
-    this.addKind({
-      name: 'cloudPuffs',
-      geometry: cloudCluster(r, 0xffffff, 0xffdcee, 9),
-      material: kit.vcStandard({ roughness: 1, emissive: 0xffeef8, emissiveIntensity: 0.25 }),
-      perChunk: 16,
-      place: (c) => {
-        for (let i = 0; i < 16; i++) {
-          const s = c.rng.range(2.5, 8);
-          c.add(c.sideX(9 + 3.2 * s, 110 + 3 * s), c.rng.range(-3.5, 4), c.d(), { rotY: c.rng.range(0, 6.28), sx: s * 1.3, sy: s * 0.7, sz: s });
-        }
-      },
-    });
-    // 2) Yüzen adalar (kaya + çimen + minik ağaçlar)
-    const island = [];
-    island.push(part(PRIM.coneLow, 0x9a8aa8, { p: [0, -2.2, 0], r: [Math.PI, 0, 0], s: [6, 5, 6] }));
-    island.push(part(PRIM.cylLow, 0xb8a6c0, { p: [0, -0.1, 0], s: [6.1, 0.8, 6.1] }));
-    island.push(part(PRIM.cylLow, 0x9fe0a0, { p: [0, 0.45, 0], s: [6.3, 0.35, 6.3] }));
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + 0.4;
-      const x = Math.cos(a) * 1.8;
-      const z = Math.sin(a) * 1.8;
-      island.push(part(PRIM.cylLow, 0x8a6a5a, { p: [x, 1.2, z], s: [0.25, 1.4, 0.25] }));
-      island.push(part(PRIM.sphereLow, i % 2 ? 0xffb8d8 : 0xc8f0b0, { p: [x, 2.4, z], s: [1.6, 1.4, 1.6] }));
-    }
-    island.push(part(PRIM.box, 0xfff4e0, { p: [-0.6, 1.0, -0.8], s: [1.4, 1.2, 1.2] }));
-    island.push(part(PRIM.coneLow, 0xff9aa8, { p: [-0.6, 2.0, -0.8], s: [1.6, 0.9, 1.6] }));
-    this.addKind({
-      name: 'islands',
-      geometry: merge(island),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true }),
-      perChunk: 3,
-      sway: 0,
-      place: (c) => {
-        const n = c.rng.int(1, 3);
-        for (let i = 0; i < n; i++) c.add(c.sideX(26, 120), c.rng.range(6, 26), c.d(), { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.8, 1.8) });
-      },
-    });
-    // 3) Dev bulut sütunları
-    const pillar = [];
-    for (let i = 0; i < 7; i++) pillar.push(part(PRIM.sphereLow, i % 3 ? 0xffffff : 0xffe8f4, { p: [(r() - 0.5) * 1.5, i * 2.6, (r() - 0.5) * 1.5], s: [4.4 - i * 0.25, 3.2, 4.2 - i * 0.25] }));
-    this.addKind({
-      name: 'pillars',
-      geometry: merge(pillar),
-      material: kit.vcStandard({ roughness: 1, emissive: 0xfff0f8, emissiveIntensity: 0.3 }),
-      perChunk: 2,
-      place: (c) => {
-        if (c.rng.chance(0.75)) c.add(c.sideX(40, 150), -6, c.d(), { scale: c.rng.range(1.2, 2.6), rotY: c.rng.range(0, 6) });
-      },
-    });
-    // 4) Sıcak hava balonları
-    const balloon = [];
-    const stripes = [0xff7aa8, 0xffd36b, 0x7ac8ff, 0xffffff];
-    for (let i = 0; i < 8; i++) {
-      const g = new THREE.SphereGeometry(2.2, 6, 10, (i / 8) * Math.PI * 2, (Math.PI * 2) / 8);
-      balloon.push(part(g, stripes[i % 4], { p: [0, 4, 0], s: [1, 1.15, 1] }));
-    }
-    balloon.push(part(PRIM.cylLow, 0x8a5a3a, { p: [0, 0.4, 0], s: [1.0, 0.8, 1.0] }));
-    for (const [x, z] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) balloon.push(part(PRIM.cyl, 0x6a4a3a, { p: [x, 1.5, z], s: [0.04, 1.8, 0.04] }));
-    this.addKind({
-      name: 'balloons',
-      geometry: merge(balloon),
-      material: kit.vcStandard({ roughness: 0.6 }),
-      perChunk: 3,
-      sway: 0.3,
-      place: (c) => {
-        const n = c.rng.int(0, 3);
-        for (let i = 0; i < n; i++) c.add(c.sideX(16, 90), c.rng.range(8, 34), c.d(), { scale: c.rng.range(0.7, 1.4), rotY: c.rng.range(0, 6) });
-      },
-    });
-    // 5) Güneş ışınları (eklemeli şeffaf koniler)
-    const beam = new THREE.CylinderGeometry(1.2, 6, 60, 12, 1, true);
-    beam.translate(0, 30, 0);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.addKind({
-      name: 'sunbeams',
-      geometry: beam,
-      material: beamMat,
-      perChunk: 2,
-      place: (c) => {
-        if (c.rng.chance(0.6)) c.add(c.sideX(20, 80), -8, c.d(), { rotZ: c.rng.range(-0.35, 0.35), rotX: -0.25, scale: c.rng.range(0.8, 1.5) });
-      },
-    });
+  /** Chunk başına en çok bir büyük yapı; bütün türler aynı kararı okur, art arda aynısı gelmez. */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    let what = c.rng.chance(0.88) ? c.rng.pick(ORDER) : null;
+    if (what && what === this._mark?.what) what = ORDER[(ORDER.indexOf(what) + 1 + c.rng.int(0, 2)) % ORDER.length];
+    const m = MARKS[what];
+    const x = m?.x ? c.side() * c.rng.range(m.x[0], m.x[1]) : 0;
+    this._mark = { start: c.start, what, x, y: m?.y ?? 0, r: m?.r ?? 0, d: c.start + c.len * c.rng.range(0.3, 0.7), rotY: m?.x ? faceTrack(x, c.rng.range(-0.2, 0.2)) : 0, scale: m?.x ? c.rng.range(0.92, 1.1) : 1 };
+    return this._mark;
   }
 
-  buildFar(group) {
-    void group;
-    const rnd = Math.random;
-    // Ufuktaki bulut setleri
-    const bank = merge(Array.from({ length: 10 }, (_, i) => part(PRIM.sphereLow, i % 2 ? 0xffe6f2 : 0xfff6fb, { p: [(i - 5) * 22 + rnd() * 8, rnd() * 6, rnd() * 10], s: [30 + rnd() * 20, 14 + rnd() * 10, 18] })));
-    const bankMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0xffffff });
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(bank, bankMat);
-      m.position.set((i % 2 ? 1 : -1) * (180 + rnd() * 160), -20 + rnd() * 10, -300 - i * 180);
-      m.scale.setScalar(1.4 + rnd());
-      this.addFar(m, { parallax: 0.04, zMin: -1000, zMax: -260 });
+  buildProps() {
+    const mark = (name, model, material, at) =>
+      this.addKind({
+        name: model,
+        geometry: mg(model),
+        material,
+        perChunk: 1,
+        place: (c) => {
+          const m = this.landmark(c);
+          if (m.what !== name) return;
+          const [lx, ly, lz] = at ?? [0, 0, 0];
+          const cos = Math.cos(m.rotY);
+          const sin = Math.sin(m.rotY);
+          c.add(m.x + (lx * cos + lz * sin) * m.scale, m.y + ly * m.scale, m.d - (-lx * sin + lz * cos) * m.scale, { rotY: m.rotY, scale: m.scale });
+        },
+      });
+
+    // 1) Büyük yapılar
+    for (const [name, m] of Object.entries(MARKS)) mark(name, m.model, dawnMat({ side: THREE.DoubleSide }));
+    // Dönen değirmen kanatları ve akan şelale (aynı karara bakar)
+    mark('mill', 'bulut_kanat', motion(dawnMat({ side: THREE.DoubleSide }), 'spin', `
+  float ma = uTime * 0.55 + iPos.z;
+  transformed.xy = mat2(cos(ma), sin(ma), -sin(ma), cos(ma)) * transformed.xy;`), HUB);
+    mark('falls', 'bulut_su', fallMaterial());
+
+    /** Büyük yapının dışında mı? */
+    const clear = (c, x, d, r) => {
+      const m = this.landmark(c);
+      return !m.what || (m.what === 'gate' ? Math.abs(x) - r > 22 || Math.abs(d - m.d) > r + 6 : Math.hypot(x - m.x, d - m.d) > r + m.r);
+    };
+
+    // 2) Bulut kümeleri: yakında ayrıntılı, uzakta sade; büyük adaların dibini de sarar
+    for (const [name, model, lod, perChunk, xMin, xMax, sMin, sMax] of [
+      ['puffA', 'bulut_kume_a', 0, 3, 15, 48, 0.6, 1.35],
+      ['puffB', 'bulut_kume_b', 0, 2, 17, 50, 0.6, 1.3],
+      ['puffFarA', 'bulut_kume_a', 1, 4, 50, 170, 1.4, 3.6],
+      ['puffFarB', 'bulut_kume_b', 1, 3, 55, 175, 1.3, 3.4],
+    ]) {
+      this.addKind({
+        name,
+        geometry: mg(model, { lod }),
+        material: cloudMaterial(),
+        perChunk,
+        place: (c) => {
+          const m = this.landmark(c);
+          let n = perChunk;
+          if (!lod && m.r) { // adanın eteğine yaslanan kümeler (raya bakan yanı açık kalır)
+            const a = c.rng.range(0.7, 1.3) * (name === 'puffA' ? 1 : -1);
+            const s = c.rng.range(0.8, 1.15);
+            c.add(m.x + Math.cos(a) * Math.sign(m.x) * m.r * 0.75, m.y - 5.5, m.d + Math.sin(a) * m.r * 0.95, { rotY: c.rng.range(0, TAU), scale: s });
+            n--;
+          }
+          for (let i = 0; i < n; i++) {
+            const x = c.sideX(xMin, xMax);
+            const d = c.d();
+            const s = Math.min(c.rng.range(sMin, sMax), (Math.abs(x) - 9.5) / 7);
+            if (!clear(c, x, d, 5 * s)) continue;
+            // çoğu denizden kabarır, birkaçı alçakta süzülür
+            const y = c.rng.chance(0.78) ? gy(x, d) - 1.3 * s : c.rng.range(4, 16) + s * 3;
+            c.add(x, y, d, { rotY: c.rng.range(0, TAU), sx: s * c.rng.range(0.9, 1.25), sy: s * c.rng.range(0.8, 1.05), sz: s });
+          }
+        },
+      });
     }
-    // Uzak yüzen ada silüetleri
-    const isl = merge([part(PRIM.coneLow, 0xc8b0d8, { p: [0, -6, 0], r: [Math.PI, 0, 0], s: [24, 18, 24] }), part(PRIM.cylLow, 0xd8f0d0, { p: [0, 1, 0], s: [24, 2, 24] }), part(PRIM.sphereLow, 0xf0d8f0, { p: [4, 6, 2], s: [10, 9, 10] })]);
-    const islMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.75 });
-    for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(isl, islMat);
-      m.position.set((i % 2 ? -1 : 1) * (260 + rnd() * 100), 40 + rnd() * 60, -500 - i * 150);
-      this.addFar(m, { parallax: 0.08, zMin: -900, zMax: -300 });
+
+    let isles = [];
+    /** Bu chunk'taki öteki adacıklardan uzak mı? Uzaksa yeri ayırır. */
+    const apart = (c, x, d, r) => {
+      if (isles.some((o) => Math.hypot(o.x - x, o.d - d) < o.r + r + 3)) return false;
+      isles.push({ x, d, r });
+      return true;
+    };
+
+    // 3) Küçük adacıklar: çiçekli ağaçlı / taşlı ve fenerli; yakında ve orta planda
+    for (const [name, model, lod, perChunk, xMin, xMax, sMin, sMax] of [
+      ['isleA', 'bulut_adacik_a', 0, 2, 15, 34, 0.7, 1.1],
+      ['isleB', 'bulut_adacik_b', 0, 2, 15, 34, 0.7, 1.15],
+      ['isleFarA', 'bulut_adacik_a', 1, 2, 44, 140, 1.2, 2.2],
+      ['isleFarB', 'bulut_adacik_b', 1, 2, 44, 140, 1.2, 2.2],
+    ]) {
+      this.addKind({
+        name,
+        geometry: mg(model, { lod }),
+        material: dawnMat({ side: THREE.DoubleSide }),
+        perChunk,
+        place: (c) => {
+          if (name === 'isleA') isles = []; // yeni chunk
+          for (let i = 0; i < perChunk; i++) {
+            if (c.rng.chance(0.3)) continue;
+            const x = c.sideX(xMin, xMax);
+            const d = c.d();
+            const s = Math.min(c.rng.range(sMin, sMax), (Math.abs(x) - 9.5) / 5);
+            if (clear(c, x, d, 5 * s) && apart(c, x, d, 5 * s)) c.add(x, lod ? c.rng.range(0, 9) + Math.abs(x) * 0.08 : c.rng.range(-0.8, 2.2), d, { rotY: lod ? c.rng.range(0, TAU) : faceTrack(x, c.rng.range(-0.8, 0.8)), scale: s });
+          }
+        },
+      });
+    }
+
+    // 4) Sıcak hava balonları: iki kumaş; ağır ağır inip kalkar
+    const drift = `
+  transformed.y += sin(uTime * 0.35 + iPos.x) * 0.8;
+  transformed.x += sin(uTime * 0.22 + iPos.z) * 0.6;`;
+    for (const [name, colors] of [
+      ['balloonA', {}],
+      ['balloonB', { kumas_a: 0x4f86c6, kumas_b: 0xfdf3e2, kumas_c: 0xf08fa6 }],
+    ]) {
+      this.addKind({
+        name,
+        geometry: mg('bulut_balon', { colors }),
+        material: motion(dawnMat({ side: THREE.DoubleSide, roughness: 0.7 }, 0.25, 0.22), 'drift', drift),
+        perChunk: 1,
+        place: (c) => {
+          if (c.rng.chance(0.4)) return;
+          const x = c.sideX(20, 95);
+          c.add(x, c.rng.range(5, 12) + Math.abs(x) * 0.2, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.8, 1.15) });
+        },
+      });
+    }
+  }
+
+  buildFar() {
+    const fog = PAL.fogColor;
+    const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    // Güneşin çevresinde yumuşak şafak halesi
+    const halo = kit.halo(0xffd9a0, 420, 0.22);
+    halo.position.copy(SUN).multiplyScalar(880);
+    this.addFar(halo, { parallax: 0, wrap: false });
+    // Dev kümülüs kuleleri: güneşli yanı krem, dibi ufka erir
+    if (hasModel('bulut_kumulus')) {
+      const mat = basic();
+      for (const [x, z, s, h, flip, mix] of [
+        [-330, -560, 13, 13, 1, 0.3], [390, -640, 14, 12, -1, 0.34], [-90, -900, 15, 9, -1, 0.52], [190, -880, 12, 8, 1, 0.5],
+        [-520, -300, 14, 12, -1, 0.3], [520, -260, 15, 12, 1, 0.3],
+      ]) {
+        const m = new THREE.Mesh(meltFar(mg('bulut_kumulus'), fog, mix, -1, 6.5, flip), mat);
+        m.position.set(x, -14, z);
+        m.scale.set(s * flip, h, s);
+        m.rotation.y = -Math.atan2(x, -z) * 0.8;
+        this.addFar(m, { parallax: 0.012, zMin: z - 60, zMax: z + 240, wrap: false });
+      }
+    }
+    // Uzak ada silüetleri
+    const isl = basic();
+    for (const [name, x, z, y, s, mix] of [
+      ['bulut_koy', -190, -430, 10, 2.1, 0.42], ['bulut_selale', 210, -520, 26, 2.4, 0.5], ['bulut_degirmen', 120, -760, 14, 2.6, 0.62], ['bulut_koy', -300, -820, 40, 2.8, 0.66],
+    ]) {
+      if (!hasModel(name)) continue;
+      const m = new THREE.Mesh(shadeFar(mg(name, { lod: 2 }), fog, mix, { base: 0.62, sun: SUN.toArray() }), isl);
+      m.position.set(x, y, z);
+      m.scale.setScalar(s);
+      m.rotation.y = x > 0 ? -0.6 : 0.6;
+      this.addFar(m, { parallax: 0.05, zMin: -860, zMax: -330 });
     }
   }
 
   buildLife() {
-    // Kuş sürüleri — iki InstancedMesh (sol/sağ kanat)
-    const wing = new THREE.BufferGeometry();
-    wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1.2, 0.1, 0.35, 0.2, 0, 0.6], 3));
-    wing.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x8a7aa8, side: THREE.DoubleSide });
-    this.birdCount = 24;
-    this.wingL = new THREE.InstancedMesh(wing, mat, this.birdCount);
-    this.wingR = new THREE.InstancedMesh(wing, mat, this.birdCount);
-    this.wingL.frustumCulled = this.wingR.frustumCulled = false;
-    this.life.add(this.wingL, this.wingR);
-    this.flocks = Array.from({ length: 3 }, (_, i) => ({ pos: new THREE.Vector3((i - 1) * 50, 22 + i * 6, -200 - i * 90), vel: new THREE.Vector3(i % 2 ? -3 : 3, 0, 2 + i), phase: i * 2 }));
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
-    this._e = new THREE.Euler();
+    this._e = new THREE.Euler(0, 0, 0, 'YXZ');
     this._v = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
+    // Turna sürüleri: V düzeninde uçar, kanat çırpışı gölgelendiricide (|x| ile büyür)
+    this.birdN = 27;
+    this.birds = new THREE.InstancedMesh(
+      mg('bulut_kus'),
+      lifeUniforms(motion(dawnMat({ side: THREE.DoubleSide }, 0.4, 0.25), 'flap', `
+  float bw = max(0.0, abs(position.x) - 0.12);
+  float bp = uTime * 5.2 + iPos.x * 1.3 - bw * 0.9;
+  transformed.y += sin(bp) * bw * 0.55 - bw * bw * 0.10;
+  transformed.x *= 1.0 - 0.10 * abs(sin(bp)) * step(0.12, abs(position.x));`), this.uTime),
+      this.birdN,
+    );
+    this.birds.frustumCulled = false;
+    this.life.add(this.birds);
+    this.flocks = Array.from({ length: 3 }, (_, i) => ({ pos: new THREE.Vector3((i - 1) * 42, 15 + i * 6, -110 - i * 90), vel: new THREE.Vector3(i % 2 ? -3 : 3, 0, 3 + i), phase: i * 2 }));
   }
 
   updateLife(dt, t, view) {
     const camZ = view.camera.position.z;
-    const m = this._m;
+    const per = this.birdN / this.flocks.length;
     let k = 0;
-    for (let f = 0; f < this.flocks.length; f++) {
-      const fl = this.flocks[f];
+    for (const fl of this.flocks) {
       fl.pos.addScaledVector(fl.vel, dt);
       if (fl.pos.z > camZ + 40) {
-        fl.pos.set((Math.random() - 0.5) * 160, 16 + Math.random() * 26, camZ - 260 - Math.random() * 160);
-        fl.vel.x = (Math.random() - 0.5) * 8;
+        fl.pos.set((Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 60), 12 + Math.random() * 20, camZ - 240 - Math.random() * 140);
+        fl.vel.x = (Math.random() - 0.5) * 7;
       }
-      for (let b = 0; b < 8; b++) {
+      const yaw = Math.atan2(fl.vel.x, fl.vel.z);
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      for (let b = 0; b < per; b++) {
         const row = Math.ceil(b / 2);
-        const side = b % 2 ? 1 : -1;
-        const flap = Math.sin(t * 9 + b * 0.7 + fl.phase) * 0.7;
-        this._v.set(fl.pos.x + side * row * 2.2, fl.pos.y + Math.sin(t * 2 + b) * 0.3, fl.pos.z + row * 2.4);
-        this._e.set(0, Math.atan2(fl.vel.x, fl.vel.z), flap);
-        this._q.setFromEuler(this._e);
-        m.compose(this._v, this._q, this._s);
-        this.wingL.setMatrixAt(k, m);
-        this._e.set(0, Math.atan2(fl.vel.x, fl.vel.z) + Math.PI, -flap);
-        this._q.setFromEuler(this._e);
-        this._e.set(0, 0, 0);
-        m.compose(this._v, this._q, this._s);
-        this.wingR.setMatrixAt(k, m);
-        k++;
+        const lx = (b % 2 ? 1 : -1) * row * 2.1 + Math.sin(t * 0.5 + b * 1.9) * 0.3;
+        const lz = -row * 1.9;
+        this._e.set(0, yaw, Math.sin(t * 0.4 + fl.phase) * 0.12);
+        this._v.set(fl.pos.x + lx * cos + lz * sin, fl.pos.y + Math.sin(t * 0.8 + b * 1.3 + fl.phase) * 0.35, fl.pos.z - lx * sin + lz * cos);
+        this._m.compose(this._v, this._q.setFromEuler(this._e), this._s);
+        this.birds.setMatrixAt(k++, this._m);
       }
     }
-    this.wingL.instanceMatrix.needsUpdate = true;
-    this.wingR.instanceMatrix.needsUpdate = true;
+    this.birds.instanceMatrix.needsUpdate = true;
   }
 
   /** Dev gökyüzü balinası trenin yanından süzülür. */
@@ -435,8 +632,44 @@ export default class CloudsBiome extends BiomeVisual {
   };
 }
 
-/** Gökyüzü balinası modeli (karşılaşma ve gösteri için ortak). */
+/** Yüzüş: kuyruk (model -Z) dalgalanır, yüzgeçler ağır ağır çırpar. */
+const SWIM = `
+  float sw0 = clamp((4.0 - position.z) / 11.0, 0.0, 1.3);
+  float sf0 = max(0.0, abs(position.x) - 1.5) * smoothstep(-3.0, -0.5, position.z);
+  transformed.y += sin(uTime * 1.4 + position.z * 0.26) * 1.0 * sw0 * sw0 + sin(uTime * 1.4 + 1.2 - sf0 * 0.35) * 0.30 * sf0;`;
+
+/**
+ * Gökyüzü balinası (karşılaşma, gösteri ve uzak silüet için ortak): baş -Z'de, boyu ≈ 27 × scale metre.
+ * userData.animate(t) her karede çağrılır. Işıyan benekler ayrı MeshBasic mesh'tir (EventDirector.silhouette ona göre ayırır).
+ */
 export function buildSkyWhale(scale = 1) {
+  const geos = modelGeometries('deniz_balina');
+  if (!geos) return primitiveWhale(scale);
+  const g = new THREE.Group();
+  const uTime = { value: 0 };
+  const col = { balina: 0xa9bcf2, balina_karin: 0xfff0e2 };
+  const body = [];
+  const glow = [];
+  for (const [slot, geo] of Object.entries(geos)) (slot.startsWith('biyo') ? glow : body).push(part(geo, slot.startsWith('biyo') ? 0xffe2a4 : (col[slot] ?? 0x3a4468)));
+  const swim = (mat) => lifeUniforms(motion(mat, 'skyswim', SWIM), uTime);
+  const model = new THREE.Group();
+  model.rotation.y = Math.PI; // modelin başı +Z'de
+  model.scale.setScalar(1.8);
+  model.add(new THREE.Mesh(kit.merge(body), swim(dawnMat({ side: THREE.DoubleSide, roughness: 0.6 }, 0.55, 0.22))));
+  if (glow.length) model.add(new THREE.Mesh(kit.merge(glow), swim(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
+  for (const m of model.children) m.frustumCulled = false;
+  g.add(model);
+  g.scale.setScalar(scale);
+  g.userData.animate = (t) => {
+    uTime.value = t;
+    g.rotation.x = Math.sin(t * 1.4 - 0.5) * 0.04;
+    model.rotation.z = Math.sin(t * 0.5) * 0.08;
+  };
+  return g;
+}
+
+/** Model yüklenmemişse kullanılan yalın balina. */
+function primitiveWhale(scale) {
   const g = new THREE.Group();
   const body = kit.mesh([
     part(PRIM.sphere, 0x6a7ad8, { p: [0, 0, 0], s: [9, 7, 26] }),

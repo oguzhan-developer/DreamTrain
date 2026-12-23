@@ -127,6 +127,98 @@
       914
     ]
   },
+  "bulut_adacik_a": {
+    "lods": 2,
+    "tris": [
+      4150,
+      1724,
+      478
+    ]
+  },
+  "bulut_adacik_b": {
+    "lods": 2,
+    "tris": [
+      3384,
+      1573,
+      634
+    ]
+  },
+  "bulut_balon": {
+    "lods": 0,
+    "tris": [
+      3672
+    ]
+  },
+  "bulut_degirmen": {
+    "lods": 2,
+    "tris": [
+      12090,
+      3412,
+      983
+    ]
+  },
+  "bulut_kanat": {
+    "lods": 0,
+    "tris": [
+      1076
+    ]
+  },
+  "bulut_kemer": {
+    "lods": 0,
+    "tris": [
+      23999
+    ]
+  },
+  "bulut_koy": {
+    "lods": 2,
+    "tris": [
+      19689,
+      5494,
+      1596
+    ]
+  },
+  "bulut_kume_a": {
+    "lods": 2,
+    "tris": [
+      4400,
+      1320,
+      440
+    ]
+  },
+  "bulut_kume_b": {
+    "lods": 2,
+    "tris": [
+      4400,
+      1320,
+      440
+    ]
+  },
+  "bulut_kumulus": {
+    "lods": 0,
+    "tris": [
+      9000
+    ]
+  },
+  "bulut_kus": {
+    "lods": 0,
+    "tris": [
+      248
+    ]
+  },
+  "bulut_selale": {
+    "lods": 2,
+    "tris": [
+      20076,
+      5906,
+      1873
+    ]
+  },
+  "bulut_su": {
+    "lods": 0,
+    "tris": [
+      840
+    ]
+  },
   "buz_cam": {
     "lods": 0,
     "tris": [
