@@ -1,63 +1,55 @@
 // 9.12 ORİGAMİ KRALLIĞI — her şeyin kâğıttan katlandığı diyar.
-// Katlanmış dağlar (düz gölgeli yüzeyler), kâğıt ağaçlar ve evler, renkli kâğıt nehirler, akordeon köprüler,
-// yüzen geometrik şekiller, turna sürüleri, yükselen kâğıt fenerler ve dev origami ejderha.
+// Altın saatte, elle katlanmış washi kâğıdından bir dünya. Sahne Blender modelleriyle kurulur
+// (tools/blender/origami_yapi.py, origami_doga.py, origami_canli.py → public/models/origami_*.glb): rayın üstünde yelpaze
+// kemer ve turna kapısı, saray, kule, köy, yel değirmeni, akordeon köprüler; pli çamlar, kirazlar, bambular; baskılı kâğıt
+// nehirlerde nilüfer, koi ve kâğıt gemiler; ufukta akordeon dağlar ve güneş yelpazesi.
+// Kat izi, lif ve ışık geçirgenliği ./paper.js'tedir. Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
 import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { shadeFar } from '../modelGeo.js';
+import { groundMeshHeight, paperRiver, paperRiverX } from '../../world/Ground.js';
+import { BIOMES } from '../../config/biomeConfig.js';
+import { lifeTime, paperGeo, paperMaterial } from './paper.js';
 
-const { part, merge, PRIM } = kit;
+const { part, PRIM } = kit;
 const TAU = Math.PI * 2;
-const GY = -0.6; // zemin taban yüksekliği
+const GROUND = BIOMES.origami.ground;
+const WATER = GROUND.y + 0.03; // nehir kâğıdının üstü
 
-const PASTEL = [0x8ee0a0, 0xa8d890, 0xffa8c8, 0x7ad0c8, 0xff9a8a, 0xffe08a, 0xb8a8f0];
-const PAPER = [0xffffff, 0xffe0e8, 0xe0f0ff, 0xe8ffe0, 0xfff2d8];
-const RIVER = [0x5ab0f0, 0x7ac8ff, 0x4a9ae0, 0x8ad8f0, 0x6ac0e8];
-const RIVER_SEG = 22.5; // nehir zikzak adımı (m)
+// Blender paletiyle aynı adlar (tools/blender/origami_ortak.py PAL)
+const COL = {
+  washi: 0xf0e2c6, kar: 0xfaf5ea, kenar: 0xfff3da, kirmizi: 0xd5402c, kirmizi_koyu: 0x9c2a26, turuncu: 0xea8a3c, altin: 0xe2a83a,
+  lacivert: 0x29457a, mavi: 0x3f86bd, gok: 0x9fcbdc, cam: 0x4f9372, cam_koyu: 0x2b6655, filiz: 0xa5c063,
+  pembe: 0xf2a6b6, pembe_koyu: 0xd6607e, mor: 0x7b68aa, kahve: 0x875c44, murekkep: 0x322c38, isik: 0xffcf8a,
+};
+const GLOW = { isik: 1.45 }; // içten ışıyan kâğıt (1'in üstü → ışıma)
+const PRINT = { lacivert: 0.9, kirmizi: 0.45, cam: 0.35 }; // baskı desenli kâğıtlar
+const pg = (name, o = {}) => paperGeo(`origami_${name}`, COL, { glow: GLOW, ...o });
 
+// Örnek renkleri (yalnız tint verilen yuvaları çarpar)
+const PINE = [0xffffff, 0xf2ffc0, 0xb8e8ff, 0xd8ffd8, 0xfff0b0];
+const PETAL = [0xff8a70, 0xffc04a, 0xf0a0c0, 0x8fb0ff, 0xffffff, 0xc49cf0];
+const WHEEL = [0xe0452e, 0x2f78c0, 0xf0a030, 0xe06a90, 0x3f9a78, 0x7a62b8];
+
+// Yolcu ve engellerin (aşağıda) kullandığı ilkel biçimler
 const PYR4 = new THREE.ConeGeometry(0.5, 1, 4);
-const PYR5 = new THREE.ConeGeometry(0.5, 1, 5);
 const PRISM3 = new THREE.CylinderGeometry(0.5, 0.5, 1, 3);
-const PYR3 = new THREE.ConeGeometry(0.5, 1, 3);
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
-const _e = new THREE.Euler();
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _p = new THREE.Vector3();
 const _p2 = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Nehrin d mesafesindeki x konumu (chunk sınırlarında sürekli, deterministik zikzak). */
-function riverX(side, d) {
-  const base = side < 0 ? -17 : 22;
-  const k = Math.floor(d / RIVER_SEG);
-  const f = d / RIVER_SEG - k;
-  const z0 = (Math.abs(k) % 2 ? 1 : -1) * 2.6;
-  return base + z0 + (-2 * z0) * f;
-}
-
-/** Işıksız (uzak katman) materyal için yüz başına sabit gölge pişirir — katlanmış kâğıt görünümü. */
-function bakeFacets(geo, light = [0.5, 0.8, 0.35], amb = 0.62) {
-  const pos = geo.attributes.position;
-  const col = geo.attributes.color;
-  const L = new THREE.Vector3(...light).normalize();
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  for (let i = 0; i + 2 < pos.count; i += 3) {
-    a.fromBufferAttribute(pos, i);
-    b.fromBufferAttribute(pos, i + 1);
-    c.fromBufferAttribute(pos, i + 2);
-    c.sub(a);
-    b.sub(a);
-    b.cross(c).normalize();
-    const sh = amb + (1 - amb) * Math.max(0, b.dot(L));
-    for (let k = 0; k < 3; k++) col.setXYZ(i + k, col.getX(i + k) * sh, col.getY(i + k) * sh, col.getZ(i + k) * sh);
-  }
-  col.needsUpdate = true;
-  return geo;
-}
+/** (x, yol mesafesi) noktasında zemin yüksekliği. */
+const gy = (x, d) => groundMeshHeight(GROUND, x, -d);
+/** r yarıçaplı tabanın altındaki en alçak zemin (yapılar gömülür, havada kalmaz). */
+const gyMin = (x, d, r) => Math.min(gy(x, d), gy(x - r, d), gy(x + r, d), gy(x, d - r), gy(x, d + r));
+/** Ön yüzü (+Z) raya ve gelen trene çeviren açı. */
+const faceTrack = (x, jitter = 0) => (x > 0 ? -1 : 1) * (Math.PI / 2 - 0.6) + jitter;
 
 /**
  * Turna kanadı: iki üçgen panelden oluşan kırımlı kanat (kök orijinde, +X yönüne uzanır).
@@ -95,374 +87,400 @@ function craneBodyParts(color = 0xffffff, s = 1, neck = color) {
   ];
 }
 
-/** Kâğıt fener parçaları. */
-function lanternParts(body = 0xffffff, cap = 0x8a3a2a) {
-  return [
-    part(new THREE.CylinderGeometry(0.42, 0.42, 1, 6), body, { p: [0, 0, 0], s: [1, 1.1, 1] }),
-    part(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), body, { p: [0, 0, 0], s: [1, 0.5, 1] }),
-    part(PRIM.cylLow, cap, { p: [0, 0.6, 0], s: [0.5, 0.12, 0.5] }),
-    part(PRIM.cylLow, cap, { p: [0, -0.6, 0], s: [0.5, 0.12, 0.5] }),
-  ];
-}
+// Köşe hareketleri (paper.js `motion`): uTime ve iPos'u BiomeBase.patch, iId'yi lifeTime sağlar
+const SWING = `
+  float sg = uTime * 1.15 + iPos.x * 0.6 + iPos.z * 0.21;
+  transformed.x += sin(sg) * position.y * 0.035;
+  transformed.z += cos(sg * 0.83) * position.y * 0.025;`;
+const SPIN_HEAD = `
+  if (position.z > 0.05 && position.y > 1.02) {
+    float wa = uTime * (1.6 + fract(iPos.x * 0.37) * 1.8) + iPos.z;
+    vec2 wc = vec2(0.0, 1.7);
+    transformed.xy = wc + mat2(cos(wa), sin(wa), -sin(wa), cos(wa)) * (transformed.xy - wc);
+  }`;
+const SPIN_ALL = `
+  float wa = uTime * 0.55 + iPos.z;
+  transformed.xy = mat2(cos(wa), sin(wa), -sin(wa), cos(wa)) * transformed.xy;`;
+const BOB = `
+  transformed.y += sin(uTime * 0.9 + iPos.x * 0.7 + iPos.z * 0.3) * 0.04;`;
+const FLAP = `
+  float fw = max(0.0, abs(position.x) - 0.2);
+  float fa = sin(uTime * 4.6 + iId * 1.7);
+  transformed.y += fa * fw * 0.62 + sin(uTime * 4.6 + iId * 1.7 - 1.1) * max(0.0, fw - 1.1) * 0.35;
+  transformed.x -= sign(position.x) * fa * fa * fw * 0.14;
+  transformed.y -= fa * 0.10;`;
+const FISH = `
+  transformed.x += sin(uTime * 11.0 + iId * 2.0 + position.z * 2.6) * 0.16 * smoothstep(0.4, -1.1, position.z);`;
+const RUN = `
+  float rp = uTime * 8.5 + iId * 2.1;
+  float leg = smoothstep(0.72, 0.1, position.y) * step(abs(position.z), 1.0);
+  transformed.z += sin(rp + (position.z > 0.0 ? 0.0 : 2.6)) * 0.42 * leg;
+  transformed.y += abs(sin(rp)) * 0.16 + sin(rp + position.z * 1.1) * 0.05 + leg * 0.10 * max(0.0, cos(rp + (position.z > 0.0 ? 0.0 : 2.6)));
+  transformed.x += sin(rp * 0.5 + position.z) * 0.12 * smoothstep(-0.9, -2.2, position.z);`;
+const DRAGON_WING = `
+  float dw = max(0.0, abs(position.x) - 1.2);
+  transformed.y += sin(uTime * 2.8 - dw * 0.07) * dw * 0.48;
+  transformed.x -= sign(position.x) * pow(sin(uTime * 2.8), 2.0) * dw * 0.12;`;
 
-/** Dev origami ejderha (gösteri). Gövde segmentleri InstancedMesh, baş/kanat/kuyruk ayrı. */
-function buildDragon() {
-  const mat = kit.vcStandard({ roughness: 0.85, flatShading: true, side: THREE.DoubleSide });
-  const seg = merge([
-    part(PRIM.octa, 0xd8402a, { s: [3.2, 2.6, 4.4] }),
-    part(PRIM.octa, 0xffc04a, { p: [0, -0.5, 0], s: [2.2, 1.6, 3.8] }),
-    part(PYR3, 0xffc04a, { p: [0, 1.6, -0.4], r: [-0.4, 0, 0], s: [0.3, 1.8, 1.5] }),
-    part(PRIM.tetra, 0xb8301a, { p: [1.5, 0, 0], s: [0.9, 0.9, 1.6] }),
-    part(PRIM.tetra, 0xb8301a, { p: [-1.5, 0, 0], s: [0.9, 0.9, 1.6] }),
-  ]);
-  const NSEG = 18;
-  const body = new THREE.InstancedMesh(seg, mat, NSEG);
-  body.frustumCulled = false;
-  body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-  const head = new THREE.Group();
-  head.matrixAutoUpdate = false;
-  head.add(
-    new THREE.Mesh(
-      merge([
-        part(PRIM.octa, 0xd8402a, { p: [0, 0.3, 0.6], s: [3.6, 2.6, 5.2] }),
-        part(PYR4, 0xffc04a, { p: [0, -0.7, 2.0], r: [Math.PI / 2 + 0.25, 0, 0], s: [2.2, 3.4, 1.0] }),
-        part(PYR4, 0xfff0dc, { p: [0, 0.2, 3.4], r: [Math.PI / 2, Math.PI / 4, 0], s: [1.6, 1.8, 1.4] }),
-        part(PYR4, 0xffc04a, { p: [1.0, 2.0, -1.0], r: [-0.9, 0, -0.3], s: [0.5, 2.6, 0.5] }),
-        part(PYR4, 0xffc04a, { p: [-1.0, 2.0, -1.0], r: [-0.9, 0, 0.3], s: [0.5, 2.6, 0.5] }),
-        part(PRIM.box, 0xfff0dc, { p: [2.2, -0.2, 2.6], r: [0, -0.6, -0.2], s: [0.12, 0.12, 4.2] }),
-        part(PRIM.box, 0xfff0dc, { p: [-2.2, -0.2, 2.6], r: [0, 0.6, 0.2], s: [0.12, 0.12, 4.2] }),
-        part(PYR3, 0xffc04a, { p: [0, 1.4, -1.6], r: [-0.6, 0, 0], s: [0.3, 2.0, 1.6] }),
-      ]),
-      mat,
-    ),
-  );
-  const eyeMat = kit.vcBasic({ toneMapped: true });
-  eyeMat.color.setScalar(3);
-  head.add(new THREE.Mesh(merge([part(PRIM.sphereLow, 0xfff4a0, { p: [1.25, 0.9, 1.8], s: 0.6 }), part(PRIM.sphereLow, 0xfff4a0, { p: [-1.25, 0.9, 1.8], s: 0.6 })]), eyeMat));
-
-  const wingGeo = craneWingGeometry(13, 0xfff0dc, 0xffc04a);
-  const wings = new THREE.Group();
-  wings.matrixAutoUpdate = false;
-  const wingL = new THREE.Mesh(wingGeo, mat);
-  const wingR = new THREE.Mesh(wingGeo, mat);
-  wingL.position.x = 1.2;
-  wingR.position.x = -1.2;
-  wingR.rotation.y = Math.PI;
-  wings.add(wingL, wingR);
-
-  const tail = new THREE.Group();
-  tail.matrixAutoUpdate = false;
-  tail.add(
-    new THREE.Mesh(
-      merge([
-        part(PYR4, 0xffc04a, { p: [0, 0.8, -2.4], r: [-1.1, 0, 0], s: [0.4, 4, 2.4] }),
-        part(PYR4, 0xd8402a, { p: [1.3, 0, -2.0], r: [-Math.PI / 2, 0, -0.6], s: [0.3, 3.4, 1.6] }),
-        part(PYR4, 0xd8402a, { p: [-1.3, 0, -2.0], r: [-Math.PI / 2, 0, 0.6], s: [0.3, 3.4, 1.6] }),
-      ]),
-      mat,
-    ),
-  );
-  const g = new THREE.Group();
-  g.add(body, head, wings, tail);
-  g.userData = { body, head, wings, wingL, wingR, tail, NSEG, mat, eyeMat };
-  return g;
-}
+/** Büyük yapılar: yerleşim yarıçapı ve raydan uzaklık aralıkları (sol nehrin ötesi / sağ kıyı). */
+const MARKS = {
+  kemer: { r: 21 },
+  turnalar: { r: 26 },
+  saray: { r: 17, left: [-78, -68], right: [31, 38] },
+  kule: { r: 9, left: [-70, -58], right: [23, 36] },
+  koy: { r: 13, left: [-74, -62], right: [27, 38] },
+  degirmen: { r: 6, left: [-66, -55], right: [20, 38] },
+};
+const ORDER = ['kemer', 'saray', 'degirmen', 'turnalar', 'koy', 'kule'];
 
 export default class OrigamiBiome extends BiomeVisual {
   static id = 'origami';
 
+  /** Chunk başına en çok bir büyük yapı; bütün türler aynı kararı okur, art arda aynısı gelmez. */
+  landmark(c) {
+    if (this._mark?.start === c.start) return this._mark;
+    let what = c.rng.pick(ORDER);
+    if (what === this._mark?.what) what = ORDER[(ORDER.indexOf(what) + 1) % ORDER.length];
+    const { r, left, right } = MARKS[what];
+    const mark = { start: c.start, what, r, x: 0, d: c.start + c.len * c.rng.range(0.35, 0.65), rotY: 0, scale: 1 };
+    if (left) {
+      const side = c.side();
+      for (let i = 0; i < 12; i++) { // nehre taşmayan bir yer ara
+        const [a, b] = (i < 8 ? side : -side) < 0 ? left : right;
+        mark.x = c.rng.range(a, b);
+        mark.d = c.start + c.len * c.rng.range(0.2, 0.8);
+        if (paperRiver(mark.x, -mark.d) > r + 1) break;
+        if (i === 11) mark.what = null;
+      }
+      mark.rotY = faceTrack(mark.x, c.rng.range(-0.2, 0.2));
+    }
+    this._mark = mark;
+    return mark;
+  }
+
+  /** r yarıçaplı bir nesne burada nehre ve büyük yapıya değmeden durabilir mi? */
+  free(c, x, d, r) {
+    if (paperRiver(x, -d) < r + 0.6) return false;
+    const m = this.landmark(c);
+    if (!m.what) return true;
+    if (m.what === 'kemer' || m.what === 'turnalar') return Math.abs(d - m.d) > 5 + r || Math.abs(x) > m.r + r + 3;
+    return Math.hypot(x - m.x, d - m.d) > r + m.r;
+  }
+
   buildProps() {
-    const r = Math.random;
-    // 1) Katlanmış dağlar (dört yüzlü piramitler, düz gölgeli)
-    const mtn = [
-      part(PYR4, 0xf4c8b8, { p: [0, 13, 0], r: [0, Math.PI / 4, 0], s: [30, 26, 26] }),
-      part(PYR4, 0xffffff, { p: [0, 22.6, 0], r: [0, Math.PI / 4, 0], s: [7.9, 6.9, 6.85] }),
-      part(PYR4, 0xc8e0f0, { p: [-13, 8, 3], r: [0, 0.3, 0], s: [18, 16, 18] }),
-      part(PYR4, 0xf0e0b0, { p: [12, 6, -2], r: [0, 1.1, 0], s: [16, 12, 15] }),
-      part(PYR4, 0xffd8e0, { p: [4, 4, 9], r: [0, 0.6, 0], s: [10, 8, 10] }),
-    ];
+    const big = { line: 0.05, soft: 0.45, grain: 0.42, through: 0.35 };
+    // 1) Büyük yapılar
+    for (const name of ORDER) {
+      this.addKind({
+        name,
+        geometry: pg(name, { print: PRINT }),
+        material: paperMaterial(big),
+        perChunk: 1,
+        place: (c) => {
+          const m = this.landmark(c);
+          if (m.what === name) c.add(m.x, MARKS[name].left ? gyMin(m.x, m.d, m.r * 0.6) + 0.1 : GROUND.y, m.d, { rotY: m.rotY });
+        },
+      });
+    }
+    // Değirmenin dönen çarkı
     this.addKind({
-      name: 'foldedMountains',
-      geometry: merge(mtn),
-      material: kit.vcStandard({ roughness: 0.92, flatShading: true }),
-      perChunk: 3,
-      colors: true,
+      name: 'cark',
+      geometry: pg('cark', { print: { kirmizi: 0.6, altin: 0.4 } }),
+      material: paperMaterial({ ...big, through: 0.7, motion: SPIN_ALL, key: 'spinAll' }),
+      perChunk: 1,
       place: (c) => {
-        const n = c.rng.int(1, 3);
-        for (let i = 0; i < n; i++) c.add(c.sideX(62, 160), GY - 1.5, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.6, 1.2), color: c.rng.pick(PAPER) });
+        const m = this.landmark(c);
+        if (m.what !== 'degirmen') return;
+        c.add(m.x + Math.sin(m.rotY) * 2.75, gyMin(m.x, m.d, m.r * 0.6) + 9.4, m.d - Math.cos(m.rotY) * 2.75, { rotY: m.rotY });
+      },
+    });
+    // Kemer ve turna kapısından sarkan turna dizileri (tren üstünde en az 9,5 m)
+    this.addKind({
+      name: 'diziler',
+      geometry: pg('dizi'),
+      material: paperMaterial({ line: 0.012, soft: 0.05, grain: 1.2, motion: SWING, key: 'swing' }),
+      perChunk: 5,
+      place: (c) => {
+        const m = this.landmark(c);
+        if (m.what === 'kemer') for (const [x, y, s] of [[0, 14.75, 1], [-4.3, 14.05, 0.92], [4.3, 14.05, 0.92], [-8, 12.1, 0.55], [8, 12.1, 0.55]]) c.add(x, GROUND.y + y, m.d - 0.9, { scale: s, rotY: x });
+        else if (m.what === 'turnalar') for (const [x, y, s] of [[0, 16.4, 1.15], [-5.6, 14.9, 0.95], [5.6, 14.9, 0.95]]) c.add(x, GROUND.y + y, m.d + 0.6, { scale: s, rotY: x });
       },
     });
 
-    // 2) Kâğıt ağaçlar (üst üste katlanmış piramitler)
-    const tree = [
-      part(PRIM.box, 0x8a6a50, { p: [0, 1.1, 0], s: [0.45, 2.2, 0.45] }),
-      part(PYR5, 0xffffff, { p: [0, 2.9, 0], s: [3.2, 2.6, 3.2] }),
-      part(PYR5, 0xe8e8e8, { p: [0, 4.3, 0], r: [0, 0.6, 0], s: [2.6, 2.4, 2.6] }),
-      part(PYR5, 0xf6f6f6, { p: [0, 5.6, 0], r: [0, 1.2, 0], s: [1.8, 2.2, 1.8] }),
-    ];
+    // 2) Nehirleri aşan akordeon köprüler
     this.addKind({
-      name: 'paperTrees',
-      geometry: merge(tree),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 16,
-      sway: 0.25,
-      colors: true,
+      name: 'kopru',
+      geometry: pg('kopru', { print: PRINT }),
+      material: paperMaterial({ ...big, line: 0.04 }),
+      perChunk: 2,
       place: (c) => {
-        const n = c.rng.int(10, 16);
-        for (let i = 0; i < n; i++) c.add(c.sideX(12, 80), GY, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.8), color: c.rng.pick(PASTEL) });
-      },
-    });
-
-    // 3) Renkli kâğıt nehirler: ortası kırımlı şeritler, zikzak boyunca birbirine bağlı
-    const strip = [
-      part(PRIM.box, 0xffffff, { p: [-0.88, 0, 0], r: [0, 0, 0.12], s: [1.8, 0.06, 1] }),
-      part(PRIM.box, 0xdcdcdc, { p: [0.88, 0, 0], r: [0, 0, -0.12], s: [1.8, 0.06, 1] }),
-    ];
-    for (let i = 0; i < 3; i++) strip.push(part(PYR3, 0xffffff, { p: [(i - 1) * 0.6, 0.06, -0.3 + i * 0.3], r: [Math.PI / 2, 0, 0], s: [0.25, 0.12, 0.04] }));
-    this.addKind({
-      name: 'paperRivers',
-      geometry: merge(strip),
-      material: kit.vcStandard({ roughness: 0.7, flatShading: true, emissive: 0x1a3a5a, emissiveIntensity: 0.25 }),
-      perChunk: 10,
-      colors: true,
-      place: (c) => {
-        for (const side of [-1, 1]) {
-          for (let k = Math.ceil(c.start / RIVER_SEG); k * RIVER_SEG < c.end; k++) {
-            const d0 = k * RIVER_SEG;
-            const d1 = d0 + RIVER_SEG;
-            const x0 = riverX(side, d0 + 0.001);
-            const x1 = riverX(side, d1 - 0.001);
-            const dx = x1 - x0;
-            c.add((x0 + x1) / 2, 0.25, (d0 + d1) / 2, { rotY: Math.atan2(dx, -RIVER_SEG), sx: 1.6, sy: 1, sz: Math.hypot(dx, RIVER_SEG) + 0.6, color: RIVER[(k + (side > 0 ? 2 : 0)) % RIVER.length] });
-          }
+        for (const [side, chance, s] of [[-1, 0.75, 1], [1, 0.4, 1.22]]) {
+          if (!c.rng.chance(chance)) continue;
+          const d = c.start + c.len * c.rng.range(0.12, 0.88);
+          const x = paperRiverX(side, -d);
+          const slope = (paperRiverX(side, -d + 0.5) - paperRiverX(side, -d - 0.5));
+          const m = this.landmark(c);
+          if (!m.what || Math.hypot(x - m.x, d - m.d) > m.r + 10) c.add(x, GROUND.y, d, { rotY: Math.atan(slope), scale: s });
         }
       },
     });
 
-    // 4) Akordeon (katlanır) köprüler — nehirlerin üzerinden geçer
-    const bridge = [];
-    for (let i = 0; i < 7; i++) {
-      const x = (i - 3) * 1.25;
-      const y = 0.9 + Math.sin(((i + 0.5) / 7) * Math.PI) * 1.4;
-      bridge.push(part(PRIM.box, i % 2 ? 0xfff0dc : 0xe85a4a, { p: [x, y, 0], r: [0, 0, (i % 2 ? 1 : -1) * 0.32], s: [1.35, 0.1, 2.4] }));
-      for (const z of [-1.15, 1.15]) bridge.push(part(PRIM.box, 0xe85a4a, { p: [x, y + 0.55, z], r: [0, 0, (i % 2 ? 1 : -1) * 0.32], s: [1.3, 0.9, 0.06] }));
-    }
-    for (const sx of [-1, 1]) bridge.push(part(PYR4, 0xfff0dc, { p: [sx * 4.6, 0.6, 0], r: [0, Math.PI / 4, 0], s: [1.4, 1.6, 2.8] }));
+    // 3) Ağaçlar
+    const grove = (o) =>
+      this.addKind({
+        name: o.name,
+        geometry: pg(o.model, { tint: o.tint, colors: o.recolor }),
+        material: paperMaterial({ line: 0.03, soft: 0.22, grain: 0.7, through: 0.6, ...o.paper }),
+        perChunk: o.per,
+        sway: o.sway,
+        colors: !!o.colors,
+        place: (c) => {
+          const n = c.rng.int(o.min, o.per);
+          for (let g = 0, tries = 0; g < n && tries < 60; tries++) { // küme küme
+            const x0 = c.sideX(o.x[0], o.x[1]);
+            const d0 = c.d();
+            for (let i = c.rng.int(1, o.clump); i > 0 && g < n; i--) {
+              const x = x0 + c.rng.range(-1, 1) * o.spread;
+              const d = Math.min(c.end - 1, Math.max(c.start + 1, d0 + c.rng.range(-1, 1) * o.spread));
+              const s = c.rng.range(...o.s);
+              if (Math.abs(x) < o.x[0] || !this.free(c, x, d, o.r * s)) continue;
+              c.add(x, gy(x, d), d, { rotY: c.rng.range(0, TAU), scale: s, sy: s * c.rng.range(0.92, 1.15), color: o.colors ? c.rng.pick(o.colors) : 0xffffff });
+              g++;
+            }
+          }
+        },
+      });
+    grove({ name: 'cam', model: 'cam', per: 30, min: 24, clump: 6, spread: 8, x: [17, 150], s: [0.8, 1.7], r: 2, sway: 0.12, colors: PINE, tint: { cam: 1, cam_koyu: 1, filiz: 0.6 }, recolor: { cam: 0x5da583, cam_koyu: 0x347a64 } });
+    grove({ name: 'kiraz', model: 'kiraz', recolor: { pembe_koyu: 0xe88ba2 }, per: 2, min: 1, clump: 1, spread: 2, x: [15.5, 34], s: [0.9, 1.25], r: 3.2, sway: 0.08, paper: { line: 0.012, soft: 0.09, through: 0.8 } });
+    grove({ name: 'kirazUzak', model: 'kiraz_uzak', recolor: { pembe_koyu: 0xe88ba2 }, per: 4, min: 3, clump: 3, spread: 8, x: [36, 110], s: [1.0, 1.7], r: 3.2, sway: 0.08, paper: { line: 0.02, soft: 0.12, through: 0.8 } });
+    grove({ name: 'bambu', model: 'bambu', per: 3, min: 1, clump: 3, spread: 4, x: [15, 60], s: [0.85, 1.2], r: 1.8, sway: 0.3, paper: { line: 0.012, soft: 0.08, through: 0.9 } });
+
+    // 4) Yol kıyısı: çiçekler, çimen tutamları, yel fırıldakları
+    const edge = (name, per, o) =>
+      this.addKind({
+        name,
+        geometry: pg(name, { tint: o.tint, colors: o.recolor }),
+        material: paperMaterial({ line: 0.01, soft: 0.05, grain: 1.6, through: 0.9, motion: o.motion, key: o.key }),
+        perChunk: per,
+        sway: o.sway,
+        colors: !!o.colors,
+        place: (c) => {
+          for (let i = 0, tries = 0; i < per && tries < 90; tries++) {
+            const x0 = c.sideX(o.x[0], o.x[1]);
+            const d0 = c.d();
+            const color = o.colors ? c.rng.pick(o.colors) : 0xffffff;
+            for (let q = c.rng.int(2, 6); q > 0 && i < per; q--) {
+              const x = x0 + c.rng.range(-2.6, 2.6);
+              const d = d0 + c.rng.range(-3.5, 3.5);
+              if (Math.abs(x) < 9.6 || !this.free(c, x, d, 0.4)) continue;
+              c.add(x, gy(x, d), d, { rotY: o.face ? c.rng.range(-0.6, 0.6) : c.rng.range(0, TAU), scale: c.rng.range(...o.s), color: o.face ? c.rng.pick(o.colors) : color });
+              i++;
+            }
+          }
+        },
+      });
+    edge('cicek', 11, { x: [10.5, 30], s: [0.9, 1.6], sway: 0.5, colors: PETAL, tint: { kar: 1, pembe: 0.7 }, recolor: { pembe: 0xffe2d0 } });
+    edge('ot', 90, { x: [10, 40], s: [0.8, 1.7], sway: 0.6 });
+    edge('firildak', 12, { x: [11, 28], s: [0.9, 1.5], face: true, motion: SPIN_HEAD, key: 'spinHead', colors: WHEEL, tint: { kirmizi: 1 }, recolor: { kirmizi: 0xffffff } });
+
+    // 5) Nehirde nilüferler
     this.addKind({
-      name: 'foldingBridges',
-      geometry: merge(bridge),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true }),
+      name: 'nilufer',
+      geometry: pg('nilufer'),
+      material: paperMaterial({ line: 0.014, soft: 0.09, grain: 1.1, through: 0.8, motion: BOB, key: 'bob' }),
+      perChunk: 7,
+      place: (c) => {
+        for (let i = 0; i < 7; i++) {
+          const side = i < 5 ? -1 : 1;
+          const d = c.d();
+          c.add(paperRiverX(side, -d) + c.rng.range(-1, 1) * (side < 0 ? 3.0 : 4.4), WATER, d, { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.6, 1.05) });
+        }
+      },
+    });
+
+    // 6) Orta plan dağları
+    this.addKind({
+      name: 'dag',
+      geometry: pg('dag'),
+      material: paperMaterial({ line: 0.22, soft: 2.6, grain: 0.06, through: 0.3 }),
       perChunk: 2,
       place: (c) => {
         for (const side of [-1, 1]) {
-          if (!c.rng.chance(0.6)) continue;
-          const d = c.start + c.len * c.rng.range(0.15, 0.85);
-          c.add(riverX(side, d), 0.1, d, { rotY: c.rng.range(-0.15, 0.15) });
+          const x = side * c.rng.range(118, 175);
+          const d = c.start + c.len * c.rng.range(0.2, 0.8);
+          const s = c.rng.range(0.75, 1.35);
+          c.add(x, GROUND.y - 1.2, d, { rotY: c.rng.range(-0.5, 0.5) + (c.rng.chance(0.5) ? Math.PI : 0), scale: s, sy: s * c.rng.range(0.85, 1.25) });
         }
-      },
-    });
-
-    // 5) Yüzen geometrik şekiller
-    this.addKind({
-      name: 'geoShapes',
-      geometry: merge([part(PRIM.ico, 0xffffff), part(PRIM.octa, 0xf0f0f0, { p: [0.75, 0.55, 0], s: 0.35 })]),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 14,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(8, 14);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(1, 3.4);
-          c.add(c.sideX(11 + s, 70), c.rng.range(3, 18), c.d(), { rotX: c.rng.range(0, TAU), rotY: c.rng.range(0, TAU), rotZ: c.rng.range(0, TAU), sx: s * c.rng.range(0.8, 1.2), sy: s * c.rng.range(0.8, 1.6), sz: s, color: c.rng.pick(PASTEL) });
-        }
-      },
-    });
-
-    // 6) Kâğıt evler
-    const house = [
-      part(PRIM.box, 0xfaf4ea, { p: [0, 1.2, 0], s: [3, 2.4, 3] }),
-      part(PRISM3, 0xe85a4a, { p: [0, 2.95, 0], r: [-Math.PI / 2, 0, 0], s: [3.9, 3.4, 2.2] }),
-      part(PRIM.box, 0x8a5a3a, { p: [0, 0.75, 1.51], s: [0.8, 1.5, 0.04] }),
-      part(PRIM.box, 0x9ad0f0, { p: [-0.95, 1.5, 1.51], s: [0.6, 0.6, 0.04] }),
-      part(PRIM.box, 0x9ad0f0, { p: [0.95, 1.5, 1.51], s: [0.6, 0.6, 0.04] }),
-      part(PRIM.box, 0x9ad0f0, { p: [1.51, 1.5, 0], s: [0.04, 0.6, 0.8] }),
-      part(PRIM.box, 0xfff0dc, { p: [0.9, 3.4, -0.5], s: [0.4, 1.0, 0.4] }),
-    ];
-    this.addKind({
-      name: 'paperHouses',
-      geometry: merge(house),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 6,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(2, 6);
-        for (let i = 0; i < n; i++) c.add(c.sideX(13, 55), GY + 0.2, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.4), color: c.rng.pick(PAPER) });
-      },
-    });
-
-    // 7) Rayların üzerinden geçen katlanmış kâğıt kemer (iç yüzey koridorda y > 8.8)
-    const arch = [];
-    const N = 15;
-    const R = 13;
-    for (let i = 0; i < N; i++) {
-      const a = (Math.PI * (i + 0.5)) / N;
-      const rr = R + (i % 2 ? 0.25 : -0.1);
-      arch.push(part(PRIM.box, i % 2 ? 0xfff0dc : 0xe85a4a, { p: [Math.cos(a) * rr, -1 + Math.sin(a) * rr, 0], r: [0, 0, a + Math.PI / 2], s: [2.85, 0.25, i % 2 ? 3.4 : 3.0] }));
-    }
-    for (const x of [-4.5, 0, 4.5]) {
-      const yTop = -1 + Math.sqrt(R * R - x * x) - 0.3;
-      arch.push(part(PRIM.cyl, 0x5a3a2a, { p: [x, yTop - 0.6, 0], s: [0.03, 1.2, 0.03] }));
-      arch.push(...lanternParts(0xffd0a0).map((g) => g.translate(x, yTop - 1.8, 0)));
-    }
-    this.addKind({
-      name: 'foldArches',
-      geometry: merge(arch),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true, emissive: 0x2a0a04, emissiveIntensity: 0.3 }),
-      perChunk: 1,
-      place: (c) => {
-        if (c.rng.chance(0.5)) c.add(0, 0, c.start + c.len * c.rng.range(0.25, 0.75));
       },
     });
   }
 
   buildFar() {
     const rnd = Math.random;
-    // Katlanmış dağ sıraları (yüz başına pişirilmiş gölge)
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const cols = [0xf0c8c0, 0xd8e4f4, 0xf4e4c8, 0xe0d4f0, 0xd0ecd8];
-    for (let i = 0; i < 4; i++) {
-      const parts = [];
-      for (let k = 0; k < 8; k++) {
-        const h = 40 + rnd() * 70;
-        parts.push(part(PYR4, cols[(k + i) % cols.length], { p: [(k - 4) * 42 + rnd() * 20, h * 0.5 - 8, rnd() * 40], r: [0, rnd() * Math.PI, 0], s: [h * 1.3, h, h * 1.1] }));
-      }
-      const m = new THREE.Mesh(bakeFacets(merge(parts)), mat);
-      m.position.set((i % 2 ? 1 : -1) * (220 + rnd() * 90), -4, -330 - i * 170);
-      this.addFar(m, { parallax: 0.03, zMin: -1000, zMax: -260 });
+    const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    const sun = new THREE.Vector3(...BIOMES.origami.palette.sunDir).normalize();
+    const light = { base: 0.55, sun: [-0.55, 0.65, 0.5] };
+    const flat = (name, o) => pg(name, { folds: false, ...o });
+
+    // Güneş yelpazesi: gökyüzünün parladığı yönde dev pli rozet; ağır ağır döner
+    const fanMat = basic();
+    fanMat.color.setScalar(1.22);
+    this.sunFan = new THREE.Mesh(shadeFar(flat('gunes'), 0xffe2b0, 0.12, { base: 0.62, sun: [0.75, 0.35, 0.5] }), fanMat);
+    this.sunFan.position.copy(sun).multiplyScalar(980);
+    this.sunFan.scale.setScalar(128);
+    this.sunFan.lookAt(0, 0, 0);
+    this.addFar(this.sunFan, { parallax: 0, wrap: false });
+
+    // Ufuk sıradağları: arkaya doğru sise karışan üç katman
+    const HAZE = 0xf3cda6;
+    const mats = basic();
+    for (const [x, z, s, sy, ry, mix, p] of [[-190, -480, 0.8, 0.75, 0.35, 0.3, 0.03], [210, -560, 0.95, 0.8, -0.3, 0.38, 0.03], [-40, -800, 1.5, 1.05, 0.05, 0.6, 0.012], [330, -860, 1.4, 1.2, -0.25, 0.64, 0.012]]) {
+      const m = new THREE.Mesh(shadeFar(flat('sira'), HAZE, mix, light), mats);
+      m.position.set(x, -6, z);
+      m.rotation.y = ry;
+      m.scale.set(s, s * sy, s);
+      this.addFar(m, p > 0.02 ? { parallax: p, zMin: -760, zMax: -400 } : { parallax: p, zMin: -960, zMax: -740 });
     }
-    // Kâğıt bulutlar: altıgen katmanlar
-    const cloud = bakeFacets(merge([0, 1, 2].map((k) => part(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), 0xffffff, { p: [(k - 1) * 9, k === 1 ? 3 : 0, 0], s: [k === 1 ? 20 : 14, 2.2, k === 1 ? 12 : 9] }))));
-    const cmat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9 });
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(cloud, cmat);
-      m.position.set((i % 2 ? 1 : -1) * (120 + rnd() * 200), 60 + rnd() * 50, -450 - i * 120);
-      m.scale.setScalar(1 + rnd());
-      this.addFar(m, { parallax: 0.07, zMin: -950, zMax: -280 });
+    // Kesme kâğıt bulutlar
+    const cloud = shadeFar(flat('bulut'), HAZE, 0.12, { base: 0.86, sun: [-0.3, 0.5, 0.8] });
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(cloud, mats);
+      m.position.set([-330, 260, 60, -120, 420][i] + rnd() * 40, 105 + (i % 3) * 46 + rnd() * 20, -520 - i * 85);
+      m.scale.setScalar(2 + (i % 3) * 0.7);
+      m.lookAt(0, 0, 0);
+      this.addFar(m, { parallax: 0.02, zMin: -950, zMax: -500 });
     }
   }
 
   buildLife() {
-    // Turna sürüleri — gövde + iki kanat InstancedMesh
-    const bodyGeo = merge(craneBodyParts(0xffffff, 1));
-    const wingGeo = craneWingGeometry(2.1);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-    this.craneN = 24;
-    this.craneBody = new THREE.InstancedMesh(bodyGeo, mat, this.craneN);
-    this.craneL = new THREE.InstancedMesh(wingGeo, mat, this.craneN);
-    this.craneR = new THREE.InstancedMesh(wingGeo, mat, this.craneN);
-    for (const im of [this.craneBody, this.craneL, this.craneR]) {
-      im.frustumCulled = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      for (let i = 0; i < this.craneN; i++) im.setColorAt(i, _c.set(PASTEL[(i * 3) % PASTEL.length]).lerp(new THREE.Color(0xffffff), 0.25));
-      this.life.add(im);
-    }
-    this.flocks = Array.from({ length: 3 }, (_, i) => ({ pos: new THREE.Vector3((i - 1) * 40, 16 + i * 5, -180 - i * 100), vel: new THREE.Vector3(i % 2 ? -3 : 3, 0, 3 + i), phase: i * 2 }));
-
+    const inst = (name, n, paper, geo = {}) => {
+      const m = new THREE.InstancedMesh(pg(name, geo), lifeTime(paperMaterial(paper), this.uTime), n);
+      m.frustumCulled = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.life.add(m);
+      return m;
+    };
+    // Turna sürüleri
+    this.cranes = inst('turna', 24, { line: 0.025, soft: 0.14, grain: 0.9, through: 0.8, motion: FLAP, key: 'flap' });
+    this.flocks = Array.from({ length: 3 }, (_, i) => ({ pos: new THREE.Vector3((i - 1) * 40, 17 + i * 5, -130 - i * 90), vel: new THREE.Vector3(i % 2 ? -3 : 3, 0, 3 + i), phase: i * 2 }));
     // Yükselen kâğıt fenerler
-    const lgeo = merge(lanternParts(0xffffff, 0x7a3020));
-    const lmat = kit.vcBasic({ toneMapped: true });
-    lmat.color.setScalar(1.5);
-    this.lanternN = 40;
-    this.lanterns = new THREE.InstancedMesh(lgeo, lmat, this.lanternN);
-    this.lanterns.frustumCulled = false;
-    this.lanterns.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const warm = [0xffd0a0, 0xffb080, 0xff9a9a, 0xfff0b0, 0xffc0d8];
-    for (let i = 0; i < this.lanternN; i++) this.lanterns.setColorAt(i, _c.set(warm[i % warm.length]));
-    this.life.add(this.lanterns);
-    this.lan = new Float32Array(this.lanternN * 5); // x, y, z, hız, faz
-    for (let i = 0; i < this.lanternN; i++) {
-      this.lan[i * 5] = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 50);
-      this.lan[i * 5 + 1] = Math.random() * 30;
-      this.lan[i * 5 + 2] = -Math.random() * 320;
-      this.lan[i * 5 + 3] = 0.6 + Math.random() * 0.9;
-      this.lan[i * 5 + 4] = Math.random() * TAU;
-    }
+    this.lanternN = 22;
+    this.lanterns = inst('fener', this.lanternN, { line: 0.012, soft: 0.05, grain: 1.2 }, { glow: { isik: 1.7 } });
+    this.lan = Array.from({ length: this.lanternN }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (12 + Math.random() * 46), y: Math.random() * 30, z: -Math.random() * 300, v: 0.6 + Math.random() * 0.8, ph: Math.random() * TAU }));
+    // Nehirde süzülen kâğıt gemiler, sudan sıçrayan koiler, trenle yarışan tilkiler
+    this.boats = inst('kayik', 4, { line: 0.03, soft: 0.2, grain: 0.7, through: 0.7 });
+    this.boatData = Array.from({ length: 4 }, (_, i) => ({ side: i === 3 ? 1 : -1, z: -35 - i * 85, v: 1.5 + (i % 2) * 0.7, off: (i % 2 ? 1 : -1) * 1.4 }));
+    this.koiN = 9;
+    this.koi = inst('balik', this.koiN, { line: 0.018, soft: 0.1, grain: 1.1, through: 0.6, motion: FISH, key: 'fish' });
+    this.koiData = Array.from({ length: this.koiN }, (_, i) => ({ z: -25 - ((i / 3) | 0) * 75 - (i % 3) * 2.6, off: ((i % 3) - 1) * 1.7, ph: ((i / 3) | 0) * 2.3 + (i % 3) * 0.32 }));
+    this.foxes = inst('tilki', 3, { line: 0.018, soft: 0.12, grain: 1.0, through: 0.5, motion: RUN, key: 'run' });
+    this.foxData = [{ x: -11.6, z: -46 }, { x: -12.9, z: -50.5 }, { x: 12, z: -120 }];
+  }
+
+  _put(mesh, i, x, y, z, rx, ry, rz, s) {
+    _e.set(rx, ry, rz);
+    _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.setScalar(z < this.uRevealZ.value - 20 ? 0 : s));
+    mesh.setMatrixAt(i, _m);
   }
 
   updateLife(dt, t, view) {
-    const camZ = view.camera.position.z;
-    const revealZ = this.uRevealZ.value - 20;
-    // turnalar
+    const cam = view.camera.position;
+    if (this.sunFan) this.sunFan.rotateZ(dt * 0.02);
     let k = 0;
-    _s.set(1, 1, 1);
-    for (let f = 0; f < this.flocks.length; f++) {
-      const fl = this.flocks[f];
-      fl.pos.addScaledVector(fl.vel, dt);
-      if (fl.pos.z > camZ + 40) {
-        fl.pos.set((Math.random() - 0.5) * 140, 12 + Math.random() * 22, camZ - 240 - Math.random() * 160);
-        fl.vel.x = (Math.random() - 0.5) * 8;
+    for (const f of this.flocks) {
+      f.pos.addScaledVector(f.vel, dt);
+      if (f.pos.z > cam.z + 40) {
+        f.pos.set((Math.random() - 0.5) * 130, 13 + Math.random() * 18, cam.z - 230 - Math.random() * 140);
+        f.vel.x = (Math.random() - 0.5) * 7;
       }
-      const heading = Math.atan2(fl.vel.x, fl.vel.z);
-      for (let b = 0; b < 8; b++) {
+      const heading = Math.atan2(f.vel.x, f.vel.z);
+      const cos = Math.cos(heading);
+      const sin = Math.sin(heading);
+      for (let b = 0; b < 8; b++) { // V düzeni
         const row = Math.ceil(b / 2);
-        const side = b % 2 ? 1 : -1;
-        const flap = Math.sin(t * 5 + b * 0.8 + fl.phase) * 0.6;
-        _p.set(fl.pos.x + side * row * 3, fl.pos.y + Math.sin(t * 1.6 + b) * 0.4, fl.pos.z - row * 3.2);
-        if (_p.z < revealZ) _s.setScalar(0);
-        else _s.setScalar(1);
-        _e.set(0, heading, Math.sin(t * 1.6 + b) * 0.06);
-        _q.setFromEuler(_e);
-        _m.compose(_p, _q, _s);
-        this.craneBody.setMatrixAt(k, _m);
-        _e.set(0, heading, flap);
-        _q.setFromEuler(_e);
-        _m.compose(_p, _q, _s);
-        this.craneL.setMatrixAt(k, _m);
-        _e.set(0, heading + Math.PI, flap);
-        _q.setFromEuler(_e);
-        _m.compose(_p, _q, _s);
-        this.craneR.setMatrixAt(k, _m);
-        k++;
+        const lx = (b % 2 ? 1 : -1) * row * 4.2;
+        const lz = -row * 3.6;
+        this._put(this.cranes, k++, f.pos.x + lx * cos + lz * sin, f.pos.y + Math.sin(t * 0.9 + b * 1.3) * 0.7, f.pos.z - lx * sin + lz * cos, 0, heading, Math.sin(t * 0.5 + b) * 0.08, 0.92 + (b % 3) * 0.08);
       }
     }
-    this.craneBody.instanceMatrix.needsUpdate = true;
-    this.craneL.instanceMatrix.needsUpdate = true;
-    this.craneR.instanceMatrix.needsUpdate = true;
+    this.cranes.instanceMatrix.needsUpdate = true;
 
-    // fenerler: yavaşça yükselir, hafifçe salınır
-    const L = this.lan;
     for (let i = 0; i < this.lanternN; i++) {
-      const o = i * 5;
-      L[o + 1] += L[o + 3] * dt;
-      L[o] += Math.sin(t * 0.5 + L[o + 4]) * 0.3 * dt;
-      if (L[o + 1] > 36 || L[o + 2] > camZ + 20) {
-        L[o] = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 50);
-        L[o + 1] = Math.random() * 4;
-        L[o + 2] = camZ - 40 - Math.random() * 300;
+      const l = this.lan[i];
+      l.y += l.v * dt;
+      l.x += Math.sin(t * 0.5 + l.ph) * 0.3 * dt;
+      if (l.y > 40 || l.z > cam.z + 20) {
+        l.x = (Math.random() < 0.5 ? -1 : 1) * (11 + Math.random() * 48);
+        l.y = -1 + Math.random() * 6;
+        l.z = cam.z - 40 - Math.random() * 280;
       }
-      _p.set(L[o], L[o + 1], L[o + 2]);
-      _e.set(Math.sin(t + L[o + 4]) * 0.08, t * 0.3 + L[o + 4], 0);
-      _q.setFromEuler(_e);
-      const sc = L[o + 2] < revealZ ? 0 : Math.min(1, L[o + 1] * 0.5 + 0.2);
-      _s.setScalar(sc);
-      _m.compose(_p, _q, _s);
-      this.lanterns.setMatrixAt(i, _m);
+      this._put(this.lanterns, i, l.x, l.y, l.z, Math.sin(t + l.ph) * 0.08, l.ph + t * 0.15, 0, Math.min(1.15, Math.max(0, (l.y + 1) * 0.5)) * Math.min(1, (40 - l.y) * 0.25));
     }
     this.lanterns.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < this.boatData.length; i++) {
+      const b = this.boatData[i];
+      b.z += b.v * dt;
+      if (b.z > cam.z + 40) b.z = cam.z - 270 - Math.random() * 60;
+      const slope = paperRiverX(b.side, b.z + 1) - paperRiverX(b.side, b.z);
+      this._put(this.boats, i, paperRiverX(b.side, b.z) + b.off, WATER + 0.16 + Math.sin(t * 1.1 + i) * 0.06, b.z, Math.sin(t * 0.9 + i * 2) * 0.035, Math.atan(slope), Math.sin(t * 0.7 + i) * 0.05, 1.05);
+    }
+    this.boats.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < this.koiN; i++) {
+      const f = this.koiData[i];
+      if (f.z > cam.z + 25) f.z -= 225;
+      const u = ((t + f.ph) % 4.6) / 1.5; // 1,5 sn havada, sonra suyun altında
+      const up = u < 1;
+      const arc = 4 * u * (1 - u);
+      const z = f.z + (u - 0.5) * 4.2;
+      this._put(this.koi, i, paperRiverX(-1, z) + f.off, WATER - 0.5 + arc * 2.5, z, up ? -Math.atan2(2.5 * 4 * (1 - 2 * u), 4.2) : 0, 0, 0.25, up ? 0.95 : 0);
+    }
+    this.koi.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < this.foxData.length; i++) {
+      const f = this.foxData[i];
+      f.z -= 6.5 * dt; // trenle aynı yöne koşar
+      if (f.z > cam.z + 25) {
+        f.z = cam.z - 170 - Math.random() * 90;
+        f.x = (i === 0 ? -1 : Math.random() < 0.5 ? -1 : 1) * (11 + Math.random() * 2.2);
+      }
+      this._put(this.foxes, i, f.x, gy(f.x, -f.z), f.z, 0, Math.PI, 0, 0.95);
+    }
+    this.foxes.instanceMatrix.needsUpdate = true;
   }
 
-  /** Dev origami ejderha önden süzülerek gelir, rayların üzerinden kıvrılıp geçer. */
+  /** Dev origami ejderha önden süzülerek gelir, rayların yanından kıvrılıp geçer. */
   createSpectacle(view) {
-    const dragon = buildDragon();
-    const ud = dragon.userData;
+    const uTime = { value: 0 };
+    const paper = { line: 0.06, soft: 0.5, grain: 0.35, through: 0.45 };
+    const mat = lifeTime(paperMaterial(paper), uTime);
+    const wingMat = lifeTime(paperMaterial({ ...paper, through: 0.8, motion: DRAGON_WING, key: 'dragonWing' }), uTime);
+    const opt = { glow: { isik: 3 }, print: { kirmizi: 0.7, altin: 0.35 } };
+    const NSEG = 18;
+    const dragon = new THREE.Group();
+    const piece = (name, m) => {
+      const o = new THREE.Mesh(pg(name, opt), m);
+      o.matrixAutoUpdate = false;
+      o.frustumCulled = false;
+      dragon.add(o);
+      return o;
+    };
+    const head = piece('ejder_bas', mat);
+    const wings = piece('ejder_kanat', wingMat);
+    const tail = piece('ejder_kuyruk', mat);
+    const body = new THREE.InstancedMesh(pg('ejder_govde', opt), mat, NSEG);
+    body.frustumCulled = false;
+    body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    dragon.add(body);
     view.scene.add(dragon);
+
     const side = Math.random() < 0.5 ? -1 : 1;
     const z0 = view.camera.position.z - 250;
     const pathAt = (tau, out) => {
       out.set(
         side * (42 - 13 * tau) + Math.sin(tau * 1.5) * 7,
-        24 + Math.sin(tau * 1.1) * 5 + Math.sin(tau * 2.6) * 2 + Math.max(0, tau - 7) * 4,
+        29 + Math.sin(tau * 1.1) * 5 + Math.sin(tau * 2.6) * 2 + Math.max(0, tau - 7) * 4,
         z0 + 8 * tau + Math.cos(tau * 0.9) * 10,
       );
       return out;
@@ -479,6 +497,20 @@ export default class OrigamiBiome extends BiomeVisual {
       }
       return _m;
     };
+    /** Yol üstünde tau'dan geriye `dist` metre giden an (hız değişse de halkalar birbirine değer). */
+    const back = (tau, dist) => {
+      const step = 0.03;
+      pathAt(tau, _p);
+      for (let acc = 0, n = 0; n < 60; n++) {
+        pathAt(tau - step, _p2);
+        const l = _p.distanceTo(_p2);
+        if (acc + l >= dist) return tau - (step * (dist - acc)) / l;
+        acc += l;
+        tau -= step;
+        _p.copy(_p2);
+      }
+      return tau;
+    };
     let t = 0;
     let emitT = 0;
     let whooshed = false;
@@ -486,23 +518,23 @@ export default class OrigamiBiome extends BiomeVisual {
     return {
       update(dt) {
         t += dt;
-        for (let i = 0; i < ud.NSEG; i++) {
-          const sc = 1 - (i / ud.NSEG) * 0.62;
-          ud.body.setMatrixAt(i, place(t - i * 0.26, sc, null));
+        uTime.value = t;
+        place(t + 0.22, 0.95, head);
+        let tau = back(t + 0.22, 3.6);
+        for (let i = 0; i < NSEG; i++) {
+          const sc = 1 - (i / NSEG) * 0.6;
+          body.setMatrixAt(i, place(tau, sc * (i === 0 ? 0.9 : 1), null));
+          if (i === 3) place(tau, 1, wings);
+          tau = back(tau, 4.3 * (sc - 0.018));
         }
-        ud.body.instanceMatrix.needsUpdate = true;
-        place(t + 0.22, 1.05, ud.head);
-        place(t - 0.75, 1, ud.wings);
-        place(t - ud.NSEG * 0.26, 0.5, ud.tail);
-        const flap = Math.sin(t * 2.6) * 0.55;
-        ud.wingL.rotation.z = flap;
-        ud.wingR.rotation.z = flap;
+        place(tau, 0.42, tail);
+        body.instanceMatrix.needsUpdate = true;
         emitT -= dt;
         if (view.particles && emitT <= 0) {
           emitT = 0.12;
-          pathAt(t - ud.NSEG * 0.26, _p);
+          pathAt(tau, _p);
           view.particles.soft.emit({ x: _p.x, y: _p.y, z: _p.z, count: 6, speed: 2, spread: [1, 1, 1], dir: [0, -0.4, 0], color: 0xff8a7a, color2: 0xfff0dc, life: 2.2, size: 0.9, sizeEnd: 0.4, gravity: 1.2, drag: 0.8 });
-          pathAt(t + 0.3, _p);
+          pathAt(t + 0.45, _p);
           view.particles.glow.emit({ x: _p.x, y: _p.y, z: _p.z, count: 4, speed: 3, spread: [1, 1, 1], dir: [0, 0, 0], color: 0xffd070, color2: 0xffffff, life: 0.8, size: 0.8, sizeEnd: 0.05, gravity: 0, drag: 1 });
         }
         if (!whooshed && t > 6.2) {
@@ -513,15 +545,10 @@ export default class OrigamiBiome extends BiomeVisual {
       },
       dispose() {
         view.scene.remove(dragon);
-        const seen = new Set();
-        dragon.traverse((o) => {
-          if (o.geometry && !seen.has(o.geometry)) {
-            seen.add(o.geometry);
-            o.geometry.dispose();
-          }
-        });
-        ud.mat.dispose();
-        ud.eyeMat.dispose();
+        for (const o of dragon.children) o.geometry.dispose();
+        body.dispose();
+        mat.dispose();
+        wingMat.dispose();
       },
     };
   }

@@ -7,6 +7,7 @@ export const GROUND = {
   LAVA_PLAIN: 20,
   GARDEN: 21,
   VALLEY: 22,
+  WASHI: 23,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -150,12 +151,12 @@ export const BIOMES = {
   origami: {
     id: 'origami', name: 'Origami Krallığı', subtitle: 'Her şeyin kâğıttan katlandığı diyar', calm: true,
     palette: {
-      skyTop: 0x9ad0ff, skyHorizon: 0xfff2e0, skyBottom: 0xffe6d0, sunColor: 0xfff0d0, sunDir: [-0.3, 0.4, -1], sunSize: 0.05, sunGlow: 0.4,
-      stars: 0, cloudiness: 0.3, fogColor: 0xfbe9dc, fogDensity: 0.0058,
-      hemiSky: 0xffffff, hemiGround: 0xf0c8b0, hemiIntensity: 1.3, dirColor: 0xffffff, dirIntensity: 1.8, exposure: 1.0, bloom: 0.35,
+      skyTop: 0x4aacdc, skyHorizon: 0xffe8c8, skyBottom: 0xf0cda0, sunColor: 0xffe2b0, sunDir: [-0.5, 0.33, -1], sunSize: 0, sunGlow: 0.32,
+      stars: 0, cloudiness: 0.08, fogColor: 0xf8d8b2, fogDensity: 0.0038,
+      hemiSky: 0xd4e6ff, hemiGround: 0xf0c8a0, hemiIntensity: 1.35, dirColor: 0xffe2b4, dirIntensity: 2.7, exposure: 1.02, bloom: 0.35,
       rail: 0xe85a4a, railEmissive: 0xff8a6a, railGlow: 0.2, sleeper: 0xf0e0c8, steam: 0xffffff, window: 0xfff0c0, accent: '#ff7a6a',
     },
-    ground: { pattern: G.PAPER, colorA: 0xf6efe4, colorB: 0xe8d8c4, colorC: 0x7ac0e8, scale: 0.05, height: 1.4, speed: 0, emissive: 0x000000, emissiveStrength: 0, y: -0.6 },
+    ground: { pattern: G.WASHI, colorA: 0x62a456, colorB: 0xf2d594, colorC: 0x2a78b4, scale: 0.05, height: 3.2, speed: 0.7, emissive: 0x000000, emissiveStrength: 0, y: -0.6 },
     particles: { shape: P.PAGE, color: 0xff8a7a, color2: 0x7ac8ff, size: 0.32, count: 300, vel: [1.0, -0.4, 0.8], sway: 1.4, additive: false },
     music: ['origami_a', 'origami_b'], ambient: 'origami', gate: 'paper',
   },
