@@ -137,281 +137,127 @@ class RainbowMicro extends BiomeVisual {
   }
 }
 
-// =================================================================== SONSUZ AYNALAR KORİDORU
-class MirrorsMicro extends BiomeVisual {
-  static id = 'mirrors';
+// =================================================================== RENKLİ BALONLAR DÜNYASI
+const BALLOON_COLS = [0xff4a6a, 0xffc83a, 0x4ab8ff, 0x7aff7a, 0xb07aff, 0xff8a3a, 0xff7ad8, 0x3affd8];
 
-  buildProps() {
-    const SP = 9; // panel aralığı
-    const X = 10.6;
-    const W = 4.6;
-    const H = 11;
-    // 1) Parlak ayna panelleri (sağ taraf için kurulur; sol taraf rotY = π)
-    this.addKind({
-      name: 'mirrorPanels',
-      geometry: merge([part(PRIM.box, 0xdfe6f4, { p: [0, H / 2, 0], s: [0.3, H, W] }), part(PRIM.box, 0x6a7494, { p: [0.25, H / 2, 0], s: [0.2, H + 0.4, W + 0.4] })]),
-      material: kit.vcStandard({ metalness: 0.95, roughness: 0.06, emissive: 0x161c30, emissiveIntensity: 1 }),
-      perChunk: 20,
-      place: (c) => {
-        for (let i = 0; i * SP < c.len; i++) {
-          const d = c.start + SP / 2 + i * SP;
-          c.add(X, -0.5, d);
-          c.add(-X, -0.5, d, { rotY: Math.PI });
-        }
-      },
-    });
-    // 2) Işıyan çerçeveler + içe doğru küçülen "sonsuzluk" yansımaları
-    const frame = [];
-    const ring = (f, x, col) => {
-      const w = W * f;
-      const h = H * f;
-      const cy = H / 2;
-      const t = 0.22 * Math.max(0.4, f);
-      frame.push(part(PRIM.box, col, { p: [x, cy + h / 2, 0], s: [0.06, t, w + t] }));
-      frame.push(part(PRIM.box, col, { p: [x, cy - h / 2, 0], s: [0.06, t, w + t] }));
-      frame.push(part(PRIM.box, col, { p: [x, cy, w / 2], s: [0.06, h, t] }));
-      frame.push(part(PRIM.box, col, { p: [x, cy, -w / 2], s: [0.06, h, t] }));
-    };
-    ring(1, -0.2, 0xcfdcff);
-    for (let k = 1; k <= 6; k++) ring(Math.pow(0.8, k), -0.17, _c.set(0xa8b8ff).multiplyScalar(Math.pow(0.72, k)).getHex());
-    frame.push(part(PRIM.sphereLow, 0xffffff, { p: [-0.25, H + 0.5, 0], s: 0.5 }));
-    this.addKind({
-      name: 'mirrorFrames',
-      geometry: merge(frame),
-      material: glowMat(1.7),
-      perChunk: 20,
-      place: (c) => {
-        for (let i = 0; i * SP < c.len; i++) {
-          const d = c.start + SP / 2 + i * SP;
-          c.add(X, -0.5, d);
-          c.add(-X, -0.5, d, { rotY: Math.PI });
-        }
-      },
-    });
-    // 3) Tavan kirişleri (ayna koridorunu kapatan parlak metal, y > 11)
-    this.addKind({
-      name: 'ceilingBeams',
-      geometry: merge([part(PRIM.box, 0xc8d0e8, { p: [0, 11.3, 0], s: [22, 0.5, 1.2] }), part(PRIM.box, 0x8a94b8, { p: [0, 11.8, 0], s: [22.4, 0.5, 0.6] })]),
-      material: kit.vcStandard({ metalness: 0.9, roughness: 0.15, emissive: 0x1a2038, emissiveIntensity: 1 }),
-      perChunk: 6,
-      place: (c) => {
-        for (let i = 0; i * SP * 2 < c.len; i++) c.add(0, -0.5, c.start + SP / 2 + i * SP * 2);
-      },
-    });
-    // 4) Havada süzülen ayna kırıkları
-    this.addKind({
-      name: 'mirrorShards',
-      geometry: merge([part(PRIM.octa, 0xffffff, { s: [0.1, 1.6, 1.1] })]),
-      material: kit.vcStandard({ metalness: 1, roughness: 0.04, emissive: 0x5a6a9a, emissiveIntensity: 0.6, flatShading: true }),
-      perChunk: 12,
-      place: (c) => {
-        const n = c.rng.int(6, 12);
-        for (let i = 0; i < n; i++) {
-          const y = c.rng.range(1, 14);
-          const over = y > 9.5;
-          const x = over ? c.rng.range(-9, 9) : c.side() * c.rng.range(9.6, 10.1); // paneller ile koridor arası
-          c.add(x, y, c.d(), { rotX: c.rng.range(0, TAU), rotY: c.rng.range(0, TAU), scale: over ? c.rng.range(0.5, 1.2) : c.rng.range(0.4, 0.8) });
-        }
-      },
-    });
-  }
+function balloonParts(color = 0xffffff, at = [0, 0, 0], len = 2.3) {
+  const [x, y, z] = at;
+  return [
+    part(PRIM.sphere, color, { p: [x, y + len + 0.7, z], s: [1.0, 1.2, 1.0] }),
+    part(PRIM.coneLow, color, { p: [x, y + len + 0.05, z], s: [0.18, 0.18, 0.18] }),
+    part(PRIM.cylLow, 0xe8e8f0, { p: [x, y + len / 2, z], s: [0.02, len, 0.02] }),
+  ];
 }
 
-// =================================================================== IŞIK ŞELALESİ
-class LightfallMicro extends BiomeVisual {
-  static id = 'lightfall';
+class BalloonsMicro extends BiomeVisual {
+  static id = 'balloons';
 
   buildProps() {
-    // Aşağı akan ışık şeritleri dokusu (canvas gerektirmez)
-    const N = 64;
-    const data = new Uint8Array(N * 4);
-    for (let i = 0; i < N; i++) {
-      const v = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin((i / N) * TAU * 3), 3);
-      data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = Math.round(v * 255);
-      data[i * 4 + 3] = 255;
-    }
-    this.stripeTex = new THREE.DataTexture(data, 1, N);
-    this.stripeTex.wrapS = this.stripeTex.wrapT = THREE.RepeatWrapping;
-    this.stripeTex.magFilter = THREE.LinearFilter;
-    this.stripeTex.minFilter = THREE.LinearFilter;
-    this.stripeTex.repeat.set(1, 5);
-    this.stripeTex.needsUpdate = true;
-    this.spots = [];
-
-    // 1) Işık sütunları (eklemeli, şeffaf, akan doku)
-    const col = merge([
-      part(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), 0x8a7a50, { p: [0, 35, 0], s: [2.4, 70, 2.4] }),
-      part(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true), 0xffffff, { p: [0, 35, 0], s: [0.9, 70, 0.9] }),
-      part(new THREE.CylinderGeometry(1, 2.4, 1, 20, 1, true), 0xa89060, { p: [0, 1.2, 0], s: [2.4, 2.4, 2.4] }),
-    ]);
-    const colMat = new THREE.MeshBasicMaterial({ map: this.stripeTex, vertexColors: true, color: 0xfff2c0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    // 1) Yüzlerce tek balon (instanced, salınımlı)
+    this.balloonGeo = merge(balloonParts(0xffffff));
     this.addKind({
-      name: 'lightColumns',
-      geometry: col,
-      material: colMat,
-      perChunk: 6,
-      place: (c) => {
-        this.spots.length = 0;
-        const n = c.rng.int(4, 6);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.8, 1.6);
-          const x = c.sideX(9 + 5.2 * s, 60); // havuz halkaları (r ≈ 5.1·s) koridora taşmasın
-          const d = c.start + ((i + c.rng.range(0.2, 0.8)) / n) * c.len;
-          if (c.add(x, -0.8, d, { sx: s, sz: s, sy: c.rng.range(0.9, 1.2) })) this.spots.push(x, d, s);
-        }
-      },
-    });
-    // 2) Işıklı havuzlar (sütunların dibinde)
-    const pool = [part(new THREE.CylinderGeometry(0.5, 0.5, 1, 28), 0xfff4c8, { s: [6.4, 0.06, 6.4] }), part(new THREE.CylinderGeometry(0.5, 0.5, 1, 28), 0xffffff, { p: [0, 0.02, 0], s: [3.4, 0.06, 3.4] })];
-    for (let k = 0; k < 3; k++) pool.push(part(new THREE.TorusGeometry(3.4 + k * 0.8, 0.07, 4, 40), 0xbfe8ff, { p: [0, 0.05, 0], r: [Math.PI / 2, 0, 0] }));
-    this.addKind({
-      name: 'lightPools',
-      geometry: merge(pool),
-      material: glowMat(1.4),
-      perChunk: 6,
-      place: (c) => {
-        for (let i = 0; i < this.spots.length; i += 3) c.add(this.spots[i], -0.55, this.spots[i + 1], { sx: this.spots[i + 2], sy: 1, sz: this.spots[i + 2] });
-      },
-    });
-    // 3) Süzülen ışık küreleri
-    this.addKind({
-      name: 'glowOrbs',
-      geometry: merge([part(PRIM.sphereLow, 0xffffff, { s: 0.5 })]),
-      material: glowMat(2.4),
-      perChunk: 24,
-      colors: true,
-      sway: 0.4,
-      place: (c) => {
-        const n = c.rng.int(14, 24);
-        for (let i = 0; i < n; i++) {
-          const y = c.rng.range(0.5, 14);
-          const x = y > 9 ? c.rng.range(-12, 12) : c.sideX(9.5, 40);
-          c.add(x, y, c.d(), { scale: c.rng.range(0.5, 1.6), color: c.rng.pick([0xfff2b0, 0xbfe8ff, 0xffffff, 0xffd8a0]) });
-        }
-      },
-    });
-    // 4) Koyu mavi kayalıklar (ışığı çerçeveler)
-    const cliff = [];
-    for (let i = 0; i < 6; i++) cliff.push(part(PRIM.ico, i % 2 ? 0x2a4a6a : 0x1a3450, { p: [(Math.random() - 0.5) * 6, 1 + i * 1.8, (Math.random() - 0.5) * 6], s: [7 - i * 0.7, 5, 6 - i * 0.6] }));
-    this.addKind({
-      name: 'cliffs',
-      geometry: merge(cliff),
-      material: kit.vcStandard({ roughness: 0.9, flatShading: true }),
-      perChunk: 5,
-      place: (c) => {
-        const n = c.rng.int(2, 5);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(1, 2.4);
-          c.add(c.sideX(9 + 7 * s, 100), -1.5, c.d(), { rotY: c.rng.range(0, TAU), scale: s });
-        }
-      },
-    });
-  }
-
-  updateLife(dt) {
-    // ışık aşağı akar
-    this.stripeTex.offset.y = (this.stripeTex.offset.y + dt * 0.9) % 1;
-  }
-
-  dispose() {
-    super.dispose();
-    this.stripeTex?.dispose();
-  }
-}
-
-// =================================================================== KRİSTAL MAĞARA
-class CrystalCaveMicro extends BiomeVisual {
-  static id = 'crystalcave';
-
-  buildProps() {
-    const r = Math.random;
-    // 1) Kristal kümeleri (altıgen prizma + uç)
-    const cl = [];
-    for (let i = 0; i < 7; i++) {
-      const tilt = i === 0 ? 0 : 0.35 + r() * 0.45;
-      const a = (i / 7) * TAU;
-      const h = i === 0 ? 4.2 : 1.6 + r() * 2.2;
-      const w = i === 0 ? 1.1 : 0.5 + r() * 0.4;
-      const g = new THREE.Group();
-      g.position.set(i === 0 ? 0 : Math.cos(a) * 0.7, 0, i === 0 ? 0 : Math.sin(a) * 0.7);
-      g.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
-      g.updateMatrix();
-      const col = [0xffffff, 0xf0e0ff, 0xe0e8ff][i % 3];
-      for (const p of [part(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), col, { p: [0, h / 2, 0], s: [w, h, w] }), part(new THREE.ConeGeometry(0.5, 1, 6), col, { p: [0, h + w * 0.5, 0], s: [w, w, w] })]) {
-        p.applyMatrix4(g.matrix);
-        cl.push(p);
-      }
-    }
-    this.addKind({
-      name: 'crystalClusters',
-      geometry: merge(cl),
-      material: kit.vcStandard({ roughness: 0.12, metalness: 0.15, flatShading: true, emissive: 0x4a1880, emissiveIntensity: 0.9 }),
-      perChunk: 18,
+      name: 'balloons',
+      geometry: this.balloonGeo,
+      material: kit.vcStandard({ roughness: 0.3, metalness: 0.05, emissive: 0x2a1a2a, emissiveIntensity: 0.4 }),
+      perChunk: 60,
+      sway: 0.6,
       colors: true,
       place: (c) => {
-        const n = c.rng.int(10, 18);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.8, 2.6);
-          c.add(c.sideX(9 + 3.5 * s, 32), -0.7, c.d(), { rotY: c.rng.range(0, TAU), scale: s, color: c.rng.pick([0xc890ff, 0x9ab0ff, 0xff9ae8, 0xb070ff, 0x80d8ff]) });
+        for (let i = 0; i < 60; i++) {
+          const s = c.rng.range(0.8, 1.8);
+          const over = c.rng.chance(0.3);
+          const x = over ? c.rng.range(-12, 12) : c.sideX(9.2 + 0.6 * s, 60);
+          const y = over ? c.rng.range(9.5, 26) : c.rng.range(-0.5, 20);
+          c.add(x, y, c.d(), { rotY: c.rng.range(0, TAU), rotZ: c.rng.range(-0.15, 0.15), scale: s, color: c.rng.pick(BALLOON_COLS) });
         }
       },
     });
-    // 2) Mağara kemerleri: koyu kaya halkası ve içe sarkan kristal sarkıtlar (iç yüzey y > 9)
-    const arch = [];
-    const R = 15;
-    for (let i = 0; i <= 16; i++) {
-      const a = (Math.PI * i) / 16;
-      const s = 3.6 + r() * 1.6;
-      arch.push(part(PRIM.ico, i % 2 ? 0x2a1a3a : 0x1e1230, { p: [Math.cos(a) * (R + 0.6), Math.sin(a) * (R + 0.6), (r() - 0.5) * 1.2], r: [r() * 3, r() * 3, r() * 3], s: [s, s * 0.9, s * 1.1] }));
-    }
+    // 2) Hediye kutusuna bağlı balon demetleri
+    const bunch = [part(PRIM.box, 0xff5a7a, { p: [0, 0.6, 0], s: [1.2, 1.2, 1.2] }), part(PRIM.box, 0xffe060, { p: [0, 0.6, 0], s: [1.24, 1.24, 0.22] }), part(PRIM.box, 0xffe060, { p: [0, 0.6, 0], s: [0.22, 1.24, 1.24] })];
     for (let i = 0; i < 9; i++) {
-      const x = -7 + i * 1.75;
-      const yTop = Math.sqrt(12.8 * 12.8 - x * x);
-      const L = 1 + r() * 1.4;
-      arch.push(part(new THREE.ConeGeometry(0.5, 1, 6), i % 2 ? 0xe0b0ff : 0xb0c8ff, { p: [x, yTop - L / 2 + 0.2, (r() - 0.5) * 1.2], r: [Math.PI, 0, 0], s: [0.5, L, 0.5] }));
+      const a = (i / 9) * TAU;
+      const rr = i === 0 ? 0 : 0.9 + (i % 2) * 0.5;
+      const len = 4 + (i % 3) * 0.9;
+      const bx = Math.cos(a) * rr;
+      const bz = Math.sin(a) * rr;
+      bunch.push(part(PRIM.sphere, BALLOON_COLS[i % BALLOON_COLS.length], { p: [bx, 1.2 + len + 0.7, bz], s: [1.0, 1.2, 1.0] }));
+      const dx = bx;
+      const dz = bz;
+      const L = Math.hypot(dx, len, dz);
+      bunch.push(part(PRIM.cylLow, 0xe8e8f0, { p: [bx / 2, 1.2 + len / 2, bz / 2], r: [Math.atan2(dz, len), 0, -Math.atan2(dx, len)], s: [0.02, L, 0.02] }));
     }
     this.addKind({
-      name: 'caveArches',
-      geometry: merge(arch),
-      material: kit.vcStandard({ roughness: 0.75, flatShading: true, emissive: 0x1a0830, emissiveIntensity: 0.6 }),
-      perChunk: 4,
+      name: 'balloonBunches',
+      geometry: merge(bunch),
+      material: kit.vcStandard({ roughness: 0.35 }),
+      perChunk: 6,
+      sway: 0.3,
       place: (c) => {
-        for (let i = 0; i < 4; i++) c.add(0, 0, c.start + 11 + i * 22.5, { rotY: c.rng.range(-0.05, 0.05) });
+        const n = c.rng.int(2, 6);
+        for (let i = 0; i < n; i++) c.add(c.sideX(12, 45), -0.6, c.d(), { rotY: c.rng.range(0, TAU), scale: c.rng.range(0.9, 1.4) });
       },
     });
-    // 3) Işıyan kristal kıymıkları
+    // 3) Kurdeleli hediye kutuları
     this.addKind({
-      name: 'glowShards',
-      geometry: merge([part(PRIM.octa, 0xffffff, { s: [0.35, 1.4, 0.35] })]),
-      material: glowMat(2.3),
-      perChunk: 28,
+      name: 'giftBoxes',
+      geometry: merge([
+        part(PRIM.box, 0xffffff, { p: [0, 0.5, 0], s: [1, 1, 1] }),
+        part(PRIM.box, 0xfff4c0, { p: [0, 0.5, 0], s: [1.03, 1.03, 0.18] }),
+        part(PRIM.box, 0xfff4c0, { p: [0, 0.5, 0], s: [0.18, 1.03, 1.03] }),
+        part(PRIM.torus, 0xfff4c0, { p: [-0.18, 1.1, 0], r: [0, Math.PI / 2, 0.5], s: 0.5 }),
+        part(PRIM.torus, 0xfff4c0, { p: [0.18, 1.1, 0], r: [0, Math.PI / 2, -0.5], s: 0.5 }),
+      ]),
+      material: kit.vcStandard({ roughness: 0.5 }),
+      perChunk: 8,
       colors: true,
       place: (c) => {
-        const n = c.rng.int(16, 28);
+        const n = c.rng.int(3, 8);
         for (let i = 0; i < n; i++) {
-          const over = c.rng.chance(0.25);
-          const x = over ? c.rng.range(-8, 8) : c.sideX(9.6, 24);
-          const y = over ? c.rng.range(9.5, 11.5) : c.rng.range(-0.3, 9);
-          c.add(x, y, c.d(), { rotX: c.rng.range(-0.6, 0.6), rotZ: c.rng.range(-0.6, 0.6) + (over ? Math.PI : 0), scale: c.rng.range(0.5, 1.4), color: c.rng.pick([0xff7af0, 0x7ae8ff, 0xb07aff, 0xffffff]) });
+          const s = c.rng.range(0.8, 2.2);
+          c.add(c.sideX(9.5 + s, 40), -0.6, c.d(), { rotY: c.rng.range(0, TAU), scale: s, color: c.rng.pick(BALLOON_COLS) });
         }
       },
     });
-    // 4) Mağara duvarları (büyük kaya kütleleri)
-    const wall = [];
-    for (let i = 0; i < 5; i++) wall.push(part(PRIM.ico, i % 2 ? 0x2a1a40 : 0x1a1028, { p: [(r() - 0.5) * 1.4, i * 0.6, (r() - 0.5) * 1.6], r: [r(), r(), r()], s: [1.4 + r() * 0.6, 1.2 + r() * 0.8, 1.6 + r() * 0.6] }));
-    this.addKind({
-      name: 'caveWalls',
-      geometry: merge(wall),
-      material: kit.vcStandard({ roughness: 0.85, flatShading: true, emissive: 0x12061e, emissiveIntensity: 0.6 }),
-      perChunk: 8,
-      place: (c) => {
-        const n = c.rng.int(5, 8);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(5, 10);
-          c.add(c.sideX(9 + 1.9 * s, 40 + s), -1, c.d(), { rotY: c.rng.range(0, TAU), scale: s });
-        }
-      },
-    });
+  }
+
+  buildLife() {
+    // Gökyüzüne yükselen serbest balonlar
+    this.riseN = 48;
+    this.risers = new THREE.InstancedMesh(this.balloonGeo, kit.vcStandard({ roughness: 0.3, emissive: 0x2a1a2a, emissiveIntensity: 0.4 }), this.riseN);
+    this.risers.frustumCulled = false;
+    this.risers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < this.riseN; i++) this.risers.setColorAt(i, _c.set(BALLOON_COLS[i % BALLOON_COLS.length]));
+    this.life.add(this.risers);
+    this.rise = new Float32Array(this.riseN * 5);
+    for (let i = 0; i < this.riseN; i++) this.respawnRiser(i, 0, true);
+  }
+
+  respawnRiser(i, camZ, initial = false) {
+    const o = i * 5;
+    const over = Math.random() < 0.4;
+    this.rise[o] = over ? (Math.random() - 0.5) * 20 : (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 40);
+    this.rise[o + 1] = initial ? Math.random() * 30 : over ? 9 + Math.random() * 4 : -2 + Math.random() * 4;
+    this.rise[o + 2] = camZ - 30 - Math.random() * 280;
+    this.rise[o + 3] = 1.2 + Math.random() * 1.8;
+    this.rise[o + 4] = Math.random() * TAU;
+  }
+
+  updateLife(dt, t, view) {
+    const camZ = view.camera.position.z;
+    const revealZ = this.uRevealZ.value - 20;
+    const R = this.rise;
+    for (let i = 0; i < this.riseN; i++) {
+      const o = i * 5;
+      R[o + 1] += R[o + 3] * dt;
+      if (R[o + 1] > 40 || R[o + 2] > camZ + 20 || R[o + 2] < camZ - 600) this.respawnRiser(i, camZ);
+      _p.set(R[o] + Math.sin(t * 0.8 + R[o + 4]) * 0.6, R[o + 1], R[o + 2]);
+      _e.set(0, R[o + 4], Math.sin(t * 1.3 + R[o + 4]) * 0.12);
+      _q.setFromEuler(_e);
+      _s.setScalar(R[o + 2] < revealZ ? 0 : 1.1);
+      _m.compose(_p, _q, _s);
+      this.risers.setMatrixAt(i, _m);
+    }
+    this.risers.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -525,8 +371,6 @@ class ClockworkMicro extends BiomeVisual {
 
 export const MICRO_CLASSES = {
   rainbow: RainbowMicro,
-  mirrors: MirrorsMicro,
-  lightfall: LightfallMicro,
-  crystalcave: CrystalCaveMicro,
+  balloons: BalloonsMicro,
   clockwork: ClockworkMicro,
 };

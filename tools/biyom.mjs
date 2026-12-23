@@ -102,13 +102,13 @@ try {
     console.log(`HATA (${errors.length}):\n${[...new Set(errors)].slice(0, 8).join('\n')}`);
     code = 2;
   }
-  await send('Browser.close').catch(() => {});
+  await Promise.race([send('Browser.close').catch(() => {}), new Promise((r) => setTimeout(r, 2000))]); // yanıt gelmeyebilir
 } catch (e) {
   console.error(e.message);
   code = 1;
 } finally {
   chrome.kill();
-  await server.close();
+  await Promise.race([server.close(), new Promise((r) => setTimeout(r, 2000))]);
   await new Promise((r) => setTimeout(r, 400));
   try { rmSync(profile, { recursive: true, force: true }); } catch { /* Windows dosyayı bırakmamış olabilir */ }
 }

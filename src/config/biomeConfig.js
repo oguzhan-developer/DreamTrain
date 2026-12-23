@@ -170,26 +170,12 @@ export const MICRO_BIOMES = {
     particles: { shape: P.SPARKLE, color: 0xffffff, color2: 0xffb0f0, size: 0.3, count: 700, vel: [0, 0.5, 4], sway: 0.4, additive: true },
     music: ['micro_rainbow'], ambient: 'cosmic', gate: 'rainbow',
   },
-  mirrors: {
-    id: 'mirrors', name: 'Sonsuz Aynalar Koridoru', micro: true,
-    palette: { skyTop: 0x0a0a12, skyHorizon: 0x9aa8c8, skyBottom: 0x1a1a24, sunColor: 0xffffff, sunDir: [0, 0.1, -1], sunSize: 0, sunGlow: 0, stars: 0, cloudiness: 0, fogColor: 0x6a7494, fogDensity: 0.0075, hemiSky: 0xe0e8ff, hemiGround: 0x404a6a, hemiIntensity: 1.1, dirColor: 0xffffff, dirIntensity: 1.2, exposure: 1.05, bloom: 0.9, rail: 0xe8eeff, railEmissive: 0xbfd0ff, railGlow: 1.6, sleeper: 0x3a4058, steam: 0xe8eeff, window: 0xd8e4ff, accent: '#d8e4ff' },
-    ground: { pattern: G.MIRROR, colorA: 0x1a1e2e, colorB: 0x8a96b8, colorC: 0xffffff, scale: 0.1, height: 0, speed: 0, emissive: 0xbfd0ff, emissiveStrength: 0.3, y: -0.5 },
-    particles: { shape: P.SPARKLE, color: 0xffffff, color2: 0xbfd0ff, size: 0.22, count: 500, vel: [0, 0.2, 1], sway: 0.2, additive: true },
-    music: ['micro_mirrors'], ambient: 'cosmic', gate: 'mirror',
-  },
-  lightfall: {
-    id: 'lightfall', name: 'Işık Şelalesi', micro: true,
-    palette: { skyTop: 0x0a2a4a, skyHorizon: 0xfff6c8, skyBottom: 0x2a5a7a, sunColor: 0xffffff, sunDir: [0, 0.6, -1], sunSize: 0.06, sunGlow: 1.2, stars: 0.2, cloudiness: 0.2, fogColor: 0xbfe0e8, fogDensity: 0.0062, hemiSky: 0xffffff, hemiGround: 0x6ab0d0, hemiIntensity: 1.3, dirColor: 0xffffff, dirIntensity: 1.6, exposure: 1.05, bloom: 1.3, rail: 0xffffff, railEmissive: 0xfff2b0, railGlow: 1.8, sleeper: 0x8ab0c8, steam: 0xffffff, window: 0xfff2b0, accent: '#fff2b0' },
-    ground: { pattern: G.WATER, colorA: 0x2a6a9a, colorB: 0x8ad8ff, colorC: 0xffffff, scale: 0.04, height: 0.6, speed: 2, emissive: 0xfff2b0, emissiveStrength: 0.5, y: -1.2 },
-    particles: { shape: P.STREAK, color: 0xfff8d8, color2: 0xffffff, size: 0.16, count: 1000, vel: [0, -14, 0], sway: 0, additive: true },
-    music: ['micro_lightfall'], ambient: 'ocean', gate: 'arch',
-  },
-  crystalcave: {
-    id: 'crystalcave', name: 'Kristal Mağara', micro: true,
-    palette: { skyTop: 0x0a0418, skyHorizon: 0x3a1a5a, skyBottom: 0x0a0418, sunColor: 0xd0a0ff, sunDir: [0, 0.3, -1], sunSize: 0, sunGlow: 0, stars: 0.2, cloudiness: 0, fogColor: 0x2a0f45, fogDensity: 0.0085, hemiSky: 0xc890ff, hemiGround: 0x1a0830, hemiIntensity: 0.9, dirColor: 0xd8b0ff, dirIntensity: 0.9, exposure: 1.1, bloom: 1.4, rail: 0xd8b0ff, railEmissive: 0xc070ff, railGlow: 2, sleeper: 0x2a1840, steam: 0xe0c0ff, window: 0xe0a0ff, accent: '#d890ff' },
-    ground: { pattern: G.ICE, colorA: 0x2a1040, colorB: 0x6a2a9a, colorC: 0xe07aff, scale: 0.05, height: 0.8, speed: 0, emissive: 0xc060ff, emissiveStrength: 0.5, y: -0.6 },
-    particles: { shape: P.SPARKLE, color: 0xf0b0ff, color2: 0x9ad8ff, size: 0.26, count: 600, vel: [0, 0.3, 0.5], sway: 0.3, additive: true },
-    music: ['micro_crystal'], ambient: 'ice', gate: 'crystal',
+  balloons: {
+    id: 'balloons', name: 'Renkli Balonlar Dünyası', micro: true,
+    palette: { skyTop: 0x4ab0ff, skyHorizon: 0xfff0f8, skyBottom: 0xffe0f0, sunColor: 0xffffff, sunDir: [0.2, 0.5, -1], sunSize: 0.04, sunGlow: 0.5, stars: 0, cloudiness: 0.6, fogColor: 0xffe8f4, fogDensity: 0.005, hemiSky: 0xffffff, hemiGround: 0xffc0e0, hemiIntensity: 1.3, dirColor: 0xffffff, dirIntensity: 1.8, exposure: 1, bloom: 0.5, rail: 0xffffff, railEmissive: 0xff8ad8, railGlow: 0.8, sleeper: 0xffb0d0, steam: 0xffffff, window: 0xffe0f0, accent: '#ff8ad8' },
+    ground: { pattern: G.CLOUDS, colorA: 0xffffff, colorB: 0xffd8ec, colorC: 0xbfe0ff, scale: 0.012, height: 2.2, speed: 0.8, emissive: 0xffffff, emissiveStrength: 0.15, y: -3 },
+    particles: { shape: P.DOT, color: 0xff9ad8, color2: 0x9ad8ff, size: 0.3, count: 500, vel: [0.3, 0.8, 0.3], sway: 0.8, additive: true },
+    music: ['micro_balloons'], ambient: 'clouds', gate: 'arch',
   },
   // Gizli dünya
   clockwork: {
