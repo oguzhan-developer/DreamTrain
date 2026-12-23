@@ -76,7 +76,8 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Page.navigate', { url });
-  for (let i = 0; !(await js('!!window.__RT').catch(() => false)); i++) {
+  // sayfa değişirken sorulan ilk ifadenin yanıtı hiç gelmeyebilir: süre sınırıyla sorulur
+  for (let i = 0; !(await Promise.race([js('!!window.__RT').catch(() => false), new Promise((r) => setTimeout(r, 3000, false))])); i++) {
     if (i > 240) throw new Error(`Oyun açılmadı. ${errors.join('\n')}`);
     await new Promise((r) => setTimeout(r, 250));
   }

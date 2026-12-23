@@ -4,7 +4,7 @@
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
-  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16,
+  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16, WET_STONE: 24,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -165,9 +165,9 @@ export const MAIN_BIOME_IDS = Object.keys(BIOMES);
 export const MICRO_BIOMES = {
   rainbow: {
     id: 'rainbow', name: 'Gökkuşağı Tüneli', micro: true,
-    palette: { skyTop: 0x3a1a6a, skyHorizon: 0xff9ad8, skyBottom: 0x1a0a3a, sunColor: 0xffffff, sunDir: [0, 0.2, -1], sunSize: 0, sunGlow: 0, stars: 0.3, cloudiness: 0, fogColor: 0x5a2a8a, fogDensity: 0.006, hemiSky: 0xffffff, hemiGround: 0xff7ad8, hemiIntensity: 1.1, dirColor: 0xffffff, dirIntensity: 1, exposure: 1.05, bloom: 1.2, rail: 0xffffff, railEmissive: 0xffffff, railGlow: 2, sleeper: 0x6a4a9a, steam: 0xffd8ff, window: 0xffffff, accent: '#ff9ad8' },
-    ground: { pattern: G.RAINBOW, colorA: 0xff4a4a, colorB: 0x4aff8a, colorC: 0x4a8aff, scale: 0.02, height: 0, speed: 1, emissive: 0xffffff, emissiveStrength: 0.7, y: -0.8 },
-    particles: { shape: P.SPARKLE, color: 0xffffff, color2: 0xffb0f0, size: 0.3, count: 700, vel: [0, 0.5, 4], sway: 0.4, additive: true },
+    palette: { skyTop: 0x1f3170, skyHorizon: 0x9fabd2, skyBottom: 0x1b2856, sunColor: 0xfff0d8, sunDir: [-0.5, 0.62, 0.75], sunSize: 0, sunGlow: 0.5, stars: 0, cloudiness: 0.42, fogColor: 0x8c99c0, fogDensity: 0.0042, hemiSky: 0xaebbe0, hemiGround: 0x5a5c70, hemiIntensity: 1.0, dirColor: 0xffe6c4, dirIntensity: 2.4, exposure: 1.0, bloom: 0.45, rail: 0xc9d2e2, railEmissive: 0xe8f0ff, railGlow: 0.35, sleeper: 0x5a5662, steam: 0xeef2ff, window: 0xffe9c0, accent: '#ffb8d8' },
+    ground: { pattern: G.WET_STONE, colorA: 0x6b7484, colorB: 0x434c5c, colorC: 0x5d7a4c, scale: 0.05, height: 0, speed: 1, emissive: 0xffffff, emissiveStrength: 0, y: -0.8 },
+    particles: { shape: P.DOT, color: 0xffffff, color2: 0xcfe4ff, size: 0.12, count: 420, vel: [0.1, -0.25, 0.4], sway: 0.5, additive: true },
     music: ['micro_rainbow'], ambient: 'cosmic', gate: 'rainbow',
   },
   balloons: {

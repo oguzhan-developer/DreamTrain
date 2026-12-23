@@ -639,6 +639,25 @@ vec3 streetColor(vec2 w, vec3 c1, vec3 sky, vec3 c3, vec3 warm, vec3 hemi, vec3 
   return alb * (hemi * (0.45 + 0.65 * bed) + warm * (pool * 1.45 + spill + 0.22 * bed)) + ref * fres;
 }
 
+// ----------------------------------------------------------- ıslak arduvaz (desen 24)
+/** Yağmur sonrası taş döşek: derzlerde yosun, su birikintileri. wet = altına çizilmiş aynalı sahnenin görünme payı. */
+vec3 wetStone(vec2 w, vec3 c1, vec3 c2, vec3 c3, vec3 V, out float wet) {
+  float px = length(fwidth(w));
+  float big = fbm(w * 0.045 + 5.0);
+  float fine = mix(vnoise(w * 1.9), 0.5, smoothstep(0.2, 0.9, px));
+  float pud = smoothstep(0.44, 0.56, big + (fine - 0.5) * 0.10);
+  vec2 v = voronoi(w * vec2(0.24, 0.17) + 0.5 * vnoise(w * 0.12));
+  float seam = smoothstep(0.045 + px * 0.05, 0.015, v.y) * (1.0 - smoothstep(0.5, 2.5, px));
+  vec3 col = mix(c2, c1, clamp(0.25 + 0.5 * vnoise(w * 0.33 + 9.0) + 0.4 * (fine - 0.5), 0.0, 1.0));
+  col = mix(col, c3 * (0.25 + 0.4 * fine), seam * 0.8 * (1.0 - pud));
+  col = mix(col, c3, smoothstep(0.42, 0.26, big + (fine - 0.5) * 0.16) * 0.6);
+  col *= 1.0 - 0.5 * pud;
+  float fres = 0.06 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+  float rip = 0.94 + 0.06 * sin(w.y * 2.3 + w.x * 0.9 + uTime * 0.7 + fine * 5.0);
+  wet = fres * mix(0.22 * (1.0 - seam), 0.92, pud) * rip;
+  return col;
+}
+
 void main() {
   vec3 emA; float spA; vec3 emB; float spB;
   vec3 colA = vec3(0.0); vec3 colB = vec3(0.0);
@@ -662,10 +681,18 @@ void main() {
   if (uPatB > 17.5 && uPatB < 18.5 && vB > 0.001) col = mix(col, ringDust(vWorld.xz, uB1, uB2, uB3, uEmB, uEmStrB, V, L), vB);
   if (uPatA > 15.5 && uPatA < 16.5 && vB < 0.999) col = mix(streetColor(vWorld.xz, uA1, uA2, uA3, uEmA * uEmStrA, hemi, V), col, vB);
   if (uPatB > 15.5 && uPatB < 16.5 && vB > 0.001) col = mix(col, streetColor(vWorld.xz, uB1, uB2, uB3, uEmB * uEmStrB, hemi, V), vB);
+  float alpha = 1.0; // yalnız desen 24'te 1'den küçük: önceden çizilen aynalı sahne görünür
+  if ((uPatA > 23.5 && uPatA < 24.5) || (uPatB > 23.5 && uPatB < 24.5)) {
+    vec3 lit = hemi * 0.55 + uSunCol * uSunInt * diff * 0.32;
+    float wA = 0.0; float wB = 0.0;
+    if (uPatA > 23.5 && uPatA < 24.5 && vB < 0.999) col = mix(wetStone(vWorld.xz, uA1, uA2, uA3, V, wA) * lit, col, vB);
+    if (uPatB > 23.5 && uPatB < 24.5 && vB > 0.001) col = mix(col, wetStone(vWorld.xz, uB1, uB2, uB3, V, wB) * lit, vB);
+    alpha = 1.0 - mix(wA, wB, vB);
+  }
   // sınırda ince parlayan çizgi (kapı izi)
   float seam = exp(-pow((vWorld.z - uBoundary) * 0.4, 2.0));
   col += mix(uEmA, uEmB, 0.5) * seam * 0.6 * step(-1e8, uBoundary);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -860,6 +887,9 @@ export class Ground {
 
   applyLight(p) {
     const u = this.uniforms;
+    // Islak taş (24) arkasındaki aynalı sahneyle karışır; diğer desenlerde karışım kapalı
+    const wet = u.uPatA.value === 24 || u.uPatB.value === 24;
+    this.material.blending = wet ? THREE.CustomBlending : THREE.NormalBlending;
     u.uSunDir.value.copy(p.sunDir);
     u.uSunCol.value.copy(p.dirColor);
     u.uSunInt.value = p.dirIntensity;
