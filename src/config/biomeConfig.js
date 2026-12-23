@@ -4,7 +4,7 @@
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
   LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, CLOUDSEA: 17, RINGDUST: 18, PARQUET: 19,
-  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16, WET_STONE: 24, CLOCKWORK: 32,
+  LAVA_PLAIN: 20, GARDEN: 21, VALLEY: 22, WASHI: 23, STREET: 16, WET_STONE: 24, CLOCKWORK: 32, FESTIVAL: 29,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -172,9 +172,9 @@ export const MICRO_BIOMES = {
   },
   balloons: {
     id: 'balloons', name: 'Renkli Balonlar Dünyası', micro: true,
-    palette: { skyTop: 0x4ab0ff, skyHorizon: 0xfff0f8, skyBottom: 0xffe0f0, sunColor: 0xffffff, sunDir: [0.2, 0.5, -1], sunSize: 0.04, sunGlow: 0.5, stars: 0, cloudiness: 0.6, fogColor: 0xffe8f4, fogDensity: 0.005, hemiSky: 0xffffff, hemiGround: 0xffc0e0, hemiIntensity: 1.3, dirColor: 0xffffff, dirIntensity: 1.8, exposure: 1, bloom: 0.5, rail: 0xffffff, railEmissive: 0xff8ad8, railGlow: 0.8, sleeper: 0xffb0d0, steam: 0xffffff, window: 0xffe0f0, accent: '#ff8ad8' },
-    ground: { pattern: G.CLOUDS, colorA: 0xffffff, colorB: 0xffd8ec, colorC: 0xbfe0ff, scale: 0.012, height: 2.2, speed: 0.8, emissive: 0xffffff, emissiveStrength: 0.15, y: -3 },
-    particles: { shape: P.DOT, color: 0xff9ad8, color2: 0x9ad8ff, size: 0.3, count: 500, vel: [0.3, 0.8, 0.3], sway: 0.8, additive: true },
+    palette: { skyTop: 0x3a78d8, skyHorizon: 0xffbd86, skyBottom: 0xf4b294, sunColor: 0xffe2b0, sunDir: [-0.42, 0.17, -1], sunSize: 0.045, sunGlow: 1.0, stars: 0, cloudiness: 0.35, fogColor: 0xffc49c, fogDensity: 0.0031, hemiSky: 0xd6e4ff, hemiGround: 0xe8b890, hemiIntensity: 0.95, dirColor: 0xffdcae, dirIntensity: 2.0, exposure: 0.95, bloom: 0.5, rail: 0xf4ead8, railEmissive: 0xffc070, railGlow: 0.6, sleeper: 0xa8774c, steam: 0xfff2e6, window: 0xffe0b0, accent: '#ff8ad8' },
+    ground: { pattern: G.FESTIVAL, colorA: 0xc2c66a, colorB: 0x7fa468, colorC: 0xf6d2c4, scale: 0.011, height: 26, speed: 0.8, emissive: 0xffd8c4, emissiveStrength: 0.10, y: -0.9 },
+    particles: { shape: P.DOT, color: 0xffe2a8, color2: 0xffb8d8, size: 0.18, count: 350, vel: [0.3, 0.25, 0.3], sway: 0.8, additive: true },
     music: ['micro_balloons'], ambient: 'clouds', gate: 'arch',
   },
   // Gizli dünya

@@ -67,6 +67,7 @@ float heightFn(float pat, vec2 w, float scale, float speed) {
   if (k == 22) return fbm(p * 0.7) - 0.3; // sonbahar vadisi
   if (k == 11) { vec2 q = abs(fract(p * 0.25) - 0.5); return (q.x + q.y) * 2.0 - 0.5; } // katlanmış kâğıt
   if (k == 23) return (vnoise(w * 0.022) * 0.7 + vnoise(w * 0.05 + 9.0) * 0.3) * smoothstep(4.0, 24.0, paperRiver(w)) * (0.35 + 0.65 * smoothstep(18.0, 46.0, abs(w.x))); // kâğıt diyar: ray ve nehir yakını yatık
+  if (k == 29) return (fbm(p) - 0.42) * mix(0.16, 1.0, smoothstep(25.0, 130.0, abs(w.x))); // şenlik çayırı: ray boyunca vadi
   return 0.0;
 }
 `;
@@ -414,6 +415,21 @@ vec3 pattern(float pat, vec2 w, vec3 c1, vec3 c2, vec3 c3, float scale, float sp
     float az = R.x / max(-R.z, 0.05); float el = R.y / max(-R.z, 0.05) - 0.3;
     float dial = step(R.z, 0.0) * exp(-(az * az * 14.0 + el * el * 5.0));
     emissive = c3 * dial * emStr * (0.45 + 0.9 * sheen) + em * ln * 0.03;
+  } else if (k == 29) { // şenlik çayırı: biçilmiş şeritler (c1/c2), çiy, çukurlarda biriken sabah sisi (c3)
+    float px = fwidth(w.x) + fwidth(w.y);
+    float big = fbm(p * 1.6 + 5.0);
+    float mow = sin(w.y * 0.42 + sin(w.x * 0.05) * 2.0 + big * 3.0);
+    col = mix(c2, c1, clamp(0.5 + 0.28 * smoothstep(-0.5, 0.5, mow) * (1.0 - smoothstep(0.8, 4.0, px)) + (big - 0.5) * 1.5, 0.0, 1.0));
+    col *= mix(1.0, 0.86 + 0.28 * vnoise(w * 2.6), 1.0 - smoothstep(0.15, 0.9, px));
+    vec2 cell = floor(w * 3.1);
+    float fl = step(0.93, hash2(cell)) * smoothstep(0.30, 0.16, length(fract(w * 3.1) - 0.5)) * smoothstep(0.45, 0.6, vnoise(w * 0.09)) * (1.0 - smoothstep(0.25, 0.9, px));
+    float pick = hash2(cell + 3.0);
+    col = mix(col, pick < 0.4 ? vec3(1.0, 0.9, 0.72) : pick < 0.7 ? vec3(0.95, 0.3, 0.36) : vec3(1.0, 0.72, 0.16), fl);
+    float low = smoothstep(0.56, 0.34, fbm(p)) * smoothstep(14.0, 60.0, abs(w.x));
+    float mist = low * (0.45 + 0.55 * fbm(w * 0.02 + vec2(t * 0.05, t * 0.02)));
+    col = mix(col, c3, mist * 0.8);
+    emissive = em * emStr * mist;
+    spec = 0.10 * (1.0 - mist);
   } else if (k == 12) { // gökkuşağı
     float h = fract(w.y * 0.01 + t * 0.1 + w.x * 0.002);
     vec3 rb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -807,6 +823,9 @@ export function groundHeight(g, x, z) {
     h = (vnoise(x * 0.022, z * 0.022) * 0.7 + vnoise(x * 0.05 + 9, z * 0.05 + 9) * 0.3) * s * s * (3 - 2 * s);
     const r = Math.min(1, Math.max(0, (Math.abs(x) - 18) / 28));
     h *= 0.35 + 0.65 * r * r * (3 - 2 * r);
+  } else if (k === 29) {
+    const s = Math.min(1, Math.max(0, (Math.abs(x) - 25) / 105));
+    h = (fbm(px, py) - 0.42) * (0.16 + 0.84 * s * s * (3 - 2 * s));
   }
   const t = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 11));
   const c = t * t * (3 - 2 * t);
