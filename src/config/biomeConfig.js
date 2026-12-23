@@ -3,7 +3,7 @@
 
 export const GROUND = {
   CLOUDS: 0, DUNES: 1, CITY: 2, WATER: 3, VOID: 4, FOREST: 5, ICE: 6,
-  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15,
+  LIBRARY: 7, LAVA: 8, GRASS: 9, AUTUMN: 10, PAPER: 11, RAINBOW: 12, MIRROR: 13, GLACIER: 14, SEA: 15, PARQUET: 19,
 };
 
 export const PARTICLE_SHAPE = { DOT: 0, STREAK: 1, SPARKLE: 2, LEAF: 3, BUBBLE: 4, PAGE: 5 };
@@ -99,13 +99,13 @@ export const BIOMES = {
   library: {
     id: 'library', name: 'Uçan Kütüphane', subtitle: 'Zamanın durduğu sonsuz raflar', calm: true,
     palette: {
-      skyTop: 0x1a0f26, skyHorizon: 0x7a4a3a, skyBottom: 0x2a1820, sunColor: 0xffd59a, sunDir: [0.3, 0.3, -1], sunSize: 0.0, sunGlow: 0.3,
-      stars: 0.4, cloudiness: 0.1, fogColor: 0x4a2e2e, fogDensity: 0.0074,
-      hemiSky: 0xffd8a8, hemiGround: 0x3a2018, hemiIntensity: 0.85, dirColor: 0xffc890, dirIntensity: 1.2, exposure: 1.05, bloom: 0.9,
-      rail: 0xb08a4a, railEmissive: 0xffc46a, railGlow: 0.9, sleeper: 0x4a2a18, steam: 0xfff0d8, window: 0xffc86e, accent: '#ffc46a',
+      skyTop: 0x18234c, skyHorizon: 0xd09c70, skyBottom: 0x9a7054, sunColor: 0xffd59a, sunDir: [0.72, 0.52, -0.46], sunSize: 0.0, sunGlow: 0.35,
+      stars: 0.55, cloudiness: 0.25, fogColor: 0xa67a58, fogDensity: 0.0072,
+      hemiSky: 0xdcdcff, hemiGround: 0x7a5238, hemiIntensity: 1.5, dirColor: 0xffcf98, dirIntensity: 2.0, exposure: 1.05, bloom: 0.8,
+      rail: 0xb08a4a, railEmissive: 0xffc46a, railGlow: 0.6, sleeper: 0x4a2a18, steam: 0xfff0d8, window: 0xffc86e, accent: '#ffc46a',
     },
-    ground: { pattern: G.LIBRARY, colorA: 0x3a2214, colorB: 0x6a4024, colorC: 0xd8a860, scale: 0.12, height: 0, speed: 0, emissive: 0xffa040, emissiveStrength: 0.05, y: -0.5 },
-    particles: { shape: P.PAGE, color: 0xf8ecd0, color2: 0xe8d0a0, size: 0.4, count: 260, vel: [0.6, 0.2, 0.4], sway: 1.6, additive: false },
+    ground: { pattern: G.PARQUET, colorA: 0x5a3620, colorB: 0x8c5a34, colorC: 0xd6a64c, scale: 0.1, height: 0, speed: 0, emissive: 0xffa040, emissiveStrength: 0.0, y: -0.5 },
+    particles: { shape: P.DOT, color: 0xffe2a8, color2: 0xffc878, size: 0.09, count: 520, vel: [0.04, -0.02, 0.05], sway: 0.25, additive: true },
     music: ['library_a', 'library_b'], ambient: 'library', gate: 'book',
   },
   volcano: {
