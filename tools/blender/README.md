@@ -100,6 +100,19 @@ Dönen parçalar (`zaman_cark*`, `zaman_akrep`, `zaman_yelkovan`, `zaman_degirme
 `MACHINES` tablosundadır, gövdeyle tek geometride birleşip gölgelendiricide döner. Köprü: |x| < 8,5 içinde z < 10,4 boş (betik denetler).
 Zemin deseni `G.VALLEY` (Ground.js, k == 22).
 
+## Neon Şehir biyomu (neon_*)
+
+`neon_ortak.py` (palet `PAL`, ağ toplayıcı `Kit`, cephe parçaları: pencere, balkon, klima, tente, vitrin, yazısız tabela, çatı), `neon_bina.py`
+(cadde sırası: apartman, tuğla han, çarşı kulesi, ofis, mağaza, lokanta; arka sıra: blok, cam kule, konut kulesi), `neon_sokak.py` (lamba, telli direk,
+araba, kamyonet, ağaç, köşe seti, bordür, ray çiti, yaya; rayın üstünden: yaya köprüsü, viyadük + metro), `neon_uzak.py` (ufuk).
+Ön yüz Blender -Y ve y = 0 düzleminde, gövde +Y; kaldırım z = 0. Üst geçitlerin altı koridorda ≥ 10 m.
+- Pencere yuvaları `p_ev`, `p_ofis`, `p_dukkan`, `p_ekran` renk değil **(kimlik, u, v)** taşır (`Kit.pane`); odanın içini, perdeyi, rafları ve ışığın
+  açık olup olmadığını oyunda `cityMaterial` (src/biomes/neon/index.js) örnek başına hesaplar. Bu yuvalara `tint` / gölge uygulanmaz, LOD üretilmez.
+- Gölge `neon_ortak.bake` ile pişer: köşesi başka parçanın içinde kalan geniş duvarlar kararmaz.
+- Sokak lambaları sabit ızgaradadır (|x| = 15,5; 30 m'de bir, 15 m kaydırılmış): duvar ışığı (`streetLight`), zemindeki ışık havuzu ve yansıma
+  (Ground.js desen 16, `G.STREET`) aynı ızgarayı kullanır. Izgara değişirse üçü birlikte değişmeli.
+- Caddenin planı (parseller, üst geçit) chunk başına bir kez `plan(c)` ile kurulur; bütün türler onu okur.
+
 ## Biyomu oyunda görmek ve ölçmek
 
 ```

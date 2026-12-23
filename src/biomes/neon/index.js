@@ -1,42 +1,387 @@
-// 9.3 NEON ŞEHİR — yağmurlu geleceğin parıldayan metropolü.
-// Işıklı pencereli dev gökdelenler, hologram reklamlar, raylar üstünden geçen köprüler, ıslak zemin yansımaları,
-// gökyüzü şeritlerinde akan uçan araç trafiği.
+// 9.3 NEON ŞEHİR — yağmurlu gecede rayın iki yanında uzanan ıslak bir ana cadde.
+// Sahne Blender modelleriyle kurulur (tools/blender/neon_bina.py, neon_sokak.py, neon_uzak.py → public/models/neon_*.glb):
+// omuz omuza farklı yaşta binalar, arkada kuleler, rayın üstünde yaya köprüsü ya da metrolu çelik viyadük, sokak lambaları,
+// telli direkler, ağaçlar, trafik, şemsiyeli yayalar; uzakta sise karışan ışıklı ufuk. Tabelalarda yazı yoktur.
+// Pencerelerin içi (oda, perde, raf, açık/kapalı ışık) gölgelendiricide her bina örneği için ayrı hesaplanır (cityMaterial).
+// Sokak lambaları sabit ızgaradadır (LAMP): duvarlar ve ıslak zemin (Ground.js desen 16) aynı ızgaradan ışık alır.
+// Model yoksa (ör. testte) tür boş geometriyle kurulur.
 import * as THREE from 'three';
-import { BiomeVisual, CORRIDOR } from '../BiomeBase.js';
+import { BiomeVisual } from '../BiomeBase.js';
 import { kit } from '../kit.js';
+import { hasModel, modelGeometries } from '../../core/AssetManager.js';
+import { modelGeo, shadeFar } from '../modelGeo.js';
+import { BIOMES } from '../../config/biomeConfig.js';
 
 const { part, merge, PRIM } = kit;
-const TAU = Math.PI * 2;
-const GY = -0.6; // biyomun zemin seviyesi (biomeConfig.neon.ground.y)
+const GY = BIOMES.neon.ground.y;
+const FOG = BIOMES.neon.palette.fogColor;
 
-// ------------------------------------------------------------------ renk paleti
+// Blender paletiyle aynı adlar (tools/blender/neon_ortak.py PAL)
+const COL = {
+  beton: 0x8f9194, beton_koyu: 0x5f646b, siva: 0xb9aa90, karo: 0x7d9499, tugla: 0x7d5547, tas: 0xaaa091,
+  metal: 0x727b84, metal_koyu: 0x363c44, cerceve: 0x262b32, ahsap: 0x74503a, kiremit: 0x3c4853,
+  tente_kirmizi: 0xa83c32, tente_yesil: 0x2f6f5b, tente_sari: 0xc99b42, kumas: 0xcdc6ba, kumas_mavi: 0x54708f,
+  yaprak: 0x3f6f43, govde: 0x4a3b30, lastik: 0x17181b, boya: 0xd8dade, cam: 0x1b2632, krom: 0xb6bec6,
+  palto: 0xc4c8cf, pantolon: 0x2c313b, ten: 0xc99b7c,
+  isik: 0xffc27a, isik_soguk: 0xdcebff, far: 0xfff1d6, stop: 0xff2a22, uyari: 0xff3528,
+  neon_mercan: 0xff5647, neon_turkuaz: 0x35dccb, neon_kehribar: 0xffae42, neon_mor: 0x9a78ff, neon_beyaz: 0xffeede,
+};
+/** Işıyan yuvaların parlaklığı. */
+const GLOW = { isik: 2.6, isik_soguk: 1.7, far: 4.5, stop: 2.4, uyari: 4, neon_mercan: 1.9, neon_turkuaz: 1.5, neon_kehribar: 1.8, neon_mor: 1.8, neon_beyaz: 1.4 };
+/** Yuva türü (uv.x): 0 yüzey, 1 sabit ışık, 2 ev, 3 ofis, 4 dükkân, 5 ekran, 6 yanıp sönen ikaz. Pencerelerde renk = (kimlik, u, v). */
+const PANE = { p_ev: 2, p_ofis: 3, p_dukkan: 4, p_ekran: 5 };
+
+/** Lamba ızgarası (m): başın |x|'i ve yüksekliği, ray boyunca aralık; Ground.js desen 16 aynı sayıları kullanır. */
+const LAMP = { x: 15.5, y: GY + 7.9, step: 30, off: 15 };
+const FRONT = 21.5; // cadde sırasının ön yüzü
+const KERB = 17.7;
+/** Ön yüzü (+Z) raya çeviren açı. */
+const face = (x) => (x > 0 ? -Math.PI / 2 : Math.PI / 2);
+/** Zemin ağının (7,14 m aralıklı köşeler) yoldaki yüksekliği: ray kenarına doğru hafifçe iner. */
+const roadY = (x) => {
+  const a = Math.abs(x);
+  return GY + (a < 7.14 ? -0.6 : a < 14.29 ? -0.6 + ((a - 7.14) / 7.15) * 0.437 : -0.163 + (Math.min(a - 14.29, 7.14) / 7.14) * 0.163);
+};
+
+/**
+ * Modeli tek geometriye çevirir; yuva türünü uv.x'e, "örnek rengi uygulansın mı" bilgisini uv.y'ye yazar.
+ * @param {string} name @param {string[]|null} tint örnek renginin boyadığı yuvalar (null = bütün yüzeyler)
+ */
+function cityGeo(name, tint = null) {
+  const geos = modelGeometries(name);
+  if (!geos) return new THREE.BufferGeometry();
+  const parts = [];
+  for (const [slot, g] of Object.entries(geos)) {
+    const pane = PANE[slot];
+    const p = part(g, pane ? 0xffffff : COL[slot] ?? 0xffffff);
+    g.dispose();
+    const k = GLOW[slot];
+    const type = pane ?? (slot === 'uyari' ? 6 : k ? 1 : 0);
+    const c = p.attributes.color.array;
+    if (k) for (let i = 0; i < c.length; i++) c[i] *= k;
+    const uv = p.attributes.uv;
+    const tinted = type === 0 && (!tint || tint.includes(slot)) ? 1 : 0;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, type, tinted);
+    parts.push(p);
+  }
+  return merge(parts);
+}
+
+const CITY_FRAG = /* glsl */ `
+varying float vSlot; varying float vSeed; varying vec3 vWP; varying vec3 vLN; varying vec3 vLV; uniform float uCityT;
+float ch(float a, float b) { vec3 p = fract(vec3(a, b, a) * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+
+/** Dev ekran: yazısız, ağır akan renk alanı ve süzülen halkalar. */
+vec3 screenArt(vec2 q, float id) {
+  float t = uCityT * 0.22 + id * 9.0;
+  vec2 p = (q - 0.5) * vec2(1.4, 1.9);
+  float w = sin(p.x * 3.1 + t) + sin(p.y * 4.2 - t * 1.3 + p.x * 2.0) + sin((p.x + p.y) * 2.6 + t * 0.7);
+  vec3 a = mix(vec3(0.02, 0.10, 0.22), vec3(0.05, 0.45, 0.50), smoothstep(-1.6, 1.2, w));
+  a = mix(a, vec3(0.95, 0.34, 0.20), smoothstep(0.7, 2.4, w) * 0.85);
+  for (int i = 0; i < 3; i++) {
+    float f = float(i);
+    vec2 c = vec2(sin(t * (0.6 + f * 0.17) + f * 2.1) * 0.5, cos(t * (0.5 + f * 0.13) + f * 1.3) * 0.65);
+    float d = length(p - c);
+    a += vec3(1.0, 0.75, 0.5) * exp(-pow((d - 0.16 - 0.05 * f) * 26.0, 2.0)) * 0.5;
+  }
+  return a;
+}
+
+/** Pencerenin arkası: ışın odanın duvarına, tavanına ya da eşyasına çarpar (oda derinliği gerçekmiş gibi kayar). */
+vec3 windowLight(int kind, float id, vec2 q) {
+  float n = floor(id * 255.0 + 0.5);
+  float a = ch(n, vSeed), b = ch(n + 7.0, vSeed + 3.0), c = ch(n + 13.0, vSeed + 11.0);
+  float px = max(fwidth(q.x), fwidth(q.y));
+  float far = smoothstep(0.06, 0.35, px);
+  if (kind == 5) {
+    vec3 s = screenArt(q, id);
+    vec2 g = abs(fract(q * vec2(180.0, 150.0)) - 0.5);
+    float dots = mix(smoothstep(0.5, 0.3, max(g.x, g.y)) * 1.5, 1.0, smoothstep(0.12, 0.45, px * 170.0));
+    return s * dots * 1.25;
+  }
+  vec3 N = normalize(vLN);
+  vec3 D = normalize(vLV);
+  float dn = max(-dot(D, N), 0.10);
+  vec2 s = vec2(dot(D, cross(vec3(0.0, 1.0, 0.0), N)), D.y) / dn;
+  float depth = kind == 4 ? 1.1 : 0.8;
+  vec2 tt = (step(0.0, s) - q) / (abs(s) + 1e-4) * sign(s + 1e-5) ;
+  tt = max(tt, 0.0);
+  float tm = min(depth, min(tt.x, tt.y));
+  vec2 h = q + s * tm;
+  float dz = tm / depth;                       // 0 cam, 1 arka duvar
+  bool back = tm >= depth - 1e-3;
+  bool side = !back && tt.x < tt.y;
+  bool ceil = !back && !side && s.y > 0.0;
+  float fr = kind == 4 ? 0.0 : 1.0 - smoothstep(0.018, 0.018 + px, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
+  fr = max(fr, kind == 2 ? 1.0 - smoothstep(0.012, 0.012 + px, abs(q.x - 0.5)) : 0.0);
+  vec3 dark = vec3(0.010, 0.014, 0.022);
+  float gl = pow(1.0 - clamp(dn, 0.0, 1.0), 3.0);
+  vec3 off = mix(dark, vec3(0.055, 0.062, 0.085), gl) + vec3(0.03, 0.022, 0.014) * c * c;
+
+  if (kind == 4) {                             // dükkân: raflar, tezgâh, tavan spotları
+    vec3 lc = b < 0.45 ? vec3(1.0, 0.66, 0.36) : b < 0.7 ? vec3(1.0, 0.80, 0.58) : b < 0.86 ? vec3(0.80, 0.93, 1.0) : vec3(1.0, 0.56, 0.42);
+    float u = side ? dz : h.x;
+    float keep = 1.0 - far;
+    vec3 r = lc * (back ? 0.62 : side ? 0.42 : ceil ? 0.70 : 0.22);
+    if (ceil) {
+      vec2 sp = fract(vec2(h.x * 4.0, dz * 3.0)) - 0.5;
+      r = lc * (0.30 + 2.4 * exp(-dot(sp, sp) * 30.0));
+    } else if (back || side) {
+      r *= 0.55 + 0.6 * h.y;
+      if (c < 0.42) {                          // kafe: ahşap duvar, sarkıt lambalar, masa silueti
+        r *= vec3(0.72, 0.55, 0.42);
+        vec2 lp = vec2((fract(u * 4.0) - 0.5) * 0.5, h.y - 0.68);
+        r += lc * (exp(-dot(lp, lp) * 900.0) * 2.6 + exp(-dot(lp, lp) * 30.0) * 0.45) * keep;
+        r *= mix(1.0, 0.22, step(h.y, 0.20 + 0.20 * step(0.55, ch(floor(u * 7.0), n))) * keep);
+      } else if (c < 0.82) {                   // market: sıkışık raflar
+        vec2 g = vec2(u * 17.0, h.y * 6.5);
+        vec2 cell = floor(g);
+        vec2 cf = fract(g);
+        float it = ch(cell.x + n * 3.0, cell.y + vSeed);
+        float grp = ch(floor(cell.x / 3.0) + n, cell.y + 40.0); // aynı ürün üçer üçer durur
+        vec3 good = mix(vec3(0.62, 0.56, 0.46), max(0.38 + 0.42 * cos(6.283 * (grp * 0.62 - 0.08 + vec3(0.0, 0.18, 0.36))), 0.05), 0.75);
+        float on = step(0.12, cf.x) * step(cf.x, 0.90) * step(0.14, cf.y) * step(cf.y, 0.50 + 0.40 * it) * step(h.y, 0.76) * step(0.12, it);
+        float shelf = step(cf.y, 0.12) * step(h.y, 0.80);
+        vec3 rr = r * mix(0.42, 1.0, step(0.76, h.y));
+        rr = mix(rr, good * lc * (0.45 + 0.4 * h.y), on);
+        rr = mix(rr, lc * 0.62, shelf);
+        r = mix(r * 0.75, rr, keep);
+      } else {                                 // butik: ışıklı nişler, askı silueti
+        float nic = smoothstep(0.42, 0.36, abs(fract(u * 3.0) - 0.5)) * smoothstep(0.86, 0.80, h.y) * step(0.12, h.y);
+        r *= 0.55 + 0.75 * nic;
+        float bar = step(abs(fract(u * 15.0) - 0.5), 0.36) * nic * step(h.y, 0.62) * step(0.26 + 0.1 * ch(floor(u * 15.0), n), h.y);
+        r = mix(r, (0.30 + 0.35 * cos(6.283 * (ch(floor(u * 15.0), n + 2.0) * 0.4 + vec3(0.55, 0.62, 0.70)))) * lc * 0.6, bar * keep);
+      }
+    }
+    return mix(r, lc * 0.46, far * 0.7) * (0.75 + 0.5 * a) * 1.25;
+  }
+
+  float lit = step(a, kind == 2 ? 0.40 : 0.46);
+  vec3 lc = kind == 2
+    ? (b < 0.80 ? mix(vec3(1.0, 0.52, 0.22), vec3(1.0, 0.76, 0.48), c) : vec3(0.66, 0.82, 1.0))
+    : (b < 0.70 ? mix(vec3(0.74, 0.88, 1.0), vec3(0.95, 0.97, 0.92), c) : vec3(1.0, 0.74, 0.45));
+  float room = back ? 0.80 : side ? 0.52 : ceil ? 0.90 : 0.28;
+  float lx = side ? (s.x > 0.0 ? 1.0 : 0.0) : h.x;
+  float ld = length(vec2((lx - 0.5) * 1.2, (h.y - 1.0) * 1.1)) + abs(dz - 0.5) * 0.5;
+  room *= 0.45 + 1.1 * exp(-ld * ld * 2.6);
+  if (kind == 3 && ceil) room = 0.35 + 1.3 * smoothstep(0.32, 0.22, abs(fract(dz * 3.0) - 0.5)) * step(0.12, h.x) * step(h.x, 0.88);
+  if (back || side) {                          // eşya silueti
+    float u = side ? dz : h.x;
+    float hh = 0.16 + 0.42 * ch(floor(u * 4.0) + n, vSeed + 5.0) * step(0.3, ch(floor(u * 4.0) + n, vSeed + 9.0));
+    room *= mix(1.0, 0.30, step(h.y, hh) * (1.0 - far));
+  }
+  vec3 col = lc * room;
+  if (kind == 2) {                             // perde: kumaş ışığı süzer
+    float open = c < 0.35 ? 0.0 : c < 0.8 ? 0.35 + c * 0.6 : 1.2;
+    float cur = smoothstep(open - 0.03, open + 0.03, abs(q.x - 0.5) * 2.0);
+    float fold = 0.78 + 0.22 * sin(q.x * 58.0 + n) * (1.0 - smoothstep(0.02, 0.06, px));
+    col = mix(col, mix(lc, vec3(1.0, 0.82, 0.62), 0.35) * 0.46 * fold * (0.7 + 0.45 * q.y), cur);
+  } else {                                     // stor
+    float drop = 1.0 - 0.75 * c * step(0.45, b);
+    col = mix(col, lc * 0.42, step(drop, q.y));
+  }
+  col = mix(col, lc * 0.42, far * 0.75);
+  col *= 0.35 + 0.95 * b * b + 0.25 * a;
+  if (kind == 2 && b > 0.955) col = vec3(0.35, 0.55, 1.0) * (0.35 + 0.25 * sin(uCityT * 7.0 + n) * sin(uCityT * 3.3)); // televizyon
+  return mix(off, col, lit) * (1.0 - 0.85 * fr);
+}
+
+/** Sokak lambaları ve dükkân ışığının yüzeye düşen payı (diffuse çarpanı). */
+vec3 streetLight(vec3 p, vec3 n) {
+  float sx = p.x < 0.0 ? -1.0 : 1.0;
+  float lz = -(floor(-p.z / ${LAMP.step.toFixed(1)}) * ${LAMP.step.toFixed(1)} + ${LAMP.off.toFixed(1)});
+  vec3 d = vec3(sx * ${LAMP.x.toFixed(1)}, ${LAMP.y.toFixed(2)}, lz) - p;
+  float r2 = dot(d, d);
+  float a = max(dot(n, d) / sqrt(r2), 0.0) * 34.0 / (10.0 + r2);
+  vec3 e = vec3(sx * 18.9, ${(GY + 3.3).toFixed(2)}, lz) - p;
+  float q2 = dot(e, e);
+  a += max(dot(n, e) / sqrt(q2) * 0.8 + 0.2, 0.0) * 5.0 / (1.5 + q2);
+  float h = max(p.y - ${GY.toFixed(2)}, 0.0);
+  float spill = exp(-h * 0.20) * (0.5 + 0.5 * max(-n.y, 0.0) + 0.3 * max(-n.x * sx, 0.0));
+  return vec3(1.0, 0.73, 0.46) * a + vec3(0.62, 0.40, 0.26) * spill * 0.75 + vec3(0.10, 0.12, 0.18) * exp(-h * 0.03);
+}
+`;
+
+/** Şehrin ortak malzemesi: pencere, ışık, yağmurda parlayan yüzey, lamba ışığı. */
+function cityMaterial(uTime, opts = {}, motionGLSL = '', key = '') {
+  const mat = kit.vcStandard({ roughness: 0.62, metalness: 0, ...opts });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCityT = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vSlot; varying float vSeed; varying vec3 vWP; varying vec3 vLN; varying vec3 vLV;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+#ifdef USE_INSTANCING_COLOR
+  if (uv.y < 0.5) vColor.rgb = color.rgb;
+#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${motionGLSL}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  vSlot = uv.x;
+  vec4 cityP = vec4(transformed, 1.0);
+  mat3 cityR = mat3(1.0);
+#ifdef USE_INSTANCING
+  cityP = instanceMatrix * cityP;
+  cityR = mat3(instanceMatrix);
+#endif
+  vSeed = floor(mod(abs(iPos.z) * 3.17 + abs(iPos.x) * 1.31, 997.0));
+  vWP = (modelMatrix * cityP).xyz;
+  vLN = normal;
+  vLV = (vWP - cameraPosition) * cityR;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${CITY_FRAG}`)
+      .replace('#include <color_fragment>', `
+  int slot = int(vSlot + 0.5);
+  vec3 cityGlow = vec3(0.0);
+  if (slot == 0) diffuseColor.rgb *= vColor.rgb;
+  else {
+    diffuseColor.rgb = vec3(0.012);
+    if (slot == 1) cityGlow = vColor.rgb;
+    else if (slot == 6) cityGlow = vColor.rgb * smoothstep(0.1, 0.5, sin(uCityT * 2.2 + vSeed));
+    else cityGlow = windowLight(slot, vColor.r, vColor.gb);
+  }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 cityN = inverseTransformDirection(normal, viewMatrix);
+  totalEmissiveRadiance += cityGlow + diffuseColor.rgb * streetLight(vWP, cityN);
+  if (slot == 0) { // ıslak yüzey: ufkun soluk ışığı eğik bakışta parlar
+    float wet = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0) * (0.35 + 0.65 * max(cityN.y, 0.0));
+    totalEmissiveRadiance += vec3(0.16, 0.17, 0.24) * wet;
+  }`);
+  };
+  mat.customProgramCacheKey = () => `neon:city${key}`;
+  return mat;
+}
+
+/** addKind dışındaki örnekli canlılara iPos ve uTime sağlar (BiomeBase.patch'in karşılığı). */
+function lifeMaterial(mat, uTime) {
+  const own = mat.onBeforeCompile;
+  const ownKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    own.call(mat, shader, renderer);
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vec3 iPos = vec3(float(gl_InstanceID) * 3.7, 0.0, float(gl_InstanceID) * 1.9);');
+  };
+  mat.customProgramCacheKey = () => `${ownKey}|life`;
+  return mat;
+}
+
+/** Yürüyüş: bacaklar kalçadan sallanır, gövde adımla hafifçe yükselir. */
+const WALK = `
+  float wp = uTime * 5.2 + iPos.x;
+  float leg = smoothstep(0.86, 0.1, position.y) * step(abs(position.x), 0.2);
+  transformed.z += sin(wp) * sign(position.x) * leg * 0.30;
+  transformed.y += abs(cos(wp)) * 0.035;
+  transformed.x += sin(wp) * 0.02 * smoothstep(0.8, 1.6, position.y);`;
+/** Metro: viyadükte bir uçtan öbürüne gider, uçların dışında gizlenir. */
+const RIDE = `
+  float ms = fract(iPos.z * 0.137);
+  float mx = mod(uTime * 15.0 + ms * 460.0, 460.0) - 230.0;
+  transformed.x += (ms < 0.5 ? -1.0 : 1.0) * mx;
+  if (abs(mx) > 108.0) transformed *= 0.0;`;
+
+/** Cadde sırası: model adı, cephe genişliği, seçilme ağırlığı, örnek renkleri. */
+const LOTS = {
+  apartman: { w: 15.2, k: 3, tints: [0xffffff, 0xe6d8d0, 0xcfd8dc, 0xe0c8b0] },
+  tugla: { w: 13.2, k: 3, tints: [0xffffff, 0xe0d0c8, 0xc8b8b0, 0xf0e0d0] },
+  carsi: { w: 11.2, k: 3, tints: [0xffffff, 0xd8e4e0, 0xe8dcd0] },
+  ofis: { w: 19.2, k: 1.6, tints: [0xffffff, 0xd0dce8, 0xe8e0d8] },
+  magaza: { w: 21.6, k: 1.2, tints: [0xffffff, 0xe0e0e8] },
+  lokanta: { w: 11.4, k: 2, tints: [0xffffff, 0xe8d8c8] },
+};
+const NAMES = Object.keys(LOTS);
+const DETAILED = ['apartman', 'tugla', 'carsi']; // neon_<ad>_uzak modeli olanlar
+const NEAR = [-40, 190]; // ayrıntılı modelin çizildiği aralık (kameraya göre, m)
+const CROSS_D = 52; // üst geçidin chunk içindeki yeri (lambalar 15/45/75, direkler 0/30/60 ile çakışmaz)
+
+// ------------------------------------------------------------------ dron gösterisi biçimleri
+/** Kırıklı çizgilere eşit aralıkla nokta dizer. lines: [renk, [x, y, z]...] */
+function alongLines(lines, n) {
+  const segs = [];
+  let total = 0;
+  for (const [c, ...p] of lines) {
+    for (let i = 1; i < p.length; i++) {
+      const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]);
+      segs.push([p[i - 1], p[i], c, L]);
+      total += L;
+    }
+  }
+  const out = [];
+  let k = 0;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    const at = ((i + 0.5) / n) * total;
+    while (at > acc + segs[k][3]) acc += segs[k++][3];
+    const [a, b, c, L] = segs[k];
+    const u = (at - acc) / L;
+    out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, c]);
+  }
+  return out;
+}
+
+function droneShapes(N) {
+  const WARM = 0xffb45a;
+  const WHITE = 0xfff2e0;
+  const TEAL = 0x58e6d8;
+  const RED = 0xff6a50;
+  const pack = (list, wing = () => 0) => ({ p: Float32Array.from(list.flatMap((q) => q.slice(0, 3))), c: list.map((q) => q[3]), wing: list.map(wing) });
+  const circle = (x, y, r, z, c, n = 20) => [c, ...Array.from({ length: n + 1 }, (_, i) => [x + r * Math.cos((i / n) * 6.2832), y + r * Math.sin((i / n) * 6.2832), z])];
+  // kalkış: çatılarda ızgara
+  const pad = Array.from({ length: N }, (_, i) => [((i % 38) - 18.5) * 3.4, -46 + (i % 5) * 1.5, (Math.floor(i / 38) - 10) * 3, WHITE]);
+  // buharlı lokomotif ve iki vagon: iki yan yüz + tavan bağları
+  const train = [];
+  for (const z of [-3.2, 3.2]) {
+    train.push(
+      [WHITE, [-41, 3, z], [-41, 11, z], [-37, 13, z], [-22, 13, z], [-22, 3, z], [-41, 3, z]], // kazan
+      [WHITE, [-22, 3, z], [-22, 19, z], [-10, 19, z], [-10, 3, z], [-22, 3, z]], // kabin
+      [WARM, [-19.5, 11, z], [-19.5, 16.5, z], [-12.5, 16.5, z], [-12.5, 11, z], [-19.5, 11, z]],
+      [RED, [-46, 0, z], [-41, 3, z]],
+      ...[-36, -27.5, -16].map((x) => circle(x, 0.5, 3.4, z, RED)),
+      [TEAL, [-36, 0.5, z], [-16, 0.5, z]],
+    );
+    for (const x0 of [-6, 21]) {
+      train.push([TEAL, [x0, 3, z], [x0, 16, z], [x0 + 23, 16, z], [x0 + 23, 3, z], [x0, 3, z]], circle(x0 + 5, 0.8, 2.3, z, RED, 14), circle(x0 + 18, 0.8, 2.3, z, RED, 14));
+      for (let i = 0; i < 4; i++) train.push([WARM, [x0 + 2.4 + i * 5, 8, z], [x0 + 2.4 + i * 5, 13, z], [x0 + 5.6 + i * 5, 13, z], [x0 + 5.6 + i * 5, 8, z], [x0 + 2.4 + i * 5, 8, z]]);
+    }
+  }
+  train.push([WHITE, [-36, 13, 0], [-37.5, 20, 0], [-32.5, 20, 0], [-34, 13, 0]], circle(-31, 26, 3, 0, WHITE), circle(-23, 32, 4.4, 0, WHITE), circle(-11, 38, 6, 0, WHITE));
+  for (const x of [-22, -10, -6, 17, 21, 44]) train.push([WHITE, [x, x < -8 ? 19 : 16, -3.2], [x, x < -8 ? 19 : 16, 3.2]]);
+  // turna: gövde, uzun boyun, açık kanat telekleri (kanat açıklığı x boyunca)
+  const bird = [
+    [WHITE, [0, 4, -16], [0, 5.5, -8], [0, 6, 0], [0, 5, 8], [0, 7, 15], [0, 11, 21], [0, 12.5, 25]],
+    [WHITE, [0, 3, -14], [0, 2, -4], [0, 2.5, 6], [0, 5.5, 14]],
+    [RED, [0, 12.5, 25], [0, 13.6, 26], [0, 12.2, 27.5], [0, 11.6, 31]],
+    [TEAL, [-1, 3, -16], [-1.6, 1, -31]], [TEAL, [1, 3, -16], [1.6, 1, -31]],
+  ];
+  for (const s of [-1, 1]) {
+    bird.push([WHITE, [0, 6, 7], [s * 14, 12, 11], [s * 28, 14, 6], [s * 42, 12, -4]], [WHITE, [0, 5, -7], [s * 12, 8, -6], [s * 26, 10, -9], [s * 42, 12, -4]]);
+    for (let i = 1; i < 12; i++) {
+      const u = i / 12;
+      bird.push([i > 7 ? TEAL : WARM, [s * 42 * u, 6 + 8 * Math.sin(u * 2.4), 8 - 12 * u * u], [s * (42 * u + 1.5), 5 + 7 * u, -7 - 6 * Math.sin(u * 3.1)]]);
+    }
+  }
+  const birdPts = alongLines(bird, N);
+  // yandan-önden görünüş: gövde yana döner, boyun ve kanatlar okunur
+  const turned = birdPts.map(([x, y, z, c]) => [x * 0.5 - z * 0.95, y * 1.15 + Math.abs(x) * 0.42, z * 0.5 + x * 0.8, c]);
+  const stars = Array.from({ length: N }, (_, i) => {
+    const a = i * 2.39996;
+    const r = 12 + 62 * Math.sqrt(i / N);
+    return [Math.cos(a) * r * 1.3, 6 + Math.sin(a) * r * 0.55, Math.sin(i * 7.1) * 24, i % 3 ? WARM : WHITE];
+  });
+  return [pack(pad), pack(alongLines(train, N)), pack(turned, (q, i) => Math.abs(birdPts[i][0])), pack(stars)];
+}
+
+// ------------------------------------------------------------------ yolcu ve engel yardımcıları
 const CYAN = 0x3ff0ff;
 const MAGENTA = 0xff3fbf;
 const PINK = 0xff6ad8;
 const AMBER = 0xffb040;
-const VIOLET = 0x9a6aff;
 const LIME = 0x8aff6a;
-const NEON_TINTS = [CYAN, MAGENTA, AMBER, VIOLET, LIME, 0xff4a5a];
-const BODY_D = 0x141828;
-const BODY_M = 0x1c2034;
-const BODY_L = 0x262b44;
-
-// ------------------------------------------------------------------ ek ilkel şekiller
-const CYL10 = new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1);
 const RING = (() => {
   const g = new THREE.TorusGeometry(0.5, 0.06, 4, 16);
   g.rotateX(Math.PI / 2); // yatay halka
   return g;
 })();
-const FLAT = (() => {
-  const g = new THREE.PlaneGeometry(1, 1);
-  g.rotateX(-Math.PI / 2); // yere yatık düzlem
-  return g;
-})();
-const QUAD = new THREE.PlaneGeometry(1, 1);
-const TRI = new THREE.CircleGeometry(0.5, 3);
 
-// ------------------------------------------------------------------ yardımcılar
 /** HDR vertex renkli parça: renk k ile çarpılır, emissiveVC materyalinde kendiliğinden ışır. */
 function gpart(geo, color, t, k = 2.2) {
   const g = part(geo, color, t);
@@ -65,29 +410,6 @@ function emissiveVC(mat) {
   return mat;
 }
 
-/** Hologram titreşimi: tarama çizgileri + ara sıra kırpışma (yamalı prop materyaline eklenir). */
-function hologramFlicker(mat) {
-  const prev = mat.onBeforeCompile;
-  const prevKey = mat.customProgramCacheKey();
-  mat.onBeforeCompile = (shader, renderer) => {
-    prev.call(mat, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vScan; varying float vFlick;').replace(
-      '#include <project_vertex>',
-      `vScan = position.y;
-  float hfl = sin(uTime * 13.0 + iPos.z * 0.7) * sin(uTime * 3.1 + iPos.x);
-  vFlick = (hfl > 0.9 ? 0.2 : 1.0) * (0.85 + 0.15 * sin(uTime * 2.0 + iPos.z));
-#include <project_vertex>`,
-    );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vScan; varying float vFlick;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= vFlick * (0.7 + 0.3 * sin(vScan * 9.0));');
-  };
-  mat.customProgramCacheKey = () => `${prevKey}|holo`;
-  return mat;
-}
-
-const pick = (arr, r) => arr[Math.floor(r() * arr.length) % arr.length];
-
 /** Engel lambası: düz renkli, yoğunluğu her karede ayarlanır. */
 function lamp(hex) {
   const m = new THREE.MeshBasicMaterial({ color: hex });
@@ -96,603 +418,319 @@ function lamp(hex) {
 }
 const setLamp = (m, s) => m.color.copy(m.userData.base).multiplyScalar(s);
 
-// ------------------------------------------------------------------ prop geometrileri
-function towerAGeo(r) {
-  const p = [];
-  const tiers = [
-    [12, 34, 0],
-    [9.4, 18, 34],
-    [6, 9, 52],
-  ];
-  const winCols = [0x6ff8ff, 0xffd28a, 0xff7ad8, 0xbfd8ff, 0x6ff8ff];
-  tiers.forEach(([w, h, y0], ti) => {
-    p.push(part(PRIM.box, [BODY_D, BODY_M, BODY_L][ti], { p: [0, y0 + h / 2, 0], s: [w, h, w] }));
-    p.push(gpart(PRIM.box, ti % 2 ? MAGENTA : CYAN, { p: [0, y0 + h - 0.2, 0], s: [w + 0.3, 0.25, w + 0.3] }, 2.6));
-    for (let y = y0 + 1.6; y < y0 + h - 1; y += 2.2) {
-      for (let f = 0; f < 4; f++) {
-        if (r() < 0.35) continue;
-        const lw = w * (0.3 + r() * 0.55);
-        const off = (r() - 0.5) * (w - lw) * 0.9;
-        const a = (f * Math.PI) / 2;
-        const n = w / 2 + 0.04;
-        p.push(gpart(PRIM.box, pick(winCols, r), { p: [Math.sin(a) * n + Math.cos(a) * off, y, Math.cos(a) * n - Math.sin(a) * off], r: [0, a, 0], s: [lw, 0.55, 0.08] }, 1.6 + r() * 0.6));
-      }
-    }
-  });
-  // dışa taşan dikey tabelalar
-  p.push(part(PRIM.box, 0x0a0a14, { p: [6.4, 20, 3], s: [0.6, 17, 2.0] }));
-  p.push(gpart(PRIM.box, MAGENTA, { p: [6.75, 20, 3], s: [0.1, 16, 1.6] }, 2.8));
-  p.push(part(PRIM.box, 0x0a0a14, { p: [-6.4, 14, -2], s: [0.6, 12, 2.0] }));
-  p.push(gpart(PRIM.box, CYAN, { p: [-6.75, 14, -2], s: [0.1, 11, 1.6] }, 2.8));
-  // anten
-  p.push(part(PRIM.cylLow, 0x2a2e3a, { p: [1.2, 65, 0.8], s: [0.35, 8, 0.35] }));
-  p.push(part(PRIM.box, 0x2a2e3a, { p: [-1.5, 62.5, -1], s: [1.8, 2.5, 1.8] }));
-  return merge(p);
-}
-
-function towerBGeo(r) {
-  const p = [];
-  p.push(part(CYL10, BODY_M, { p: [0, 20, 0], s: [12.5, 40, 12.5] })); // kaide
-  p.push(part(CYL10, BODY_D, { p: [0, 56, 0], s: [10, 32, 10] }));
-  for (let y = 5; y < 40; y += 5) p.push(gpart(RING, y % 10 ? CYAN : MAGENTA, { p: [0, y, 0], s: [12.8, 6, 12.8] }, 2.4));
-  for (let y = 43; y < 72; y += 4.5) p.push(gpart(RING, (y | 0) % 2 ? VIOLET : CYAN, { p: [0, y, 0], s: [10.3, 6, 10.3] }, 2.6));
-  // dikey pencere şeritleri
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + 0.3;
-    p.push(gpart(PRIM.box, r() < 0.5 ? 0xbff6ff : 0xffd8a0, { p: [Math.sin(a) * 6.3, 20, Math.cos(a) * 6.3], r: [0, a, 0], s: [0.7, 32, 0.1] }, 1.5));
-  }
-  // hologram disk platform
-  p.push(part(CYL10, BODY_L, { p: [0, 40.5, 0], s: [18, 0.6, 18] }));
-  p.push(gpart(CYL10, PINK, { p: [0, 40.2, 0], s: [18.4, 0.15, 18.4] }, 2.6));
-  // taç ve kule ucu
-  p.push(part(PRIM.cone, BODY_L, { p: [0, 78, 0], s: [10, 12, 10] }));
-  p.push(gpart(RING, CYAN, { p: [0, 73, 0], s: [9.6, 6, 9.6] }, 3));
-  p.push(part(PRIM.cylLow, 0x2a2e3a, { p: [0, 90, 0], s: [0.4, 14, 0.4] }));
-  return merge(p);
-}
-
-function neonSignGeo(r) {
-  const p = [];
-  // direk ve sokak lambası (kol -X yönüne, raya doğru)
-  p.push(part(PRIM.cylLow, 0x22252e, { p: [0, 4.6, 0], s: [0.35, 9.2, 0.35] }));
-  p.push(part(PRIM.box, 0x22252e, { p: [-0.9, 9.1, 0], s: [1.8, 0.18, 0.25] }));
-  p.push(gpart(PRIM.box, 0xe8ffff, { p: [-1.6, 8.95, 0], s: [0.6, 0.12, 0.4] }, 3));
-  // dikey tabela panosu (gelen trene bakar)
-  p.push(part(PRIM.box, 0x0a0a14, { p: [0.95, 5.6, 0], s: [1.7, 6.2, 0.3] }));
-  for (const [x, y, w, h] of [
-    [0.95, 8.7, 1.8, 0.1],
-    [0.95, 2.5, 1.8, 0.1],
-    [0.05, 5.6, 0.1, 6.3],
-    [1.85, 5.6, 0.1, 6.3],
-  ]) p.push(gpart(PRIM.box, 0xfff0ff, { p: [x, y, 0.16], s: [w, h, 0.08] }, 2.8));
-  // katakana benzeri neon harf çizgileri
-  for (let i = 0; i < 5; i++) {
-    const y = 3.2 + i * 1.12;
-    p.push(gpart(PRIM.box, 0xffffff, { p: [0.95, y + 0.3, 0.17], s: [0.9, 0.09, 0.06] }, 2.2));
-    if (r() < 0.7) p.push(gpart(PRIM.box, 0xffffff, { p: [0.95 + (r() - 0.5) * 0.6, y, 0.17], r: [0, 0, (r() - 0.5) * 1.2], s: [0.09, 0.6, 0.06] }, 2.2));
-  }
-  // küçük yatay tabela + klima kutuları
-  p.push(part(PRIM.box, 0x0a0a14, { p: [0.3, 1.6, 0.6], s: [1.6, 0.8, 0.2] }));
-  p.push(gpart(PRIM.box, 0xffffff, { p: [0.3, 1.6, 0.71], s: [1.3, 0.12, 0.04] }, 2.4));
-  return merge(p);
-}
-
-function holoGeo() {
-  const p = [];
-  p.push(part(QUAD, 0x203a6a, { s: [14, 8, 1] }));
-  for (const [x, y, w, h] of [
-    [0, 3.95, 14.2, 0.2],
-    [0, -3.95, 14.2, 0.2],
-    [-7.05, 0, 0.2, 8],
-    [7.05, 0, 0.2, 8],
-  ]) p.push(part(QUAD, 0xffffff, { p: [x, y, 0.01], s: [w, h, 1] }));
-  p.push(part(PRIM.torus, 0xffffff, { p: [-3.6, 0.2, 0.02], s: [4.6, 4.6, 0.1] }));
-  p.push(part(TRI, 0xdfffff, { p: [-3.4, 0.2, 0.02], s: [2.2, 2.2, 1] }));
-  for (const [y, w] of [
-    [1.8, 5.2],
-    [0.5, 4.0],
-    [-0.8, 4.6],
-    [-2.3, 2.6],
-  ]) p.push(part(QUAD, 0xc8e8ff, { p: [1.0 + w / 2, y, 0.02], s: [w, y === 1.8 ? 0.9 : 0.4, 1] }));
-  // projeksiyon ışınları (alt kenardan)
-  p.push(part(TRI, 0x406080, { p: [0, -5.2, -0.01], r: [0, 0, Math.PI], s: [5, 3, 1] }));
-  return merge(p);
-}
-
-function puddleGeo() {
-  return merge([
-    part(FLAT, 0xffffff, { p: [0, 0, 0], s: [0.7, 1, 9] }),
-    part(FLAT, 0x8a8a8a, { p: [0.9, 0.005, 1.5], s: [0.35, 1, 6] }),
-    part(FLAT, 0x5a5a5a, { p: [-0.8, 0.01, -1.0], s: [0.5, 1, 11] }),
-  ]);
-}
-
-function bridgeGeo() {
-  const p = [];
-  p.push(part(PRIM.box, BODY_M, { p: [0, 17, 0], s: [130, 1.4, 7] }));
-  p.push(part(PRIM.box, 0x1a2a4a, { p: [0, 18.4, 3.2], s: [130, 1.4, 0.15] }));
-  p.push(part(PRIM.box, 0x1a2a4a, { p: [0, 18.4, -3.2], s: [130, 1.4, 0.15] }));
-  p.push(gpart(PRIM.box, MAGENTA, { p: [0, 19.15, 3.3], s: [130, 0.14, 0.14] }, 2.8));
-  p.push(gpart(PRIM.box, MAGENTA, { p: [0, 19.15, -3.3], s: [130, 0.14, 0.14] }, 2.8));
-  p.push(gpart(PRIM.box, CYAN, { p: [0, 16.25, 0], s: [130, 0.1, 0.8] }, 2.8));
-  for (let x = -60; x <= 60; x += 8) p.push(gpart(PRIM.box, 0xe8ffff, { p: [x, 16.2, 2.6], s: [1.2, 0.1, 0.5] }, 2.2));
-  for (const x of [-42, -13, 13, 42]) {
-    p.push(part(PRIM.box, BODY_D, { p: [x, 8.15, 0], s: [2.2, 16.3, 2.2] }));
-    for (const y of [3, 7, 11]) p.push(gpart(PRIM.box, Math.abs(x) < 20 ? CYAN : VIOLET, { p: [x, y, 0], s: [2.35, 0.2, 2.35] }, 2.4));
-    p.push(part(PRIM.box, BODY_M, { p: [x - Math.sign(x) * 1.6, 14.6, 0], r: [0, 0, Math.sign(x) * 0.7], s: [0.6, 5, 1.6] }));
-  }
-  // köprüden sarkan tabela (alt kenarı y ≈ 13.3)
-  p.push(part(PRIM.box, 0x0a0a14, { p: [0, 14.6, 3.0], s: [12, 2.6, 0.4] }));
-  for (const [x, y, w, h] of [
-    [0, 15.85, 12.1, 0.12],
-    [0, 13.35, 12.1, 0.12],
-    [-6.0, 14.6, 0.12, 2.6],
-    [6.0, 14.6, 0.12, 2.6],
-  ]) p.push(gpart(PRIM.box, CYAN, { p: [x, y, 3.22], s: [w, h, 0.06] }, 2.8));
-  for (let i = 0; i < 7; i++) p.push(gpart(PRIM.box, i % 2 ? MAGENTA : 0xffd28a, { p: [-4.5 + i * 1.5, 14.6, 3.23], r: [0, 0, i % 3 ? 0 : Math.PI / 2], s: [1.0, 0.18, 0.05] }, 2.6));
-  return merge(p);
-}
-
-// ------------------------------------------------------------------ uzak katman geometrileri
-function skylineGeo(r, { span = 1000, n = 60, hMin = 30, hMax = 140, body = 0x1a0c2e, winK = 1.8, mega = false } = {}) {
-  const p = [];
-  const wins = [0x6ff8ff, 0xff7ad8, 0xffd28a, 0xbfa8ff];
-  for (let i = 0; i < n; i++) {
-    const x = -span / 2 + (i / n) * span + (r() - 0.5) * 10;
-    const h = hMin + Math.pow(r(), 1.6) * (hMax - hMin);
-    const w = 10 + r() * 16;
-    p.push(part(PRIM.box, r() < 0.5 ? body : 0x22103a, { p: [x, h / 2, (r() - 0.5) * 30], s: [w, h, 10] }));
-    const k = 2 + Math.floor(r() * 4);
-    for (let j = 0; j < k; j++) {
-      const wy = h * (0.15 + r() * 0.8);
-      p.push(part(PRIM.box, pick(wins, r), { p: [x + (r() - 0.5) * w * 0.6, wy, 5.2], s: [w * (0.2 + r() * 0.4), 0.9 + r() * 2, 0.2] }));
-    }
-    if (r() < 0.3) p.push(part(PRIM.box, 0xff2a3a, { p: [x, h + 1.5, 0], s: [1.2, 1.2, 1.2] }));
-  }
-  if (mega) {
-    // ufuktaki dev arkoloji kulesi
-    p.push(part(PRIM.box, body, { p: [60, 150, -40], s: [60, 300, 40] }));
-    p.push(part(PRIM.box, 0x22103a, { p: [60, 330, -40], s: [36, 60, 30] }));
-    p.push(part(PRIM.cylLow, body, { p: [60, 400, -40], s: [3, 80, 3] }));
-    for (let y = 20; y < 300; y += 14) p.push(part(PRIM.box, y % 28 ? 0x6ff8ff : 0xff7ad8, { p: [60, y, -19.8], s: [52, 1.2, 0.2] }));
-    p.push(part(PRIM.box, 0xff4fd8, { p: [60, 362, -24.8], s: [36, 2, 0.2] }));
-  }
-  const g = merge(p);
-  // pencere renklerini HDR'a taşı (MeshBasic + tonemap → bloom)
-  const c = g.attributes.color.array;
-  for (let i = 0; i < c.length; i += 3) {
-    const mx = Math.max(c[i], c[i + 1], c[i + 2]);
-    if (mx > 0.3) {
-      c[i] *= winK;
-      c[i + 1] *= winK;
-      c[i + 2] *= winK;
-    }
-  }
-  return g;
-}
-
-// ------------------------------------------------------------------ canlı geometrileri
-function carGeo() {
-  return merge([
-    part(PRIM.box, 0x2a2e44, { p: [0, 0, 0], s: [1.7, 0.5, 3.6] }),
-    part(PRIM.sphere, 0x3a4060, { p: [0, 0.35, -0.2], s: [1.35, 0.6, 1.9] }),
-    part(PRIM.box, 0x1a1c28, { p: [0, -0.05, -1.5], s: [2.6, 0.12, 0.6] }), // arka kanatçık
-    gpart(PRIM.box, 0xffffff, { p: [-0.55, 0.02, 1.81], s: [0.4, 0.16, 0.05] }, 3.2),
-    gpart(PRIM.box, 0xffffff, { p: [0.55, 0.02, 1.81], s: [0.4, 0.16, 0.05] }, 3.2),
-    gpart(PRIM.box, 0xff2a4a, { p: [0, 0.05, -1.81], s: [1.4, 0.12, 0.05] }, 3.2),
-    gpart(PRIM.box, 0xff2a4a, { p: [-0.6, 0.05, -4.3], s: [0.1, 0.06, 5] }, 1.4), // ışık izi
-    gpart(PRIM.box, 0xff2a4a, { p: [0.6, 0.05, -4.3], s: [0.1, 0.06, 5] }, 1.4),
-    gpart(PRIM.box, CYAN, { p: [0, -0.3, 0], s: [1.2, 0.05, 2.8] }, 2.4),
-  ]);
-}
-
-// ==================================================================================
 export default class NeonBiome extends BiomeVisual {
   static id = 'neon';
 
+  /** Chunk'ın sokak planı: üst geçit, iki yandaki parseller. Bütün türler aynı planı okur. */
+  plan(c) {
+    if (this._plan?.start === c.start) return this._plan;
+    const r = c.rng;
+    const prev = this._plan?.cross;
+    const cross = prev ? null : r.pick(['gecit', 'viyaduk', this._lastCross === 'gecit' ? 'viyaduk' : 'gecit']);
+    if (cross) this._lastCross = cross;
+    const cd = c.start + CROSS_D;
+    const lots = [];
+    for (const side of [-1, 1]) {
+      let last = this._lastLot?.[side];
+      const runs = cross === 'viyaduk' ? [[c.start, cd - 6], [cd + 6, c.end]] : [[c.start, c.end]];
+      for (const [a, b] of runs) {
+        const row = [];
+        let used = 0;
+        for (;;) {
+          const fit = NAMES.filter((n) => n !== last && LOTS[n].w <= b - a - used - 0.4 && !(n === 'magaza' && row.includes(n)));
+          if (!fit.length) break;
+          let w = r.next() * fit.reduce((s, n) => s + LOTS[n].k, 0);
+          const pick = fit.find((n) => (w -= LOTS[n].k) <= 0) ?? fit[0];
+          row.push(pick);
+          last = pick;
+          used += LOTS[pick].w;
+        }
+        // artan boşluk ara sokaklara dağılır (biri ötekilerden geniş)
+        const slack = b - a - used;
+        const wide = r.int(0, row.length);
+        const gap = (i) => slack * ((i === wide ? 0.55 : 0) + 0.45 / (row.length + 1));
+        let d = a + gap(0);
+        row.forEach((name, i) => {
+          const w = LOTS[name].w;
+          const mid = d + w / 2;
+          const stairs = cross === 'gecit' && d < cd + 22 && d + w > cd - 6;
+          lots.push({ name, side, d: mid, x: side * (FRONT + (stairs ? 1.7 : r.range(0, 0.5))), color: r.pick(LOTS[name].tints), sy: name === 'lokanta' || name === 'magaza' ? 1 : r.pick([0.9, 1, 1, 1.1]) });
+          d += w + gap(i + 1);
+        });
+      }
+      this._lastLot = { ...this._lastLot, [side]: last };
+    }
+    this._plan = { start: c.start, cross, cd, lots };
+    this.crossings[Math.round(c.start / c.len) & 15] = { d: cd, cross };
+    return this._plan;
+  }
+
+  /** Kaldırımda d noktası üst geçidin ayağına/merdivenine denk geliyor mu? */
+  blocked(c, d, pad = 1) {
+    const p = this.plan(c);
+    if (!p.cross) return false;
+    return p.cross === 'gecit' ? d > p.cd - 5 - pad && d < p.cd + 20 + pad : Math.abs(d - p.cd) < 5 + pad;
+  }
+
+  populate(slot, start, end, rng) {
+    this.slotRange = this.slotRange || [];
+    this.slotRange[slot] = [start, end];
+    super.populate(slot, start, end, rng);
+  }
+
+  /** Uzak sürümü olan türlerde her chunk yakınsa ayrıntılı, uzaksa sade modelle çizilir. */
+  pack(kind) {
+    if (kind.near === undefined) return super.pack(kind);
+    const cam = this.camD ?? 0;
+    const all = kind.counts;
+    kind.counts = all.map((n, s) => {
+      const r = this.slotRange[s];
+      return n && (r[1] > cam + NEAR[0] && r[0] < cam + NEAR[1]) === kind.near ? n : 0;
+    });
+    super.pack(kind);
+    kind.counts = all;
+  }
+
   buildProps() {
-    const r = Math.random;
-    const cityMat = () => emissiveVC(kit.vcStandard({ roughness: 0.32, metalness: 0.55 }));
-    // kule tepelerindeki uyarı ışıkları için halka tampon (x, y, z)
-    this.beaconBuf = new Float32Array(64 * 3).fill(1e9);
-    this.beaconHead = 0;
-    const addBeacon = (x, y, z) => {
-      const i = this.beaconHead * 3;
-      this.beaconBuf[i] = x;
-      this.beaconBuf[i + 1] = y;
-      this.beaconBuf[i + 2] = z;
-      this.beaconHead = (this.beaconHead + 1) % 64;
-    };
-    const tints = [0xffffff, 0xbfefff, 0xffc8f0, 0xfff0c8, 0xd8ccff];
+    this.crossings = [];
+    const t = this.uTime;
+    const kind = (name, model, perChunk, place, o = {}) => this.addKind({ name, geometry: cityGeo(model, o.tint), material: cityMaterial(t, o.mat, o.motion, o.key), perChunk, place, colors: o.colors });
 
-    // 1) Basamaklı gökdelenler
-    this.addKind({
-      name: 'towersA',
-      geometry: towerAGeo(r),
-      material: cityMat(),
-      perChunk: 8,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(5, 8);
-        for (let i = 0; i < n; i++) {
-          const sxz = c.rng.range(0.8, 1.6);
-          const sy = c.rng.range(0.6, 1.9);
-          const x = c.side() * (CORRIDOR + 9 * sxz + c.rng.range(2, 120));
-          const d = c.d();
-          if (c.add(x, GY, d, { rotY: c.rng.int(0, 3) * (Math.PI / 2) + c.rng.range(-0.1, 0.1), sx: sxz, sy, sz: sxz, color: c.rng.pick(tints) })) addBeacon(x, GY + 69 * sy + 0.8, -d);
-        }
-      },
-    });
+    // 1) Cadde sırası: her model kendi türü, hepsi ortak plandan yerleşir
+    //    ayrıntılı üç binanın uzak sürümü vardır: chunk uzaktayken sade model çizilir (bkz. pack)
+    this.lodKinds = [];
+    for (const name of NAMES) {
+      const put = (c) => {
+        for (const l of this.plan(c).lots) if (l.name === name) c.add(l.x, GY, l.d, { rotY: face(l.side), sy: l.sy, color: l.color });
+      };
+      const full = kind(name, `neon_${name}`, 8, put, { colors: true });
+      if (!DETAILED.includes(name)) continue;
+      const simple = kind(`${name}Far`, `neon_${name}_uzak`, 8, put, { colors: true });
+      full.near = true;
+      simple.near = false;
+      this.lodKinds.push(full, simple);
+    }
 
-    // 2) Işık halkalı silindir kuleler
-    this.addKind({
-      name: 'towersB',
-      geometry: towerBGeo(r),
-      material: cityMat(),
-      perChunk: 4,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(1, 4);
-        for (let i = 0; i < n; i++) {
-          const sxz = c.rng.range(0.8, 1.4);
-          const sy = c.rng.range(0.7, 1.6);
-          const x = c.side() * (CORRIDOR + 10 * sxz + c.rng.range(10, 130));
-          const d = c.d();
-          if (c.add(x, GY, d, { rotY: c.rng.range(0, TAU), sx: sxz, sy, sz: sxz, color: c.rng.pick(tints) })) addBeacon(x, GY + 97 * sy, -d);
-        }
-      },
-    });
+    // 2) Arka sıra: iş hanları ve kuleler (viyadük koridoru boş kalır)
+    const back = (name, model, n, xMin, xMax, half, tints) => kind(name, model, n, (c) => {
+      const p = this.plan(c);
+      for (let i = 0; i < n; i++) {
+        const side = i % 2 ? 1 : -1;
+        const x = side * c.rng.range(xMin, xMax);
+        let d = c.start + ((i >> 1) + c.rng.range(0.3, 0.7)) * (c.len / Math.ceil(n / 2));
+        if (p.cross === 'viyaduk' && Math.abs(d - p.cd) < half + 6) d = p.cd + (d < p.cd ? -1 : 1) * (half + 6);
+        c.add(x, GY, d, { rotY: face(x), sy: c.rng.range(0.85, 1.25), color: c.rng.pick(tints) });
+      }
+    }, { colors: true });
+    back('blocks', 'neon_blok', 4, 42, 52, 13, [0xffffff, 0xd8d0c8, 0xc8d0d8]);
+    back('glassTowers', 'neon_kule_cam', 2, 72, 120, 13, [0xffffff, 0xc8d8e8, 0xe8dcd0]);
+    back('homeTowers', 'neon_kule_konut', 2, 66, 135, 12, [0xffffff, 0xe0d4cc, 0xccd4dc]);
 
-    // 3) Ray kenarı neon tabelalar ve sokak lambaları
-    this.addKind({
-      name: 'neonSigns',
-      geometry: neonSignGeo(r),
-      material: cityMat(),
-      perChunk: 9,
-      colors: true,
-      place: (c) => {
-        const n = c.rng.int(4, 9);
-        for (let i = 0; i < n; i++) {
-          const x = c.side() * c.rng.range(11, 24);
-          c.add(x, GY, c.d(), { rotY: (x > 0 ? 0 : Math.PI) + c.rng.range(-0.15, 0.15), scale: c.rng.range(0.9, 1.25), color: c.rng.pick(NEON_TINTS) });
-        }
-      },
-    });
+    // 3) Rayın üstünden geçenler (chunk başına en çok biri, art arda gelmez)
+    const cross = (name, model, y = 0, o = {}) => kind(name, model, 1, (c) => {
+      const p = this.plan(c);
+      if (p.cross === (o.on ?? name)) c.add(0, GY + y, p.cd, {});
+    }, o);
+    cross('gecit', 'neon_gecit');
+    cross('viyaduk', 'neon_viyaduk');
+    cross('metro', 'neon_metro', 13.4, { on: 'viyaduk', motion: RIDE, key: ':metro' });
 
-    // 4) Hologram reklam panoları (eklemeli, titreşimli)
-    const holoMat = kit.vcBasic({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    holoMat.color.setScalar(1.5);
-    const holo = this.addKind({
-      name: 'holoAds',
-      geometry: holoGeo(),
-      material: holoMat,
-      perChunk: 5,
-      colors: true,
-      sway: 0,
-      place: (c) => {
-        const n = c.rng.int(2, 5);
-        for (let i = 0; i < n; i++) {
-          const s = c.rng.range(0.8, 1.6);
-          const x = c.side() * (CORRIDOR + 8 * s + c.rng.range(2, 50));
-          c.add(x, c.rng.range(11, 32), c.d(), { rotY: (x > 0 ? -0.75 : 0.75) + c.rng.range(-0.2, 0.2), scale: s, color: c.rng.pick([CYAN, MAGENTA, AMBER, VIOLET, 0x6affc8]) });
-        }
-      },
+    // 4) Kaldırım: lamba ızgarası, telli direkler (sol), ağaçlar (sağ), bordür, ray çiti, köşe setleri
+    kind('lamps', 'neon_lamba', 6, (c) => {
+      for (let d = LAMP.off; d < c.len; d += LAMP.step) for (const s of [-1, 1]) c.add(s * (LAMP.x + 2.6), GY, c.start + d, { rotY: face(s) });
     });
-    hologramFlicker(holo.mesh.material);
-
-    // 5) Islak zeminde neon yansımaları
-    const pudMat = kit.vcBasic({ transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
-    pudMat.color.setScalar(1.2);
-    this.addKind({
-      name: 'puddles',
-      geometry: puddleGeo(),
-      material: pudMat,
-      perChunk: 12,
-      colors: true,
-      place: (c) => {
-        const n = Math.round(12 * Math.max(0.5, c.quality));
-        for (let i = 0; i < n; i++) c.add(c.side() * c.rng.range(CORRIDOR + 1, 28), GY + 0.05, c.d(), { rotY: c.rng.range(-0.15, 0.15), sx: c.rng.range(0.8, 2.2), sy: 1, sz: c.rng.range(0.6, 1.6), color: c.rng.pick(NEON_TINTS) });
-      },
+    kind('poles', 'neon_direk', 3, (c) => {
+      for (let d = 0; d < c.len; d += 30) c.add(-18.15, GY, c.start + d, { rotY: face(-1) });
     });
-
-    // 6) Rayların üzerinden geçen yüksek köprüler
-    this.addKind({
-      name: 'skyBridges',
-      geometry: bridgeGeo(),
-      material: cityMat(),
-      perChunk: 1,
-      place: (c) => {
-        if (c.rng.chance(0.5)) c.add(0, GY, c.start + c.len * c.rng.range(0.15, 0.85), { sy: c.rng.range(1, 1.5) });
-      },
+    kind('trees', 'neon_agac', 6, (c) => {
+      for (let i = 0; i < 6; i++) {
+        const d = c.start + 7.5 + i * 15;
+        if (c.rng.chance(0.72) && !this.blocked(c, d, 2)) c.add(18.9, GY + 0.08, d, { rotY: c.rng.range(0, 6.28), scale: c.rng.range(0.8, 1.05) });
+      }
     });
+    kind('corner', 'neon_kose', 2, (c) => {
+      for (const s of [-1, 1]) {
+        const d = c.start + c.rng.range(5, 85);
+        if (c.rng.chance(0.75) && !this.blocked(c, d, 4)) c.add(s * 20.55, GY + 0.12, d, { rotY: face(s) });
+      }
+    });
+    const strip = (name, model, x, y) => kind(name, model, 12, (c) => {
+      for (let i = 0; i < 6; i++) for (const s of [-1, 1]) c.add(s * x, y, c.start + 7.5 + i * 15, { rotY: face(s) });
+    });
+    strip('kerbs', 'neon_bordur', KERB, GY);
+    strip('fences', 'neon_cit', 9, roadY(9));
   }
 
   buildFar() {
-    const r = Math.random;
-    const vc = (opacity = 1) => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
-    // ufuktaki dev şehir silüeti (iki katman)
-    const back = new THREE.Mesh(skylineGeo(r, { span: 1600, n: 70, hMin: 60, hMax: 240, body: 0x1e0c34, winK: 1.6, mega: true }), vc(1));
-    back.position.set(0, GY - 2, -950);
-    this.addFar(back, { parallax: 0 });
-    const midMat = vc(1);
-    for (let i = 0; i < 2; i++) {
-      const m = new THREE.Mesh(skylineGeo(r, { span: 500, n: 30, hMin: 40, hMax: 170, body: 0x160a28, winK: 2 }), midMat);
-      m.position.set((i ? 1 : -1) * (300 + r() * 80), GY - 2, -520 - i * 160);
-      this.addFar(m, { parallax: 0.03, zMin: -1000, zMax: -400 });
+    if (!hasModel('neon_ufuk_a')) {
+      this.addFar(new THREE.Group(), { parallax: 0 });
+      return;
     }
-    // gökyüzünü tarayan projektörler
-    this.searchlights = [];
-    const beamGeo = new THREE.ConeGeometry(16, 300, 16, 1, true);
-    beamGeo.rotateX(Math.PI);
-    beamGeo.translate(0, 150, 0);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    for (let i = 0; i < 4; i++) {
-      const b = new THREE.Mesh(beamGeo, beamMat);
-      b.position.set((i % 2 ? 1 : -1) * (130 + i * 60), GY, -480 - i * 90);
-      this.addFar(b, { parallax: 0 });
-      this.searchlights.push(b);
+    // Üç yanı saran ufuk: yakın halka daha koyu, uzak halka sise karışır
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    const glow = { isik: 1.9, isik_soguk: 1.6, uyari: 3, neon_mercan: 1.8, neon_turkuaz: 1.4, neon_mor: 1.7 };
+    const dark = { beton_koyu: 0x2a3040, metal: 0x303848, tas: 0x363844 };
+    const make = (m, mix) => shadeFar(modelGeo(m, COL, { mul: glow, colors: dark }), FOG, mix, { base: 0.5 });
+    const near = [make('neon_ufuk_a', 0.34), make('neon_ufuk_b', 0.34)];
+    const deep = make('neon_ufuk_b', 0.62);
+    for (const [geo, x, z, ry, s, par] of [
+      [near[0], -30, -640, 0, 1, 0],
+      [deep, 330, -760, -0.35, 1.25, 0],
+      [deep, -350, -740, 0.4, 1.3, 0],
+      [near[1], 330, -330, -1.05, 1, 0.02],
+      [near[1], -330, -300, 1.05, 1, 0.02],
+      [near[0], 350, 40, -1.6, 1, 0],
+      [near[0], -350, 60, 1.6, 1, 0],
+    ]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, GY - 1, z);
+      m.rotation.y = ry;
+      m.scale.set(s, s, s);
+      this.addFar(m, { parallax: par, zMin: -420, zMax: -200 });
     }
-    // arkoloji tacındaki parıltı
-    const crown = kit.halo(0xff4fd8, 160, 0.5);
-    crown.material = crown.material.clone();
-    crown.material.fog = false;
-    crown.position.set(60, GY + 360, -990);
-    this.addFar(crown, { parallax: 0 });
-    this.crown = crown;
   }
 
   buildLife() {
-    // Uçan araç trafiği: gökyüzü şeritlerinde akan InstancedMesh
-    this.lanes = [
-      { axis: 0, x: -24, y: 15, z: 0, dir: 1, speed: 32 },
-      { axis: 0, x: 27, y: 19, z: 0, dir: -1, speed: 26 },
-      { axis: 0, x: -52, y: 28, z: 0, dir: -1, speed: 30 },
-      { axis: 0, x: 58, y: 34, z: 0, dir: 1, speed: 36 },
-      { axis: 0, x: -95, y: 44, z: 0, dir: 1, speed: 40 },
-      { axis: 1, x: 0, y: 30, z: -220, dir: 1, speed: 38 },
-      { axis: 1, x: 0, y: 48, z: -420, dir: -1, speed: 44 },
-    ];
-    this.carCount = 63;
-    const carMat = emissiveVC(kit.vcStandard({ roughness: 0.3, metalness: 0.6 }));
-    this.cars = new THREE.InstancedMesh(carGeo(), carMat, this.carCount);
-    this.cars.frustumCulled = false;
-    this.cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.carCount * 3), 3);
-    const tint = new THREE.Color();
-    const tints = [0xffffff, 0xffd0f0, 0xd0f0ff, 0xfff0c0, 0xe0d0ff];
-    this.carLane = new Uint8Array(this.carCount);
-    this.carPos = new Float32Array(this.carCount); // şerit ekseni boyunca konum
-    for (let i = 0; i < this.carCount; i++) {
-      this.carLane[i] = i % this.lanes.length;
-      const ln = this.lanes[this.carLane[i]];
-      this.carPos[i] = ln.axis === 0 ? 40 - Math.random() * 740 : (Math.random() - 0.5) * 700;
-      tint.set(tints[i % tints.length]);
-      this.cars.setColorAt(i, tint);
-    }
-    this.carsInit = false;
-
-    // Kule tepelerinde yanıp sönen kırmızı ikaz ışıkları
-    const bMat = new THREE.MeshBasicMaterial({ color: 0xff2a3a });
-    bMat.color.multiplyScalar(3.5);
-    this.beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 8, 6), bMat, 64);
-    this.beacons.frustumCulled = false;
-
-    this.life.add(this.cars, this.beacons);
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._e = new THREE.Euler();
     this._v = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
-    this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const inst = (model, tint, n, motion, key, colors) => {
+      const m = new THREE.InstancedMesh(cityGeo(model, tint), lifeMaterial(cityMaterial(this.uTime, { roughness: 0.4 }, motion, key), this.uTime), n);
+      m.frustumCulled = false;
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      const c = new THREE.Color();
+      for (let i = 0; i < n; i++) m.setColorAt(i, c.set(colors[i % colors.length]));
+      this.life.add(m);
+      return m;
+    };
+    // Trafik: sağdan akar; x > 0 trenle aynı yöne (stop lambaları), x < 0 karşıdan (farlar). hız 0 = park
+    this.traffic = [];
+    const LANES = [[11.3, 13], [14.2, 9.5], [-11.3, 14], [-14.2, 10.5]];
+    for (let i = 0; i < 28; i++) {
+      const [x, v] = LANES[i % 4];
+      this.traffic.push({ x, v, z: -430 + ((i >> 2) + 0.2 + Math.random() * 0.6) * 67 });
+    }
+    for (let i = 0; i < 10; i++) this.traffic.push({ x: i % 2 ? 16.45 : -16.45, v: 0, z: -430 + (i + Math.random() * 0.8) * 47 });
+    this.traffic.forEach((c, i) => { c.van = i % 5 === 3; });
+    const vans = this.traffic.filter((c) => c.van).length;
+    this.cars = inst('neon_araba', ['boya'], this.traffic.length - vans, '', ':car', [0xe8e8ec, 0x23272e, 0x8a9098, 0x7a1f1c, 0x1f3550, 0xd8a02c, 0x3a3f46, 0xc8ccd0]);
+    this.vans = inst('neon_minibus', ['boya', 'kumas'], vans, '', ':car', [0xf0efe8, 0xcfd8dc, 0xe8dcc0]);
+    this.span = 470;
+
+    // Şemsiyeli yayalar
+    this.walkers = Array.from({ length: 34 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (18.7 + Math.random() * 1.7), v: (i % 3 ? 1 : -1) * (1.1 + Math.random() * 0.5), z: -300 + i * 9.6 + Math.random() * 6, s: 0.94 + Math.random() * 0.12 }));
+    this.people = inst('neon_yaya', ['boya', 'palto'], this.walkers.length, WALK, ':walk', [0x2a2f38, 0xb03a34, 0x2f4a66, 0xd8d4cc, 0x3c5a4c, 0xc8983c, 0x4a4650, 0x7a8894]);
   }
 
-  _set(mesh, i, x, y, z, rx, ry, rz, s) {
-    this._v.set(x, y, z);
-    this._e.set(rx, ry, rz);
-    this._q.setFromEuler(this._e);
-    this._s.set(s, s, s);
-    this._m.compose(this._v, this._q, this._s);
+  _put(mesh, i, x, y, z, ry, s = 1) {
+    this._e.set(0, ry, 0);
+    this._m.compose(this._v.set(x, y, z), this._q.setFromEuler(this._e), this._s.setScalar(s));
     mesh.setMatrixAt(i, this._m);
   }
 
   updateLife(dt, t, view) {
     const camZ = view.camera.position.z;
-    const camX = view.camera.position.x;
-
-    if (this.searchlights) {
-      for (let i = 0; i < this.searchlights.length; i++) {
-        const b = this.searchlights[i];
-        b.rotation.z = Math.sin(t * 0.25 + i * 2.1) * 0.5;
-        b.rotation.x = Math.cos(t * 0.19 + i * 1.3) * 0.22 - 0.1;
-      }
-      this.crown.material.opacity = 0.4 + Math.sin(t * 1.3) * 0.12;
+    if (Math.abs(-camZ - (this.camD ?? 1e9)) > 15) {
+      this.camD = -camZ;
+      for (const k of this.lodKinds) this.pack(k);
     }
-
-    // şerit başlangıçlarını kameraya göre yerleştir (ilk karede)
-    if (!this.carsInit) {
-      this.carsInit = true;
-      for (let i = 0; i < this.carCount; i++) if (this.lanes[this.carLane[i]].axis === 0) this.carPos[i] += camZ;
-      for (const ln of this.lanes) if (ln.axis === 1) ln.z += camZ;
-    }
-    for (const ln of this.lanes) {
-      if (ln.axis === 1 && ln.z > camZ + 30) {
-        ln.z = camZ - 260 - Math.random() * 280;
-        ln.y = 26 + Math.random() * 26;
-      }
-    }
-    for (let i = 0; i < this.carCount; i++) {
-      const ln = this.lanes[this.carLane[i]];
-      let p = this.carPos[i] + ln.dir * ln.speed * dt;
-      const bob = Math.sin(t * 1.7 + i * 1.3) * 0.4;
-      if (ln.axis === 0) {
-        if (p > camZ + 40) p -= 740;
-        else if (p < camZ - 700) p += 740;
-        this.carPos[i] = p;
-        this._set(this.cars, i, ln.x + Math.sin(i * 2.3) * 2.5, ln.y + bob + (i % 3) * 1.6, p, 0, ln.dir > 0 ? 0 : Math.PI, Math.sin(t + i) * 0.05, 1.4);
-      } else {
-        if (p > camX + 350) p -= 700;
-        else if (p < camX - 350) p += 700;
-        this.carPos[i] = p;
-        this._set(this.cars, i, p, ln.y + bob + (i % 3) * 1.6, ln.z + (i % 2) * 6, 0, ln.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0, 1.4);
-      }
+    const wrap = (z, back, span) => (((z - camZ - back) % span) - span) % span + camZ + back;
+    // yalnız bu biyomun (açılmış) chunk'larında görünür: kapının öte yanındaki başka zemine taşmaz
+    let lo = Infinity;
+    let hi = -Infinity;
+    this.slotUsed.forEach((u, i) => {
+      if (!u) return;
+      lo = Math.min(lo, this.slotRange[i][0]);
+      hi = Math.max(hi, this.slotRange[i][1]);
+    });
+    const shown = (z) => (-z > lo + 3 && -z < hi - 3 && z > this.uRevealZ.value ? 1 : 0);
+    let a = 0;
+    let b = 0;
+    for (const c of this.traffic) {
+      c.z = wrap(c.z + (c.x > 0 ? -1 : 1) * c.v * dt, 40, this.span);
+      if (c.van) this._put(this.vans, b++, c.x, roadY(c.x), c.z, c.x > 0 ? Math.PI : 0, shown(c.z));
+      else this._put(this.cars, a++, c.x, roadY(c.x), c.z, c.x > 0 ? Math.PI : 0, shown(c.z));
     }
     this.cars.instanceMatrix.needsUpdate = true;
-
-    // ikaz ışıkları: kule tepelerinde, açılma dalgasının ötesindekiler gizli
-    const buf = this.beaconBuf;
-    const reveal = this.uRevealZ.value;
-    for (let i = 0; i < 64; i++) {
-      const z = buf[i * 3 + 2];
-      const on = Math.sin(t * 2.4 + i * 1.7) > 0.2;
-      if (!on || z > 1e8 || z < reveal - 15 || z > camZ + 20) {
-        this.beacons.setMatrixAt(i, this._zero);
-      } else {
-        this._set(this.beacons, i, buf[i * 3], buf[i * 3 + 1], z, 0, 0, 0, 1 + (z < camZ - 300 ? 1.5 : 0));
+    this.vans.instanceMatrix.needsUpdate = true;
+    this.walkers.forEach((w, i) => {
+      w.z = wrap(w.z + w.v * dt, 25, 330);
+      // üst geçidin merdiveni ve ayakları önünde kaldırım kenarına kayar
+      let k = 0;
+      for (const x of this.crossings) {
+        if (!x?.cross) continue;
+        const d = -w.z - x.d;
+        const [lo, hi] = x.cross === 'gecit' ? [-5, 20] : [-4, 4];
+        k = Math.max(k, Math.min(1, Math.max(0, 1 - Math.max(lo - d, d - hi) / 4)));
       }
-    }
-    this.beacons.instanceMatrix.needsUpdate = true;
+      const x = Math.sign(w.x) * (Math.abs(w.x) * (1 - k) + 18.45 * k);
+      this._put(this.people, i, x, GY + 0.12, w.z, w.v > 0 ? 0 : Math.PI, w.s * shown(w.z));
+    });
+    this.people.instanceMatrix.needsUpdate = true;
   }
 
-  /** Gökyüzünde dev bir hologram reklam panosu açılır. */
+  /** Gökyüzünde ışıklı dron gösterisi: çatılardan yükselen noktalar önce trene, sonra kanat çırpan turnaya dönüşür. */
   createSpectacle(view) {
-    const g = new THREE.Group();
-    const W = 120;
-    const H = 64;
-    const N = 8;
-    const disposables = [];
-    const track = (o) => (disposables.push(o), o);
-
-    // çerçeve
-    const frameMat = track(kit.vcBasic({ transparent: true, fog: false }));
-    const fp = [
-      gpart(PRIM.box, MAGENTA, { p: [0, H / 2, 0], s: [W + 4, 1.3, 1.3] }, 3),
-      gpart(PRIM.box, MAGENTA, { p: [0, -H / 2, 0], s: [W + 4, 1.3, 1.3] }, 3),
-      gpart(PRIM.box, CYAN, { p: [-W / 2 - 1.5, 0, 0], s: [1.3, H, 1.3] }, 3),
-      gpart(PRIM.box, CYAN, { p: [W / 2 + 1.5, 0, 0], s: [1.3, H, 1.3] }, 3),
-      ...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => gpart(PRIM.sphere, 0xffffff, { p: [sx * (W / 2 + 1.5), sy * (H / 2), 0], s: 3.2 }, 3))),
-      part(PRIM.box, 0x14162a, { p: [0, -H / 2 - 7, -3], s: [6, 14, 3] }), // taşıyıcı direk
-    ];
-    const frame = new THREE.Mesh(merge(fp), frameMat);
-    track(frame.geometry);
-    g.add(frame);
-
-    // açılan şeritler: üstte macenta → altta camgöbeği degrade
-    const stripGeo = track(new THREE.PlaneGeometry(W / N - 0.5, H - 1.6, 1, 8));
-    const pos = stripGeo.attributes.position;
-    const cols = new Float32Array(pos.count * 3);
-    const top = new THREE.Color(0xff3fd8);
-    const bot = new THREE.Color(0x2fd8ff);
-    const cc = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      cc.copy(bot).lerp(top, pos.getY(i) / H + 0.5);
-      cols[i * 3] = cc.r;
-      cols[i * 3 + 1] = cc.g;
-      cols[i * 3 + 2] = cc.b;
-    }
-    stripGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const stripMat = track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    const strips = [];
-    const order = [];
-    for (let i = 0; i < N; i++) {
-      const m = new THREE.Mesh(stripGeo, stripMat);
-      m.position.x = -W / 2 + (i + 0.5) * (W / N);
-      m.rotation.y = Math.PI / 2;
-      m.scale.y = 0.001;
-      g.add(m);
-      strips.push(m);
-      order.push(Math.floor(Math.abs(i - (N - 1) / 2)));
-    }
-
-    // içerik: yazı, tel kafes gezegen ve halka, tarama çizgisi
-    const tex = track(kit.textTexture('RÜYA TRENİ', { w: 1024, h: 256, font: 'bold 150px Nunito, sans-serif', color: '#e8fdff', stroke: '#ff3fd8' }));
-    const textMat = track(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    const text = new THREE.Mesh(track(new THREE.PlaneGeometry(84, 21)), textMat);
-    text.position.set(12, -14, 0.8);
-    const planetMat = track(new THREE.MeshBasicMaterial({ color: 0x6ff8ff, wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    const planet = new THREE.Mesh(track(new THREE.IcosahedronGeometry(11, 1)), planetMat);
-    planet.position.set(-36, 10, 4);
-    const ringMat = track(new THREE.MeshBasicMaterial({ color: 0xff4fd8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    const ring = new THREE.Mesh(track(new THREE.TorusGeometry(17, 0.45, 6, 48)), ringMat);
-    ring.position.copy(planet.position);
-    ring.rotation.set(1.2, 0, 0.3);
-    const scanMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    const scan = new THREE.Mesh(track(new THREE.PlaneGeometry(W - 2, 1.0)), scanMat);
-    scan.position.z = 0.6;
-    g.add(text, planet, ring, scan);
-    // arka parıltılar
-    const glowA = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0xff3fd8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
-    glowA.scale.set(220, 140, 1);
-    glowA.position.z = -6;
-    const glowB = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: kit.glowTexture(), color: 0x3ff0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
-    glowB.scale.set(140, 90, 1);
-    glowB.position.set(-30, 10, -4);
-    g.add(glowA, glowB);
-    view.scene.add(g);
-
-    const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-    const spark = { x: 0, y: 0, z: 0, count: 16, speed: 9, spread: [0.6, 1, 0.6], dir: [0, 0, 0.3], color: 0xff6ad8, color2: 0x6ff8ff, life: 1.2, size: 2.4, sizeEnd: 0.2, gravity: 9, drag: 0.6 };
-    const fired = new Uint8Array(N);
-    const DUR = 17;
-    let t = 0;
-    let stage = 0;
+    const N = 760;
+    const pts = droneShapes(N);
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.PointsMaterial({ map: kit.glowTexture(), size: 2.6, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    mat.color.setScalar(1.7);
+    const show = new THREE.Points(geo, mat);
+    show.frustumCulled = false;
+    view.scene.add(show);
     view.bus?.emit('sfx', { id: 'whoosh' });
+    const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+    const A = new THREE.Color();
+    const B = new THREE.Color();
+    // sahne sırası: çatılar → tren → turna → dağılan yıldızlar
+    const STAGES = [{ at: 0, take: 4.2 }, { at: 8.2, take: 2.6 }, { at: 15, take: 3 }];
+    const DUR = 18.5;
+    let t = 0;
+    let stage = -1;
     return {
       update(dt) {
         t += dt;
         const cam = view.camera.position;
-        const rel = -340 + t * 11;
-        g.position.set(cam.x, 50, cam.z + rel);
-        const out = 1 - smooth((t - 14.6) / 2.2);
-        // çerçeve: çizgiden açılır, sonda kapanır
-        frame.scale.set(0.3 + smooth(t / 0.8) * 0.7, Math.max(0.02, smooth((t - 0.3) / 1.3) * (0.15 + 0.85 * out)), 1);
-        frameMat.opacity = Math.min(1, t * 2) * (0.25 + 0.75 * out);
-        if (stage === 0 && t > 1.6) {
-          stage = 1;
-          view.bus?.emit('sfx', { id: 'chime' });
+        show.position.set(cam.x, 58, cam.z - 215 + t * 2.5);
+        while (stage + 1 < STAGES.length && t >= STAGES[stage + 1].at) {
+          stage++;
+          if (stage) view.bus?.emit('sfx', { id: stage === 1 ? 'chime' : 'sparkle' });
         }
-        // şeritler merkezden dışa doğru sırayla açılır
-        const flick = Math.sin(t * 17) * Math.sin(t * 5.3) > 0.85 ? 0.45 : 1;
+        const { at, take } = STAGES[stage];
+        const from = pts[stage];
+        const to = pts[stage + 1];
+        const flap = Math.sin(t * 2.1);
         for (let i = 0; i < N; i++) {
-          const s0 = 1.6 + order[i] * 0.55;
-          const e = smooth((t - s0) / 0.7) * out;
-          strips[i].rotation.y = (Math.PI / 2) * (1 - e);
-          strips[i].scale.y = Math.max(0.001, e);
-          if (!fired[i] && t > s0) {
-            fired[i] = 1;
-            const ps = view.particles;
-            if (ps) {
-              spark.x = g.position.x + strips[i].position.x;
-              spark.z = g.position.z + 1;
-              spark.y = g.position.y + H / 2;
-              ps.glow.emit(spark);
-              spark.y = g.position.y - H / 2;
-              ps.glow.emit(spark);
-            }
-          }
+          const k = ease((t - at - (i % 97) * 0.012) / take);
+          const j = i * 3;
+          for (let q = 0; q < 3; q++) pos[j + q] = from.p[j + q] + (to.p[j + q] - from.p[j + q]) * k;
+          const arc = Math.sin(k * Math.PI);
+          pos[j] += Math.sin(i * 1.7) * 7 * arc;
+          pos[j + 2] += Math.cos(i * 2.3) * 9 * arc;
+          const wing = from.wing[i] * (1 - k) + to.wing[i] * k; // yalnız turnada sıfırdan farklı
+          pos[j + 1] += flap * wing * wing * 0.022 + Math.sin(t * 1.3 + i) * 0.12;
+          A.setHex(from.c[i]).lerp(B.setHex(to.c[i]), k);
+          const tw = 0.8 + 0.2 * Math.sin(t * 6 + i * 2.4);
+          col[j] = A.r * tw;
+          col[j + 1] = A.g * tw;
+          col[j + 2] = A.b * tw;
         }
-        stripMat.opacity = 0.34 * flick;
-        // içerik
-        if (stage === 1 && t > 4.4) {
-          stage = 2;
-          view.bus?.emit('sfx', { id: 'sparkle' });
-        }
-        const c = smooth((t - 4.4) / 1.4) * out;
-        const glitch = Math.sin(t * 23) * Math.sin(t * 3.7) > 0.8;
-        textMat.opacity = c * (glitch ? 0.35 : 1) * (t < 5.2 ? (Math.sin(t * 40) > 0 ? 1 : 0.2) : 1);
-        text.position.x = 12 + (glitch ? Math.sin(t * 90) * 1.5 : 0);
-        planetMat.opacity = c * 0.7 * flick;
-        ringMat.opacity = c * 0.85;
-        planet.rotation.y = t * 0.5;
-        planet.rotation.x = t * 0.2;
-        ring.rotation.z = 0.3 + t * 0.35;
-        scan.position.y = H / 2 - ((t * 0.45) % 1) * H;
-        scanMat.opacity = c * 0.6;
-        glowA.material.opacity = smooth((t - 1.5) / 3) * 0.32 * out;
-        glowB.material.opacity = c * 0.35;
+        geo.attributes.position.needsUpdate = true;
+        geo.attributes.color.needsUpdate = true;
+        mat.opacity = ease(t / 1.5) * (1 - ease((t - 15.8) / 2.6));
         return t < DUR;
       },
       dispose() {
-        view.scene.remove(g);
-        for (const o of disposables) o.dispose();
+        view.scene.remove(show);
+        geo.dispose();
+        mat.dispose();
       },
     };
   }
